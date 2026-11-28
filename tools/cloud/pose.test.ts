@@ -7,14 +7,16 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { PoseId } from '../../src/cloud/wire.ts';
 import { isPoseId, POSE_API, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_PRESETS, POSE_TEXT_MAX, SERVER_API } from '../../src/cloud/wire.ts';
-import { cleanPoseText, customPose, OMAKASE, pickVariant, POSE_PROMPTS, poseLine, posePrompt, recentVariants } from './pose.ts';
+import { cleanPoseText, customPose, OMAKASE, pickVariant, POSE_INSPECT_SCHEMA, POSE_PROMPTS, poseLine, posePrompt, recentVariants } from './pose.ts';
 import { ContentStore } from '../content/manifestEdit.ts';
+import { AiError } from '../studio/ai.ts';
 import type { ImageAi, TextAi } from '../studio/ai.ts';
 import { DollAssets } from '../studio/dollAssets.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
-import { PHOTO_MAX_BYTES, signIn, startJob } from './studioCore.ts';
+import { PHOTO_MAX_BYTES, runJob, signIn, startJob } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
+import type { ItemDoc } from './store.ts';
 
 describe('ポーズの印と頼みの文', () => {
   it('ID は、決まった 10 個だけ（持って生まれた名前は通さない）。版と上限', () => {
@@ -64,6 +66,11 @@ let clock: number;
 let ids: number;
 let rand: number;
 let PICTURE: Buffer;
+// 偽の AI のつまみ
+let verdicts: { ok: boolean; reason?: string; fix?: string }[]; // 点検の答え（先頭から 1 つずつ使う。空なら ok）
+let failText: boolean;
+let blockImages: number; // この回数だけ、内容の決まりで断られる
+let failImages: boolean;
 
 const png = (w: number, h: number, alpha = 1) => sharp({ create: { width: w, height: h, channels: 4, background: { r: 200, g: 40, b: 90, alpha } } }).png().toBuffer();
 const fakeImage: ImageAi = {
@@ -71,14 +78,21 @@ const fakeImage: ImageAi = {
     imageCalls++;
     imagePrompts.push(input.prompt);
     imageInputs.push((input.images ?? []) as Buffer[]);
-    return png(1024, 1024);
+    if (blockImages > 0) {
+      blockImages--;
+      throw new AiError('内容の決まりで断られました', 422, false, true);
+    }
+    if (failImages) throw new AiError('Gemini API のエラー（500）: boom');
+    return png(1600, 1200);
   },
 };
 const fakeText: TextAi = {
   async json<T>(input: { prompt: string }): Promise<T> {
     textCalls++;
     textInputs.push(input);
-    return { items: [] } as T;
+    if (failText) throw new AiError('Claude API のエラー（500）: boom');
+    const v = verdicts.shift() ?? { ok: true };
+    return { ok: v.ok, reason: v.reason ?? '', fix: v.fix ?? '' } as T;
   },
 };
 
@@ -98,6 +112,10 @@ beforeEach(async () => {
   clock = 1_000_000;
   ids = 0;
   rand = 0;
+  verdicts = [];
+  failText = false;
+  blockImages = 0;
+  failImages = false;
   PICTURE = await png(600, 600);
   deps = {
     store,
@@ -207,5 +225,122 @@ describe('ポーズを始める（startJob）', () => {
     expect(await tickets('u1')).toBe(1);
     expect(await store.listJobs('u1')).toHaveLength(1);
     expect(store.ledger.filter((l) => l.reason === `job:${jobId}`)).toHaveLength(1);
+  });
+});
+
+const refunds = () => store.ledger.filter((l) => l.reason.startsWith('refund'));
+// ポーズを 1 つ、始めて runJob まで進めて、できた品目を返す
+async function made(uid: string, poseId = 'peace', more: Record<string, unknown> = {}): Promise<ItemDoc> {
+  const { jobId } = await startJob(deps, uid, await pose(poseId, more));
+  expect(await runJob(deps, uid, jobId)).toBe('done');
+  return (await store.getItem(uid, (await store.getJob(uid, jobId))!.candidates[0].itemId!))!;
+}
+// できなかったときの形は、どれも同じ: 品目は failed・refunded、知らせ、チケットは元の数、払い戻し 1 回、品目 0、置き場は空
+const failsWith = async (setupAi: () => void, calls: { image: number; text?: number }) => {
+  await userWith('u1', 1);
+  setupAi();
+  const { jobId } = await startJob(deps, 'u1', await pose());
+  await runJob(deps, 'u1', jobId);
+  await runJob(deps, 'u1', jobId);
+  const c = (await store.getJob('u1', jobId))!.candidates[0];
+  expect(c).toMatchObject({ status: 'failed', refunded: true });
+  expect(c.notes[0]).toMatch(/^作れませんでした（.*）。チケットは戻しました$/);
+  expect([await tickets('u1'), refunds().length, (await store.listItems('u1')).length, files.files.size]).toEqual([1, 1, 0, 0]);
+  expect(imageCalls).toBe(calls.image);
+  if (calls.text !== undefined) expect(textCalls).toBe(calls.text);
+};
+
+describe('ポーズの絵を作る（runJob）', () => {
+  it('できた絵は、そのドールの __pose の品目になる（1024 の WebP と 256 のサムネイル）。預かった絵は消える。チケットは 1 枚だけ', async () => {
+    await userWith('u1', 2);
+    const { jobId } = await startJob(deps, 'u1', await pose('peace'));
+    const kept = (await store.getJob('u1', jobId))!.photo!;
+    const original = (await files.get(kept))!;
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    const item = (await store.getItem('u1', (await store.getJob('u1', jobId))!.candidates[0].itemId!))!;
+    expect(item).toMatchObject({ dollId, hue: 0, item: { name: 'ピース', category: '__pose', image: { file: 'files/pose.webp', canvasW: 1024, canvasH: 768, box: { x: 0, y: 0, w: 1024, h: 768 } }, thumb: 'files/pose-thumb.webp' } });
+    expect([item.fit, item.set, item.notes]).toEqual([undefined, undefined, undefined]);
+    const main = await sharp((await files.get(item.paths['files/pose.webp']))!).metadata();
+    const thumb = await sharp((await files.get(item.paths['files/pose-thumb.webp']))!).metadata();
+    expect([main.format, main.width, main.height, thumb.format, thumb.width, thumb.height]).toEqual(['webp', 1024, 768, 'webp', 256, 192]);
+    expect(imagePrompts).toEqual([posePrompt(POSE_PROMPTS.peace)]);
+    expect(imageInputs[0]).toEqual([original]); // AI に渡すのは、預かった絵 1 枚
+    expect((textInputs[0] as { images: Buffer[] }).images).toEqual([original, expect.any(Buffer)]); // 点検には、もとの絵と、できた絵
+    expect((textInputs[0] as { schema: unknown }).schema).toBe(POSE_INSPECT_SCHEMA);
+    expect([await files.get(kept), await tickets('u1'), refunds().length]).toEqual([null, 1, 0]);
+  });
+  it('おまかせ・じゆうに の頼みの文', async () => {
+    await userWith('u1', 2);
+    rand = 0.5;
+    await made('u1', 'random');
+    await made('u1', 'custom', { poseText: 'ねこの まね' });
+    expect(imagePrompts[0]).toContain(OMAKASE[10]);
+    expect(imagePrompts[1]).toContain('«ねこの まね»');
+  });
+  it('おまかせの番号が範囲の外の仕事でも、「undefined」を送らず、先頭の番号で作る', async () => {
+    await userWith('u1', 1);
+    const { jobId } = await startJob(deps, 'u1', await pose('random'));
+    await store.updateJob('u1', jobId, (job) => ({ ...job, pose: { id: 'random', variant: 99 } }));
+    await runJob(deps, 'u1', jobId);
+    expect(imagePrompts).toEqual([posePrompt(OMAKASE[0])]);
+  });
+  it('点検で落ちたら、理由を足して 1 回だけ作り直す', async () => {
+    await userWith('u1', 1);
+    verdicts = [{ ok: false, reason: 'ティアラが無い', fix: 'Keep the tiara.' }, { ok: true }];
+    expect((await made('u1')).item.category).toBe('__pose');
+    expect(imagePrompts).toEqual([posePrompt(POSE_PROMPTS.peace), posePrompt(POSE_PROMPTS.peace, 'Keep the tiara.')]);
+    expect(refunds().length).toBe(0);
+  });
+  it('点検の直しの文が空なら、理由を足す', async () => {
+    await userWith('u1', 1);
+    verdicts = [{ ok: false, reason: 'ティアラが無い', fix: '  ' }, { ok: true }];
+    await made('u1');
+    expect(imagePrompts[1]).toBe(posePrompt(POSE_PROMPTS.peace, 'ティアラが無い'));
+  });
+  it('2 回とも点検で落ちたら、できなかった', () => failsWith(() => { verdicts = [{ ok: false, reason: '2 人いる' }, { ok: false, reason: '2 人いる' }]; }, { image: 2 }));
+  it('点検そのものが失敗したら、届けない', () => failsWith(() => { failText = true; }, { image: 1 }));
+  it('内容の決まりで 2 回断られたら、できなかった（点検は呼ばない）', () => failsWith(() => { blockImages = 2; }, { image: 2, text: 0 }));
+  it('断り 1 回 ＋ 点検のやり直し 1 回でも、画像の呼び出しは 3 回まで', () => failsWith(() => { blockImages = 1; verdicts = [{ ok: false, reason: 'x' }, { ok: false, reason: 'x' }]; }, { image: 3 }));
+  it('画像のエラー（500）は、やり直さない', () => failsWith(() => { failImages = true; }, { image: 1, text: 0 }));
+  it('その日の上限に達していたら、絵を作らない', () => failsWith(() => { deps.limits.perDay = 0; }, { image: 0 }));
+  it('内容の決まりで 1 回断られたら、同じ頼みで 1 回だけやり直して、できる', async () => {
+    await userWith('u1', 1);
+    blockImages = 1;
+    await made('u1');
+    expect(imagePrompts).toEqual([posePrompt(POSE_PROMPTS.peace), posePrompt(POSE_PROMPTS.peace)]);
+  });
+  it('同時に 3 回呼んでも、絵は 1 回・品目は 1 つ', async () => {
+    await userWith('u1', 2);
+    const { jobId } = await startJob(deps, 'u1', await pose());
+    const results = await Promise.all([runJob(deps, 'u1', jobId), runJob(deps, 'u1', jobId), runJob(deps, 'u1', jobId)]);
+    expect(results.filter((r) => r === 'done')).toHaveLength(1);
+    expect([imageCalls, (await store.listItems('u1')).length]).toEqual([1, 1]);
+  });
+  it('取り引きのやり直し: 確定のあとに、もう一度呼ばれても、品目 1 つ・絵 1 回・チケット 1 枚', async () => {
+    await userWith('u1', 2);
+    const { jobId } = await startJob(deps, 'u1', await pose());
+    const real = store.updateJob.bind(store);
+    store.updateJob = async (uid, id, change) => {
+      await real(uid, id, change);
+      return real(uid, id, change);
+    };
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    expect([imageCalls, (await store.listItems('u1')).length, await tickets('u1'), refunds().length]).toEqual([1, 1, 1, 0]);
+  });
+  it('保存のあと、結果を書く所で失敗したら、品目は残さない。やり直しで、品目 1 つ・チケット 1 枚', async () => {
+    await userWith('u1', 2);
+    const { jobId } = await startJob(deps, 'u1', await pose());
+    const real = store.updateJob.bind(store);
+    let calls = 0;
+    store.updateJob = async (uid, id, change) => {
+      if (++calls === 2) throw new Error('書けませんでした');
+      return real(uid, id, change);
+    };
+    await expect(runJob(deps, 'u1', jobId)).rejects.toThrow('書けませんでした');
+    expect(await store.listItems('u1')).toEqual([]);
+    store.updateJob = real;
+    clock += 200_000;
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    expect([(await store.listItems('u1')).length, await tickets('u1'), refunds().length]).toEqual([1, 1, 0]);
   });
 });

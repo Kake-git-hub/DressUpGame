@@ -24,7 +24,7 @@ import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
 import { BACKGROUND_CATEGORY, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
 import type { PoseId } from '../../src/cloud/wire.ts';
-import { cleanPoseText, pickVariant, recentVariants } from './pose.ts';
+import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
 import type { WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
 import type { CandidateDoc, CloudFiles, CloudStore, ItemDoc, JobDoc, LayerKind, SetRef, TradeDoc, TradeEndReason } from './store.ts';
 
@@ -70,6 +70,7 @@ export const isPose = (item: Pick<ItemDoc, 'item'>): boolean => item.item.catego
 // 背景の絵の大きさ（長い辺）と、サムネイル
 const BACKGROUND_SIZE = 1024;
 const BACKGROUND_THUMB = 192;
+const POSE_THUMB = 256;
 
 export const THEME_MAX = 60;
 export const SET_MIN = 2;
@@ -406,6 +407,23 @@ async function saveBackground(deps: CoreDeps, uid: string, doll: ManifestDoll, i
   return doc;
 }
 
+// できたポーズの絵を、自分のポーズ（そのドール用）として保存する。背景と同じ形（カテゴリが、ポーズの印）。
+// 絵は、長い辺 1024 の WebP と、256 のサムネイル
+async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId: string, source: { name: string; png: Buffer }): Promise<ItemDoc> {
+  const base = sharp(source.png).flatten({ background: '#ffffff' });
+  const main = await base.clone().resize({ width: POSE_PICTURE_SIDE, height: POSE_PICTURE_SIDE, fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer({ resolveWithObject: true });
+  const thumb = await base.clone().resize({ width: POSE_THUMB, height: POSE_THUMB, fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+  const { width, height } = main.info;
+  const item: ManifestItem = { id: itemId, name: plainName(source.name, 'しゃしん'), category: POSE_CATEGORY, image: { file: 'files/pose.webp', canvasW: width, canvasH: height, box: { x: 0, y: 0, w: width, h: height } }, thumb: 'files/pose-thumb.webp' };
+  const paths: Record<string, string> = { [item.image.file]: `${itemPrefix(uid, itemId)}pose.webp`, [item.thumb]: `${itemPrefix(uid, itemId)}pose-thumb.webp` };
+  await deps.files.put(paths[item.image.file], main.data, 'image/webp');
+  await deps.files.put(paths[item.thumb], thumb, 'image/webp');
+  const now = deps.now();
+  const doc: ItemDoc = { id: itemId, dollId: doll.id, item, paths, createdAt: now, hue: 0, order: now, updatedAt: now };
+  await deps.store.putItem(uid, doc);
+  return doc;
+}
+
 /**
  * できなかった（failed）のに、まだ戻していない（refunded !== true）品目を、払い戻して印を付ける。
  * 失敗は、必ず「failed・refunded: false と書く → 払い戻す → refunded: true と書く」の順（先に払い戻すと、そのあと止まって作り直しになり、
@@ -629,7 +647,11 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
           if (!text || !image) throw new CloudError('unknown', 'サーバーの準備ができていません');
           // できた絵と、その保存のしかた（背景と服で違う。あとの段取り = 追い越しの確かめ・結果を書く・払い戻しは、同じ）
           let made: { notes: string[]; save: (itemId: string) => Promise<unknown> };
-          if (c.categoryId === BACKGROUND_CATEGORY) {
+          if (c.categoryId === POSE_CATEGORY) {
+            if (!photo || !first.pose) throw new Error('もとの絵が見つかりません');
+            const png = await generatePose({ text, image, budget: { spend } }, { picture: photo, pose: poseLine(first.pose) });
+            made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png }) };
+          } else if (c.categoryId === BACKGROUND_CATEGORY) {
             const scene: BackgroundCandidate = { item: { name: c.name, description: c.description }, status: 'waiting', attempts: 0, notes: [] };
             await generateBackground({ text, image, budget: { spend }, style: findStyle(first.styleId).prompt }, scene);
             const png = scene.png;
