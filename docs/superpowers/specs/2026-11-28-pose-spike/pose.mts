@@ -33,7 +33,9 @@ export const posePrompt = (pose: string) =>
     'A natural, expressive pose matters most. The character does NOT have to face the front: turn the body, tilt the head, shift the weight, and choose the viewing angle that makes the pose look natural. Hair, skirt and ribbons may move with the motion. The facial expression may change to fit the pose.',
     'It must still clearly be the same character: the same face design, eye color, hairstyle and hair color, and the same outfit with its details, patterns, colors, accessories and shoes, in the same art style and line quality. Parts that would be seen from another angle should be drawn consistently with the design.',
     'Do not add or remove any clothing or accessory. If the character holds an item in the picture, she still has it.',
-    'Show the whole body, on a plain white background. One character only. No text, no frame.',
+    // 3 回め（作者の言葉「選んでいる背景をつかって、テーマは似てるけどポーズにあった背景を描くようにして」）
+    'Background: if the attached picture has a scene behind the character, draw a NEW background in the same theme, place, mood and color palette, but recomposed to fit the new pose and viewing angle (a different view of the same kind of place, not a copy). If the attached picture has a plain white background, keep a plain white background.',
+    'Show the whole body. One character only. No text, no letters, no signs with writing, no frame.',
     'The picture is for young children: cute, cheerful and modest.',
   ].join('\n');
 

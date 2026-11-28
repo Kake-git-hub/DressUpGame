@@ -11,10 +11,12 @@ import path from 'node:path';
 const OUT = path.join(import.meta.dirname, 'in');
 const DOLL = 'アニメ　その２';
 // 着せ方: セットの名前と、足す品目（カテゴリ / 名前）
-const LOOKS: { id: string; set?: string; extra: [string, string][] }[] = [
+const LOOKS: { id: string; set?: string; extra: [string, string][]; bg?: number }[] = [
   { id: 'cinderella', set: 'シンデレラセット', extra: [] },
   { id: 'idol', set: 'きらきらハートアイドル', extra: [] },
   { id: 'cheer', set: 'チアガール', extra: [] },
+  // 背景つき（bg = 「はいけい」の一覧の、何番めか）
+  { id: 'cinderella-bg', set: 'シンデレラセット', extra: [], bg: Number(process.env.BG ?? 0) },
 ];
 const only = process.argv.slice(2);
 
@@ -54,6 +56,11 @@ for (const look of LOOKS.filter((l) => only.length === 0 || only.includes(l.id))
   for (const [category, name] of look.extra) {
     await open(category);
     await tap(name);
+  }
+  if (look.bg !== undefined) {
+    await open('はいけい');
+    const box = await section.locator('[data-draggable]').nth(look.bg).boundingBox();
+    await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
   }
   await page.waitForTimeout(2500);
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('screenshot-button').click()]);

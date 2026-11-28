@@ -1,0 +1,17 @@
+{
+  "record": [
+    {
+      "look": "cinderella-bg",
+      "pose": "wave",
+      "ok": false,
+      "error": "Gemini API が内容の決まりにより断りました（Request blocked due to prohibited content guidelines. Please modify your input and retry.）",
+      "seconds": 24
+    },
+    {
+      "look": "cinderella-bg",
+      "pose": "bow",
+      "ok": true,
+      "seconds": 15
+    }
+  ]
+}
