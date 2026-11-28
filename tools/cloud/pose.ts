@@ -41,6 +41,8 @@ export const OMAKASE: readonly string[] = [
 export const OMAKASE_RECENT = 5;
 
 // 「じゆうに」の文: 囲み（« »）をやぶる字と制御文字は、空白にする
+// 制御文字と «» を、わざと探している（頼みの文の区切りをこわさせない）
+// eslint-disable-next-line no-control-regex
 export const cleanPoseText = (value: unknown): string => (typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f«»]/g, ' ').trim() : '');
 
 export const customPose = (text: string) =>
