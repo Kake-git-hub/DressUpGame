@@ -17,6 +17,7 @@ const LOOKS: { id: string; set?: string; extra: [string, string][]; bg?: number 
   { id: 'cheer', set: 'チアガール', extra: [] },
   // 背景つき（bg = 「はいけい」の一覧の、何番めか）
   { id: 'cinderella-bg', set: 'シンデレラセット', extra: [], bg: Number(process.env.BG ?? 0) },
+  { id: 'idol-bg', set: 'きらきらハートアイドル', extra: [], bg: 0 }, // 遊園地の通り（cinderella-bg と同じ背景）
   { id: 'cinderella-hall', set: 'シンデレラセット', extra: [], bg: 3 }, // お城の広間（本物の場所に似ていない背景）
 ];
 const only = process.argv.slice(2);
