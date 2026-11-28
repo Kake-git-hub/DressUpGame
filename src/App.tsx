@@ -20,6 +20,8 @@ import type { GuideStep } from './guide/Guide';
 import { resetGuides, shouldShowGuide } from './guide/guideStore';
 import type { GuideName } from './guide/guideStore';
 import { mergeMyItems, openLibrary } from './cloud/library';
+import { isPoseItem } from './cloud/backend';
+import { homeDots } from './album/albumView';
 import { savePicture } from './services/savePicture';
 import { shrinkPicture } from './pose/picture';
 import { wearsClothes } from './pose/poses';
@@ -119,6 +121,7 @@ const StudioRoot = lazy(() => import('./appStudio'));
 const ClosetRoot = lazy(() => import('./closet'));
 // ポーズの画面（カメラのボタンを押したときに読み込む）
 const PoseRoot = lazy(() => import('./pose'));
+const AlbumRoot = lazy(() => import('./album'));
 // 服が届いた演出（届いたときに読み込む）
 const RevealRoot = lazy(() => import('./reveal'));
 // ホーム画面（あそぶ・つくる・クローゼット・ともだちにおしえる）。だれにでも、開いたときに出る
@@ -276,6 +279,8 @@ function App() {
   const [studioOpen, setStudioOpen] = useState(payReturn !== null);
   const [closetOpen, setClosetOpen] = useState(false);
   const [poseOpen, setPoseOpen] = useState(false);
+  const [albumOpen, setAlbumOpen] = useState(false);
+  const [poseIds, setPoseIds] = useState<ReadonlySet<string>>(new Set()); // 端末の控えの、ポーズの絵の ID（ホームの印の分け方）
   const closeStudio = useCallback(() => {
     setStudioOpen(false);
     setPayReturn(null);
@@ -357,7 +362,9 @@ function App() {
   const refreshMyItems = useCallback(async () => {
     const base = publicContentRef.current;
     if (!base) return;
-    const merged = await mergeMyItems(base, await library.all());
+    const mine = await library.all();
+    setPoseIds(new Set(mine.filter(isPoseItem).map((item) => item.id)));
+    const merged = await mergeMyItems(base, mine);
     setAllClothing(merged.clothing);
     // 自分の背景も、重ね直す（消した・交換で渡した背景を選んでいたら、背景なしで描く。下の currentBackground）
     setAllBackgrounds(merged.backgrounds);
@@ -377,11 +384,11 @@ function App() {
   const [session, setSession] = useState<CloudSession | null>(null);
   // 開いたことを覚える（次からは、起動のときに用意する。届いた知らせが、開かなくても出るように）
   useEffect(() => {
-    if (STUDIO_MODE && (studioOpen || closetOpen)) markStudioUsed();
-  }, [studioOpen, closetOpen]);
+    if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen)) markStudioUsed();
+  }, [studioOpen, closetOpen, albumOpen]);
   // 1 回用意すると決めたら、閉じても、そのまま
   const [sessionAsked, setSessionAsked] = useState(sessionAtStart);
-  if (!sessionAsked && (studioOpen || closetOpen)) setSessionAsked(true);
+  if (!sessionAsked && (studioOpen || closetOpen || albumOpen)) setSessionAsked(true);
   useEffect(() => {
     if (!STUDIO_MODE || !sessionAsked) return;
     let cancelled = false;
@@ -451,7 +458,9 @@ function App() {
 
   const cloud = useSessionState(session);
   // ホームの「クローゼット」の ●: 新しい服がある・作っている途中
-  const closetDot = !!cloud && (cloud.newItemIds.length > 0 || cloud.jobs.some((job) => !job.done));
+  const dots = cloud ? homeDots(cloud.newItemIds, cloud.jobs, poseIds) : { closet: false, album: false };
+  const closetDot = dots.closet;
+  const albumDot = dots.album;
 
   // 配信された素材の一覧を読み込む
   useEffect(() => {
@@ -462,6 +471,7 @@ function App() {
       .then(async (publicContent) => {
         // 自分の服を、公開の素材に重ねる（重ねられなければ、公開の素材だけで進む）
         const content = await mine.then((items) => mergeMyItems(publicContent, items)).catch(() => publicContent);
+        void mine.then((items) => !cancelled && setPoseIds(new Set(items.filter(isPoseItem).map((item) => item.id))));
         if (cancelled) return;
         publicContentRef.current = publicContent;
         setCategoriesByDoll(publicContent.categories ?? {});
@@ -971,6 +981,19 @@ function App() {
     </StudioBoundary>
   );
 
+  // アルバム（ホームから開く。ホームの上に重ねる）
+  const albumLayer = albumOpen && STUDIO_MODE && (
+    <StudioBoundary onClose={() => setAlbumOpen(false)}>
+      <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
+        {session ? (
+          <AlbumRoot session={session} library={library} onClose={() => setAlbumOpen(false)} onLibraryChanged={refreshMyItems} />
+        ) : (
+          <div className="studio-loading">よみこみちゅう…</div>
+        )}
+      </Suspense>
+    </StudioBoundary>
+  );
+
   // 服を作る画面（ホームから開く、ひとつの画面。遊ぶ画面には入らない。開いたときに読み込む）。
   // 素材の読み込みが済むまでは「よみこみちゅう…」。読めなかったら、やり直すか、閉じる
   const studioLayer = studioOpen && STUDIO_MODE && (
@@ -1022,6 +1045,8 @@ function App() {
               onCreate={STUDIO_MODE ? () => setStudioOpen(true) : undefined}
               onCloset={STUDIO_MODE ? () => setClosetOpen(true) : undefined}
               closetDot={closetDot}
+              onAlbum={STUDIO_MODE ? () => setAlbumOpen(true) : undefined}
+              albumDot={albumDot}
               onGuideReset={() => {
                 resetGuides();
                 setGuideTick((t) => t + 1);
@@ -1030,6 +1055,7 @@ function App() {
           </Suspense>
         )}
         {closetLayer}
+        {albumLayer}
         {studioLayer}
         {revealLayer}
         {noticeLayer}

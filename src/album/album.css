@@ -1,0 +1,159 @@
+/* アルバム（ポーズの絵の一覧と、大きく見る画面）。子どもも使うので、大きく・やさしい見た目 */
+.album-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: calc(var(--top-inset, 0px) + 12px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px);
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #fff3e3 0%, #f3ecff 100%);
+  touch-action: pan-y;
+  font-family: 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Yu Gothic', 'Meiryo', sans-serif;
+  color: #4a4050;
+}
+.album-panel {
+  width: 100%;
+  max-width: 860px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.album-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.album-header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: clamp(22px, 5.4vmin, 32px);
+  color: #e8862a;
+  letter-spacing: 0.06em;
+}
+.album-close {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  font-size: 22px;
+  color: #6d6275;
+  background: #fff;
+  border: 2px solid #ffd9ad;
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.album-loading {
+  margin: 24px 0;
+  font-size: 18px;
+  text-align: center;
+}
+.album-empty {
+  margin: 48px 0;
+  font-size: clamp(64px, 20vmin, 120px);
+  text-align: center;
+}
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(110px, 28vmin, 180px), 1fr));
+  gap: 12px;
+}
+.album-item {
+  position: relative;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  background: #fff;
+  border: 3px solid #ffd9ad;
+  border-radius: 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.album-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.album-new {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 8px;
+  font-size: 13px;
+  font-weight: bold;
+  color: #fff;
+  background: #ff4d6d;
+  border-radius: 999px;
+}
+/* 大きく見る */
+.album-big {
+  position: fixed;
+  inset: 0;
+  z-index: 1010;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: calc(var(--top-inset, 0px) + 12px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px);
+  box-sizing: border-box;
+  background: rgba(40, 30, 50, 0.92);
+}
+.album-big-picture {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.album-big-picture img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.album-error {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 15px;
+  color: #b3261e;
+  background: #fff0ee;
+  border-radius: 12px;
+}
+.album-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.album-actions button {
+  min-width: 96px;
+  min-height: 48px;
+  padding: 8px 20px;
+  font-size: 18px;
+  font-weight: bold;
+  color: #e8862a;
+  background: #fff;
+  border: 2px solid #ffd9ad;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.album-actions button.primary {
+  color: #fff;
+  border: none;
+  background: linear-gradient(135deg, #ff9f43 0%, #ffc988 100%);
+}
+.album-actions button.danger {
+  color: #fff;
+  border: none;
+  background: #d9534f;
+}
+.album-actions button:disabled {
+  opacity: 0.5;
+}

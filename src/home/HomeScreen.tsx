@@ -1,6 +1,6 @@
 /**
- * ホーム画面: 大きな「あそぶ」「つくる」「クローゼット」と、小さめの「ともだちにおしえる」。
- * 「つくる」「クローゼット」は、だれにでも出す。?studio=0 で隠した端末には出さない（onCreate・onCloset が渡されたときだけ出す）。
+ * ホーム画面: 大きな「あそぶ」「つくる」「クローゼット」「アルバム」と、小さめの「ともだちにおしえる」。
+ * 「つくる」「クローゼット」「アルバム」は、だれにでも出す。?studio=0 で隠した端末には出さない（onCreate・onCloset・onAlbum が渡されたときだけ出す）。
  * ゲームの最初の読み込みには入れず、ホーム画面を出す端末でだけ読み込む（QR コードの部品も一緒）。
  */
 import { useMemo, useState } from 'react';
@@ -15,12 +15,14 @@ export interface HomeScreenProps {
   onCreate?: () => void; // 無ければ、「つくる」を出さない
   onCloset?: () => void; // 無ければ、「クローゼット」を出さない
   closetDot?: boolean; // 新しい服がある・作っている途中
+  onAlbum?: () => void; // 無ければ、「アルバム」を出さない
+  albumDot?: boolean; // 新しいポーズの絵がある・作っている途中
   onGuideReset?: () => void; // 「つかいかた」: 操作ガイドを、また出す
 }
 
 type CopyState = 'copying' | 'copied' | 'failed';
 
-export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onGuideReset }: HomeScreenProps) {
+export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onAlbum, albumDot = false, onGuideReset }: HomeScreenProps) {
   const [guideAgain, setGuideAgain] = useState(false);
   const url = useMemo(() => shareUrl(window.location.origin, import.meta.env.BASE_URL), []);
   const [shareOpen, setShareOpen] = useState(false);
@@ -34,10 +36,11 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
     void copyText(url).then((ok) => setCopy(ok ? 'copied' : 'failed'));
   };
 
+  const buttons = 1 + [onCreate, onCloset, onAlbum].filter(Boolean).length;
   return (
     <div className="home-screen" data-testid="home-screen">
       <h1 className="home-title">きせかえ</h1>
-      <div className={`home-main-buttons${onCreate || onCloset ? ' many' : ''}`}>
+      <div className={`home-main-buttons${buttons >= 3 ? ' many' : ''}${buttons >= 4 ? ' four' : ''}`}>
         <button className="home-button home-play" onClick={onPlay} data-testid="home-play">
           あそぶ
         </button>
@@ -50,6 +53,12 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
           <button className="home-button home-closet" onClick={onCloset} data-testid="home-closet">
             クローゼット
             {closetDot && <span className="home-dot" data-testid="home-closet-dot" aria-label="あたらしい ふくが あります" />}
+          </button>
+        )}
+        {onAlbum && (
+          <button className="home-button home-album" onClick={onAlbum} data-testid="home-album">
+            アルバム
+            {albumDot && <span className="home-dot" data-testid="home-album-dot" aria-label="あたらしい しゃしんが あります" />}
           </button>
         )}
       </div>
