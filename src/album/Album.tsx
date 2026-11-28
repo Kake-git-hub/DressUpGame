@@ -1,13 +1,15 @@
 /**
- * アルバム: ポーズで作った絵の一覧と、大きく見る画面（ほぞん・けす）。子どもも使う画面なので、文は出さない。
+ * アルバム: ポーズで作った絵の一覧と、大きく見る画面（左右にスライドで次々に見る・ダウンロード・きょうゆう・けす）。子どもも使う画面なので、文は出さない。
  * 見るだけなら、つながっていなくてもよい（端末の控えから出す）。けすのは、サーバーが先。
+ * スライドは pointer events（指もマウスも同じ）。縦のスクロールは、touch-action: pan-y でブラウザに任せる。
  */
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { BackendError } from '../cloud/backend';
 import type { MyItem } from '../cloud/backend';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
-import { savePicture, toPng } from '../services/savePicture';
+import { canSharePicture, downloadPicture, savePicture, toPng } from '../services/savePicture';
 import { albumItems } from './albumView';
 
 export interface AlbumProps {
@@ -15,12 +17,17 @@ export interface AlbumProps {
   library: Library;
   onClose: () => void;
   onLibraryChanged: () => void | Promise<void>;
-  save?: (blob: Blob, fileName: string) => Promise<void>;
+  save?: (blob: Blob, fileName: string) => Promise<void>; // 「きょうゆう」（共有の窓）
+  download?: (blob: Blob, fileName: string) => void | Promise<void>; // 「ダウンロード」（共有の窓を通さない）
+  canShare?: boolean; // 共有の窓が使える端末か（無ければ、端末を見て決める）
 }
 
-const messageOf = (error: unknown) => (error instanceof Error && error.message ? error.message : 'うまくいきませんでした');
+// 裏側の文（日本語）だけ、そのまま出す。ブラウザなどの文は、見せない
+const messageOf = (error: unknown) => (error instanceof BackendError && error.message ? error.message : 'うまくいきませんでした');
 
-export function Album({ session, library, onClose, onLibraryChanged, save = savePicture }: AlbumProps) {
+const SETTLE_MS = 220; // はなしたあと、となりの絵がすべって入る時間
+
+export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare }: AlbumProps) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [items, setItems] = useState<MyItem[] | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set()); // この回の一覧で NEW を付ける絵
@@ -28,6 +35,15 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // スライド: dx = 絵の列の横の動き（px）。dragging = 指・マウスで動かしている間。settling = となりの絵がすべって入っている間
+  const [dx, setDx] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const [instant, setInstant] = useState(false); // 切り替えの 1 コマだけ、動きを付けない
+  const settling = useRef(false);
+  const drag = useRef<{ x: number; y: number; id: number } | null>(null);
+  const windowRef = useRef<HTMLDivElement>(null);
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
 
   // 開いたときに、つなぐ（まだなら）。開いている間は、進み具合をこまめに聞く
   useEffect(() => {
@@ -57,20 +73,90 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     for (const id of seen) session.markSeen(id);
   }, [pictures, state.newItemIds, session]);
 
-  const open = openId ? (pictures.find((item) => item.id === openId) ?? null) : null;
+  const index = openId ? pictures.findIndex((item) => item.id === openId) : -1;
+  const open = index >= 0 ? pictures[index] : null;
+  const prev = index > 0 ? pictures[index - 1] : null;
+  const next = index >= 0 ? (pictures[index + 1] ?? null) : null;
   const back = () => {
     setOpenId(null);
     setAsking(false);
     setError(null);
   };
 
-  const keep = async (item: MyItem) => {
+  const windowWidth = () => windowRef.current?.getBoundingClientRect().width || window.innerWidth;
+  // delta = +1 なら次、-1 なら前の絵へ、すべって入る（はしでは動かない。作業中・すべっている間は止まる）
+  const slide = useCallback(
+    (delta: 1 | -1) => {
+      const target = delta === 1 ? next : prev;
+      if (!target || busy || settling.current) return;
+      settling.current = true;
+      setDragging(false);
+      setDx(-delta * windowWidth());
+      timers.current.push(
+        window.setTimeout(() => {
+          setOpenId(target.id);
+          setAsking(false); // たずねている間に動いても、べつの絵を消さない
+          setError(null);
+          setInstant(true);
+          setDx(0);
+          settling.current = false;
+          timers.current.push(window.setTimeout(() => setInstant(false), 40));
+        }, SETTLE_MS),
+      );
+    },
+    [next, prev, busy],
+  );
+  // ← →（キーボード）
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowRight') slide(1);
+      else if (event.key === 'ArrowLeft') slide(-1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, slide]);
+
+  const clampDx = (value: number) => (value < 0 && !next ? 0 : value > 0 && !prev ? 0 : value);
+  const onDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (busy || settling.current || drag.current || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    drag.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      /* 取れなくても、動かせる */
+    }
+  };
+  const onMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = drag.current;
+    if (!start || start.id !== event.pointerId) return;
+    const moved = event.clientX - start.x;
+    if (!dragging && Math.abs(moved) < 4) return;
+    setDragging(true);
+    setDx(clampDx(moved));
+  };
+  const onUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = drag.current;
+    if (!start || start.id !== event.pointerId) return;
+    drag.current = null;
+    const moved = clampDx(event.clientX - start.x);
+    setDragging(false);
+    if (Math.abs(moved) > windowWidth() / 2) slide(moved < 0 ? 1 : -1);
+    else setDx(0); // 半分まで動かなければ、もどる
+  };
+  const onCancel = () => {
+    drag.current = null;
+    setDragging(false);
+    setDx(0);
+  };
+
+  const keep = async (item: MyItem, run: (blob: Blob, fileName: string) => void | Promise<void>) => {
     const picture = item.files[item.item.image.file];
     if (!picture || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await save(await toPng(picture), `dressup-pose-${Date.now()}.png`);
+      await run(await toPng(picture), `dressup-pose-${Date.now()}.png`);
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -87,7 +173,10 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
       await library.remove(item.id);
       setItems(await library.all());
       await onLibraryChanged();
-      back();
+      // 消したら、次の絵（無ければ前、1 枚も無ければ一覧）へ
+      setOpenId((next ?? prev)?.id ?? null);
+      setAsking(false);
+      setError(null);
     } catch (e) {
       setAsking(false);
       setError(messageOf(e));
@@ -132,9 +221,31 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
 
       {open && (
         <div className="album-big" data-testid="album-big">
-          <div className="album-big-picture" data-testid="album-big-image">
-            <BlobImage blob={open.files[open.item.image.file]} alt="" />
+          <p className="album-count" data-testid="album-count">
+            {index + 1} / {pictures.length}
+          </p>
+          <div className="album-big-picture" data-testid="album-big-image" data-item={open.id} ref={windowRef} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
+            <div className="album-track" data-testid="album-track" data-dragging={dragging ? 'true' : undefined} style={{ transform: `translateX(${dx}px)`, transition: dragging || instant ? 'none' : `transform ${SETTLE_MS}ms ease-out` }}>
+              {/* 前・いま・次の 3 枚を、同じ列に並べる（切り替わっても、絵は作り直さない） */}
+              {[prev, open, next].map((item, i) =>
+                item ? (
+                  <div className={`album-pane${i === 0 ? ' prev' : i === 2 ? ' next' : ''}`} key={item.id}>
+                    <BlobImage blob={item.files[item.item.image.file]} alt="" />
+                  </div>
+                ) : null,
+              )}
+            </div>
           </div>
+          {prev && (
+            <button type="button" className="album-arrow left" disabled={busy} onClick={() => slide(-1)} aria-label="まえ" data-testid="album-prev">
+              ‹
+            </button>
+          )}
+          {next && (
+            <button type="button" className="album-arrow right" disabled={busy} onClick={() => slide(1)} aria-label="つぎ" data-testid="album-next">
+              ›
+            </button>
+          )}
           {error && (
             <p className="album-error" data-testid="album-error">
               {error}
@@ -152,13 +263,18 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
               </>
             ) : (
               <>
-                <button type="button" className="primary" disabled={busy} onClick={() => void keep(open)} data-testid="album-save">
-                  ほぞん
+                <button type="button" className="primary" disabled={busy} onClick={() => void keep(open, download)} data-testid="album-download">
+                  ダウンロード
                 </button>
+                {(canShare ?? canSharePicture()) && (
+                  <button type="button" disabled={busy} onClick={() => void keep(open, save)} data-testid="album-save">
+                    きょうゆう
+                  </button>
+                )}
                 <button type="button" disabled={busy} onClick={() => setAsking(true)} data-testid="album-delete">
                   けす
                 </button>
-                <button type="button" onClick={back} data-testid="album-back">
+                <button type="button" disabled={busy} onClick={back} data-testid="album-back">
                   もどる
                 </button>
               </>

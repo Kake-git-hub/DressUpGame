@@ -65,12 +65,129 @@ test('カメラ → ピース → 頼む → 届く → アルバム → ほぞ�
   await page.getByTestId('reveal-album').click();
   await expect(page.getByTestId('album-item')).toHaveCount(1);
   await page.getByTestId('album-item').click();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('album-save').click()]);
+  await expect(page.getByTestId('album-download')).toHaveText('ダウンロード');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('album-download').click()]);
   expect(download.suggestedFilename()).toMatch(/^dressup-pose-\d+\.png$/);
+  expect(await savedWidth(download)).toBeGreaterThan(100); // PNG として、そのまま保存される
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 1');
+  await expect(page.getByTestId('album-prev')).toHaveCount(0);
+  await expect(page.getByTestId('album-next')).toHaveCount(0);
   await page.getByTestId('album-delete').click();
   await page.getByTestId('album-delete-yes').click();
   await expect(page.getByTestId('album-empty')).toBeVisible();
   expect((await fakeState(page))!.items.length).toBe(0);
+});
+
+// ポーズの絵を 1 枚作る（ゲームの画面から）。届いた演出を閉じるところまで
+async function makePose(page: Page, id: string) {
+  await page.getByTestId('screenshot-button').click();
+  await expect(page.getByTestId('pose-screen')).toBeVisible();
+  await choose(page, id);
+  await expect(page.getByTestId('pose-make')).toBeEnabled({ timeout: 30_000 });
+  await makeAndOk(page);
+  await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
+}
+const shownId = (page: Page) => page.getByTestId('album-big-image').getAttribute('data-item');
+
+test('アルバム: 2 枚あると、ボタン・キー・マウスのスライドで次々に見られる（何枚めか・はしでは進まない）。ダウンロードは、見ている絵', async ({ page }) => {
+  await toPose(page, { tickets: 3 });
+  await choose(page, 'peace');
+  await makeAndOk(page);
+  await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
+  await page.getByTestId('reveal-close').click();
+  await makePose(page, 'wave');
+  await page.getByTestId('reveal-album').click();
+  await expect(page.getByTestId('album-item')).toHaveCount(2);
+  await page.getByTestId('album-item').first().click();
+  const picture = page.getByTestId('album-big-image');
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
+  await expect(page.getByTestId('album-prev')).toHaveCount(0);
+  const first = await shownId(page);
+  // 縦のスクロールは、ブラウザに任せる
+  expect(await picture.evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-y');
+  // ボタン
+  await page.getByTestId('album-next').click();
+  await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
+  const second = await shownId(page);
+  expect(second).not.toBe(first);
+  await expect(page.getByTestId('album-next')).toHaveCount(0);
+  const [saved] = await Promise.all([page.waitForEvent('download'), page.getByTestId('album-download').click()]);
+  expect(saved.suggestedFilename()).toMatch(/^dressup-pose-\d+\.png$/);
+  await page.getByTestId('album-prev').click();
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
+  expect(await shownId(page)).toBe(first);
+  // キー
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
+  await page.keyboard.press('ArrowRight'); // はし
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
+  // マウスで、絵をつかんで左へ（半分より多く）→ 次の絵。少しだけなら、もどる。右へ → 前の絵
+  const box = (await picture.boundingBox())!;
+  const y = box.y + box.height / 2;
+  const drag = async (from: number, to: number) => {
+    await page.mouse.move(box.x + box.width * from, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * ((from + to) / 2), y, { steps: 4 });
+    await page.mouse.move(box.x + box.width * to, y, { steps: 4 });
+    await page.mouse.up();
+  };
+  await drag(0.55, 0.4); // 少し
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
+  await drag(0.85, 0.1);
+  await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
+  expect(await shownId(page)).toBe(second);
+  await drag(0.85, 0.1); // はしより先は無い
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
+  await drag(0.1, 0.85);
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
+  expect(await shownId(page)).toBe(first);
+  // 消すと、次の絵へ
+  await page.getByTestId('album-delete').click();
+  await page.getByTestId('album-delete-yes').click();
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 1');
+  expect(await shownId(page)).toBe(second);
+});
+
+test('アルバム: スマホで、指でなぞって次の絵へ（タッチ）。見ている途中は、絵が指に付いて動く', async ({ browser }) => {
+  const seen = [{ name: 'dressup_guide_seen', value: '["play","worn","adjust","studio"]' }, { name: 'dressup_install_hint', value: '{"closed":0,"done":true}' }];
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2, baseURL: 'http://localhost:4173', storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: seen }] } });
+  const page = await context.newPage();
+  await openHome(page, { tickets: 3 });
+  await page.getByTestId('home-play').click();
+  await gameReady(page);
+  // 画面が狭いので、タップで着る
+  await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
+  const red = (await page.locator('.palette-section img[alt="red"]').first().boundingBox())!;
+  await page.mouse.click(red.x + red.width / 2, red.y + red.height / 2);
+  await expect(page.locator('.palette-section img[alt="red"]').locator('xpath=..')).toContainText('✓');
+  await page.getByTestId('screenshot-button').click();
+  await expect(page.getByTestId('pose-screen')).toBeVisible();
+  await choose(page, 'peace');
+  await makeAndOk(page);
+  await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
+  await page.getByTestId('reveal-close').click();
+  await makePose(page, 'wave');
+  await page.getByTestId('reveal-album').click();
+  await page.getByTestId('album-item').first().click();
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
+  const box = (await page.getByTestId('album-big-image').boundingBox())!;
+  const y = Math.round(box.y + box.height / 2);
+  const cdp = await context.newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+  await touch('touchStart', 300);
+  await touch('touchMove', 250);
+  await touch('touchMove', 170);
+  // 途中: 絵の列が、指といっしょに左へ動いている
+  await expect.poll(async () => page.getByTestId('album-track').evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41)).toBeLessThan(-80);
+  await touch('touchMove', 40);
+  await touch('touchEnd');
+  await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
+  await context.close();
 });
 
 test('カメラ → そのまま: 確認なしで、いままでどおり PNG が保存される。画面は閉じる', async ({ page }) => {

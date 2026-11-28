@@ -101,21 +101,81 @@
   gap: 12px;
   padding: calc(var(--top-inset, 0px) + 12px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px);
   box-sizing: border-box;
-  background: rgba(40, 30, 50, 0.92);
+  background: rgba(40, 30, 50, 0.98);
 }
 .album-big-picture {
+  position: relative;
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
+  overflow: hidden;
+  touch-action: pan-y; /* 縦のスクロールはブラウザに、横の動きは、こちらで受ける */
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.album-big-picture:active {
+  cursor: grabbing;
+}
+.album-track {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.album-pane {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.album-big-picture img {
+.album-pane.prev {
+  transform: translateX(-100%);
+}
+.album-pane.next {
+  transform: translateX(100%);
+}
+.album-pane img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
   border-radius: 12px;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+/* 何枚めか（「2 / 5」）と、左右のボタン */
+.album-count {
+  margin: 0;
+  font-size: 15px;
+  font-weight: bold;
+  color: #fff;
+  opacity: 0.85;
+  letter-spacing: 0.08em;
+}
+.album-arrow {
+  position: absolute;
+  top: 50%;
+  width: 48px;
+  height: 64px;
+  margin-top: -48px;
+  padding: 0 0 6px;
+  font-size: 40px;
+  line-height: 1;
+  color: #fff;
+  background: rgba(40, 30, 50, 0.6); /* 白い絵の上でも見えるように、暗い地に白い字 */
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 14px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.album-arrow.left {
+  left: max(8px, env(safe-area-inset-left, 0px));
+}
+.album-arrow.right {
+  right: max(8px, env(safe-area-inset-right, 0px));
+}
+.album-arrow:disabled {
+  opacity: 0.35;
 }
 .album-error {
   margin: 0;

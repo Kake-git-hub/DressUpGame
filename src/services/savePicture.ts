@@ -1,22 +1,20 @@
 /**
- * 絵の保存: Web Share が使えれば共有（iOS / iPadOS Safari）、取り消しは何もしない、だめならダウンロード
+ * 絵の保存:
+ *   savePicture     = Web Share が使えれば共有（iOS / iPadOS Safari）、取り消しは何もしない、だめならダウンロード（ゲームの 📷「そのまま」）
+ *   downloadPicture = 共有の窓を通さず、そのままダウンロード（アルバムの「ダウンロード」）
+ *   canSharePicture = 共有の窓が使える端末か（アルバムの「きょうゆう」を出すか）
  */
-export async function savePicture(blob: Blob, fileName: string): Promise<void> {
-  if (navigator.share && navigator.canShare) {
-    const file = new File([blob], fileName, { type: blob.type || 'image/png' });
-    const shareData = { files: [file] };
-    if (navigator.canShare(shareData)) {
-      try {
-        await navigator.share(shareData);
-        return; // 共有成功
-      } catch (shareError) {
-        // ユーザーがキャンセルした場合は何もしない
-        if ((shareError as Error).name === 'AbortError') return;
-        // その他のエラーはダウンロードへ
-      }
-    }
+const sharable = (file: File) => typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
+
+export function canSharePicture(): boolean {
+  try {
+    return sharable(new File([new Blob()], 'a.png', { type: 'image/png' }));
+  } catch {
+    return false;
   }
-  // フォールバック: 従来のダウンロード方式
+}
+
+export function downloadPicture(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.download = fileName;
@@ -25,6 +23,22 @@ export async function savePicture(blob: Blob, fileName: string): Promise<void> {
   link.click();
   document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export async function savePicture(blob: Blob, fileName: string): Promise<void> {
+  const file = new File([blob], fileName, { type: blob.type || 'image/png' });
+  if (sharable(file)) {
+    try {
+      await navigator.share({ files: [file] });
+      return; // 共有成功
+    } catch (shareError) {
+      // ユーザーがキャンセルした場合は何もしない
+      if ((shareError as Error).name === 'AbortError') return;
+      // その他のエラーはダウンロードへ
+    }
+  }
+  // フォールバック: 従来のダウンロード方式
+  downloadPicture(blob, fileName);
 }
 
 // どんな形式の絵でも PNG にする（すでに PNG ならそのまま）
