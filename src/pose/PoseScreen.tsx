@@ -95,9 +95,8 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
     let picture: string | null;
     try {
       picture = await takePicture();
-    } catch (e) {
+    } catch {
       picture = null;
-      setError(messageOf(e));
     }
     if (!picture) {
       // 頼む前の失敗: 演出を閉じて、この画面にもどる（チケットは使っていない）

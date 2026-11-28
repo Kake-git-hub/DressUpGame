@@ -288,6 +288,15 @@ describe('アルバム: 次々に見る', () => {
     pointer('pointerup', 200);
   });
 
+  it('すべっている途中に「もどる」を押すと、一覧にもどったまま（あとから、次の絵が開き直さない）', async () => {
+    setup(three());
+    await openFirst();
+    fireEvent.click(screen.getByTestId('album-next'));
+    fireEvent.click(screen.getByTestId('album-back'));
+    await settle();
+    expect(screen.queryByTestId('album-big')).toBeNull();
+  });
+
   it('消すと、次の絵（無ければ前）へ。1 枚も無くなったら、一覧（絵が無い）へ', async () => {
     const { backend } = setup(three());
     vi.spyOn(backend, 'deleteMyItem').mockResolvedValue();

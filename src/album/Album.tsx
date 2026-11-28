@@ -84,6 +84,15 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const prev = index > 0 ? pictures[index - 1] : null;
   const next = index >= 0 ? (pictures[index + 1] ?? null) : null;
   const back = () => {
+    // すべっている途中でも、もどる（あとから、次の絵が開き直さないように、待ちを消す）
+    for (const id of timers.current) window.clearTimeout(id);
+    timers.current = [];
+    settling.current = false;
+    swiped.current = false;
+    drag.current = null;
+    setDragging(false);
+    setInstant(false);
+    setDx(0);
     setOpenId(null);
     setAsking(false);
     setError(null);
@@ -160,7 +169,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     if (far || flick) slide(moved < 0 ? 1 : -1);
     else setDx(0); // 足りなければ、もどる
   };
-  const onCancel = () => {
+  const onCancel = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (drag.current?.id !== event.pointerId) return; // べつの指の取り消しでは、止めない
     if (drag.current?.moved) timers.current.push(window.setTimeout(() => (swiped.current = false), 0));
     drag.current = null;
     setDragging(false);
@@ -286,15 +296,15 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
               </>
             ) : (
               <>
-                <button type="button" className="primary" disabled={busy} onClick={() => void keep(open, download)} data-testid="album-download">
+                <button type="button" className="primary" disabled={busy} onClick={() => !settling.current && void keep(open, download)} data-testid="album-download">
                   ダウンロード
                 </button>
                 {(canShare ?? canSharePicture()) && (
-                  <button type="button" disabled={busy} onClick={() => void keep(open, save)} data-testid="album-save">
+                  <button type="button" disabled={busy} onClick={() => !settling.current && void keep(open, save)} data-testid="album-save">
                     きょうゆう
                   </button>
                 )}
-                <button type="button" disabled={busy} onClick={() => setAsking(true)} data-testid="album-delete">
+                <button type="button" disabled={busy} onClick={() => !settling.current && setAsking(true)} data-testid="album-delete">
                   けす
                 </button>
                 <button type="button" disabled={busy} onClick={back} data-testid="album-back">
