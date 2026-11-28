@@ -20,6 +20,9 @@ import type { GuideStep } from './guide/Guide';
 import { resetGuides, shouldShowGuide } from './guide/guideStore';
 import type { GuideName } from './guide/guideStore';
 import { mergeMyItems, openLibrary } from './cloud/library';
+import { savePicture } from './services/savePicture';
+import { shrinkPicture } from './pose/picture';
+import { wearsClothes } from './pose/poses';
 import { bootsAtStart, markStudioUsed, readStudioMode, unlockByWord } from './appStudio/unlock';
 import { clearPayReturn, readPayReturn } from './appStudio/payReturn';
 import type { PayReturn } from './appStudio/payReturn';
@@ -114,6 +117,8 @@ const sessionAtStart = (): boolean => {
 };
 const StudioRoot = lazy(() => import('./appStudio'));
 const ClosetRoot = lazy(() => import('./closet'));
+// ポーズの画面（カメラのボタンを押したときに読み込む）
+const PoseRoot = lazy(() => import('./pose'));
 // 服が届いた演出（届いたときに読み込む）
 const RevealRoot = lazy(() => import('./reveal'));
 // ホーム画面（あそぶ・つくる・クローゼット・ともだちにおしえる）。だれにでも、開いたときに出る
@@ -270,6 +275,7 @@ function App() {
   // 服を作る画面・クローゼットを開いているか（どちらも、ホームから開き、閉じるとホームにもどる）
   const [studioOpen, setStudioOpen] = useState(payReturn !== null);
   const [closetOpen, setClosetOpen] = useState(false);
+  const [poseOpen, setPoseOpen] = useState(false);
   const closeStudio = useCallback(() => {
     setStudioOpen(false);
     setPayReturn(null);
@@ -633,38 +639,16 @@ function App() {
       // Data URL を Blob に変換
       const response = await fetch(dataUrl);
       const blob = await response.blob();
-      const fileName = `dressup-${Date.now()}.png`;
-
-      // Web Share API が使えるかチェック（iOS/iPadOS Safari対応）
-      if (navigator.share && navigator.canShare) {
-        const file = new File([blob], fileName, { type: 'image/png' });
-        const shareData = { files: [file] };
-
-        if (navigator.canShare(shareData)) {
-          try {
-            await navigator.share(shareData);
-            return; // 共有成功
-          } catch (shareError) {
-            // ユーザーがキャンセルした場合は何もしない
-            if ((shareError as Error).name === 'AbortError') {
-              return;
-            }
-            // その他のエラーはダウンロードへ
-          }
-        }
-      }
-
-      // フォールバック: 従来のダウンロード方式
-      const link = document.createElement('a');
-      link.download = fileName;
-      link.href = dataUrl;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      await savePicture(blob, `dressup-${Date.now()}.png`);
     } catch (error) {
       console.error('スクリーンショット保存エラー:', error);
     }
   }, []);
+
+  // ホームへもどる・調整を始めるときは、ポーズの画面を閉じる
+  useEffect(() => {
+    if (onHome || isAdjustingItem) setPoseOpen(false);
+  }, [onHome, isAdjustingItem]);
 
   // ドラッグ中プレビュー（再レンダリングなしで動かす）
   const dragPreviewRef = useRef<DragPreviewHandle>(null);
@@ -935,6 +919,35 @@ function App() {
     </Suspense>
   );
 
+  // ポーズの画面（遊ぶ画面のカメラのボタンから開く。開いただけ・「そのまま」では、つなぎ役を用意しない）
+  const poseLayer = poseOpen && STUDIO_MODE && currentDoll && (
+    <StudioBoundary onClose={() => setPoseOpen(false)}>
+      <Suspense fallback={null}>
+        <PoseRoot
+          session={session}
+          onNeedSession={() => {
+            markStudioUsed();
+            setSessionAsked(true);
+          }}
+          dollId={currentDoll.id}
+          dressed={wearsClothes(equippedItems.map((item) => item.type))}
+          askAdult={ASK_ADULT}
+          takePicture={async () => {
+            const dataUrl = await avatarCanvasRef.current?.takeScreenshot();
+            return dataUrl ? shrinkPicture(dataUrl) : null;
+          }}
+          onSaveAsIs={() => void handleScreenshot()}
+          onOpenStudio={() => {
+            setPoseOpen(false);
+            setOnHome(true);
+            setStudioOpen(true);
+          }}
+          onClose={() => setPoseOpen(false)}
+        />
+      </Suspense>
+    </StudioBoundary>
+  );
+
   // クローゼット（ホームから開く。ホームの上に重ねる）
   const closetLayer = closetOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setClosetOpen(false)}>
@@ -1049,7 +1062,7 @@ function App() {
 
   // ボタン（横では画面の右、縦では下のボタンの行に置く）
   const screenshotButton = currentDoll && (
-    <button className="screenshot-button" onClick={handleScreenshot} title="スクショ" data-testid="screenshot-button">
+    <button className="screenshot-button" onClick={STUDIO_MODE ? () => setPoseOpen(true) : handleScreenshot} title="スクショ" data-testid="screenshot-button">
       📷
     </button>
   );
@@ -1215,6 +1228,7 @@ function App() {
         ))}
 
       {revealLayer}
+      {poseLayer}
       {noticeLayer}
 
       {/* アイテムドラッグ中のプレビュー（サムネイル表示） */}

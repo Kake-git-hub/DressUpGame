@@ -1,0 +1,23 @@
+/* ポーズの画面: 「つくる」のタイルと同じ調子。スマホの縦（幅 320）でも、横にはみ出さない */
+.pose-panel {
+  align-self: flex-start;
+}
+.pose-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+.pose-tiles .studio-tile-emoji {
+  width: 64px;
+  height: 64px;
+  font-size: 34px;
+}
+.pose-text {
+  width: 100%;
+  box-sizing: border-box;
+}
+.pose-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
