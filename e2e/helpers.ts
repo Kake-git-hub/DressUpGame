@@ -1,6 +1,8 @@
 /**
  * E2E の共通の道具: 確認用の裏側（偽物 ?studio=fake）で開く・注文する・画素を読む
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
 
 export const APP = '/DressUpGame/?content=e2e-content/';
@@ -29,6 +31,7 @@ export interface FakeOptions {
   noTrade?: boolean;
   noFit?: boolean;
   noBackground?: boolean;
+  noPose?: boolean;
   shop?: { open?: boolean; packs?: string };
   paySlowMs?: number;
   payResult?: 'paid' | 'cancel' | 'slow';
@@ -128,7 +131,7 @@ export async function wear(page: Page, alt: string) {
 }
 // 偽物の裏側の中身（端末の保存）を読む
 export const fakeState = (page: Page) =>
-  page.evaluate(() => JSON.parse(localStorage.getItem('dressup_fake_backend') ?? 'null') as { user: { tickets: number }; jobs: { id: string; done: boolean }[]; items: { id: string; name: string }[]; seen: string[] } | null);
+  page.evaluate(() => JSON.parse(localStorage.getItem('dressup_fake_backend') ?? 'null') as { user: { tickets: number }; jobs: { id: string; done: boolean; pose?: { id: string; text?: string; size: [number, number] } }[]; items: { id: string; name: string }[]; seen: string[] } | null);
 
 // 服が届いた演出（クローゼットが開く）が出るのを待って、閉じる
 export async function dismissReveal(page: Page) {
@@ -136,3 +139,31 @@ export async function dismissReveal(page: Page) {
   await page.getByTestId('reveal-close').click();
   await expect(page.getByTestId('reveal')).toHaveCount(0);
 }
+
+// 「つくる」まわりのファイル（中身に、その印があるもの）。あとから読み込むファイルの名前は index-….js などで、名前では見分けられない
+export const studioFiles = (): string[] => {
+  const assets = path.resolve('dist/assets');
+  const marks = ['dressup_cloud_used', 'dressup_fake_backend', 'studio-make', 'closet-item', 'reveal-close', 'identitytoolkit'];
+  return fs.readdirSync(assets).filter((file) => file.endsWith('.js') && marks.some((mark) => fs.readFileSync(path.join(assets, file), 'utf8').includes(mark)));
+};
+// Firebase の部品（匿名のログインの宛先が入っているもの）
+export const firebaseFiles = (): string[] => {
+  const assets = path.resolve('dist/assets');
+  return fs.readdirSync(assets).filter((file) => file.endsWith('.js') && fs.readFileSync(path.join(assets, file), 'utf8').includes('identitytoolkit'));
+};
+// 外（Firebase・Google）へ出ていく通信は、全部止めて、数える
+export const watch = async (page: Page) => {
+  const scripts: string[] = [];
+  const outside: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'script') scripts.push(request.url().split('/').pop()!.split('?')[0]);
+  });
+  await page.route(
+    (url) => url.hostname !== 'localhost',
+    (route) => {
+      outside.push(route.request().url());
+      return route.abort();
+    },
+  );
+  return { scripts, outside };
+};

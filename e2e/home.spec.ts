@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
+import { firebaseFiles, studioFiles, watch } from './helpers';
 
 const APP = '/DressUpGame/?content=e2e-content/';
 const gameReady = (page: import('@playwright/test').Page) => expect(page.locator('.palette-section button', { hasText: 'トップス' })).toBeVisible({ timeout: 60_000 });
@@ -21,34 +22,6 @@ test('だれでも、開くとホーム。あそぶでゲーム、🏠 でもど
   await expect(page.getByTestId('home-screen')).toBeVisible();
 });
 
-// 「つくる」まわりのファイル（中身に、その印があるもの）。あとから読み込むファイルの名前は index-….js などで、名前では見分けられない
-const studioFiles = (): string[] => {
-  const assets = path.resolve('dist/assets');
-  const marks = ['dressup_cloud_used', 'dressup_fake_backend', 'studio-make', 'closet-item', 'reveal-close', 'identitytoolkit'];
-  return fs.readdirSync(assets).filter((file) => file.endsWith('.js') && marks.some((mark) => fs.readFileSync(path.join(assets, file), 'utf8').includes(mark)));
-};
-// Firebase の部品（匿名のログインの宛先が入っているもの）
-const firebaseFiles = (): string[] => {
-  const assets = path.resolve('dist/assets');
-  return fs.readdirSync(assets).filter((file) => file.endsWith('.js') && fs.readFileSync(path.join(assets, file), 'utf8').includes('identitytoolkit'));
-};
-// 外（Firebase・Google）へ出ていく通信は、全部止めて、数える
-const watch = async (page: import('@playwright/test').Page) => {
-  const scripts: string[] = [];
-  const outside: string[] = [];
-  page.on('request', (request) => {
-    if (request.resourceType() === 'script') scripts.push(request.url().split('/').pop()!.split('?')[0]);
-  });
-  await page.route(
-    (url) => url.hostname !== 'localhost',
-    (route) => {
-      outside.push(route.request().url());
-      return route.abort();
-    },
-  );
-  return { scripts, outside };
-};
-
 test('はじめての端末にも、つくる・クローゼットがある。あそぶだけなら、Firebase の部品も、つなぎ役も読み込まない（利用者も作らない）', async ({ page }) => {
   const { scripts, outside } = await watch(page);
   await page.goto(APP);
@@ -58,6 +31,8 @@ test('はじめての端末にも、つくる・クローゼットがある。�
   await expect(page.getByTestId('home-create')).toBeVisible();
   await expect(page.getByTestId('home-closet')).toBeVisible();
   await expect(page.getByTestId('home-closet-dot')).toHaveCount(0);
+  await expect(page.getByTestId('home-album')).toBeVisible();
+  await expect(page.getByTestId('home-album-dot')).toHaveCount(0);
   await page.getByTestId('home-play').click();
   await gameReady(page);
   // ゲームの画面には、「つくる」の入口は無い
@@ -84,6 +59,7 @@ test('はじめての端末にも、つくる・クローゼットがある。�
 for (const entry of [
   { name: 'つくる', button: 'home-create', screen: 'app-studio' },
   { name: 'クローゼット', button: 'home-closet', screen: 'closet' },
+  { name: 'アルバム', button: 'home-album', screen: 'album' },
 ]) {
   test(`はじめての端末で「${entry.name}」を開くと、そのとき、つなぎ役と Firebase を読み込む。次からは、起動のときに用意する`, async ({ page }) => {
     const { scripts } = await watch(page);
@@ -172,7 +148,7 @@ for (const size of [
   test(`はじめての端末で、ホームの題とボタンが全部、画面に収まり、重ならない（${size.name}）`, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height });
     await page.goto(APP);
-    const ids = ['home-play', 'home-create', 'home-closet', 'home-share', 'home-guide'];
+    const ids = ['home-play', 'home-create', 'home-closet', 'home-album', 'home-share', 'home-guide'];
     await expect(page.getByTestId('home-guide')).toBeVisible();
     const boxes = [(await page.locator('.home-title').boundingBox())!];
     for (const id of ids) boxes.push((await page.getByTestId(id).boundingBox())!);

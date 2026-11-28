@@ -205,10 +205,8 @@ test('写真: ダウンロードされる PNG が空でない', async ({ page })
   await dragItemToDoll(page, 'トップス', 'red');
   await expectPixel(page, DOLL_X, TOP_Y, RED);
 
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByTestId('screenshot-button').click(),
-  ]);
+  await page.getByTestId('screenshot-button').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('pose-asis').click()]);
   const file = await download.path();
   const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   expect(info.width).toBeGreaterThan(100);
