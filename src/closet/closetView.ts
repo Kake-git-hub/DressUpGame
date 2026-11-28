@@ -1,7 +1,7 @@
 /**
  * クローゼットの並び（純粋関数）: どのドール・どのカテゴリ・どの順番で出すか
  */
-import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, byClosetOrder, isBackgroundItem } from '../cloud/backend';
+import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, byClosetOrder, isBackgroundItem, isPoseItem } from '../cloud/backend';
 import type { MyItem } from '../cloud/backend';
 import type { ManifestCategory } from '../content/manifest';
 import type { DollData } from '../types';
@@ -25,7 +25,7 @@ export const OTHER_LABEL = 'そのほか';
  * ゲームに出ていないドール（公開をやめた、など）の服も、見て消せるように出す。
  */
 export function closetDolls(items: MyItem[], dolls: DollData[], currentDollId: string): ClosetDoll[] {
-  const owned = new Set(items.map((item) => item.dollId));
+  const owned = new Set(items.filter((item) => !isPoseItem(item)).map((item) => item.dollId));
   const usable = dolls.filter((doll) => owned.has(doll.id)).map((doll): ClosetDoll => ({ id: doll.id, name: doll.name, usable: true }));
   const known = new Set(dolls.map((doll) => doll.id));
   const gone = [...owned].filter((id) => !known.has(id)).sort().map((id): ClosetDoll => ({ id, name: UNUSABLE_DOLL_NAME, usable: false }));
@@ -35,7 +35,7 @@ export function closetDolls(items: MyItem[], dolls: DollData[], currentDollId: s
 // そのドールの服を、カテゴリごとに。カテゴリは、メニューの順。組の中は、ゲームのメニューと同じ順番。素材に無いカテゴリの服は、最後に「そのほか」。
 // 自分の背景は、服のあとに「はいけい」の組（「そのほか」の前）
 export function closetGroups(items: MyItem[], dollId: string, categories: ManifestCategory[]): ClosetGroup[] {
-  const mine = items.filter((item) => item.dollId === dollId).sort(byClosetOrder);
+  const mine = items.filter((item) => item.dollId === dollId && !isPoseItem(item)).sort(byClosetOrder);
   const groups = [...categories]
     .sort((a, b) => a.menuOrder - b.menuOrder)
     .map((category): ClosetGroup => ({ categoryId: category.id, label: category.label, items: mine.filter((item) => item.item.category === category.id) }))

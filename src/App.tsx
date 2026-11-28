@@ -924,6 +924,14 @@ function App() {
           setOnHome(true);
           setClosetOpen(true);
         }}
+        onOpenAlbum={() => {
+          closeReveal();
+          setStudioOpen(false);
+          setClosetOpen(false);
+          setPoseOpen(false);
+          setOnHome(true);
+          setAlbumOpen(true);
+        }}
         onClose={closeReveal}
       />
     </Suspense>

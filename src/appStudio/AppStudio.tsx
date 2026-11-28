@@ -9,7 +9,7 @@
  * 説明の文は置かない（絵とボタンだけで進める）。チケットの残りは、売っているときは、買う入口のリンクになる（v0.48.0）。
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, BackendError, SET_MAX, SET_MIN, THEME_MAX, ticketCost } from '../cloud/backend';
+import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, BackendError, POSE_CATEGORY, POSE_LABEL, SET_MAX, SET_MIN, THEME_MAX, ticketCost } from '../cloud/backend';
 import type { StudioTarget } from '../cloud/backend';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
@@ -212,7 +212,7 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
   const goNext = () => setStep((now) => steps[Math.min(steps.length - 1, steps.indexOf(now) + 1)] ?? now);
   const goBack = () => setStep((now) => steps[Math.max(0, steps.indexOf(now) - 1)] ?? now);
 
-  const labelOf = (forDoll: string, id: string) => (id === BG ? BACKGROUND_LABEL : (categoriesByDoll[forDoll]?.find((c) => c.id === id)?.label ?? id));
+  const labelOf = (forDoll: string, id: string) => (id === BG ? BACKGROUND_LABEL : id === POSE_CATEGORY ? POSE_LABEL : (categoriesByDoll[forDoll]?.find((c) => c.id === id)?.label ?? id));
   const make = async () => {
     if (blocked || phase || !doll) return;
     const style = STYLE_PRESETS.find((s) => s.id === styleId)?.label ?? '';

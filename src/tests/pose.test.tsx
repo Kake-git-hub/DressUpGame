@@ -3,9 +3,17 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BackendError } from '../cloud/backend';
+import { BackendError, POSE_CATEGORY } from '../cloud/backend';
+import type { MyItem, StudioJob } from '../cloud/backend';
 import { createFakeBackend } from '../cloud/fakeBackend';
+import { mergeMyItems } from '../cloud/library';
 import { createSession } from '../cloud/session';
+import { closetDolls, closetGroups } from '../closet/closetView';
+import type { LoadedContent } from '../content/loadContent';
+import type { ManifestCategory } from '../content/manifest';
+import { Reveal } from '../reveal/Reveal';
+import { revealView } from '../reveal/revealView';
+import type { DollData } from '../types';
 import { fitInside } from '../pose/picture';
 import { wearsClothes } from '../pose/poses';
 import PoseScreen from '../pose';
@@ -185,5 +193,64 @@ describe('ポーズの画面', () => {
     await waitFor(() => expect(screen.getByTestId('pose-login').textContent).toBe('Google で ログイン'));
     fireEvent.click(screen.getByTestId('pose-login'));
     expect(props.onOpenStudio).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ここから: 届いた演出の分かれ道と、ポーズの絵をほかの一覧に出さない（背景の組と同じ作り）
+const doll = (id: string, name: string): DollData => ({ id, name, bodyImageUrl: `${id}.webp`, canvasW: 1024, canvasH: 1024, box: { x: 300, y: 50, w: 400, h: 900 } }) as DollData;
+const category = (id: string, menuOrder: number): ManifestCategory => ({ id, label: id, layer: menuOrder, menuOrder, overlap: false, movable: false });
+const dolls = [doll('girl', 'おんなのこ'), doll('boy', 'おとこのこ')];
+const categoriesByDoll = { girl: [category('ドレス', 2), category('トップス', 1)], boy: [category('ズボン', 1), category('くつ', 2)] };
+const blob = (text: string) => new Blob([text], { type: 'image/png' });
+const myItem = (id: string, dollId: string, categoryId: string, order = 1): MyItem => ({
+  id,
+  dollId,
+  item: { id, name: `なまえ ${id}`, category: categoryId, image: { file: 'image', canvasW: 1024, canvasH: 1024, box: { x: 0, y: 0, w: 1024, h: 1024 } }, thumb: 'thumb' },
+  files: { image: blob(`image-${id}`), thumb: blob(`thumb-${id}`) },
+  createdAt: order,
+  hue: 0,
+  order,
+  updatedAt: order,
+  notes: [],
+});
+const job = (status: 'kept' | 'failed'): StudioJob => ({ id: 'j1', dollId: 'girl', done: true, tickets: status === 'kept' ? 1 : 0, createdAt: 1, candidates: [{ index: 0, name: 'ピース', categoryId: POSE_CATEGORY, status, notes: [], ...(status === 'kept' ? { itemId: 'my:p' } : {}) }] }) as StudioJob;
+const poseView = () => revealView(job('kept'), [myItem('my:p', 'girl', POSE_CATEGORY)], dolls, categoriesByDoll);
+
+describe('届いた演出: ポーズの分かれ道', () => {
+  it('届いたのがポーズの絵なら pose: true（背景ではない）。できなかったときの名前は「しゃしん」', () => {
+    const view = poseView();
+    expect([view.kind, view.pose, view.background, view.items.length]).toEqual(['arrived', true, false, 1]);
+    const failed = revealView(job('failed'), [], dolls, categoriesByDoll);
+    expect([failed.kind, failed.failed[0].label]).toEqual(['failed-only', 'しゃしん']);
+  });
+  it('絵だけを見せる。文は「あたらしい しゃしんが とどいたよ！」、ボタンは「アルバムで みる」と「とじる」だけ', () => {
+    const onOpenAlbum = vi.fn();
+    render(<Reveal view={poseView()} canTryOn onTryOn={() => undefined} onOpenCloset={() => undefined} onOpenAlbum={onOpenAlbum} onClose={() => undefined} />);
+    expect(screen.getByRole('heading').textContent).toContain('あたらしい しゃしんが とどいたよ！');
+    expect(screen.getByTestId('reveal-album').textContent).toBe('アルバムで みる');
+    expect([screen.queryByTestId('reveal-try'), screen.queryByTestId('reveal-closet')]).toEqual([null, null]);
+    expect(screen.getByTestId('reveal-stage').querySelector('img[src="girl.webp"]')).toBeNull();
+    fireEvent.click(screen.getByTestId('reveal-album'));
+    expect(onOpenAlbum).toHaveBeenCalledTimes(1);
+  });
+  it('服の届いた演出は変わらない（reveal-try・reveal-closet が出て、reveal-album は無い）', () => {
+    const view = revealView({ ...job('kept'), candidates: [{ index: 0, name: 'ふく', categoryId: 'トップス', status: 'kept', notes: [], itemId: 'my:t' }] } as StudioJob, [myItem('my:t', 'girl', 'トップス')], dolls, categoriesByDoll);
+    render(<Reveal view={view} canTryOn onTryOn={() => undefined} onOpenCloset={() => undefined} onOpenAlbum={() => undefined} onClose={() => undefined} />);
+    expect(screen.getByRole('heading').textContent).toContain('あたらしい ふくが とどいたよ！');
+    expect([!!screen.queryByTestId('reveal-try'), !!screen.queryByTestId('reveal-closet'), screen.queryByTestId('reveal-album')]).toEqual([true, true, null]);
+  });
+});
+
+describe('ポーズの絵は、ほかの一覧に出ない', () => {
+  const content: LoadedContent = { dolls, clothing: [], backgrounds: [], categories: categoriesByDoll };
+  it('ゲームのメニュー・背景の一覧に入らない', async () => {
+    const merged = await mergeMyItems(content, [myItem('my:p', 'girl', POSE_CATEGORY), myItem('my:t', 'girl', 'トップス')], async ({ thumb }) => thumb);
+    expect(merged.clothing.filter((c) => c.id.startsWith('my:')).map((c) => c.id)).toEqual(['my:t']);
+    expect(merged.backgrounds.some((b) => b.id === 'my:p')).toBe(false);
+  });
+  it('クローゼット・こうかんの「えらぶ」の組に出ない（「そのほか」にも出ない）。ポーズの絵しか無いドールは、並ばない', () => {
+    const items = [myItem('my:p', 'girl', POSE_CATEGORY), myItem('my:t', 'girl', 'トップス'), myItem('my:q', 'boy', POSE_CATEGORY)];
+    expect(closetGroups(items, 'girl', categoriesByDoll.girl).map((g) => g.label)).toEqual(['トップス']);
+    expect(closetDolls(items, dolls, 'girl').map((d) => d.id)).toEqual(['girl']);
   });
 });

@@ -21,9 +21,9 @@ const item = (id: string): MyItem => ({
   updatedAt: 1,
   notes: [],
 });
-const view = (change: Partial<RevealView> = {}): RevealView => ({ kind: 'arrived', items: [item('my:a')], failed: [], warnings: [], missing: 0, doll, title: 'なみのふく', background: false, ...change });
+const view = (change: Partial<RevealView> = {}): RevealView => ({ kind: 'arrived', items: [item('my:a')], failed: [], warnings: [], missing: 0, doll, title: 'なみのふく', background: false, pose: false, ...change });
 function open(v: RevealView, props: { canTryOn?: boolean } = {}) {
-  const handlers = { onTryOn: vi.fn(), onOpenCloset: vi.fn(), onClose: vi.fn() };
+  const handlers = { onTryOn: vi.fn(), onOpenCloset: vi.fn(), onOpenAlbum: vi.fn(), onClose: vi.fn() };
   render(<Reveal view={v} canTryOn={props.canTryOn ?? true} {...handlers} />);
   return handlers;
 }

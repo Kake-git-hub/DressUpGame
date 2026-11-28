@@ -12,7 +12,7 @@ import type { LoadedContent } from '../content/loadContent';
 import type { ManifestImage } from '../content/manifest';
 import { isDarkImage, recolor } from '../pipeline/recolor';
 import type { BackgroundData, ClothingItemData } from '../types';
-import { byClosetOrder, isBackgroundItem } from './backend';
+import { byClosetOrder, isBackgroundItem, isPoseItem } from './backend';
 import type { MyItem } from './backend';
 
 const DATABASE = 'dressup-library';
@@ -172,6 +172,8 @@ export async function mergeMyItems(content: LoadedContent, items: MyItem[], tint
   for (const mine of ordered) {
     // 控えが 1 件壊れていても（中身が欠けているなど）、ほかの服は出す
     try {
+      // ポーズの絵は、アルバムだけに出す（メニューにも背景にも入れない）
+      if (isPoseItem(mine)) continue;
       if (isBackgroundItem(mine)) {
         // 自分の背景: そのドールがゲームに出ていて、絵がそろっているときだけ
         const names = [mine.item.image.file, mine.item.thumb];

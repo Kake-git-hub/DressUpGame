@@ -327,7 +327,7 @@ describe('届いた演出: 背景', () => {
   it('背景の演出: 「あたらしい はいけいが とどいたよ！」。ドールは重ねない。使えるなら「つかってみる」', () => {
     const view = revealView(job(candidate(BACKGROUND_CATEGORY, 'kept', 'my:bg1')), [myItem('my:bg1', 'girl', BACKGROUND_CATEGORY)], dolls, categoriesByDoll);
     const onTryOn = vi.fn();
-    render(<Reveal view={view} canTryOn onTryOn={onTryOn} onOpenCloset={() => undefined} onClose={() => undefined} />);
+    render(<Reveal view={view} canTryOn onTryOn={onTryOn} onOpenCloset={() => undefined} onOpenAlbum={() => undefined} onClose={() => undefined} />);
     expect(screen.getByTestId('reveal').textContent).toContain('あたらしい はいけいが とどいたよ！');
     expect(screen.getByTestId('reveal-stage').querySelector('img[src="girl.webp"]')).toBeNull();
     expect(screen.getByTestId('reveal-try').textContent).toBe('つかってみる');

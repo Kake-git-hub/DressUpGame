@@ -14,12 +14,13 @@ export interface RevealProps {
   canTryOn: boolean;
   onTryOn: () => void;
   onOpenCloset: () => void;
+  onOpenAlbum: () => void; // ポーズの絵が届いたとき: アルバムを開く
   onClose: () => void;
 }
 
 const stageSize = () => Math.max(150, Math.min(300, Math.floor(Math.min(window.innerWidth * 0.56, window.innerHeight * 0.4))));
 
-export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onClose }: RevealProps) {
+export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum, onClose }: RevealProps) {
   const layers = useItemLayers(view.items);
   const arrived = view.kind === 'arrived';
   useEffect(() => {
@@ -33,14 +34,14 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onClose }: 
         {arrived ? (
           <>
             <h2 className="reveal-title">
-              <span aria-hidden="true">✨</span> {view.background ? 'あたらしい はいけいが とどいたよ！' : 'あたらしい ふくが とどいたよ！'} <span aria-hidden="true">✨</span>
+              <span aria-hidden="true">✨</span> {view.pose ? 'あたらしい しゃしんが とどいたよ！' : view.background ? 'あたらしい はいけいが とどいたよ！' : 'あたらしい ふくが とどいたよ！'} <span aria-hidden="true">✨</span>
             </h2>
             <div className="reveal-scene">
               <div className="reveal-closet" style={{ width: size + 32 }}>
                 <div className="reveal-light" aria-hidden="true" />
                 <div className="reveal-inside">
-                  {/* 背景は、ドールに着せずに、絵だけを見せる */}
-                  <Stage doll={view.background ? null : view.doll} layers={layers} size={size} testId="reveal-stage" />
+                  {/* 背景・ポーズの絵は、ドールに着せずに、絵だけを見せる */}
+                  <Stage doll={view.background || view.pose ? null : view.doll} layers={layers} size={size} testId="reveal-stage" />
                 </div>
                 <div className="reveal-door left" aria-hidden="true" />
                 <div className="reveal-door right" aria-hidden="true" />
@@ -82,14 +83,19 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onClose }: 
         )}
 
         <div className="reveal-buttons">
-          {arrived && canTryOn && (
+          {arrived && !view.pose && canTryOn && (
             <button type="button" className="primary" onClick={onTryOn} data-testid="reveal-try">
               {view.background ? 'つかってみる' : 'きせてみる'}
             </button>
           )}
-          {arrived && (
+          {arrived && !view.pose && (
             <button type="button" onClick={onOpenCloset} data-testid="reveal-closet">
               クローゼットをみる
+            </button>
+          )}
+          {arrived && view.pose && (
+            <button type="button" className="primary" onClick={onOpenAlbum} data-testid="reveal-album">
+              アルバムで みる
             </button>
           )}
           <button type="button" onClick={onClose} data-testid="reveal-close">
