@@ -133,17 +133,24 @@ const shown = () => screen.getByTestId('album-big-image').getAttribute('data-ite
 const openFirst = async () => fireEvent.click((await screen.findAllByTestId('album-item'))[0]);
 // jsdom は大きさを持たないので、絵の窓の幅を 400 にする
 const widen = () => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 0, left: 0, top: 0, right: 400, bottom: 300, width: 400, height: 300, toJSON: () => ({}) });
-const pointer = (type: string, clientX: number) => {
+// 時刻は Date だけ止めて、動かす（すばやくはじいたか、を決めるのに使う）
+const at = (ms: number) => vi.setSystemTime(ms);
+const pointer = (type: string, clientX: number, target?: Element) => {
   const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 100, button: 0 });
   Object.assign(event, { pointerId: 1, pointerType: 'touch', isPrimary: true });
-  fireEvent(screen.getByTestId('album-big-image'), event);
+  fireEvent(target ?? screen.getByTestId('album-big-image'), event);
 };
-const swipe = (from: number, to: number) => {
-  pointer('pointerdown', from);
-  pointer('pointermove', (from + to) / 2);
-  pointer('pointermove', to);
-  pointer('pointerup', to);
+// from → to へ、ms ミリ秒かけてなぞる（target = 始めた所。無ければ絵）
+const swipe = (from: number, to: number, ms = 600, target?: Element) => {
+  at(1000);
+  pointer('pointerdown', from, target);
+  at(1000 + ms / 2);
+  pointer('pointermove', (from + to) / 2, target);
+  at(1000 + ms);
+  pointer('pointermove', to, target);
+  pointer('pointerup', to, target);
 };
+const settle = () => new Promise((r) => setTimeout(r, 400));
 
 describe('アルバム: ダウンロードと、きょうゆう', () => {
   it('「ダウンロード」: 共有の窓を通さず、PNG をそのまま端末へ。名前は dressup-pose-時刻.png', async () => {
@@ -181,6 +188,9 @@ describe('アルバム: ダウンロードと、きょうゆう', () => {
 });
 
 describe('アルバム: 次々に見る', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+
   it('「2 / 3」のように何枚めかが出る。順番は一覧と同じ（新しい順）。ボタンで進む・もどる。はしでは、ボタンが出ない', async () => {
     setup(three());
     await openFirst();
@@ -210,21 +220,61 @@ describe('アルバム: 次々に見る', () => {
     expect(shown()).toBe('my:a');
   });
 
-  it('スライド: 左へ半分より多く動かしてはなすと次の絵。右へなら前の絵。少なければ、もどる。はしでは、それ以上進まない', async () => {
+  it('スライド: 幅の 2 割より多く、ゆっくりなぞると進む。左へ = 次の絵、右へ = 前の絵。2 割に足りなければ、もどる。はしでは、それ以上進まない', async () => {
+    setup(three());
+    widen(); // 幅 400（2 割 = 80px）
+    await openFirst();
+    swipe(300, 240, 1000); // 60px（1 割 5 分）・ゆっくり: もどる
+    await settle();
+    expect(shown()).toBe('my:c');
+    swipe(300, 220, 1000); // 80px ちょうどは、まだ（より多く、が決まり）
+    await settle();
+    expect(shown()).toBe('my:c');
+    swipe(300, 200, 1000); // 100px（2 割 5 分）・ゆっくり: 進む
+    await waitFor(() => expect(shown()).toBe('my:b'), { timeout: 2000 });
+    expect(screen.getByTestId('album-count').textContent).toBe('2 / 3');
+    swipe(100, 300, 1000); // 右へ
+    await waitFor(() => expect(shown()).toBe('my:c'), { timeout: 2000 });
+    swipe(100, 380, 200); // 先頭より前は無い
+    await settle();
+    expect(shown()).toBe('my:c');
+  });
+
+  it('すばやくはじく（0.3 秒より短く、30px より多く）と、2 割に足りなくても進む。ゆっくり 1 割は、もどる。短すぎる・遅すぎるはじきは、もどる', async () => {
     setup(three());
     widen();
     await openFirst();
-    swipe(100, 50); // 少ない（もどる）
-    await new Promise((r) => setTimeout(r, 400));
+    swipe(300, 240, 700); // 60px だが、ゆっくり
+    await settle();
     expect(shown()).toBe('my:c');
-    swipe(380, 100); // 半分より多く、左へ
+    swipe(300, 285, 100); // 15px: すばやいが、短い
+    await settle();
+    expect(shown()).toBe('my:c');
+    swipe(300, 262, 350); // 38px: 長いが、0.3 秒より遅い
+    await settle();
+    expect(shown()).toBe('my:c');
+    swipe(300, 260, 100); // 40px・0.1 秒: はじいた
     await waitFor(() => expect(shown()).toBe('my:b'), { timeout: 2000 });
-    expect(screen.getByTestId('album-count').textContent).toBe('2 / 3');
-    swipe(20, 380); // 右へ
+    swipe(260, 300, 100); // 右へはじく: 前の絵
     await waitFor(() => expect(shown()).toBe('my:c'), { timeout: 2000 });
-    swipe(20, 380); // 先頭より前は無い
-    await new Promise((r) => setTimeout(r, 400));
-    expect(shown()).toBe('my:c');
+  });
+
+  it('「‹」「›」の上から始めても、8px より多く動けばスライド（ボタンは押したことにならない）。8px より少なければ、ボタンを押したことになる', async () => {
+    setup(three());
+    widen();
+    await openFirst();
+    const arrow = screen.getByTestId('album-next');
+    swipe(380, 200, 400, arrow); // ボタンの上から、左へ 180px
+    fireEvent.click(arrow); // なぞったあとすぐに来るクリックは、無かったことにする
+    await waitFor(() => expect(shown()).toBe('my:b'), { timeout: 2000 });
+    await settle();
+    expect(shown()).toBe('my:b');
+    // 3px: ただの押す
+    swipe(380, 377, 100, screen.getByTestId('album-next'));
+    await settle();
+    expect(shown()).toBe('my:b'); // なぞりではない
+    fireEvent.click(screen.getByTestId('album-next'));
+    await waitFor(() => expect(shown()).toBe('my:a'), { timeout: 2000 });
   });
 
   it('スライドの途中は、絵が指に付いて動く（絵の列が横に動く）。はなして決まる前に、次の絵は変わらない', async () => {
@@ -278,8 +328,8 @@ describe('アルバム: 次々に見る', () => {
     await waitFor(() => expect(screen.getByTestId('album-delete-no')).toBeDisabled());
     fireEvent.click(screen.getByTestId('album-next'));
     fireEvent.keyDown(window, { key: 'ArrowRight' });
-    swipe(380, 50);
-    await new Promise((r) => setTimeout(r, 400));
+    swipe(380, 50, 100);
+    await settle();
     expect(shown()).toBe('my:c');
     finish();
     await waitFor(() => expect(shown()).toBe('my:b'));

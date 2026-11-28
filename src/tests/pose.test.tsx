@@ -74,6 +74,10 @@ describe('ポーズの画面', () => {
     expect(screenEl.classList.contains('studio-screen')).toBe(true);
     expect(screenEl.querySelector('.studio-header h2')!.textContent).toBe('📷 しゃしん');
     expect(screenEl.querySelectorAll('.studio-tiles .studio-tile').length).toBe(11);
+    // 「つくる」の段と同じ入れ物（studio-wizard）の中に、タイルと、下の段（studio-nav）のボタン
+    const wizard = screenEl.querySelector('.studio-panel > section.studio-wizard')!;
+    expect(wizard.querySelector('.studio-tiles')).toBeTruthy();
+    expect(wizard.querySelector('.studio-nav [data-testid="pose-make"].pose-make')).toBeTruthy();
     fireEvent.click(tile('peace'));
     await waitFor(() => expect(screen.getByTestId('pose-tickets')).toBeTruthy());
     expect(screenEl.querySelector('.studio-header')!.contains(screen.getByTestId('pose-tickets'))).toBe(true);

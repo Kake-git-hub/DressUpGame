@@ -522,7 +522,8 @@
   font-size: 16px;
   border-radius: 999px;
 }
-.studio-panel button.studio-make {
+.studio-panel button.studio-make,
+.studio-panel button.pose-make /* 写真（ポーズ）の「🎫 1 つくる」も、同じ色 */ {
   font-size: 18px;
   background: linear-gradient(135deg, #ff7fb8, #9b5de5);
   border: none;

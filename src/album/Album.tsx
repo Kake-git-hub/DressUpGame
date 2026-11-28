@@ -26,6 +26,11 @@ export interface AlbumProps {
 const messageOf = (error: unknown) => (error instanceof BackendError && error.message ? error.message : 'うまくいきませんでした');
 
 const SETTLE_MS = 220; // はなしたあと、となりの絵がすべって入る時間
+// スライドの決まり: これより少ない動きは「押した」（ボタンの上から始めたときの見分け）。幅の 2 割より多く動かすか、すばやくはじいたら進む
+const TAP_PX = 8;
+const COMMIT_RATIO = 0.2;
+const FLICK_MS = 300;
+const FLICK_PX = 30;
 
 export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare }: AlbumProps) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
@@ -40,7 +45,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const [dragging, setDragging] = useState(false);
   const [instant, setInstant] = useState(false); // 切り替えの 1 コマだけ、動きを付けない
   const settling = useRef(false);
-  const drag = useRef<{ x: number; y: number; id: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; id: number; at: number; moved: boolean } | null>(null);
+  const swiped = useRef(false); // なぞったあとに来るクリックは、無かったことにする
   const windowRef = useRef<HTMLDivElement>(null);
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
@@ -118,36 +124,53 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   }, [open, slide]);
 
   const clampDx = (value: number) => (value < 0 && !next ? 0 : value > 0 && !prev ? 0 : value);
+  // 絵の上、または「‹」「›」の上から始めたときだけ、スライドの候補にする（下のボタンの列は、対象外）
   const onDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (busy || settling.current || drag.current || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    drag.current = { x: event.clientX, y: event.clientY, id: event.pointerId };
-    try {
-      event.currentTarget.setPointerCapture?.(event.pointerId);
-    } catch {
-      /* 取れなくても、動かせる */
-    }
+    if (!(event.target as Element).closest('.album-big-picture, .album-arrow')) return;
+    drag.current = { x: event.clientX, y: event.clientY, id: event.pointerId, at: Date.now(), moved: false };
   };
   const onMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const start = drag.current;
     if (!start || start.id !== event.pointerId) return;
     const moved = event.clientX - start.x;
-    if (!dragging && Math.abs(moved) < 4) return;
-    setDragging(true);
+    if (!start.moved) {
+      if (Math.abs(moved) < TAP_PX) return; // まだ、押しただけかもしれない
+      start.moved = true;
+      swiped.current = true;
+      setDragging(true);
+      try {
+        event.currentTarget.setPointerCapture?.(event.pointerId); // 絵の外に出ても、追いかける
+      } catch {
+        /* 取れなくても、動かせる */
+      }
+    }
     setDx(clampDx(moved));
   };
   const onUp = (event: React.PointerEvent<HTMLDivElement>) => {
     const start = drag.current;
     if (!start || start.id !== event.pointerId) return;
     drag.current = null;
+    if (!start.moved) return; // 押しただけ（ボタンなら、そのままクリックになる）
+    timers.current.push(window.setTimeout(() => (swiped.current = false), 0));
     const moved = clampDx(event.clientX - start.x);
     setDragging(false);
-    if (Math.abs(moved) > windowWidth() / 2) slide(moved < 0 ? 1 : -1);
-    else setDx(0); // 半分まで動かなければ、もどる
+    const far = Math.abs(moved) > windowWidth() * COMMIT_RATIO;
+    const flick = Date.now() - start.at < FLICK_MS && Math.abs(moved) > FLICK_PX;
+    if (far || flick) slide(moved < 0 ? 1 : -1);
+    else setDx(0); // 足りなければ、もどる
   };
   const onCancel = () => {
+    if (drag.current?.moved) timers.current.push(window.setTimeout(() => (swiped.current = false), 0));
     drag.current = null;
     setDragging(false);
     setDx(0);
+  };
+  const onClickCapture = (event: React.MouseEvent) => {
+    if (!swiped.current) return;
+    swiped.current = false;
+    event.stopPropagation();
+    event.preventDefault();
   };
 
   const keep = async (item: MyItem, run: (blob: Blob, fileName: string) => void | Promise<void>) => {
@@ -220,11 +243,11 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
       </div>
 
       {open && (
-        <div className="album-big" data-testid="album-big">
+        <div className="album-big" data-testid="album-big" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onClickCapture={onClickCapture}>
           <p className="album-count" data-testid="album-count">
             {index + 1} / {pictures.length}
           </p>
-          <div className="album-big-picture" data-testid="album-big-image" data-item={open.id} ref={windowRef} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
+          <div className="album-big-picture" data-testid="album-big-image" data-item={open.id} ref={windowRef}>
             <div className="album-track" data-testid="album-track" data-dragging={dragging ? 'true' : undefined} style={{ transform: `translateX(${dx}px)`, transition: dragging || instant ? 'none' : `transform ${SETTLE_MS}ms ease-out` }}>
               {/* 前・いま・次の 3 枚を、同じ列に並べる（切り替わっても、絵は作り直さない） */}
               {[prev, open, next].map((item, i) =>

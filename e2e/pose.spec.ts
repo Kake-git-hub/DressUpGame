@@ -127,17 +127,23 @@ test('アルバム: 2 枚あると、ボタン・キー・マウスのスライ�
   // マウスで、絵をつかんで左へ（半分より多く）→ 次の絵。少しだけなら、もどる。右へ → 前の絵
   const box = (await picture.boundingBox())!;
   const y = box.y + box.height / 2;
-  const drag = async (from: number, to: number) => {
-    await page.mouse.move(box.x + box.width * from, y);
+  const dragFrom = async (fromX: number, toX: number, holdMs = 0) => {
+    await page.mouse.move(fromX, y);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width * ((from + to) / 2), y, { steps: 4 });
-    await page.mouse.move(box.x + box.width * to, y, { steps: 4 });
+    await page.mouse.move((fromX + toX) / 2, y, { steps: 2 });
+    await page.mouse.move(toX, y, { steps: 2 });
+    if (holdMs) await page.waitForTimeout(holdMs);
     await page.mouse.up();
   };
-  await drag(0.55, 0.4); // 少し
+  const drag = (from: number, to: number, holdMs = 0) => dragFrom(box.x + box.width * from, box.x + box.width * to, holdMs);
+  // 決まり: 幅の 2 割より多く動かすか、すばやくはじく（0.3 秒より短く 30px より多く）と進む。そうでなければ、もどる
+  await drag(0.55, 0.45, 450); // ゆっくり 1 割: もどる
   await page.waitForTimeout(500);
   await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
-  await drag(0.85, 0.1);
+  await drag(0.8, 0.62, 450); // ゆっくり 18%: まだ
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
+  await drag(0.55, 0.42); // すばやく 13%: はじいたので、進む
   await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
   expect(await shownId(page)).toBe(second);
   await drag(0.85, 0.1); // はしより先は無い
@@ -146,6 +152,34 @@ test('アルバム: 2 枚あると、ボタン・キー・マウスのスライ�
   await drag(0.1, 0.85);
   await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
   expect(await shownId(page)).toBe(first);
+  await drag(0.3, 0.05, 450); // ゆっくり 25%: 進む
+  await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
+  await drag(0.4, 0.7);
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
+  // 「›」の上から始めても、なぞればスライド（押したことにはならない）。ちょっと動いただけなら、押したことになる
+  const arrow = (await page.getByTestId('album-next').boundingBox())!;
+  const ax = arrow.x + arrow.width / 2;
+  const ay = arrow.y + arrow.height / 2;
+  await page.mouse.move(ax, ay);
+  await page.mouse.down();
+  await page.mouse.move(ax - box.width * 0.15, ay, { steps: 4 });
+  await page.mouse.move(ax - box.width * 0.4, ay, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('album-count')).toHaveText('2 / 2'); // クリックが、もう 1 回は進めない
+  await page.getByTestId('album-prev').click(); // ちょっと動いて（3px）押す
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
+  const arrow2 = (await page.getByTestId('album-next').boundingBox())!;
+  await page.mouse.move(arrow2.x + arrow2.width / 2, arrow2.y + arrow2.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(arrow2.x + arrow2.width / 2 - 3, arrow2.y + arrow2.height / 2);
+  await page.mouse.up();
+  await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
+  await page.getByTestId('album-prev').click();
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
+  // 大きい画面のうしろは、すけない
+  expect(await page.getByTestId('album-big').evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/);
   // 消すと、次の絵へ
   await page.getByTestId('album-delete').click();
   await page.getByTestId('album-delete-yes').click();

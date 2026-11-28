@@ -146,49 +146,51 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
           </button>
         </header>
 
-        <div className="studio-tiles pose-tiles">
-          <button type="button" className="studio-tile" onClick={() => { onSaveAsIs(); onClose(); }} data-testid="pose-asis">
-            <span className="studio-tile-emoji" aria-hidden="true">{AS_IS.emoji}</span>
-            <span>{AS_IS.label}</span>
-          </button>
-          {POSE_TILES.map((tile) => (
-            <button type="button" key={tile.id} className="studio-tile" aria-pressed={chosen === tile.id} disabled={!dressed} onClick={() => choose(tile.id)} data-testid="pose-tile" data-pose={tile.id}>
-              <span className="studio-tile-emoji" aria-hidden="true">{tile.emoji}</span>
-              <span>{tile.label}</span>
+        <section className="studio-wizard" data-testid="pose-wizard">
+          <div className="studio-tiles pose-tiles">
+            <button type="button" className="studio-tile" onClick={() => { onSaveAsIs(); onClose(); }} data-testid="pose-asis">
+              <span className="studio-tile-emoji" aria-hidden="true">{AS_IS.emoji}</span>
+              <span>{AS_IS.label}</span>
             </button>
-          ))}
-        </div>
+            {POSE_TILES.map((tile) => (
+              <button type="button" key={tile.id} className="studio-tile" aria-pressed={chosen === tile.id} disabled={!dressed} onClick={() => choose(tile.id)} data-testid="pose-tile" data-pose={tile.id}>
+                <span className="studio-tile-emoji" aria-hidden="true">{tile.emoji}</span>
+                <span>{tile.label}</span>
+              </button>
+            ))}
+          </div>
 
-        {isCustom && (
-          <input className="pose-text" value={text} maxLength={POSE_TEXT_MAX} onChange={(e) => setText(e.target.value)} placeholder="例: ねこの まねを して にゃー" aria-label="ポーズ" data-testid="pose-text" />
-        )}
-
-        {chosen && state.problem && (
-          <span className="studio-error" data-testid="pose-problem">
-            {state.problem}
-          </span>
-        )}
-        {canPose === false && (
-          <span className="studio-error" data-testid="pose-old">
-            まだ つかえません
-          </span>
-        )}
-        {error && (
-          <span className="studio-error" data-testid="pose-error">
-            {error}
-          </span>
-        )}
-
-        <div className="studio-row pose-actions">
-          {chosen && ready && guest && (
-            <button type="button" onClick={onOpenStudio} data-testid="pose-login">
-              Google で ログイン
-            </button>
+          {isCustom && (
+            <input className="studio-theme-input pose-text" value={text} maxLength={POSE_TEXT_MAX} onChange={(e) => setText(e.target.value)} placeholder="例: ねこの まねを して にゃー" aria-label="ポーズ" data-testid="pose-text" />
           )}
-          <button type="button" className="primary" onClick={make} disabled={!canMake} data-testid="pose-make">
-            🎫 1 つくる
-          </button>
-        </div>
+
+          {chosen && state.problem && (
+            <span className="studio-error" data-testid="pose-problem">
+              {state.problem}
+            </span>
+          )}
+          {canPose === false && (
+            <span className="studio-error" data-testid="pose-old">
+              まだ つかえません
+            </span>
+          )}
+          {error && (
+            <span className="studio-error" data-testid="pose-error">
+              {error}
+            </span>
+          )}
+
+          <div className="studio-row studio-nav pose-actions">
+            {chosen && ready && guest && (
+              <button type="button" onClick={onOpenStudio} data-testid="pose-login">
+                Google で ログイン
+              </button>
+            )}
+            <button type="button" className="primary pose-make" onClick={make} disabled={!canMake} data-testid="pose-make">
+              🎫 1 つくる
+            </button>
+          </div>
+        </section>
       </div>
 
       {gate && (
