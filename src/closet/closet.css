@@ -333,8 +333,13 @@
   opacity: 0.4;
   cursor: default;
 }
+.closet-sheet-top {
+  flex: 0 0 100%;
+  display: flex;
+  justify-content: flex-start;
+}
 .closet-sheet-actions {
-  justify-content: space-between;
+  justify-content: flex-end;
   margin-top: 4px;
 }
 .closet-set {

@@ -158,6 +158,12 @@ export function ClosetItem({ item, doll, group, online, backend, library, onChan
   return (
     <div className="closet-sheet-backdrop" data-testid="closet-item-sheet" onClick={onClose}>
       <div className="closet-sheet" onClick={(e) => e.stopPropagation()}>
+        {/* けす は、左上（「できた」のとなりで、押しまちがえないように） */}
+        <div className="closet-sheet-top">
+          <button type="button" className="danger" disabled={locked} onClick={() => setConfirming(true)} data-testid="closet-delete">
+            けす
+          </button>
+        </div>
         <div className="closet-sheet-stage">
           <Stage doll={background ? null : doll} layers={layers} size={size} testId="closet-stage" fit={background ? undefined : item.fit} />
         </div>
@@ -244,9 +250,6 @@ export function ClosetItem({ item, doll, group, online, backend, library, onChan
             </p>
           )}
           <div className="closet-row closet-sheet-actions">
-            <button type="button" className="danger" disabled={locked} onClick={() => setConfirming(true)} data-testid="closet-delete">
-              けす
-            </button>
             <button type="button" className="primary" onClick={onClose} data-testid="closet-item-done">
               できた
             </button>

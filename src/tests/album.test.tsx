@@ -108,8 +108,11 @@ describe('アルバムの画面', () => {
     fireEvent.click(screen.getByTestId('album-download'));
     await waitFor(() => expect(download).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^dressup-pose-\d+\.png$/)));
     fireEvent.click(screen.getByTestId('album-delete'));
+    // クローゼットと同じ確かめ: 絵・たずねる文・けす／やめる
+    expect(screen.getByTestId('album-confirm').textContent).toContain('けしますか？');
+    expect(screen.getByTestId('album-confirm').querySelector('img, canvas, .album-confirm-thumb')).toBeTruthy();
     fireEvent.click(screen.getByTestId('album-delete-no'));
-    expect(del).not.toHaveBeenCalled();
+    expect([del.mock.calls.length, screen.queryByTestId('album-confirm')]).toEqual([0, null]);
     fireEvent.click(screen.getByTestId('album-delete'));
     fireEvent.click(screen.getByTestId('album-delete-yes'));
     await waitFor(() => expect(screen.getByTestId('album-empty')).toBeTruthy());

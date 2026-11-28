@@ -254,6 +254,10 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
 
       {open && (
         <div className="album-big" data-testid="album-big" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onClickCapture={onClickCapture}>
+          {/* けす は、左上（下のボタンと、押しまちがえないように） */}
+          <button type="button" className="album-delete" disabled={busy} onClick={() => !settling.current && setAsking(true)} data-testid="album-delete">
+            けす
+          </button>
           <p className="album-count" data-testid="album-count">
             {index + 1} / {pictures.length}
           </p>
@@ -285,34 +289,41 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
             </p>
           )}
           <div className="album-actions">
-            {asking ? (
-              <>
-                <button type="button" className="danger" disabled={busy} onClick={() => void remove(open)} data-testid="album-delete-yes">
-                  けす
-                </button>
-                <button type="button" disabled={busy} onClick={() => setAsking(false)} data-testid="album-delete-no">
-                  やめる
-                </button>
-              </>
-            ) : (
-              <>
-                <button type="button" className="primary" disabled={busy} onClick={() => !settling.current && void keep(open, download)} data-testid="album-download">
-                  ダウンロード
-                </button>
-                {(canShare ?? canSharePicture()) && (
-                  <button type="button" disabled={busy} onClick={() => !settling.current && void keep(open, save)} data-testid="album-save">
-                    きょうゆう
-                  </button>
-                )}
-                <button type="button" disabled={busy} onClick={() => !settling.current && setAsking(true)} data-testid="album-delete">
-                  けす
-                </button>
-                <button type="button" disabled={busy} onClick={back} data-testid="album-back">
-                  もどる
-                </button>
-              </>
+            <button type="button" className="primary" disabled={busy} onClick={() => !settling.current && void keep(open, download)} data-testid="album-download">
+              ダウンロード
+            </button>
+            {(canShare ?? canSharePicture()) && (
+              <button type="button" disabled={busy} onClick={() => !settling.current && void keep(open, save)} data-testid="album-save">
+                きょうゆう
+              </button>
             )}
+            <button type="button" disabled={busy} onClick={back} data-testid="album-back">
+              もどる
+            </button>
           </div>
+          {/* クローゼットと同じ確かめ（絵を見せて、もう 1 回たずねる） */}
+          {asking && (
+            <div className="album-confirm" data-testid="album-confirm">
+              <div className="album-confirm-card">
+                <div className="album-confirm-thumb">
+                  <BlobImage blob={open.files[open.item.thumb]} alt="" />
+                </div>
+                <p>
+                  この しゃしんを けしますか？
+                  <br />
+                  （もとに もどせません）
+                </p>
+                <div className="album-confirm-row">
+                  <button type="button" className="danger" disabled={busy} onClick={() => void remove(open)} data-testid="album-delete-yes">
+                    けす
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setAsking(false)} data-testid="album-delete-no">
+                    やめる
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
