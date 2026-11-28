@@ -112,6 +112,34 @@ describe('サーバーの関数（エミュレーター）', () => {
     expect((await me.call<{ user: UserView }>({ op: 'signIn' })).user.tickets).toBe(1);
   }, 120_000);
 
+  it('ポーズ: チケットが無ければ no-tickets。1 枚で頼めて、__pose の品目になり、絵 2 つを取れて、消せる', async () => {
+    const me = await client();
+    await me.call({ op: 'signIn' });
+    const picture = (await sharp({ create: { width: 600, height: 600, channels: 3, background: '#f0c8a8' } }).png().toBuffer()).toString('base64');
+    const pose = { op: 'startJob', dollId: fakes.dollId, target: { kind: 'pose', poseId: 'peace' }, picture };
+    // チケットが無い: 断られ、AI は呼ばれない
+    const imagesBefore = fakes.gemini.image;
+    expect(failure(await me.call(pose).catch((e) => e))).toMatchObject({ code: 'functions/failed-precondition', reason: 'no-tickets' });
+    expect(fakes.gemini.image).toBe(imagesBefore);
+
+    await grant(me.uid, 1);
+    const started = await me.call<{ jobId: string; cost: number; user: UserView }>(pose);
+    expect(started).toMatchObject({ cost: 1, user: { tickets: 0 } });
+    const job = await me.finished(started.jobId);
+    expect(job.candidates).toEqual([expect.objectContaining({ categoryId: '__pose', status: 'kept' })]);
+    expect(fakes.gemini.image - imagesBefore).toBe(1);
+
+    const { items } = await me.call<{ items: ItemView[] }>({ op: 'items' });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ id: job.candidates[0].itemId, dollId: fakes.dollId, hue: 0, item: { category: '__pose' } });
+    const got = await me.call<{ item: ItemView; files: Record<string, string> }>({ op: 'itemFiles', id: items[0].id });
+    expect(Object.keys(got.files).sort()).toEqual([items[0].item.image.file, items[0].item.thumb].sort());
+    expect(await sharp(Buffer.from(got.files[items[0].item.image.file], 'base64')).metadata()).toMatchObject({ format: 'webp' });
+
+    await me.call({ op: 'deleteItem', id: items[0].id });
+    expect((await me.call<{ items: ItemView[] }>({ op: 'items' })).items).toEqual([]);
+  }, 120_000);
+
   it('ログインしていない呼び出しは断る。アプリからは、生成を進める関数を呼べない', async () => {
     const anonymous = await client(false);
     expect(failure(await anonymous.call({ op: 'signIn' }).catch((e) => e)).code).toBe('functions/unauthenticated');
@@ -126,7 +154,7 @@ describe('サーバーの関数（エミュレーター）', () => {
     const { user, api } = await me.call<{ user: UserView; api: number }>({ op: 'signIn' });
     expect(user).toMatchObject({ tickets: 0, admin: false });
     expect(user.userCode).toMatch(/^[A-Z2-9]{8}$/);
-    expect(api).toBe(9);
+    expect(api).toBe(10);
 
     // チケットが無い: 断られ、文章の AI も呼ばれない
     const textBefore = fakes.gemini.text;

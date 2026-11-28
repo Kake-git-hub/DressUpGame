@@ -772,6 +772,8 @@ export async function tendJob(deps: CoreDeps, uid: string, job: JobDoc): Promise
       j.heartbeat = deps.now();
       return j;
     });
+    // 預かった絵（顔の写真・ポーズの絵）も、置き場から消す
+    if (current.photo) await deps.files.removeAll(current.photo).catch(() => undefined);
   }
   if (current.candidates.some((c) => c.status === 'failed' && c.refunded !== true)) {
     await settleRefunds(deps, uid, job.id);
@@ -840,8 +842,8 @@ export async function updateItem(deps: CoreDeps, uid: string, itemId: string, ch
   return deps.store.updateItem(uid, itemId, (item) => {
     const next: ItemDoc = { ...item, item: { ...item.item } };
     if (typeof change.name === 'string') next.item.name = plainName(change.name, item.item.name);
-    // 背景には、色・はじめの位置を付けない（頼まれても、変えずに、そのまま返す。名前は変えられる）
-    if (isBackground(item)) {
+    // 背景・ポーズの絵には、色・はじめの位置を付けない（頼まれても、変えずに、そのまま返す。名前は変えられる）
+    if (isBackground(item) || isPose(item)) {
       if (next.item.name === item.item.name) return null;
       next.updatedAt = deps.now();
       return next;
@@ -1056,6 +1058,8 @@ async function inLiveTrade(deps: CoreDeps, uid: string, itemId: string, only?: '
 async function offerable(deps: CoreDeps, uid: string, itemId: string): Promise<ItemDoc> {
   const item = itemId.startsWith('my:') ? await deps.store.getItem(uid, itemId) : null;
   if (!item) throw refuseTrade('unknown');
+  // ポーズの絵は、そのドール・そのときの服の姿。交換には出せない
+  if (isPose(item)) throw refuseTrade('not-movable');
   if (!(await movable(deps, uid, item))) throw refuseTrade('not-movable');
   return item;
 }

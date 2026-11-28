@@ -5,16 +5,17 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { PoseId } from '../../src/cloud/wire.ts';
+import type { PoseId, WireJob } from '../../src/cloud/wire.ts';
 import { isPoseId, POSE_API, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_PRESETS, POSE_TEXT_MAX, SERVER_API } from '../../src/cloud/wire.ts';
 import { cleanPoseText, customPose, OMAKASE, pickVariant, POSE_INSPECT_SCHEMA, POSE_PROMPTS, poseLine, posePrompt, recentVariants } from './pose.ts';
 import { ContentStore } from '../content/manifestEdit.ts';
 import { AiError } from '../studio/ai.ts';
 import type { ImageAi, TextAi } from '../studio/ai.ts';
 import { DollAssets } from '../studio/dollAssets.ts';
+import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
-import { PHOTO_MAX_BYTES, runJob, signIn, startJob } from './studioCore.ts';
+import { adoptUser, deleteItem, EXPIRE_MS, listItems, offerHandoff, PHOTO_MAX_BYTES, runJob, signIn, startJob, tendJob, tradeClaim, tradeJoin, tradeOpen, updateItem, workJob } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 import type { ItemDoc } from './store.ts';
 
@@ -342,5 +343,94 @@ describe('ポーズの絵を作る（runJob）', () => {
     clock += 200_000;
     expect(await runJob(deps, 'u1', jobId)).toBe('done');
     expect([(await store.listItems('u1')).length, await tickets('u1'), refunds().length]).toEqual([1, 1, 0]);
+  });
+});
+
+// 交換のテストに使う、ふつうの服
+async function cloth(uid: string, id: string): Promise<ItemDoc> {
+  const folder = `users/${uid}/items/${id.replace(/[^A-Za-z0-9_-]/g, '_')}/`;
+  const doc: ItemDoc = {
+    id,
+    dollId,
+    item: { id, name: 'ふく', category: 'トップス', image: { file: 'files/a.webp', canvasW: 10, canvasH: 10, box: { x: 0, y: 0, w: 1, h: 1 } }, thumb: 'files/t.webp' },
+    paths: { 'files/a.webp': `${folder}a.webp`, 'files/t.webp': `${folder}t.webp` },
+    createdAt: clock,
+    hue: 30,
+  };
+  await store.putItem(uid, doc);
+  for (const p of Object.values(doc.paths)) await files.put(p, Buffer.from(p), 'image/webp');
+  return doc;
+}
+
+describe('ポーズの絵の守り（色・位置・交換・打ち切り・引き継ぎ）', () => {
+  it('名前は変えられる。色（hue）・はじめの位置（fit）は、頼まれても変えずに返す', async () => {
+    await userWith('u1', 1);
+    const a = await made('u1');
+    clock += 1000;
+    expect(await updateItem(deps, 'u1', a.id, { hue: 90, fit: { x: 30, y: -12, scale: 1.4, rotation: 15 } })).toEqual(a);
+    expect(await store.getItem('u1', a.id)).toEqual(a);
+    const named = await updateItem(deps, 'u1', a.id, { name: 'あたらしい なまえ', hue: 90, fit: { x: 30, y: 0, scale: 1, rotation: 0 } });
+    expect(named).toMatchObject({ hue: 0, item: { name: 'あたらしい なまえ', category: POSE_CATEGORY } });
+    expect(named.fit).toBeUndefined();
+  });
+  it('消すと、絵とサムネイルも消える', async () => {
+    await userWith('u1', 1);
+    const a = await made('u1');
+    expect(files.files.size).toBe(2);
+    await deleteItem(deps, 'u1', a.id);
+    expect([await store.getItem('u1', a.id), files.files.size]).toEqual([null, 0]);
+  });
+  it('交換には出せない（出す側も、読んだ側も、trade:not-movable で断る）', async () => {
+    await userWith('a', 1);
+    await userWith('b', 1);
+    const mine = await made('a');
+    const refusal = (e: unknown) => (e instanceof CloudError ? e.message.split(' ')[0] : String(e));
+    expect(refusal(await tradeOpen(deps, 'a', mine.id).catch((e) => e))).toBe('trade:not-movable');
+    const { code: word } = await tradeOpen(deps, 'b', (await cloth('b', 'my:x-0-1')).id);
+    const { tradeId } = await tradeClaim(deps, 'a', word);
+    expect(refusal(await tradeJoin(deps, 'a', tradeId, mine.id).catch((e) => e))).toBe('trade:not-movable');
+    expect(await store.getItem('a', mine.id)).not.toBeNull();
+  });
+  it('24 時間たった仕事は、打ち切って払い戻す。預かった絵も消す（tendJob）', async () => {
+    await userWith('u1', 1);
+    const { jobId } = await startJob(deps, 'u1', await pose());
+    const kept = (await store.getJob('u1', jobId))!.photo!;
+    clock += EXPIRE_MS + 1;
+    const job = await tendJob(deps, 'u1', (await store.getJob('u1', jobId))!);
+    expect([job.done, await tickets('u1'), refunds().length, await files.get(kept)]).toEqual([true, 1, 1, null]);
+  });
+  it('2 台めの合わせで、ポーズの絵もアカウントへ移る（仕事の途中は、まだ移さない）', async () => {
+    await userWith('A', 2);
+    await userWith('B', 0);
+    const mine = await made('A');
+    const { jobId } = await startJob(deps, 'A', await pose());
+    const word = await offerHandoff(deps, 'A');
+    expect(await adoptUser(deps, 'B', word)).toEqual({ status: 'done', tickets: 0, items: 1 });
+    expect(await store.getItem('B', mine.id)).toEqual(mine);
+    expect(files.files.has(mine.paths[mine.item.image.file])).toBe(true);
+    await workJob(deps, 'A', jobId);
+    expect((await listItems(deps, 'A')).map((i) => i.id)).toEqual([]);
+    expect((await listItems(deps, 'B')).map((i) => i.id)).toContain(`my:${jobId}-0-1`);
+  });
+});
+
+describe('api: ポーズの頼み', () => {
+  it("startJob の target { kind: 'pose' } と picture（base64）・poseText を受け取る。進み具合・絵に、__pose で出る。版は 10", async () => {
+    await userWith('u1', 2);
+    const started = (await handleCall(deps, 'u1', { op: 'startJob', dollId, target: { kind: 'pose', poseId: 'custom' }, picture: PICTURE.toString('base64'), poseText: 'ねこ' })) as { jobId: string; cost: number; user: { tickets: number } };
+    expect([started.cost, started.user.tickets]).toEqual([1, 1]);
+    await runJob(deps, 'u1', started.jobId);
+    const { job } = (await handleCall(deps, 'u1', { op: 'job', jobId: started.jobId })) as { job: WireJob };
+    expect(job.candidates[0]).toMatchObject({ categoryId: '__pose', name: 'じゆうに', status: 'kept' });
+    const { files: got } = (await handleCall(deps, 'u1', { op: 'itemFiles', id: job.candidates[0].itemId })) as { files: Record<string, string> };
+    expect(Object.keys(got).sort()).toEqual(['files/pose-thumb.webp', 'files/pose.webp']);
+    expect(((await handleCall(deps, 'u1', { op: 'signIn' })) as { api: number }).api).toBe(10);
+  });
+  it('api: 形がおかしければ断る（引かない）', async () => {
+    await userWith('u1', 1);
+    const base = { op: 'startJob', dollId, target: { kind: 'pose', poseId: 'peace' }, picture: PICTURE.toString('base64') };
+    for (const bad of [{ ...base, target: { kind: 'pose' } }, { ...base, target: { kind: 'pose', poseId: 5 } }, { ...base, picture: 5 }, { ...base, picture: '' }, { ...base, picture: undefined }, { ...base, poseText: 5 }, { ...base, picture: 'A'.repeat(Math.ceil((PHOTO_MAX_BYTES * 4) / 3) + 5) }])
+      expect(code(await handleCall(deps, 'u1', bad).catch((e) => e))).toBe('refused');
+    expect(await tickets('u1')).toBe(1);
   });
 });

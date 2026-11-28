@@ -4,7 +4,7 @@
  * アプリは、Firestore や Storage を直接は読まない（決まりで全部断る）。どの読み書きも、ここを通る。
  * 絵は、base64 にして返す（アプリが、置き場の CORS の設定なしで受け取れるように）。
  */
-import type { WireCandidate, WireItem, WireJob } from '../../src/cloud/wire.ts';
+import type { PoseId, WireCandidate, WireItem, WireJob } from '../../src/cloud/wire.ts';
 import { CloudError } from './store.ts';
 import type { ItemDoc, JobDoc } from './store.ts';
 import { SERVER_API } from '../../src/cloud/wire.ts';
@@ -67,6 +67,8 @@ function target(value: unknown): Target {
   if (typeof v !== 'object' || v === null) throw refused();
   if (v.kind === 'category') return { kind: 'category', categoryId: str(v.categoryId) };
   if (v.kind === 'background') return { kind: 'background' };
+  // 中身（ポーズの ID）の確かめは startJob
+  if (v.kind === 'pose') return { kind: 'pose', poseId: str((v as { poseId?: unknown }).poseId, 40) as PoseId };
   if (v.kind === 'set' && Array.isArray(v.categoryIds) && v.categoryIds.length <= 20) return { kind: 'set', categoryIds: v.categoryIds.map((id) => str(id)) };
   throw refused();
 }
@@ -144,7 +146,10 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     case 'startJob': {
       // 写真（顔を似せる。base64）。無ければ null
       const photo = d.photo === undefined || d.photo === null ? null : Buffer.from(str(d.photo, Math.ceil((PHOTO_MAX_BYTES * 4) / 3) + 4), 'base64');
-      const started = await startJob(deps, uid, { dollId: str(d.dollId), theme: typeof d.theme === 'string' ? d.theme : '', styleId: typeof d.styleId === 'string' ? d.styleId : '', target: target(d.target), photo });
+      // ポーズの絵（PNG の base64）。上限は写真と同じ
+      const picture = d.picture === undefined || d.picture === null ? null : Buffer.from(str(d.picture, Math.ceil((PHOTO_MAX_BYTES * 4) / 3) + 4), 'base64');
+      if (d.poseText !== undefined && (typeof d.poseText !== 'string' || d.poseText.length > 200)) throw refused();
+      const started = await startJob(deps, uid, { dollId: str(d.dollId), theme: typeof d.theme === 'string' ? d.theme : '', styleId: typeof d.styleId === 'string' ? d.styleId : '', target: target(d.target), photo, picture, ...(d.poseText !== undefined ? { poseText: d.poseText } : {}) });
       return { ...started, user: await user() };
     }
     case 'job': {

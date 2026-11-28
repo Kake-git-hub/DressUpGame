@@ -5,7 +5,10 @@ import { deleteApp, initializeApp } from 'firebase-admin/app';
 import type { App } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CloudError } from '../../tools/cloud/store.ts';
 import type { ItemDoc, TradeDoc } from '../../tools/cloud/store.ts';
+import { tradeOpen } from '../../tools/cloud/studioCore.ts';
+import type { CoreDeps } from '../../tools/cloud/studioCore.ts';
 import { FirestoreStore } from '../src/firestoreStore.ts';
 import { PROJECT } from './ports.mjs';
 
@@ -84,6 +87,19 @@ describe('交換（Firestore）', () => {
     // 引き継ぎ（moveItem）でも、中身はそのまま
     expect(await store.moveItem(b, a, ia)).toBe(true);
     expect(await store.getItem(a, ia)).toEqual({ ...background, order: 9000, updatedAt: 9000 });
+  });
+
+  it('ポーズの絵は、交換に出せない（trade:not-movable）。置き場には残ったまま', async () => {
+    const { a, ia } = await setup();
+    const pose: ItemDoc = { ...item(ia), dollId: 'doll-x', item: { ...item(ia).item, category: '__pose', name: 'ピース' }, paths: { 'files/pose.webp': 'x/pose', 'files/pose-thumb.webp': 'x/thumb' } };
+    delete pose.set;
+    await store.putItem(a, pose);
+    // tradeOpen が使うのは、置き場・時計・ID だけ
+    const deps = { store, now: () => 5, newId: () => `t-pose-${run}`, newWord: () => 'word', adminCodes: [], limits: { perDay: 20, maxAttempts: 1 } } as unknown as CoreDeps;
+    const refusal = await tradeOpen(deps, a, ia).catch((e) => e);
+    expect(refusal).toBeInstanceOf(CloudError);
+    expect((refusal as Error).message.split(' ')[0]).toBe('trade:not-movable');
+    expect(await store.getItem(a, ia)).not.toBeNull();
   });
 
   it('片方の服が消えていたら、何も動かさず cancelled（gone）。受け取る側に同じ ID があれば conflict', async () => {
