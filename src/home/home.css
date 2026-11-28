@@ -116,7 +116,7 @@
   }
   .home-screen .home-main-buttons.four .home-button {
     width: var(--four-w);
-    font-size: min(clamp(24px, 6vmin, 44px), calc(var(--four-w) / 6.5));
+    font-size: min(clamp(24px, 6vmin, 44px), calc(var(--four-w) / 7));
   }
 }
 /* 背の低い横の画面（小さいスマホの横）では、すきまを詰めて 1 画面に収める */
