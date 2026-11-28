@@ -22,7 +22,9 @@ import { isFaceCategory } from '../studio/processFace.ts';
 import { CloudError } from './store.ts';
 import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
-import { BACKGROUND_CATEGORY } from '../../src/cloud/wire.ts';
+import { BACKGROUND_CATEGORY, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
+import type { PoseId } from '../../src/cloud/wire.ts';
+import { cleanPoseText, pickVariant, recentVariants } from './pose.ts';
 import type { WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
 import type { CandidateDoc, CloudFiles, CloudStore, ItemDoc, JobDoc, LayerKind, SetRef, TradeDoc, TradeEndReason } from './store.ts';
 
@@ -59,10 +61,12 @@ export interface UserView {
   lots: { count: number; left: number; expiresAt: number }[]; // 買った分（期限内で、残りがあるものだけ。期限の早い順）
   admin: boolean;
 }
-// background = そのドール用の背景を 1 枚（チケット 1 枚）
-export type Target = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' };
+// background = そのドール用の背景を 1 枚（チケット 1 枚）／ pose = いまの姿を、ポーズの絵に 1 枚（チケット 1 枚）
+export type Target = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId };
 // 自分の背景か（服と同じ置き場に、背景のカテゴリで入っている）
 export const isBackground = (item: Pick<ItemDoc, 'item'>): boolean => item.item.category === BACKGROUND_CATEGORY;
+// ポーズの絵か
+export const isPose = (item: Pick<ItemDoc, 'item'>): boolean => item.item.category === POSE_CATEGORY;
 // 背景の絵の大きさ（長い辺）と、サムネイル
 const BACKGROUND_SIZE = 1024;
 const BACKGROUND_THUMB = 192;
@@ -106,10 +110,10 @@ const photoPath = (uid: string, jobId: string) => `users/${uid}/jobs/${safe(jobI
 export const PHOTO_MAX_BYTES = 4_000_000;
 const PHOTO_SIDE = 768;
 // 写真を、向きを直し、小さくし、撮影の情報（位置など）を落とした PNG にする。画像でなければ CloudError
-export async function normalizePhoto(data: Buffer): Promise<Buffer> {
+export async function normalizePhoto(data: Buffer, side: number = PHOTO_SIDE): Promise<Buffer> {
   if (data.length === 0 || data.length > PHOTO_MAX_BYTES) throw new CloudError('refused', '写真が大きすぎます。撮り直してください');
   try {
-    return await sharp(data, { limitInputPixels: 50_000_000 }).rotate().resize(PHOTO_SIDE, PHOTO_SIDE, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).png().toBuffer();
+    return await sharp(data, { limitInputPixels: 50_000_000 }).rotate().resize(side, side, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).png().toBuffer();
   } catch {
     throw new CloudError('refused', '写真を読み取れませんでした。撮り直してください');
   }
@@ -188,8 +192,15 @@ async function planWidth(deps: CoreDeps, text: TextAi, uid: string, doll: Manife
 /**
  * 生成を始める: 入力を確かめ、企画を作り、チケットを引いて、順番待ちの仕事を作る。絵は、まだ作らない（runJob）。
  */
-export async function startJob(deps: CoreDeps, uid: string, input: { dollId: string; theme: string; styleId: string; target: Target; photo?: Buffer | null }): Promise<{ jobId: string; cost: number }> {
+export async function startJob(
+  deps: CoreDeps,
+  uid: string,
+  input: { dollId: string; theme: string; styleId: string; target: Target; photo?: Buffer | null; picture?: Buffer | null; poseText?: string },
+): Promise<{ jobId: string; cost: number }> {
   const user = await signIn(deps, uid);
+  if (input.target?.kind === 'pose') return startPoseJob(deps, uid, user, input as typeof input & { target: { kind: 'pose'; poseId: PoseId } });
+  // ポーズの絵は、ポーズの頼みでしか使わない
+  if (input.picture) throw new CloudError('refused', '呼び出しの形が正しくありません');
   const typed = typeof input.theme === 'string' ? input.theme.trim() : '';
   // 写真から顔を作るときは、テーマは無くてもよい
   const theme = typed || (input.photo ? PHOTO_THEME : '');
@@ -200,7 +211,7 @@ export async function startJob(deps: CoreDeps, uid: string, input: { dollId: str
   const background = target?.kind === 'background';
   const wanted = target?.kind === 'set' ? target.categoryIds : target?.kind === 'category' ? [target.categoryId] : [];
   // 背景の印（__background）は、服のカテゴリとしては受け付けない（背景は target.kind === 'background' だけ）
-  const usable = (id: unknown) => id !== BACKGROUND_CATEGORY && doll.categories.some((c) => c.id === id && !isBackHairCategory(c.label));
+  const usable = (id: unknown) => id !== BACKGROUND_CATEGORY && id !== POSE_CATEGORY && doll.categories.some((c) => c.id === id && !isBackHairCategory(c.label));
   if (!background && (!Array.isArray(wanted) || wanted.length === 0 || !wanted.every(usable) || new Set(wanted).size !== wanted.length)) throw new CloudError('refused', '作るものを選び直してください');
   if (target.kind === 'set' && (wanted.length < SET_MIN || wanted.length > SET_MAX)) throw new CloudError('refused', `セットに入れるものは ${SET_MIN}〜${SET_MAX} 個にしてください`);
   // 写真は、顔のカテゴリ 1 点を作るときだけ
@@ -262,8 +273,15 @@ export async function startJob(deps: CoreDeps, uid: string, input: { dollId: str
     ...(wide ? { width: wide.width } : {}),
     candidates: items.map((item, index): CandidateDoc => ({ index, name: item.name, categoryId: item.category, description: item.description, colors: item.colors, status: 'waiting', notes: [] })),
   };
+  await chargeAndQueue(deps, uid, user.admin, job, cost, photo ? photoPath(uid, jobId) : null);
+  return { jobId, cost };
+}
+
+// チケットを引いて（管理者は台帳だけ）仕事を作り、列に入れる。作れなかったら、預かった絵（photoFile）を消す
+async function chargeAndQueue(deps: CoreDeps, uid: string, admin: boolean, job: JobDoc, cost: number, photoFile: string | null): Promise<void> {
+  const { id: jobId, createdAt: now } = job;
   try {
-    if (user.admin) {
+    if (admin) {
       // 管理者は引かない（台帳には残す）
       await deps.store.note(uid, -cost, `admin:job:${jobId}`, now);
       await deps.store.createJob(uid, job);
@@ -272,12 +290,59 @@ export async function startJob(deps: CoreDeps, uid: string, input: { dollId: str
       await deps.store.chargeAndCreateJob(uid, job, cost, `job:${jobId}`, now);
     }
   } catch (error) {
-    if (photo) await deps.files.removeAll(photoPath(uid, jobId)).catch(() => undefined);
+    if (photoFile) await deps.files.removeAll(photoFile).catch(() => undefined);
     throw error;
   }
   // 列に入れる。入れられなくても、仕事はできている（進み具合を聞かれたとき・見回りが、入れ直す。入れられなかった印を付けて、早めに）
   await deps.enqueue(uid, jobId).catch(() => deps.store.updateJob(uid, jobId, (current) => (current.queueFailed ? null : { ...current, queueFailed: true })).catch(() => undefined));
-  return { jobId, cost };
+}
+
+// ポーズを始める: 絵とポーズを確かめ、チケットを 1 枚引いて、順番待ちの仕事を作る（企画の AI は呼ばない）。どこで断っても、引かない・預からない
+async function startPoseJob(
+  deps: CoreDeps,
+  uid: string,
+  user: UserView,
+  input: { dollId: string; target: { kind: 'pose'; poseId: PoseId }; photo?: Buffer | null; picture?: Buffer | null; poseText?: string },
+): Promise<{ jobId: string; cost: number }> {
+  const poseId = input.target.poseId;
+  if (!isPoseId(poseId)) throw new CloudError('refused', '作るものを選び直してください');
+  const custom = poseId === 'custom';
+  const text = cleanPoseText(input.poseText);
+  if (custom && (text.length < 1 || text.length > POSE_TEXT_MAX)) throw new CloudError('refused', `ポーズは 1〜${POSE_TEXT_MAX} 文字で入力してください`);
+  if (!custom && input.poseText !== undefined && input.poseText !== '') throw new CloudError('refused', '呼び出しの形が正しくありません');
+  if (input.photo) throw new CloudError('refused', '写真は、顔を作るときだけ使えます');
+  if (!input.picture) throw new CloudError('refused', '絵を読み取れませんでした。もう一度ためしてください');
+  const doll = await dollOf(deps, input.dollId);
+  if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
+  const need = 1;
+  if (!user.admin && user.tickets < need) throw new CloudError('no-tickets', `チケットが足りません（のこり ${user.tickets} 枚、必要 ${need} 枚）`);
+  const picture = await normalizePhoto(input.picture, POSE_PICTURE_SIDE).catch(() => {
+    throw new CloudError('refused', '絵を読み取れませんでした。もう一度ためしてください');
+  });
+  // おまかせは、この人の最近のものと重ならない番号（仕事を読めなくても頼める）
+  const variant = poseId === 'random' ? pickVariant(recentVariants(await deps.store.listJobs(uid).catch(() => [])), deps.random ?? Math.random) : 0;
+  const jobId = deps.newId();
+  const photoFile = photoPath(uid, jobId);
+  await deps.files.put(photoFile, picture, 'image/png');
+  const now = deps.now();
+  const job: JobDoc = {
+    id: jobId,
+    dollId: doll.id,
+    theme: '',
+    styleId: '',
+    done: false,
+    tickets: need,
+    createdAt: now,
+    heartbeat: now,
+    v: 2,
+    queuedAt: now,
+    ...(user.admin ? { free: true } : {}),
+    photo: photoFile,
+    pose: { id: poseId, variant, ...(custom ? { text } : {}) },
+    candidates: [{ index: 0, name: POSE_NAMES[poseId], categoryId: POSE_CATEGORY, description: '', colors: [], status: 'waiting', notes: [] }],
+  };
+  await chargeAndQueue(deps, uid, user.admin, job, need, photoFile);
+  return { jobId, cost: need };
 }
 
 // できた絵を、自分の服として保存する（髪の前後の分け方・くつの中の肌・サムネイルは、PC のスタジオと同じ処理）
