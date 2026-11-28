@@ -4,6 +4,7 @@
  *   絵柄の見本を作る:  npx tsx tools/art/shopArt.ts ref <素材フォルダ> <ドールの ID> <出力の PNG>
  *                      （ドールに、顔・髪・服を 1 点ずつ着せた絵。店員を、ゲームと同じ絵柄にするための見本）
  *   絵を作る:          npx tsx tools/art/shopArt.ts <order|ticket|deliver|shop> <出力フォルダ> <見本の画像>…
+ *                      写真屋さん（ポーズの演出。v0.52.0）は、photo-order・photo-ticket・photo-deliver・photo-studio（使い方は同じ）
  *                      （order は絵柄の見本だけ。ticket・deliver は、えらんだ order の絵（raw）も渡して、同じ人にする）
  *   処理だけやり直す:  npx tsx tools/art/shopArt.ts cut <order|ticket|deliver|shop> <もとの絵（raw）> <出力の WebP>
  *                      （画像生成はしない。背景の抜き方を直したときなどに）
@@ -34,7 +35,26 @@ const CLERK = [
 ].join(' ');
 const SAME_PERSON = 'She must be the SAME person as in the second reference image (same face, hair, apron and colours).';
 
-export const PROMPTS: Record<'order' | 'ticket' | 'deliver' | 'shop', string> = {
+// 写真屋さん（ポーズの絵を頼む・チケットを切る・写真が届く）。洋服屋の店員とは、別の人
+const PHOTOGRAPHER = [
+  'A friendly young woman who runs a small photo studio (a portrait photographer).',
+  'She wears a soft beret, a plain shirt with rolled-up sleeves and a pastel vest, and has a classic camera hanging from a strap around her neck. Short bob hair.',
+  'Draw her in the SAME art style as the reference character image (same line weight, flat anime colouring and proportions), but as a different, adult person with a cheerful smiling face.',
+  'Framing: from the top of her head down to just above the knees, centred, facing the viewer, the whole figure inside the frame with a small margin.',
+  'Background: one flat pure green colour (#00FF00) with nothing else — no floor, no shadow, no gradient. Do not use green anywhere on the character.',
+].join(' ');
+// 背景として使う絵（人なし。切り抜かない）
+const SCENES = new Set(['shop', 'photo-studio']);
+
+export const PROMPTS: Record<'order' | 'ticket' | 'deliver' | 'shop' | 'photo-order' | 'photo-ticket' | 'photo-deliver' | 'photo-studio', string> = {
+  'photo-order': `${PHOTOGRAPHER} Pose: she is getting ready to take a picture — holding her camera up near her face with both hands, peeking over it at the viewer with a welcoming smile, as if asking which pose you would like. ${RULES}`,
+  'photo-ticket': `${PHOTOGRAPHER} ${SAME_PERSON} Pose: she happily holds up a pair of scissors in one hand and a small plain paper ticket (a blank pastel-yellow rectangle with a perforated edge) in the other hand, about to snip it. Her camera hangs from its strap. ${RULES}`,
+  'photo-deliver': `${PHOTOGRAPHER} ${SAME_PERSON} Pose: she proudly presents a finished photograph in a simple pastel picture frame, holding it out toward the viewer with both hands, with a big smile. The picture inside the frame is only a soft blurry pastel glow with sparkles — no person and no recognisable image in it. Her camera hangs from its strap. ${RULES}`,
+  'photo-studio':
+    'The inside of a small, cosy photo studio for a children\'s picture book, drawn in the same soft anime art style and pastel colours as the reference image. ' +
+    'A plain pastel paper backdrop on a stand, two softbox lights on stands at the sides, a camera on a tripod near one edge, a small stool and a few framed blank pastel pictures on the wall, warm soft light. ' +
+    'No people. The middle of the image is calm and uncluttered (the soft pastel backdrop), because text and characters will be placed on top of it. ' +
+    RULES,
   order: `${CLERK} Pose: she is taking an order — holding a small notepad in one hand and a pencil in the other, looking up at the viewer with a welcoming smile. ${RULES}`,
   ticket: `${CLERK} ${SAME_PERSON} Pose: she happily holds up a pair of scissors in one hand and a small plain paper ticket (a blank pastel-yellow rectangle with a perforated edge) in the other hand, about to snip it. ${RULES}`,
   deliver: `${CLERK} ${SAME_PERSON} Pose: she proudly presents a neatly folded piece of clothing tied with a ribbon, holding it out toward the viewer with both hands, with a big smile. ${RULES}`,
@@ -101,8 +121,8 @@ async function framed(raw: Buffer): Promise<Buffer> {
 
 // もとの絵（raw）から、使う絵にする: 店員は、緑の背景を抜いて、まわりの余白を切る。お店は、そのまま。長い辺 768px の WebP
 async function finish(kind: keyof typeof PROMPTS, raw: Buffer, out: string): Promise<void> {
-  const cut = kind === 'shop' ? raw : await sharp(await cutOutDoll(await framed(raw))).trim().png().toBuffer();
-  await sharp(cut).resize(SIDE, SIDE, { fit: 'inside', withoutEnlargement: true }).webp({ quality: kind === 'shop' ? 78 : 88, alphaQuality: 90 }).toFile(out);
+  const cut = SCENES.has(kind) ? raw : await sharp(await cutOutDoll(await framed(raw))).trim().png().toBuffer();
+  await sharp(cut).resize(SIDE, SIDE, { fit: 'inside', withoutEnlargement: true }).webp({ quality: SCENES.has(kind) ? 78 : 88, alphaQuality: 90 }).toFile(out);
   console.log(`できました: ${out}`);
 }
 
