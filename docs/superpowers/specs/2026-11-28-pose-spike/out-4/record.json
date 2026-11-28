@@ -1,0 +1,67 @@
+{
+  "record": [
+    {
+      "look": "idol",
+      "pose": "text1",
+      "ok": true,
+      "seconds": 14
+    },
+    {
+      "look": "idol",
+      "pose": "text2",
+      "ok": true,
+      "seconds": 15
+    },
+    {
+      "look": "idol",
+      "pose": "text3",
+      "ok": true,
+      "seconds": 16
+    },
+    {
+      "look": "idol",
+      "pose": "text4",
+      "ok": true,
+      "seconds": 23
+    },
+    {
+      "look": "idol",
+      "pose": "omakase1",
+      "ok": true,
+      "seconds": 28
+    },
+    {
+      "look": "idol",
+      "pose": "omakase2",
+      "ok": true,
+      "seconds": 13
+    },
+    {
+      "look": "cinderella-bg",
+      "pose": "wave",
+      "ok": false,
+      "error": "Gemini API が内容の決まりにより断りました（Request blocked due to prohibited content guidelines. Please modify your input and retry.）",
+      "seconds": 15
+    },
+    {
+      "look": "cinderella-bg",
+      "pose": "jump",
+      "ok": false,
+      "error": "Gemini API が内容の決まりにより断りました（Request blocked due to prohibited content guidelines. Please modify your input and retry.）",
+      "seconds": 11
+    },
+    {
+      "look": "cinderella-hall",
+      "pose": "wave",
+      "ok": false,
+      "error": "Gemini API が内容の決まりにより断りました（Request blocked due to prohibited content guidelines. Please modify your input and retry.）",
+      "seconds": 15
+    },
+    {
+      "look": "cinderella-hall",
+      "pose": "sit",
+      "ok": true,
+      "seconds": 12
+    }
+  ]
+}
