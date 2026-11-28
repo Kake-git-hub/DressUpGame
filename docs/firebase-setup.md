@@ -588,7 +588,7 @@ npm run firebase:deploy
 
 - できた絵は、服と同じ置き場（`users` → 自分 → `items`）に入ります。ポーズの絵は、`item.category` が `__pose` です。
 - 頼むたびに、着せ替えの絵 1 枚を、置き場（`users/{uid}/jobs/{仕事}/photo.png`）に預かり、仕事が終わると消します。
-- 1 回の頼みで、画像の呼び出しは 1〜3 回です（点検のやり直し・断られたときのやり直し）。どれも、1 日の画像の上限（`system/config` の `imagesPerDay`・`imagesPerUserPerDay`）に数えます。
+- 1 回の頼みで、画像の呼び出しは、ふつうは 1〜3 回です（途中でサーバーが落ちてやり直すと、もう少し増えることがあります）（点検のやり直し・断られたときのやり直し）。どれも、1 日の画像の上限（`system/config` の `imagesPerDay`・`imagesPerUserPerDay`）に数えます。
 - よその作品の人物に似た服は、AI が断りやすく、「つくれませんでした」（チケットは戻ります）が多くなります。
 - 保護者の確認は、いまは出ません（`src/App.tsx` の `ASK_ADULT` が false。「つくる」と同じ 1 か所で、true にすると、両方に出ます）。
 
