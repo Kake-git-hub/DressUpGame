@@ -6,6 +6,7 @@ import type { MyItem, StudioJob } from '../cloud/backend';
 import type { Library } from '../cloud/library';
 import type { ManifestCategory } from '../content/manifest';
 import type { DollData } from '../types';
+import photoDeliverArt from '../assets/photo/deliver.webp';
 import deliverArt from '../assets/shop/deliver.webp';
 import { Reveal } from './Reveal';
 import { revealView } from './revealView';
@@ -25,10 +26,11 @@ export interface RevealRootProps {
   onClose: () => void;
 }
 
-// 服を届ける店員の絵（この演出と一緒に読み込む）
+// 届けてくれる人の絵（この演出と一緒に読み込む）。服・背景は洋服屋さん、ポーズの絵（写真）は写真屋さん
 const ART = { deliver: deliverArt };
+const PHOTO_ART = { deliver: photoDeliverArt };
 
-export default function RevealRoot({ job, library, dolls, categoriesByDoll, art = ART, canTryOn, onTryOn, onOpenCloset, onOpenAlbum, onClose }: RevealRootProps) {
+export default function RevealRoot({ job, library, dolls, categoriesByDoll, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum, onClose }: RevealRootProps) {
   const [items, setItems] = useState<MyItem[] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -46,7 +48,7 @@ export default function RevealRoot({ job, library, dolls, categoriesByDoll, art 
   return (
     <Reveal
       view={view}
-      art={art}
+      art={art ?? (view.pose ? PHOTO_ART : ART)}
       canTryOn={ids.length > 0 && canTryOn(job.dollId, ids)}
       onTryOn={() => onTryOn(job.dollId, ids)}
       onOpenCloset={onOpenCloset}

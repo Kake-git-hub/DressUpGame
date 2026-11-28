@@ -4,6 +4,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OrderShow } from '../appStudio/OrderShow';
+import { PHOTO_SHOP } from '../appStudio/shopWords';
 import { CROWDED_MS, jobNotice } from '../appStudio/jobNotice';
 import type { StudioJob } from '../cloud/backend';
 
@@ -104,5 +105,45 @@ describe('作りかけの知らせ', () => {
   });
   it('端末の時計がずれていて、作った時刻のほうが先でも、待っています（落ちない）', () => {
     expect(jobNotice(job(['waiting'], 9_999_999), 1000)).toBe('waiting');
+  });
+});
+
+describe('注文の演出: 写真屋さん（お店ごとの語を、外から渡す）', () => {
+  it('語を渡さなければ、洋服屋さんのまま（絵が無いときの絵文字は 🧵）', () => {
+    render(<OrderShow phase={{ kind: 'ordering' }} lines={lines} onDone={() => undefined} />);
+    expect(screen.getByTestId('order-show').querySelector('.order-shop-name')!.textContent).toBe('🏪 ようふくやさん');
+    expect(screen.getByTestId('order-show').querySelector('.order-clerk-plain')!.textContent).toBe('🧵');
+  });
+
+  it('ordering: 店の名前は「📷 しゃしんやさん」。伝票の見出しと待つ文は、洋服屋さんと同じ。絵が無いときの絵文字は 📷', () => {
+    render(<OrderShow phase={{ kind: 'ordering' }} lines={['ピース']} words={PHOTO_SHOP} onDone={() => undefined} />);
+    const show = screen.getByTestId('order-show');
+    expect(show.querySelector('.order-shop-name')!.textContent).toBe('📷 しゃしんやさん');
+    expect(show.querySelector('.order-slip-head')!.textContent).toBe('ごちゅうもん');
+    expect(show.querySelector('.order-slip-line')!.textContent).toBe('ピース');
+    expect(show.textContent).toContain('ごちゅうもんを つたえています…');
+    expect(show.querySelector('.order-clerk-plain')!.textContent).toBe('📷');
+    expect(show.textContent).not.toContain('ようふくやさん');
+  });
+
+  it('ticket: 「できたら アルバムに とどきます。」。クローゼットとは言わない', () => {
+    render(<OrderShow phase={{ kind: 'ticket', cost: 1, left: 1, admin: false }} lines={['ピース']} words={PHOTO_SHOP} onDone={() => undefined} />);
+    const show = screen.getByTestId('order-show');
+    expect(show.textContent).toContain('ごちゅうもん かんりょう！');
+    expect(show.textContent).toContain('できたら アルバムに とどきます。');
+    expect(show.textContent).not.toContain('クローゼット');
+  });
+
+  it('unsure: 「チケットの のこりと アルバムを たしかめてね。」', () => {
+    render(<OrderShow phase={{ kind: 'unsure', message: '切れた' }} lines={['ピース']} words={PHOTO_SHOP} onDone={() => undefined} />);
+    expect(screen.getByTestId('order-show').textContent).toContain('チケットの のこりと アルバムを たしかめてね。');
+    expect(screen.getByTestId('order-show').textContent).not.toContain('クローゼット');
+  });
+
+  it('絵は、外から渡したものを使う（背景・店員・チケットを切る店員）', () => {
+    render(<OrderShow phase={{ kind: 'ticket', cost: 1, left: 1, admin: false }} lines={[]} words={PHOTO_SHOP} art={{ shop: 'studio.webp', order: 'order.webp', ticket: 'ticket.webp' }} onDone={() => undefined} />);
+    const show = screen.getByTestId('order-show');
+    expect(show.style.backgroundImage).toContain('studio.webp');
+    expect(show.querySelector('img.order-clerk')!.getAttribute('src')).toBe('ticket.webp');
   });
 });

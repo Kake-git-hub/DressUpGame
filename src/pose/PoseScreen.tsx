@@ -1,15 +1,19 @@
 /**
  * ポーズの画面（遊ぶ画面のカメラのボタンから開く）: 着せたドールを、AI がポーズをつけて描き直す。
  * 「そのまま」は、いままでの保存（つなぎ役にも、保護者の確認にも触れない）。ポーズを選んだときに、初めてつなぎ役を頼む。
- * チケットは 1 枚で 1 枚の絵。頼んだあとは、この画面を閉じても、サーバーが最後まで作る（できた絵は「つくる」と同じ知らせで届く）。
+ * チケットは 1 枚で 1 枚の絵。頼んだあとは、「つくる」と同じ注文の演出（OrderShow を、写真屋さんの語と絵で）→ チケットを切る → OK でこの画面ごと閉じる。
+ * 閉じても、サーバーが最後まで作る（できた絵は「つくる」と同じ知らせで届く）。
  * 説明の文は置かない（絵とボタンだけ）。
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { BackendError } from '../cloud/backend';
 import type { CloudSession, SessionState } from '../cloud/session';
 import { POSE_TEXT_MAX } from '../cloud/wire';
 import type { PoseId } from '../cloud/wire';
 import { AdultGate } from '../appStudio/AdultGate';
+import { OrderShow } from '../appStudio/OrderShow';
+import { PHOTO_SHOP } from '../appStudio/shopWords';
+import type { OrderPhase, ShopArt } from '../appStudio/OrderShow';
 import { AS_IS, POSE_TILES } from './poses';
 
 export interface PoseScreenProps {
@@ -22,21 +26,27 @@ export interface PoseScreenProps {
   onSaveAsIs: () => void; // いままでの保存
   onOpenStudio: () => void; // チケットを買う・ログイン（「つくる」へ）
   onClose: () => void;
+  art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）。無ければ、図形と絵文字
 }
+
+// 注文の演出を、少なくともこの間は出す（返事が速くても、見えるように。「つくる」と同じ）
+const ORDER_MIN_MS = 1500;
 
 const NO_STATE: SessionState = { status: 'idle', user: null, problem: null, problemCode: null, jobs: [], arrivals: [], newItemIds: [], storeFailed: false, welcome: null };
 const noSubscribe = () => () => undefined;
 const getNoState = () => NO_STATE;
 const messageOf = (e: unknown) => (e instanceof BackendError || e instanceof Error ? e.message : String(e));
 
-export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, takePicture, onSaveAsIs, onOpenStudio, onClose }: PoseScreenProps) {
+export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, takePicture, onSaveAsIs, onOpenStudio, onClose, art }: PoseScreenProps) {
   const state = useSyncExternalStore(session ? session.subscribe : noSubscribe, session ? session.getState : getNoState);
   const [chosen, setChosen] = useState<PoseId | null>(null);
   const [text, setText] = useState('');
   const [canPose, setCanPose] = useState<boolean | null>(null); // null = まだ聞いていない
   const [guest, setGuest] = useState(false);
   const [gate, setGate] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<OrderPhase | null>(null); // 注文の演出（null = 出していない）
+  const [lines, setLines] = useState<string[]>([]); // 伝票に書く内容
+  const ordering = useRef(false); // 2 回続けて押されても、注文は 1 回
   const [error, setError] = useState<string | null>(null);
   const ready = state.status === 'ready';
   const { user } = state;
@@ -70,30 +80,48 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
   const isCustom = chosen === 'custom';
   const poseText = text.trim();
   const canMake = Boolean(
-    chosen && dressed && session && ready && user && canPose === true && (user.admin || user.tickets >= 1) && (!isCustom || (poseText.length >= 1 && poseText.length <= POSE_TEXT_MAX)) && !busy,
+    chosen && dressed && session && ready && user && canPose === true && (user.admin || user.tickets >= 1) && (!isCustom || (poseText.length >= 1 && poseText.length <= POSE_TEXT_MAX)) && phase === null,
   );
 
   const order = async () => {
-    if (!session || !chosen || busy) return;
-    setBusy(true);
+    if (!session || !chosen || ordering.current) return;
+    ordering.current = true;
     setError(null);
+    // 伝票: ポーズの呼び名 1 行（「じゆうに」は、書いた文）
+    setLines([isCustom ? poseText : (POSE_TILES.find((t) => t.id === chosen)?.label ?? '')]);
+    setPhase({ kind: 'ordering' });
+    const started = Date.now();
+    const shown = () => new Promise((resolve) => setTimeout(resolve, Math.max(0, ORDER_MIN_MS - (Date.now() - started))));
+    let picture: string | null;
     try {
-      const picture = await takePicture();
-      if (!picture) {
-        setError('しゃしんを とれませんでした');
-        return;
-      }
-      const { jobId } = await session.backend.startJob({ dollId, theme: '', styleId: '', target: { kind: 'pose', poseId: chosen }, picture, ...(isCustom ? { poseText } : {}) });
+      picture = await takePicture();
+    } catch (e) {
+      picture = null;
+      setError(messageOf(e));
+    }
+    if (!picture) {
+      // 頼む前の失敗: 演出を閉じて、この画面にもどる（チケットは使っていない）
+      setError((now) => now ?? 'しゃしんを とれませんでした');
+      setPhase(null);
+      ordering.current = false;
+      return;
+    }
+    try {
+      const { jobId, cost } = await session.backend.startJob({ dollId, theme: '', styleId: '', target: { kind: 'pose', poseId: chosen }, picture, ...(isCustom ? { poseText } : {}) });
       // ここからは、閉じても、サーバーが最後まで作る
       session.track(jobId);
-      onClose();
+      await shown();
+      const after = session.getState().user;
+      setPhase({ kind: 'ticket', cost, left: after?.tickets ?? 0, admin: after?.admin ?? false });
     } catch (e) {
       // サーバーが理由つきで断ったときだけ、「チケットは使っていない」と言い切れる。返事が届かなかったときは、聞き直す
       if (e instanceof BackendError && e.code === 'old-server') setCanPose(false);
-      if (!(e instanceof BackendError) || e.uncertain) void session.refresh();
-      setError(messageOf(e));
+      const unsure = !(e instanceof BackendError) || e.uncertain;
+      if (unsure) void session.refresh();
+      await shown();
+      setPhase({ kind: unsure ? 'unsure' : 'refused', message: messageOf(e) });
     } finally {
-      setBusy(false);
+      ordering.current = false;
     }
   };
   const make = () => {
@@ -105,9 +133,9 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
   const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} 枚` : `🎫 のこり ${user.tickets} 枚`) : '';
   return (
     <div className="studio-screen" data-testid="pose-screen">
-      <div className="studio-panel pose-panel">
+      <div className="studio-panel pose-panel" inert={phase !== null}>
         <header className="studio-header">
-          <h2>📷 ポーズ</h2>
+          <h2>📷 しゃしん</h2>
           {user && (
             <button type="button" className="studio-tickets studio-tickets-link" onClick={onOpenStudio} data-testid="pose-tickets">
               {ticketText}
@@ -172,6 +200,8 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
           }}
         />
       )}
+
+      {phase && <OrderShow phase={phase} lines={lines} art={art} words={PHOTO_SHOP} onDone={() => (phase.kind === 'ticket' ? onClose() : setPhase(null))} />}
     </div>
   );
 }

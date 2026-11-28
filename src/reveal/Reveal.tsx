@@ -10,7 +10,7 @@ import type { RevealView } from './revealView';
 
 export interface RevealProps {
   view: RevealView;
-  art?: { deliver?: string }; // 服を届ける店員の絵（無ければ、出さない）
+  art?: { deliver?: string }; // 届けてくれる人の絵（無ければ、出さない。洋服屋さん・写真屋さん）
   canTryOn: boolean;
   onTryOn: () => void;
   onOpenCloset: () => void;

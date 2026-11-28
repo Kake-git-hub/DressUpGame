@@ -9,6 +9,8 @@
  * 子どもが横で見ていても分かるように、やさしい言葉で書く。絵（店員とお店）は、あれば重ねる（無ければ、図形と絵文字）。
  */
 import './orderShow.css';
+import { CLOTHES_SHOP } from './shopWords';
+import type { ShopWords } from './shopWords';
 
 export type OrderPhase =
   | { kind: 'ordering' } // サーバーの返事を待っている
@@ -27,22 +29,23 @@ interface Props {
   phase: OrderPhase;
   lines: string[]; // 伝票に書く、頼んだ内容
   art?: ShopArt;
+  words?: ShopWords; // 無ければ、洋服屋さん
   onDone: () => void;
 }
 
 // 切れたチケットの絵は、この枚数まで（それより多いときは、枚数を文で伝える）
 const TICKETS_SHOWN = 6;
 
-export function OrderShow({ phase, lines, art, onDone }: Props) {
+export function OrderShow({ phase, lines, art, words = CLOTHES_SHOP, onDone }: Props) {
   const clerk = phase.kind === 'ticket' ? (art?.ticket ?? art?.order) : art?.order;
   return (
     <div className="order-show" data-testid="order-show" data-phase={phase.kind} role="dialog" aria-modal="true" style={art?.shop ? { backgroundImage: `url(${art.shop})` } : undefined}>
       <div className="order-scene">
         <h2 className="order-shop-name">
-          <span aria-hidden="true">🏪</span> ようふくやさん
+          <span aria-hidden="true">{words.icon}</span> {words.name}
         </h2>
         <div className="order-counter">
-          {clerk ? <img className="order-clerk" src={clerk} alt="" draggable={false} /> : <div className="order-clerk order-clerk-plain" aria-hidden="true">🧵</div>}
+          {clerk ? <img className="order-clerk" src={clerk} alt="" draggable={false} /> : <div className="order-clerk order-clerk-plain" aria-hidden="true">{words.plain}</div>}
 
           {phase.kind === 'ordering' && (
             <div className="order-slip" data-testid="order-slip">
@@ -91,7 +94,7 @@ export function OrderShow({ phase, lines, art, onDone }: Props) {
             )}
             <p className="order-done">ごちゅうもん かんりょう！</p>
             <p className="order-text">もう とじても だいじょうぶ。</p>
-            <p className="order-text">できたら クローゼットに とどきます。</p>
+            <p className="order-text">{`できたら ${words.home}に とどきます。`}</p>
             <button type="button" className="order-button" onClick={onDone} data-testid="order-ok">
               OK
             </button>
@@ -101,7 +104,7 @@ export function OrderShow({ phase, lines, art, onDone }: Props) {
         {phase.kind === 'unsure' && (
           <>
             <p className="order-done">ごちゅうもんが とどいたか わかりません。</p>
-            <p className="order-text">チケットの のこりと クローゼットを たしかめてね。</p>
+            <p className="order-text">{`チケットの のこりと ${words.home}を たしかめてね。`}</p>
             <p className="order-reason" data-testid="order-reason">
               {phase.message}
             </p>

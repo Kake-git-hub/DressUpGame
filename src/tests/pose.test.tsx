@@ -48,6 +48,8 @@ function passGate() {
   fireEvent.click(screen.getByTestId('adult-open'));
 }
 const ready = () => waitFor(() => expect(screen.getByTestId('pose-make')).not.toBeDisabled());
+// 注文の演出が、チケットを切る所まで進むのを待つ（演出は、少なくとも 1.5 秒は出す）
+const ticketShown = () => waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('ticket'), { timeout: 4000 });
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
@@ -66,6 +68,17 @@ describe('ポーズの画面', () => {
     expect(screen.getByTestId('pose-screen').querySelectorAll('p').length).toBe(0);
   });
 
+  it('「つくる」と同じ作りの画面: 題は「📷 しゃしん」、タイルは studio-tiles / studio-tile、チケットは右上', async () => {
+    setup({ tickets: 2 });
+    const screenEl = screen.getByTestId('pose-screen');
+    expect(screenEl.classList.contains('studio-screen')).toBe(true);
+    expect(screenEl.querySelector('.studio-header h2')!.textContent).toBe('📷 しゃしん');
+    expect(screenEl.querySelectorAll('.studio-tiles .studio-tile').length).toBe(11);
+    fireEvent.click(tile('peace'));
+    await waitFor(() => expect(screen.getByTestId('pose-tickets')).toBeTruthy());
+    expect(screenEl.querySelector('.studio-header')!.contains(screen.getByTestId('pose-tickets'))).toBe(true);
+  });
+
   it('開いただけ・そのまま では、つなぎ役を頼まない。そのまま は、確認なしで保存して閉じる', () => {
     const { props } = setup({}, { session: null, askAdult: true });
     fireEvent.click(screen.getByTestId('pose-asis'));
@@ -82,7 +95,7 @@ describe('ポーズの画面', () => {
     expect(screen.getByTestId('pose-make').textContent).toBe('🎫 1 つくる');
   });
 
-  it('頼む（askAdult）: ボタン → 保護者の確認 → 通ると、絵つきで頼んで、閉じる。「やめる」なら頼まれず、次も確認が出る（覚えない）', async () => {
+  it('頼む（askAdult）: ボタン → 保護者の確認 → 通ると、注文の演出（写真屋さん）→ チケットを切る → OK で閉じる。「やめる」なら頼まれず、次も確認が出る（覚えない）', async () => {
     const { props, backend } = setup({ tickets: 2 }, { askAdult: true });
     const startJob = vi.spyOn(backend, 'startJob');
     fireEvent.click(tile('jump'));
@@ -90,23 +103,51 @@ describe('ポーズの画面', () => {
     expect(screen.getByTestId('pose-tickets').textContent).toBe('🎫 のこり 2 枚');
     fireEvent.click(screen.getByTestId('pose-make'));
     fireEvent.click(screen.getByTestId('adult-cancel'));
-    expect([screen.queryByTestId('adult-gate'), startJob.mock.calls.length]).toEqual([null, 0]);
+    expect([screen.queryByTestId('adult-gate'), startJob.mock.calls.length, screen.queryByTestId('order-show')]).toEqual([null, 0, null]);
     fireEvent.click(screen.getByTestId('pose-make'));
     expect(screen.getByTestId('adult-gate')).toBeTruthy();
-    expect(startJob).not.toHaveBeenCalled();
+    expect([startJob.mock.calls.length, screen.queryByTestId('order-show')]).toEqual([0, null]); // 確認が先。演出は、そのあと
     passGate();
-    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('ordering'));
+    await ticketShown();
+    expect(startJob).toHaveBeenCalledTimes(1);
     expect(startJob).toHaveBeenCalledWith({ dollId: 'girl', theme: '', styleId: '', target: { kind: 'pose', poseId: 'jump' }, picture: PNG });
+    expect(props.onClose).not.toHaveBeenCalled(); // OK を押すまでは、ポーズの画面は閉じない
+    fireEvent.click(screen.getByTestId('order-ok'));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('askAdult が false なら、確認なしで頼む', async () => {
+  it('askAdult が false なら、確認なしで演出に進む。写真屋さんの語で、伝票はポーズの呼び名 1 行、できたら「アルバム」に届く', async () => {
     const { props, backend } = setup({ tickets: 2 });
     const startJob = vi.spyOn(backend, 'startJob');
     fireEvent.click(tile('jump'));
     await ready();
     fireEvent.click(screen.getByTestId('pose-make'));
     expect(screen.queryByTestId('adult-gate')).toBeNull();
-    await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    const show = screen.getByTestId('order-show');
+    expect(show.querySelector('.order-shop-name')!.textContent).toBe('📷 しゃしんやさん');
+    expect(Array.from(show.querySelectorAll('.order-slip-line')).map((l) => l.textContent)).toEqual(['ジャンプ']);
+    expect(show.querySelector('.order-slip-head')!.textContent).toBe('ごちゅうもん');
+    expect(screen.getByTestId('pose-screen').querySelector('.studio-panel')!.hasAttribute('inert')).toBe(true); // うしろは触れない
+    expect(props.onClose).not.toHaveBeenCalled();
+    await ticketShown();
+    expect(screen.getByTestId('order-ticket-count').textContent).toBe('チケット 1 まい つかいました（のこり 1 まい）');
+    expect(show.textContent).toContain('できたら アルバムに とどきます。');
+    expect(show.textContent).not.toContain('クローゼット');
+    expect(startJob).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('order-ok'));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('pose-screen')).toBeTruthy(); // 閉じるのは、持ち主（App）
+  });
+
+  it('2 回続けて押しても、注文は 1 回だけ', async () => {
+    const { backend } = setup({ tickets: 3 });
+    const startJob = vi.spyOn(backend, 'startJob');
+    fireEvent.click(tile('wave'));
+    await ready();
+    fireEvent.click(screen.getByTestId('pose-make'));
+    fireEvent.click(screen.getByTestId('pose-make'));
+    await ticketShown();
     expect(startJob).toHaveBeenCalledTimes(1);
   });
 
@@ -125,6 +166,8 @@ describe('ポーズの画面', () => {
     fireEvent.click(screen.getByTestId('pose-make'));
     passGate();
     await waitFor(() => expect(startJob).toHaveBeenCalledWith(expect.objectContaining({ target: { kind: 'pose', poseId: 'custom' }, poseText: 'ねこの まね' })));
+    // 伝票には、書いた文
+    expect(Array.from(screen.getByTestId('order-show').querySelectorAll('.order-slip-line')).map((l) => l.textContent)).toEqual(['ねこの まね']);
   });
 
   it('服を着ていない: タイル 10 個は押せない。そのまま は押せる', () => {
@@ -153,29 +196,61 @@ describe('ポーズの画面', () => {
     expect(props.onOpenStudio).toHaveBeenCalledTimes(1);
   });
 
-  it('断られたら、画面は閉じず、サーバーの文を出す。絵が撮れなければ、頼まない', async () => {
+  it('断られたら: 演出は「うけられませんでした」（チケットは使っていない）と、サーバーの文。もどるで、ポーズの画面にもどり、画面は閉じない', async () => {
     const { props, backend } = setup({ tickets: 2 });
-    const startJob = vi.spyOn(backend, 'startJob').mockRejectedValue(new BackendError('refused', 'だめ'));
+    vi.spyOn(backend, 'startJob').mockRejectedValue(new BackendError('refused', 'だめ'));
     fireEvent.click(tile('wave'));
     await ready();
     fireEvent.click(screen.getByTestId('pose-make'));
-    await waitFor(() => expect(screen.getByTestId('pose-error').textContent).toBe('だめ'));
+    await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('refused'), { timeout: 4000 });
+    expect(screen.getByTestId('order-show').textContent).toContain('チケットは つかっていません。');
+    expect(screen.getByTestId('order-reason').textContent).toBe('だめ');
+    expect(screen.queryByTestId('pose-error')).toBeNull();
     expect(props.onClose).not.toHaveBeenCalled();
-    startJob.mockClear();
+    fireEvent.click(screen.getByTestId('order-back'));
+    expect(screen.queryByTestId('order-show')).toBeNull();
+    expect(screen.getByTestId('pose-screen')).toBeTruthy();
+    expect(screen.getByTestId('pose-make')).not.toBeDisabled(); // もう一度、頼める
+  });
+
+  it('絵が撮れなければ、頼まず、演出も出ない。「しゃしんを とれませんでした」だけ（pose-error）', async () => {
+    const { props, backend } = setup({ tickets: 2 });
+    const startJob = vi.spyOn(backend, 'startJob');
+    fireEvent.click(tile('wave'));
+    await ready();
     props.takePicture.mockResolvedValueOnce(null);
     fireEvent.click(screen.getByTestId('pose-make'));
     await waitFor(() => expect(screen.getByTestId('pose-error').textContent).toBe('しゃしんを とれませんでした'));
-    expect(startJob).not.toHaveBeenCalled();
+    expect([startJob.mock.calls.length, screen.queryByTestId('order-show')]).toEqual([0, null]);
+    expect(screen.getByTestId('pose-make')).not.toBeDisabled();
   });
 
-  it('結果が分からない失敗は、聞き直す', async () => {
-    const { backend, session } = setup({ tickets: 2 });
+  it('古いサーバーが断った: 演出で断りを出し、もどると「まだ つかえません」', async () => {
+    const { backend } = setup({ tickets: 2 });
+    vi.spyOn(backend, 'startJob').mockRejectedValue(new BackendError('old-server', 'まだ つかえません。'));
+    fireEvent.click(tile('wave'));
+    await ready();
+    fireEvent.click(screen.getByTestId('pose-make'));
+    await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('refused'), { timeout: 4000 });
+    fireEvent.click(screen.getByTestId('order-back'));
+    expect(screen.getByTestId('pose-old')).toBeTruthy();
+    expect(screen.getByTestId('pose-make')).toBeDisabled();
+  });
+
+  it('結果が分からない失敗: 演出は「わかりません」（アルバムを たしかめてね）。聞き直す', async () => {
+    const { backend, session, props } = setup({ tickets: 2 });
     vi.spyOn(backend, 'startJob').mockRejectedValue(new Error('切れた'));
     const refresh = vi.spyOn(session, 'refresh');
     fireEvent.click(tile('wave'));
     await ready();
     fireEvent.click(screen.getByTestId('pose-make'));
-    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('unsure'), { timeout: 4000 });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('order-show').textContent).toContain('チケットの のこりと アルバムを たしかめてね。');
+    expect(screen.getByTestId('order-reason').textContent).toBe('切れた');
+    fireEvent.click(screen.getByTestId('order-back'));
+    expect(screen.getByTestId('pose-screen')).toBeTruthy();
+    expect(props.onClose).not.toHaveBeenCalled();
   });
 
   it('つながらない: 理由を出す。作れない。そのまま は使える', async () => {
@@ -252,5 +327,23 @@ describe('ポーズの絵は、ほかの一覧に出ない', () => {
     const items = [myItem('my:p', 'girl', POSE_CATEGORY), myItem('my:t', 'girl', 'トップス'), myItem('my:q', 'boy', POSE_CATEGORY)];
     expect(closetGroups(items, 'girl', categoriesByDoll.girl).map((g) => g.label)).toEqual(['トップス']);
     expect(closetDolls(items, dolls, 'girl').map((d) => d.id)).toEqual(['girl']);
+  });
+});
+
+describe('届いた演出: 届けてくれる人', () => {
+  const renderRoot = async (item: MyItem, categoryId: string) => {
+    const RevealRoot = (await import('../reveal')).default;
+    const lib = { ...library, all: async () => [item] };
+    const j = { ...job('kept'), candidates: [{ index: 0, name: 'ふく', categoryId, status: 'kept', notes: [], itemId: item.id }] } as StudioJob;
+    render(<RevealRoot job={j} library={lib} dolls={dolls} categoriesByDoll={categoriesByDoll} canTryOn={() => true} onTryOn={() => undefined} onOpenCloset={() => undefined} onOpenAlbum={() => undefined} onClose={() => undefined} />);
+    return waitFor(() => expect(screen.getByTestId('reveal')).toBeTruthy());
+  };
+  it('ポーズの絵: 写真屋さん（photo/deliver）が、額のとなりに出る', async () => {
+    await renderRoot(myItem('my:p', 'girl', POSE_CATEGORY), POSE_CATEGORY);
+    expect(document.querySelector('img.reveal-clerk')!.getAttribute('src')).toContain('photo/deliver');
+  });
+  it('服: 洋服屋さん（shop/deliver）のまま', async () => {
+    await renderRoot(myItem('my:t', 'girl', 'トップス'), 'トップス');
+    expect(document.querySelector('img.reveal-clerk')!.getAttribute('src')).toContain('shop/deliver');
   });
 });

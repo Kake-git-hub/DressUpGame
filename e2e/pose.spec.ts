@@ -23,6 +23,13 @@ async function toPose(page: Page, options: Parameters<typeof openHome>[1] = { ti
   await page.getByTestId('screenshot-button').click();
   await expect(page.getByTestId('pose-screen')).toBeVisible();
 }
+// 「🎫 1 つくる」→ 注文の演出（写真屋さん）→ チケットを切る → OK（ポーズの画面ごと閉じる）
+async function makeAndOk(page: Page) {
+  await page.getByTestId('pose-make').click();
+  await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
+  await page.getByTestId('order-ok').click();
+  await expect(page.getByTestId('pose-screen')).toHaveCount(0);
+}
 async function savedWidth(download: import('@playwright/test').Download) {
   return (await sharp(await download.path()).metadata()).width!;
 }
@@ -33,9 +40,24 @@ test('カメラ → ピース → 頼む → 届く → アルバム → ほぞ�
   await expect(page.getByTestId('pose-tickets')).toContainText('のこり 2 枚');
   await page.getByTestId('pose-make').click();
   await expect(page.getByTestId('adult-gate')).toHaveCount(0);
+  // 注文の演出（写真屋さん）: 伝票にポーズの呼び名。まだ、チケットは減っていない。ポーズの画面は、うしろに残っている
+  const show = page.getByTestId('order-show');
+  await expect(show).toHaveAttribute('data-phase', 'ordering');
+  await expect(show.locator('.order-shop-name')).toHaveText('📷 しゃしんやさん');
+  await expect(page.getByTestId('order-slip')).toContainText('ピース');
+  await expect(show).toContainText('この がめんを とじないでね');
+  await expect(page.getByTestId('pose-screen')).toBeVisible();
+  // チケットを切る演出: 使った枚数と、残り。できたらアルバムに届く
+  await expect(show).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
+  await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかいました（のこり 1 まい）');
+  await expect(show).toContainText('できたら アルバムに とどきます。');
+  await expect(show).not.toContainText('クローゼット');
+  await expect(page.getByTestId('pose-screen')).toBeVisible(); // OK を押すまでは閉じない
+  await page.getByTestId('order-ok').click();
   await expect(page.getByTestId('pose-screen')).toHaveCount(0); // 閉じて、遊び続けられる
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
   await expect(page.getByTestId('reveal')).toContainText('あたらしい しゃしんが とどいたよ！');
+  await expect(page.locator('img.reveal-clerk')).toHaveAttribute('src', /deliver-.*\.webp$/); // 届けてくれたのは、写真屋さん
   await expect(page.getByTestId('reveal-try')).toHaveCount(0);
   const state = (await fakeState(page))!;
   expect([state.user.tickets, state.jobs[0].pose!.id]).toEqual([1, 'peace']);
@@ -73,6 +95,9 @@ test('じゆうに: 文を書いて頼むと、その文が届く。欄は 60 �
   await input.fill('ねこの まね');
   await expect(page.getByTestId('pose-make')).toBeEnabled();
   await page.getByTestId('pose-make').click();
+  await expect(page.getByTestId('order-slip')).toContainText('ねこの まね'); // 伝票には、書いた文
+  await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
+  await page.getByTestId('order-ok').click();
   await expect(page.getByTestId('pose-screen')).toHaveCount(0);
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
   const pose = (await fakeState(page))!.jobs[0].pose!;
@@ -102,7 +127,7 @@ test('古いサーバー（noPose）: タイルを選んだ所で「まだ つ�
 test('できなかったら、チケットが戻る（「しゃしん」として知らせる）', async ({ page }) => {
   await toPose(page, { tickets: 2, failCategories: ['__pose'] });
   await choose(page, 'peace');
-  await page.getByTestId('pose-make').click();
+  await makeAndOk(page);
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
   await expect(page.getByTestId('reveal')).toHaveAttribute('data-kind', 'failed-only');
   await expect(page.getByTestId('reveal-failed')).toContainText('しゃしん');
@@ -132,7 +157,7 @@ test('ポーズの絵は、ゲームのメニュー・クローゼット・こ�
   await dress(page);
   await page.getByTestId('screenshot-button').click();
   await choose(page, 'peace');
-  await page.getByTestId('pose-make').click();
+  await makeAndOk(page);
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
   await page.getByTestId('reveal-close').click();
   await expect(page.getByTestId('reveal')).toHaveCount(0);
@@ -175,7 +200,7 @@ test('解像度 2 倍の端末でも、送る絵は長い辺 1024 以下', async
   const page = await context.newPage();
   await toPose(page);
   await choose(page, 'peace');
-  await page.getByTestId('pose-make').click();
+  await makeAndOk(page);
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
   const [w, h] = (await fakeState(page))!.jobs[0].pose!.size;
   expect(Math.max(w, h)).toBeLessThanOrEqual(1024);
@@ -203,7 +228,12 @@ test('スマホの縦（390×844）でも、タイルが画面の幅に収まり
   }
   await choose(page, 'peace');
   await expect(page.getByTestId('pose-make')).toBeEnabled({ timeout: 30_000 });
+  // 演出のボタンも、画面の中に収まる
   await page.getByTestId('pose-make').click();
+  await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
+  const ok = (await page.getByTestId('order-ok').boundingBox())!;
+  expect([ok.x >= 0, ok.x + ok.width <= 390, ok.y >= 0, ok.y + ok.height <= 844]).toEqual([true, true, true, true]);
+  await page.getByTestId('order-ok').click();
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
 });
 
