@@ -17,7 +17,8 @@ import type { SetRef, StudioUser } from './backend';
 //   7 = 自分の服の「はじめの位置」（op: 'updateItem' の fit、服の fit）
 //   8 = テーマの細かさで、生成の幅を変える（サーバーの中だけの変更。アプリは、8 を要らない。載っている版を見分けるための数）
 //   9 = 背景を作る（op: 'startJob' の target { kind: 'background' }。できた背景は、カテゴリが BACKGROUND_CATEGORY の「自分の服」として届く）
-export const SERVER_API = 9;
+//   10 = ポーズ（op: 'startJob' の target { kind: 'pose', poseId } と picture。できた絵は、カテゴリが POSE_CATEGORY の「自分の服」として届く）
+export const SERVER_API = 10;
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）
@@ -34,6 +35,33 @@ export const FIT_API = 7;
 export const BG_API = 9;
 // 背景の印: 仕事の品目（categoryId）と、できた背景（item.category）は、このカテゴリ ID を持つ。ドールのカテゴリには無い ID
 export const BACKGROUND_CATEGORY = '__background';
+
+// ポーズ（v0.51.0）に要るサーバーの版
+export const POSE_API = 10;
+// ポーズの印: 仕事の品目（categoryId）と、できた絵（item.category）は、このカテゴリ ID を持つ
+export const POSE_CATEGORY = '__pose';
+// 「じゆうに」の文の上限（数え方はテーマと同じ .length）
+export const POSE_TEXT_MAX = 60;
+// 送る絵・AI に渡す絵の、長い辺
+export const POSE_PICTURE_SIDE = 1024;
+export const POSE_PRESETS = ['peace', 'wave', 'jump', 'twirl', 'sit', 'heart', 'dance', 'walk'] as const;
+export type PosePreset = (typeof POSE_PRESETS)[number];
+export type PoseId = PosePreset | 'random' | 'custom';
+// 配列の includes で決める（in や添字で引くと、toString・__proto__ を通してしまう）
+export const isPoseId = (value: unknown): value is PoseId => value === 'random' || value === 'custom' || (POSE_PRESETS as readonly unknown[]).includes(value);
+// 仕事の品目の名前・できた絵の名前・タイルの名前
+export const POSE_NAMES: Record<PoseId, string> = {
+  peace: 'ピース',
+  wave: 'てをふる',
+  jump: 'ジャンプ',
+  twirl: 'くるっと',
+  sit: 'すわる',
+  heart: 'ハート',
+  dance: 'おどる',
+  walk: 'あるく',
+  random: 'おまかせ',
+  custom: 'じゆうに',
+};
 
 // 古いサーバーの返事には、free・lots が無い（remoteBackend が、全部を配った分として補う）
 export type WireUser = Omit<StudioUser, 'free' | 'lots'> & Partial<Pick<StudioUser, 'free' | 'lots'>>;
