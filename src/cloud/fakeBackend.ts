@@ -9,12 +9,13 @@
 import { isPlainFit, normalizeFit, sameFit } from '../engine/fit';
 import type { ItemFit } from '../engine/fit';
 import { browserAccountEnv, createAccount } from './account';
-import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, BackendError, HUE_MAX, HUE_MIN, GIFT_MAX, NAME_MAX, normalizeUserCode, OLD_SERVER_MESSAGE, SET_MAX, SET_MIN, THEME_MAX, ticketCost } from './backend';
+import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, BackendError, POSE_CATEGORY, HUE_MAX, HUE_MIN, GIFT_MAX, NAME_MAX, normalizeUserCode, OLD_SERVER_MESSAGE, SET_MAX, SET_MIN, THEME_MAX, ticketCost } from './backend';
 import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
-import type { TradeRefusal, WirePurchase, WireShop } from './wire';
+import { isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import type { PoseId, TradeRefusal, WirePurchase, WireShop } from './wire';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -33,6 +34,7 @@ export interface FakeOptions {
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
   noFit?: boolean; // はじめの位置が、サーバーが古い版のときの動き（old-server）
   noBackground?: boolean; // 背景を作れない、古い版のサーバーのときの動き（「はいけい」を出さない。作ろうとすると old-server）
+  noPose?: boolean; // ポーズを作れない、古い版のサーバーのときの動き（ポーズの入り口を出さない。作ろうとすると old-server）
   // 交換の「にせの あいて」
   partner?: {
     claimAfterMs?: number; // こちらが始めてから、あいてが読んで服を出すまで（既定 1500）
@@ -139,7 +141,8 @@ export interface FakeBackend extends StudioBackend {
 }
 
 // dueAt: 作成中の品目が、できあがる時刻
-type FakeJob = StudioJob & { dueAt: number };
+// pose: ポーズの仕事（頼まれたポーズ・じゆうにの文・送られた PNG の幅と高さ。E2E が、端末の保存から読む）
+type FakeJob = StudioJob & { dueAt: number; pose?: { id: PoseId; text?: string; size: [number, number] } };
 interface State {
   user: StoredUser;
   jobs: FakeJob[];
@@ -177,6 +180,39 @@ async function defaultBackground(color: string): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('絵を作れませんでした'))), 'image/png'));
 }
 
+// にせのポーズの絵: 白い背景に、色のついた丸（頭）と、ななめの四角（体）
+async function defaultPose(color: string): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  canvas.width = BACKGROUND_SIDE;
+  canvas.height = BACKGROUND_SIDE;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, BACKGROUND_SIDE, BACKGROUND_SIDE);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(BACKGROUND_SIDE / 2, BACKGROUND_SIDE * 0.25, BACKGROUND_SIDE * 0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.translate(BACKGROUND_SIDE / 2, BACKGROUND_SIDE * 0.6);
+  ctx.rotate(0.3);
+  ctx.fillRect(-BACKGROUND_SIDE * 0.1, -BACKGROUND_SIDE * 0.25, BACKGROUND_SIDE * 0.2, BACKGROUND_SIDE * 0.5);
+  ctx.restore();
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('絵を作れませんでした'))), 'image/png'));
+}
+
+// PNG の base64 から、幅と高さを読む（先頭 8 バイトの印と、IHDR）。PNG でなければ null
+function pngSize(base64: string): [number, number] | null {
+  try {
+    const bytes = Uint8Array.from(atob(base64.slice(0, 48)), (c) => c.charCodeAt(0));
+    const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    if (bytes.length < 24 || signature.some((byte, i) => bytes[i] !== byte)) return null;
+    const view = new DataView(bytes.buffer);
+    return [view.getUint32(16), view.getUint32(20)];
+  } catch {
+    return null;
+  }
+}
+
 // 進み具合は、ただのデータ（古い端末には structuredClone が無い）
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const colorOf = (index: number) => COLORS[index % COLORS.length];
@@ -195,8 +231,13 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const planMs = options.planMs ?? 800;
   const makeImage = options.image ?? defaultImage;
   const makeBackground = options.image ?? defaultBackground;
+  const makePose = options.image ?? defaultPose;
   const isBg = (saved: { categoryId: string }) => saved.categoryId === BACKGROUND_CATEGORY;
+  const isPose = (saved: { categoryId: string }) => saved.categoryId === POSE_CATEGORY;
+  // 絵を作る関数（品目の種類ごと）
+  const imageMaker = (saved: { categoryId: string }) => (isBg(saved) ? makeBackground : isPose(saved) ? makePose : makeImage);
   const noBackground = () => options.noBackground === true || options.oldServer === true;
+  const noPose = () => options.noPose === true || options.oldServer === true;
   const fail = new Set(options.failCategories ?? []);
   const userListeners = new Set<(user: StudioUser) => void>();
   const welcomeListeners = new Set<(tickets: number) => void>();
@@ -403,8 +444,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const toInfo = (saved: SavedItem): MyItemInfo => ({
     id: saved.id,
     dollId: saved.dollId,
-    // 背景の絵は、キャンバス全体
-    item: { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: 'image', canvasW: CANVAS, canvasH: CANVAS, box: isBg(saved) ? { x: 0, y: 0, w: CANVAS, h: CANVAS } : boxOf(saved.index) }, thumb: 'thumb' },
+    // 背景とポーズの絵は、キャンバス全体
+    item: { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: 'image', canvasW: CANVAS, canvasH: CANVAS, box: isBg(saved) || isPose(saved) ? { x: 0, y: 0, w: CANVAS, h: CANVAS } : boxOf(saved.index) }, thumb: 'thumb' },
     ...(saved.set ? { set: saved.set } : {}),
     createdAt: saved.createdAt,
     hue: saved.hue,
@@ -414,7 +455,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     ...(saved.fit ? { fit: saved.fit } : {}),
   });
   const toMyItem = async (saved: SavedItem): Promise<MyItem> => {
-    const blob = await (isBg(saved) ? makeBackground : makeImage)(colorOf(saved.index));
+    const blob = await imageMaker(saved)(colorOf(saved.index));
     return { ...toInfo(saved), files: { image: blob, thumb: blob }, owner: state.user.userCode };
   };
   const itemOf = (id: string): SavedItem => {
@@ -473,7 +514,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     name: saved.name,
     categoryId: saved.categoryId,
     hue: saved.hue,
-    thumb: await (isBg(saved) ? makeBackground : makeImage)(colorOf(saved.index)),
+    thumb: await imageMaker(saved)(colorOf(saved.index)),
   });
   const tradeView = async (trade: FakeTrade): Promise<TradeState> => {
     advanceTrade(trade);
@@ -534,11 +575,24 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       userListeners.add(listener);
       return () => userListeners.delete(listener);
     },
-    async startJob({ dollId, theme, target }) {
+    async startJob({ dollId, theme, target, picture, poseText }) {
       online();
       refresh();
-      const text = theme.trim();
-      if (!text || text.length > THEME_MAX) throw new BackendError('refused', `テーマは 1〜${THEME_MAX} 文字で入力してください`);
+      // ポーズ: テーマは見ない。文はサーバー（studioCore.startPoseJob）と同じ
+      let pose: FakeJob['pose'];
+      if (target.kind === 'pose') {
+        if (noPose()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+        if (!isPoseId(target.poseId)) throw new BackendError('refused', '作るものを選び直してください');
+        const custom = target.poseId === 'custom';
+        const said = (poseText ?? '').trim();
+        if (custom && (said.length < 1 || said.length > POSE_TEXT_MAX)) throw new BackendError('refused', `ポーズは 1〜${POSE_TEXT_MAX} 文字で入力してください`);
+        if (!custom && poseText !== undefined && poseText !== '') throw new BackendError('refused', '呼び出しの形が正しくありません');
+        const size = picture ? pngSize(picture) : null;
+        if (!size) throw new BackendError('refused', '絵を読み取れませんでした。もう一度ためしてください');
+        pose = { id: target.poseId, ...(custom ? { text: said } : {}), size };
+      }
+      const text = pose ? POSE_NAMES[pose.id] : theme.trim();
+      if (!pose && (!text || text.length > THEME_MAX)) throw new BackendError('refused', `テーマは 1〜${THEME_MAX} 文字で入力してください`);
       if (target.kind === 'set' && (target.categoryIds.length < SET_MIN || target.categoryIds.length > SET_MAX)) {
         throw new BackendError('refused', `セットに入れるものは ${SET_MIN}〜${SET_MAX} 個にしてください`);
       }
@@ -550,8 +604,9 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       if (planMs > 0) await new Promise((resolve) => setTimeout(resolve, planMs));
       if (!state.user.admin && state.user.tickets < cost) throw new BackendError('no-tickets', `チケットが足りません（のこり ${state.user.tickets} 枚、必要 ${cost} 枚）`);
       const id = `fake-${++state.counter}`;
-      const categories = target.kind === 'set' ? target.categoryIds : [target.kind === 'background' ? BACKGROUND_CATEGORY : target.categoryId];
-      const nameOf = (categoryId: string) => `${text}の${categoryId === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : categoryId}`.slice(0, NAME_MAX);
+      const categories = target.kind === 'set' ? target.categoryIds : [target.kind === 'background' ? BACKGROUND_CATEGORY : target.kind === 'pose' ? POSE_CATEGORY : target.categoryId];
+      // ポーズの品目の名前は、ポーズの呼び名そのまま
+      const nameOf = (categoryId: string) => (pose ? text : `${text}の${categoryId === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : categoryId}`).slice(0, NAME_MAX);
       const candidates = categories.map((categoryId, index): StudioCandidate => ({ index, name: nameOf(categoryId), categoryId, status: index === 0 ? 'working' : 'waiting', notes: [] }));
       const now = Date.now();
       const job: FakeJob = {
@@ -563,6 +618,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         tickets: cost,
         createdAt: now,
         dueAt: now + delay,
+        ...(pose ? { pose } : {}),
       };
       state.jobs = [job, ...state.jobs];
       if (!state.user.admin) spend(cost);
@@ -573,6 +629,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async canMakeBackground() {
       online();
       return !noBackground();
+    },
+    async canPose() {
+      online();
+      return !noPose();
     },
     watchJob(jobId, listener) {
       const set = jobListeners.get(jobId) ?? new Set();
@@ -605,8 +665,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       const saved = itemOf(id);
       const name = typeof change.name === 'string' ? change.name.trim().slice(0, NAME_MAX).trim() || saved.name : saved.name;
-      // 背景には、色・はじめの位置を付けない（本物と同じく、頼まれても変えずに返す。名前は変えられる）
-      if (isBg(saved)) {
+      // 背景とポーズの絵には、色・はじめの位置を付けない（本物と同じく、頼まれても変えずに返す。名前は変えられる）
+      if (isBg(saved) || isPose(saved)) {
         if (name !== saved.name) {
           Object.assign(saved, { name, updatedAt: Date.now() });
           save();
@@ -695,6 +755,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       tradeOld();
       const mine = { ...itemOf(itemId) };
+      if (isPose(mine)) throw tradeRefuse('not-movable', 'この絵は、こうかんに だせません');
       const now = Date.now();
       const id = `fake-trade-${++state.counter}`;
       const code = newCode();
@@ -744,6 +805,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       advanceTrade(trade);
       if (trade.status !== 'claimed') throw tradeRefuse('busy', 'この交換には、もう服を出せません');
       const mine = { ...itemOf(itemId) };
+      if (isPose(mine)) throw tradeRefuse('not-movable', 'この絵は、こうかんに だせません');
       Object.assign(trade, { status: 'joined', mine, joinedAt: Date.now() });
       trade.theirs.dollId = mine.dollId;
       trade.theirs.categoryId = mine.categoryId;
