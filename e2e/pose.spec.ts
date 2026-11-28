@@ -5,7 +5,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import sharp from 'sharp';
-import { APP, fakeState, firebaseFiles, gameReady, openHome, play, studioFiles, wear, watch } from './helpers';
+import { APP, fakeState, firebaseFiles, gameReady, openHome, openStudio, order, play, studioFiles, wear, watch } from './helpers';
 
 const choose = (page: Page, id: string) => page.locator(`[data-testid="pose-tile"][data-pose="${id}"]`).click();
 // トップスのカテゴリを開いて、red を着せて、カテゴリの一覧にもどる（公開の服は、偽物の裏側でも同じ）
@@ -109,23 +109,61 @@ test('できなかったら、チケットが戻る（「しゃしん」とし�
   await expect.poll(async () => (await fakeState(page))!.user.tickets).toBe(2);
 });
 
-test('ポーズの絵は、ゲームのメニュー・クローゼット・こうかんの一覧に出ない。ホームの印は、アルバムだけ', async ({ page }) => {
-  await toPose(page);
+test('ポーズの絵は、ゲームのメニュー・クローゼット・こうかんの一覧に出ない（ふつうの服は出る）。ホームの印は、アルバムだけ', async ({ page }) => {
+  const MINE = 'うみのトップス';
+  await openHome(page, { tickets: 3 });
+  // ふつうの服を 1 点作っておく（「出ない」が、本当に見えている画面で確かめられるように）
+  await openStudio(page);
+  await order(page, { label: 'トップス' }, 'うみ');
+  await expect(page.getByTestId('studio-job')).toHaveCount(0, { timeout: 15_000 });
+  await page.getByTestId('reveal-close').click();
+  await page.getByTestId('studio-close').click();
+  await expect(page.getByTestId('home-screen')).toBeVisible();
+  await page.getByTestId('home-closet').click(); // ふつうの服の「あたらしい」の印は、見て消しておく
+  await expect(page.getByTestId('closet')).toBeVisible();
+  await page.getByTestId('closet-item').first().click();
+  await page.getByTestId('closet-item-done').click();
+  await page.getByTestId('closet-close').click();
+  await expect(page.getByTestId('home-closet-dot')).toHaveCount(0);
+  await page.getByTestId('home-album').click(); // ふつうの服では、アルバムの印は付かない
+  await page.getByTestId('album-close').click();
+  await expect(page.getByTestId('home-album-dot')).toHaveCount(0);
+  await play(page);
+  await dress(page);
+  await page.getByTestId('screenshot-button').click();
   await choose(page, 'peace');
   await page.getByTestId('pose-make').click();
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
   await page.getByTestId('reveal-close').click();
   await expect(page.getByTestId('reveal')).toHaveCount(0);
-  // ゲームのメニュー: 服の名前に、ポーズの絵は混ざらない
-  const name = (await fakeState(page))!.items[0].name;
-  await expect(page.locator(`.palette-section img[alt="${name}"]`)).toHaveCount(0);
+  const poseName = (await fakeState(page))!.items.find((item) => item.name !== MINE)!.name;
+  // ゲームのメニュー: カテゴリのボタンに、ポーズ・そのほかは無い。トップスには、ふつうの服だけ
+  const categories = page.locator('.palette-section button');
+  const labels = await categories.allTextContents();
+  expect(labels.some((label) => label.includes('トップス'))).toBe(true);
+  for (const label of labels) expect(label).not.toMatch(/__pose|しゃしん|ポーズ|そのほか|ピース/);
+  await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
+  await expect(page.locator(`.palette-section img[alt="${MINE}"]`)).toBeVisible(); // 同じ探し方で、ふつうの服は見つかる
+  await expect(page.locator(`.palette-section img[alt="${poseName}"]`)).toHaveCount(0);
+  await page.locator('.palette-section button', { hasText: 'もどる' }).click();
   await page.getByTestId('home-back-button').click();
   await expect(page.getByTestId('home-album-dot')).toHaveCount(1);
   await expect(page.getByTestId('home-closet-dot')).toHaveCount(0);
+  // クローゼット: ふつうの服だけ
   await page.getByTestId('home-closet').click();
   await expect(page.getByTestId('closet')).toBeVisible();
-  await expect(page.getByTestId('closet-item')).toHaveCount(0);
-  await page.getByTestId('closet-close').click();
+  await expect(page.getByTestId('closet-item')).toHaveCount(1);
+  await expect(page.getByTestId('closet-item')).toContainText(MINE);
+  // こうかんの「えらぶ」の一覧: ふつうの服だけ
+  await page.getByTestId('closet-trade').click();
+  await expect(page.getByTestId('trade')).toBeVisible();
+  await page.getByTestId('trade-show').click();
+  await expect(page.getByTestId('trade-pick-item')).toHaveCount(1);
+  await expect(page.getByTestId('trade-pick-item').first()).toContainText(MINE);
+  await expect(page.getByTestId('trade-pick-item').first()).not.toContainText(poseName);
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await expect(page.getByTestId('home-screen')).toBeVisible();
   await page.getByTestId('home-album').click();
   await expect(page.getByTestId('album-item')).toHaveCount(1);
   await page.getByTestId('album-close').click();
