@@ -49,7 +49,7 @@ const REAL_POST = { x: postToX, instagram: postToInstagram, stamp: stampPicture 
 // 投稿のあとに出す、ひとこと（共有の窓を閉じたときは、何も出さない）
 const POST_HINT: Record<'x' | 'instagram', Record<PostResult, string>> = {
   x: { shared: '', cancelled: '', opened: 'しゃしんを ダウンロードしました。X の がめんで、しゃしんを つけてね' },
-  instagram: { shared: 'ぶんと URL を コピーしました。キャプションに はりつけてね', cancelled: '', opened: 'しゃしんを ダウンロードして、ぶんと URL を コピーしました。Instagram で、しゃしんを えらんで、はりつけてね' },
+  instagram: { shared: 'URL を コピーしました。ストーリーズの リンクや キャプションに はりつけてね', cancelled: '', opened: 'しゃしんを ダウンロードして、URL を コピーしました。Instagram で、しゃしんを えらんで、はりつけてね' },
 };
 
 export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onOpenStudio, art }: AlbumProps) {

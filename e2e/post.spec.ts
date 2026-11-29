@@ -6,6 +6,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
+import jsQR from 'jsqr';
 import sharp from 'sharp';
 import { openHome, play, wear } from './helpers';
 
@@ -39,19 +40,16 @@ test('とうこう → X: 絵（下に、アプリの名前と URL の帯）を�
   await shot(page, 'j-post-card');
   const [download, popup] = await Promise.all([page.waitForEvent('download'), page.waitForEvent('popup'), page.getByTestId('album-post-x').click()]);
   expect(download.suggestedFilename()).toMatch(/^dressup-pose-\d+\.png$/);
-  // にせのポーズの絵は 512×512。下に帯（高さ 36）が足されて、帯は白地に字
+  // にせのポーズの絵は 512×512。下に帯（高さ 120）が足される。帯の QR コードを読むと、このアプリの URL
   const file = await download.path();
   const meta = await sharp(file).metadata();
-  expect([meta.format, meta.width, meta.height]).toEqual(['png', 512, 548]);
-  const band = await sharp(file).extract({ left: 0, top: 512, width: 512, height: 36 }).raw().toBuffer({ resolveWithObject: true });
-  let white = 0;
+  expect([meta.format, meta.width, meta.height]).toEqual(['png', 512, 632]);
+  const band = await sharp(file).extract({ left: 0, top: 512, width: 512, height: 120 }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  expect(jsQR(new Uint8ClampedArray(band.data), band.info.width, band.info.height)?.data).toBe('http://localhost:4173/DressUpGame/');
+  // QR コードの左には、字がある（白でない画素）
   let ink = 0;
-  for (let i = 0; i < band.data.length; i += band.info.channels) {
-    if (band.data[i] > 250 && band.data[i + 1] > 250 && band.data[i + 2] > 250) white++;
-    else ink++;
-  }
-  expect(white).toBeGreaterThan(ink); // 白地
-  expect(ink).toBeGreaterThan(200); // 字がある
+  for (let y = 0; y < 120; y++) for (let x = 0; x < 380; x++) if (band.data[(y * 512 + x) * 4] < 200) ink++;
+  expect(ink).toBeGreaterThan(200);
   if (process.env.SHOTS) await sharp(file).toFile(path.join(process.env.SHOTS, 'k-stamped.png'));
   await expect.poll(() => popup.url()).toContain('x.com');
   const intent = new URL(popup.url());
@@ -65,14 +63,14 @@ test('とうこう → X: 絵（下に、アプリの名前と URL の帯）を�
   await expect(page.getByTestId('album-big')).toBeVisible(); // 大きい画面のまま
 });
 
-test('とうこう → Instagram: 絵をダウンロードして、Instagram を開く。文と URL をコピーした、と出る', async ({ page }) => {
+test('とうこう → Instagram: 絵をダウンロードして、Instagram を開く。URL をコピーした、と出る', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await toPostCard(page);
   const [download, popup] = await Promise.all([page.waitForEvent('download'), page.waitForEvent('popup'), page.getByTestId('album-post-instagram').click()]);
-  expect((await sharp(await download.path()).metadata()).height).toBe(548);
+  expect((await sharp(await download.path()).metadata()).height).toBe(632);
   await expect.poll(() => popup.url()).toBe('https://www.instagram.com/');
   await expect(page.getByTestId('album-post-hint')).toContainText('コピーしました');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('きせかえゲームで つくったよ！ #きせかえ #DressUpGame\nhttp://localhost:4173/DressUpGame/');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('http://localhost:4173/DressUpGame/'); // URL だけ（リンクのスタンプに、そのまま貼れる）
 });
 
 test('スマホの縦（390×844）でも、札とボタンが画面に収まる', async ({ page }) => {

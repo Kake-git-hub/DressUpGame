@@ -2,7 +2,7 @@
  * 投稿（v0.55.0）: X・Instagram へ、絵と、このアプリの URL。端末のちがい（共有の窓が使える・使えない）
  */
 import { describe, expect, it } from 'vitest';
-import { INSTAGRAM_URL, postCaption, postToInstagram, postToX, POST_TEXT, stampHeight, stampLabel, xIntentUrl } from '../services/postPicture';
+import { INSTAGRAM_URL, postCaption, postToInstagram, postToX, POST_TEXT, qrCells, STAMP_NAME, stampAddress, stampHeight, xIntentUrl } from '../services/postPicture';
 import type { PostEnv } from '../services/postPicture';
 
 const URL_ = 'https://kake-git-hub.github.io/DressUpGame/';
@@ -40,8 +40,16 @@ describe('投稿の文と URL', () => {
     expect(postCaption(URL_)).toBe(`${POST_TEXT}\n${URL_}`);
     const intent = new URL(xIntentUrl(URL_));
     expect([intent.origin + intent.pathname, intent.searchParams.get('text'), intent.searchParams.get('url')]).toEqual(['https://x.com/intent/post', POST_TEXT, URL_]);
-    expect(stampLabel(URL_)).toBe('きせかえゲーム  kake-git-hub.github.io/DressUpGame');
-    expect([stampHeight(1024), stampHeight(896), stampHeight(200)]).toEqual([61, 54, 36]);
+    expect([STAMP_NAME, stampAddress(URL_)]).toEqual(['きせかえゲーム', 'kake-git-hub.github.io/DressUpGame']);
+    expect([stampHeight(1024), stampHeight(896), stampHeight(200)]).toEqual([123, 120, 120]);
+  });
+  it('QR コードのます目: 正方形で、3 つのすみに、位置あわせの四角（7 × 7 の黒いふち）がある', () => {
+    const cells = qrCells(URL_);
+    const n = cells.length;
+    expect(cells.every((row) => row.length === n)).toBe(true);
+    expect(n).toBeGreaterThanOrEqual(21);
+    const corner = (r0: number, c0: number) => [0, 1, 2, 3, 4, 5, 6].every((i) => cells[r0][c0 + i] && cells[r0 + 6][c0 + i] && cells[r0 + i][c0] && cells[r0 + i][c0 + 6]);
+    expect([corner(0, 0), corner(0, n - 7), corner(n - 7, 0)]).toEqual([true, true, true]);
   });
 });
 
@@ -66,15 +74,15 @@ describe('X に とうこう', () => {
 });
 
 describe('Instagram に とうこう', () => {
-  it('スマホ: 先に、文 ＋ URL をコピーしてから、絵だけを共有の窓に渡す（Instagram は、文を受け取らない）', async () => {
+  it('スマホ: 先に、URL だけをコピーしてから（リンクのスタンプに貼れる）、絵だけを共有の窓に渡す（Instagram は、文を受け取らない）', async () => {
     const { e, calls, shared, copied, opened } = env('phone');
     expect(await postToInstagram(picture, 'a.png', URL_, e)).toBe('shared');
-    expect([calls, copied, shared[0].text, shared[0].files?.length, opened]).toEqual([['copy', 'share'], [postCaption(URL_)], undefined, 1, []]);
+    expect([calls, copied, shared[0].text, shared[0].files?.length, opened]).toEqual([['copy', 'share'], [URL_], undefined, 1, []]);
   });
   it('PC: コピーして、絵をダウンロードして、Instagram を開く', async () => {
     const { e, copied, opened, downloaded } = env('pc');
     expect(await postToInstagram(picture, 'a.png', URL_, e)).toBe('opened');
-    expect([copied, opened, downloaded]).toEqual([[postCaption(URL_)], [INSTAGRAM_URL], ['a.png']]);
+    expect([copied, opened, downloaded]).toEqual([[URL_], [INSTAGRAM_URL], ['a.png']]);
   });
   it('コピーできない端末でも、止まらない', async () => {
     const { e, shared } = env('phone', { copy: async () => { throw new Error('denied'); } });
