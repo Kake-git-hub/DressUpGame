@@ -623,6 +623,38 @@ npm run firebase:deploy
 - 利用者 3,000 人・仕事 5,000 件・支払い 2,000 件を超えると、一部だけを数え、画面にそう出ます。
 - メールアドレスは、Firebase Authentication から、開くたびに読みます（どこにも保存しません）。
 
+## 2-20. PC が無いとき: スマホで載せ直す（Google Cloud Shell）
+
+Google が用意している「ブラウザの中の PC」（Cloud Shell。無料、週 50 時間まで）を使うと、スマホのブラウザだけで、載せ直せます。どの版の載せ直しも、同じやり方です。
+
+1. スマホのブラウザ（Chrome か Safari）で https://shell.cloud.google.com を開く。**Firebase を作った Google アカウント**で入る。「承認」や「続行」が出たら押す。
+   - 画面が小さいときは、ブラウザのメニューの「PC 版サイト」にすると、使いやすくなります。
+2. 黒い画面（下のほう）に、次の 1 行を**そのまま貼り付けて**、Enter（2 回め以降も、同じ 1 行でよい。数分かかります）:
+
+```bash
+cd ~; [ -d DressUpGame ] || git clone https://github.com/Kake-git-hub/DressUpGame.git; cd DressUpGame && git checkout main && git pull && nvm install 22 && npm ci
+```
+
+3. **はじめての 1 回だけ**: Firebase にログインする。次の 1 行を貼り付けて Enter:
+
+```bash
+npx -y firebase-tools@15.37.0 login --no-localhost
+```
+
+   - 「Allow Firebase to collect …?」と聞かれたら `n` で Enter。
+   - 長い URL が出るので、押して開く → 同じ Google アカウントを選ぶ → 許可 → 出てきた**コードをコピー**。
+   - 黒い画面に戻って、コードを貼り付けて Enter。`Success! Logged in as …` と出れば済み（次からは要りません）。
+4. 載せ直す。次の 1 行を貼り付けて Enter（5〜10 分）:
+
+```bash
+npm run firebase:deploy
+```
+
+`Deploy complete!` と出たら、載っています。途中で `Would you like to proceed with deletion?` などと聞かれたら、`N` で Enter（消さない）。
+
+- 途中で画面を閉じても、Cloud Shell の中のファイル（`~/DressUpGame` とログイン）は残ります。120 日使わないと消えます（そのときは、また 2. と 3. から）。
+- `git clone` で名前やパスワードを聞かれたら、リポジトリが非公開です。その場合は、こちら（Claude）に伝えてください。
+
 ## 3. 知っておいてほしいこと
 
 - **Gemini の利用の決まり（年齢）**: Gemini API は、18 歳未満に向けたアプリの一部として使うことを禁じています。そのため、「つくる」は保護者（大人）が使う画面として分け、入口で確かめます。この分け方で足りるかは、販売を始める前に、Google への問い合わせか専門家の確認を取ってください（設計書 8.6）。
