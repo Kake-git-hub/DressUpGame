@@ -36,6 +36,9 @@ describe('Shop（パック → 最終確認）', () => {
     expect(confirm).toContain('税込 300 円');
     expect(confirm).toContain('チケット 10 枚');
     expect(confirm).toContain('返品・返金はできません');
+    // チケットが戻るのは、服ができあがらなかったときだけ（思っていたものとちがうのは、失敗ではない）
+    expect(confirm).toContain('服が できあがらなかった（「つくれませんでした」と出た）ときだけ');
+    expect(confirm).toContain('思っていたものと ちがっても、チケットは 戻りません');
     expect(screen.getByTestId('shop-until').textContent).toContain(`${formatJstDate(addMonthsJst(Date.now(), 6))}まで`);
     expect(['tokushoho', 'terms', 'privacy'].map((id) => screen.getByTestId(`shop-link-${id}`).getAttribute('href'))).toEqual(['/legal/tokushoho.html', '/legal/terms.html', '/legal/privacy.html']);
     for (const id of ['tokushoho', 'terms', 'privacy']) expect(screen.getByTestId(`shop-link-${id}`).getAttribute('target')).toBe('_blank');
