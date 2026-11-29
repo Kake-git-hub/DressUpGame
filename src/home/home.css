@@ -32,6 +32,7 @@
   }
 }
 .home-button {
+  white-space: nowrap;
   width: clamp(200px, 36vmin, 300px);
   height: clamp(110px, 22vmin, 180px);
   font-size: clamp(32px, 8vmin, 56px);
@@ -96,27 +97,55 @@
     font-size: min(clamp(24px, 6vmin, 44px), calc((100vw - 64px) / 20));
   }
 }
-/* ボタンが 4 つのとき: 縦は 2 × 2 */
+/* ボタンが 4 つのとき: 縦は 2 × 2。押しやすいよう、ボタンは大きく、すきまは広く */
 @media (orientation: portrait) {
   .home-screen .home-main-buttons.four {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: min(92vw, 640px);
+    gap: clamp(20px, 6vw, 48px);
+    width: min(94vw, 720px);
   }
   .home-screen .home-main-buttons.four .home-button {
     width: 100%;
+    height: clamp(88px, min(28vw, 20vh), 240px);
     padding: 0 4px;
-    font-size: min(clamp(24px, 6vmin, 44px), 7vw);
+    font-size: min(clamp(26px, 7vmin, 56px), 7.5vw);
+  }
+  /* 「クローゼット」（6 文字）は、ボタンの幅に 1 行で収める */
+  .home-screen .home-main-buttons.four .home-closet {
+    font-size: min(clamp(24px, 6vmin, 48px), calc((min(94vw, 720px) - clamp(20px, 6vw, 48px)) / 2 / 7));
   }
 }
-/* ボタンが 4 つのとき: 横は 1 列に 4 つ（せまい画面では、幅を 4 等分まで細くし、文字も幅に合わせる） */
-@media (orientation: landscape) {
+/* ボタンが 4 つのとき: 背の高い横（タブレットの横）も 2 × 2 */
+@media (orientation: landscape) and (min-height: 560px) {
   .home-screen .home-main-buttons.four {
-    --four-w: min(clamp(200px, 36vmin, 300px), calc((100vw - 32px - 3 * clamp(16px, 4vmin, 32px)) / 4));
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(24px, 5vh, 48px) clamp(32px, 5vw, 64px);
+    width: min(84vw, 800px);
+  }
+  .home-screen .home-main-buttons.four .home-button {
+    width: 100%;
+    height: clamp(120px, 22vh, 220px);
+    padding: 0 4px;
+    font-size: clamp(32px, 6.5vh, 56px);
+  }
+  .home-screen .home-main-buttons.four .home-closet {
+    font-size: clamp(28px, 5.5vh, 48px);
+  }
+}
+/* ボタンが 4 つのとき: 背の低い横（スマホの横）は 1 列に 4 つ。幅を 4 等分し、文字も幅に合わせる */
+@media (orientation: landscape) and (max-height: 559.98px) {
+  .home-screen .home-main-buttons.four {
+    --four-gap: clamp(16px, 3vw, 32px);
+    --four-w: min(300px, calc((100vw - 32px - 3 * var(--four-gap)) / 4));
+    gap: var(--four-gap);
   }
   .home-screen .home-main-buttons.four .home-button {
     width: var(--four-w);
-    font-size: min(clamp(24px, 6vmin, 44px), calc(var(--four-w) / 7));
+    height: clamp(110px, 34vh, 180px);
+    padding: 0 4px;
+    font-size: min(clamp(24px, 7vh, 44px), calc(var(--four-w) / 7));
   }
 }
 /* 背の低い横の画面（小さいスマホの横）では、すきまを詰めて 1 画面に収める */

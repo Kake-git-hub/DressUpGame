@@ -1143,12 +1143,6 @@ function App() {
     <div className="app" data-orientation={layout.orientation} data-phone={layout.phone} data-guide-tick={guideTick}>
       {versionBadge}
 
-      {/* 写真の保存（リセットから離して、押し間違えないようにする）- 調整中は非表示 */}
-      {!portrait && !isAdjustingItem && screenshotButton}
-
-      {/* 右下ボタングループ - 調整中は非表示 */}
-      {!portrait && !isAdjustingItem && <div className="bottom-right-buttons">{resetButton}</div>}
-
       <main className="app-main">
         {/* ドールが存在する場合のみ表示 */}
         {currentDoll && (
@@ -1174,11 +1168,14 @@ function App() {
           </section>
         )}
 
-        {/* ツールボタン（調整モードでないとき表示）- avatar-sectionの外に配置 */}
+        {/* 横: 右のボタンの列（ホーム・調整・写真・リセット）。上から下まで等間隔の 4 つの決まった場所に置く
+            （リセットが出たり消えたりしても、ほかのボタンは動かない）。調整中は非表示 */}
         {!portrait && !isAdjustingItem && adjustButton && (
           <div className="tool-buttons">
             {homeButton}
             {adjustButton}
+            {screenshotButton}
+            {resetButton}
           </div>
         )}
 

@@ -359,17 +359,6 @@ textarea {
   transform: scale(0.95);
 }
 
-/* 右下ボタングループ */
-.bottom-right-buttons {
-  position: fixed;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0));
-  right: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  z-index: 100;
-}
-
 /* 固定リセットボタン */
 .reset-button-fixed {
   width: 48px;
@@ -396,12 +385,8 @@ textarea {
   transform: scale(0.95);
 }
 
-/* 写真の保存ボタン（右下のリセットの上。押し間違えないよう、十分に離す） */
+/* 写真の保存ボタン */
 .screenshot-button {
-  position: fixed;
-  /* リセット（下から 16px・高さ 48px）との間を 72px あける */
-  bottom: calc(16px + 48px + 72px + env(safe-area-inset-bottom, 0));
-  right: 18px;
   width: 44px;
   height: 44px;
   padding: 0;
@@ -416,7 +401,6 @@ textarea {
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -501,16 +485,44 @@ textarea {
   background: transparent;
 }
 
-/* ツールボタンコンテナ（右上縦並び。少し下げて押しやすくする） */
+/* 横: 右のボタンの列（ホーム・調整・写真・リセット）。
+   上（少し下げて押しやすくする）から下まで、4 つの決まった場所に等間隔で置く */
 .tool-buttons {
   position: fixed;
   top: calc(72px + var(--top-inset));
-  right: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  right: 8px; /* 右から 8 + 52 = 60（キャンバスが右にあける幅 rightOffset と同じ） */
+  width: 52px;
+  display: grid;
+  grid-template-rows: repeat(4, 52px);
+  align-content: space-between;
+  justify-items: center;
+  align-items: center;
   z-index: 100;
+  pointer-events: none;
+}
+.tool-buttons > * {
   pointer-events: auto;
+}
+.tool-buttons .home-back-button {
+  grid-row: 1;
+}
+.tool-buttons .tool-button {
+  grid-row: 2;
+}
+.tool-buttons .screenshot-button {
+  grid-row: 3;
+}
+.tool-buttons .reset-button-fixed {
+  grid-row: 4;
+}
+/* 4 つとも同じ大きさにそろえる */
+.tool-buttons .home-back-button,
+.tool-buttons .tool-button,
+.tool-buttons .screenshot-button,
+.tool-buttons .reset-button-fixed {
+  width: 52px;
+  height: 52px;
 }
 
 /* ツールボタン共通 */
