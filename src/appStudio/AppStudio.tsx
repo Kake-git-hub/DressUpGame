@@ -19,6 +19,7 @@ import { DEFAULT_STYLE_ID, STYLE_PRESETS } from '../studio/stylePresets';
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
 import { formatJstDate } from '../cloud/expiry';
 import { GiftTickets } from './GiftTickets';
+import { AdminStats } from './AdminStats';
 import { Account } from './Account';
 import { AdultGate } from './AdultGate';
 import { jobNotice } from './jobNotice';
@@ -142,6 +143,7 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
   // 支払い: 買うボタン・戻りの確かめ・お知らせ。保護者の確認は、買うたびに毎回（通った時刻を、最終確認のあと checkout に渡す）
   const pay = usePay(session, payReturn);
   const [buying, setBuying] = useState<'login' | 'gate' | 'shop' | null>(null);
+  const [statsOpen, setStatsOpen] = useState(false); // ぶんせき（管理者だけ）
   const [adultAt, setAdultAt] = useState(0);
   const [moreLots, setMoreLots] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
@@ -490,6 +492,11 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
             </div>
 
             {user?.admin && <GiftTickets session={session} />}
+            {user?.admin && (
+              <button type="button" onClick={() => setStatsOpen(true)} data-testid="stats-open">
+                📊 ぶんせき（管理者だけ）
+              </button>
+            )}
 
             {user && (
               <p className="studio-hint">
@@ -500,6 +507,7 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
         )}
       </div>
 
+      {statsOpen && <AdminStats session={session} onClose={() => setStatsOpen(false)} />}
       {buying === 'login' && (
         <div className="shop-overlay" data-testid="shop-login-guide">
           <div className="studio-panel shop-panel">

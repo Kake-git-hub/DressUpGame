@@ -24,6 +24,7 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { applicationDefault, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getFunctions } from 'firebase-admin/functions';
 import { getStorage } from 'firebase-admin/storage';
@@ -44,6 +45,7 @@ import type { CloudFiles, CloudStore } from '../../tools/cloud/store.ts';
 import { sweep, workJob } from '../../tools/cloud/studioCore.ts';
 import type { CoreDeps, PublicContent } from '../../tools/cloud/studioCore.ts';
 import { firebaseConfig } from '../../src/cloud/firebaseConfig.ts';
+import type { WireStatsAccount } from '../../src/cloud/wire.ts';
 import { createGemini, createGeminiText, GEMINI_IMAGE_MODEL, GEMINI_TEXT_MODEL } from '../../tools/studio/ai.ts';
 import { FirestoreStore } from './firestoreStore.ts';
 import { createStripeGateway, stripeKeysUsable } from './stripeGateway.ts';
@@ -205,6 +207,24 @@ function payGateway(): PaymentGateway | null {
   return stripeGateway.gateway;
 }
 
+// ぶんせき: uid ごとの、ログインの方法とメールアドレス（Firebase Authentication。100 人ずつ聞く）。
+// 見つからない uid（消した利用者など）は、返さない（画面では「調べられなかった」）
+async function lookupAccounts(uids: string[]): Promise<Map<string, WireStatsAccount>> {
+  getServices(); // 既定のアプリを用意する
+  const found = new Map<string, WireStatsAccount>();
+  for (let i = 0; i < uids.length; i += 100) {
+    const { users } = await getAuth().getUsers(uids.slice(i, i + 100).map((uid) => ({ uid })));
+    for (const u of users) {
+      const google = u.providerData.find((p) => p.providerId === 'google.com');
+      const email = google?.email ?? u.email;
+      const name = google?.displayName ?? u.displayName;
+      const kind: WireStatsAccount['kind'] = google ? 'google' : u.providerData.length === 0 ? 'anonymous' : 'other';
+      found.set(u.uid, { kind, ...(email ? { email } : {}), ...(name ? { name } : {}) });
+    }
+  }
+  return found;
+}
+
 // needs: 関数が持っている秘密の値の分だけ読む（持っていない秘密を読むと、毎回「値が無い」という警告が出る）
 //   ai = Gemini の鍵（studio・studioWork・studioSweep）、pay = Stripe の鍵（studio・stripeHook）
 async function coreDeps(needs: { ai: boolean; pay: boolean }, runBudgetMs?: number): Promise<CoreDeps> {
@@ -223,6 +243,7 @@ async function coreDeps(needs: { ai: boolean; pay: boolean }, runBudgetMs?: numb
     newId: () => randomUUID().replace(/-/g, '').slice(0, 20),
     newWord: () => randomBytes(32).toString('hex'),
     enqueue,
+    accounts: lookupAccounts,
     ...(pay ? { pay } : {}),
     ...(runBudgetMs !== undefined ? { runBudgetMs } : {}),
   };

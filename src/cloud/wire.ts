@@ -18,7 +18,8 @@ import type { SetRef, StudioUser } from './backend';
 //   8 = テーマの細かさで、生成の幅を変える（サーバーの中だけの変更。アプリは、8 を要らない。載っている版を見分けるための数）
 //   9 = 背景を作る（op: 'startJob' の target { kind: 'background' }。できた背景は、カテゴリが BACKGROUND_CATEGORY の「自分の服」として届く）
 //   10 = ポーズ（op: 'startJob' の target { kind: 'pose', poseId } と picture。できた絵は、カテゴリが POSE_CATEGORY の「自分の服」として届く）
-export const SERVER_API = 10;
+//   11 = ぶんせき（op: 'adminStats'。管理者が Google でログインしているときだけ。利用者ごとの頼んだ回数・画像の呼び出し・チケット）
+export const SERVER_API = 11;
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）
@@ -38,6 +39,8 @@ export const BACKGROUND_CATEGORY = '__background';
 
 // ポーズ（v0.51.0）に要るサーバーの版
 export const POSE_API = 10;
+// ぶんせき（v0.53.0）に要るサーバーの版
+export const STATS_API = 11;
 // ポーズの印: 仕事の品目（categoryId）と、できた絵（item.category）は、このカテゴリ ID を持つ
 export const POSE_CATEGORY = '__pose';
 // 「じゆうに」の文の上限（数え方はテーマと同じ .length）
@@ -141,4 +144,84 @@ export interface WirePurchase {
   status: 'open' | 'paid' | 'expired';
   added: number; // この呼び出しで足した枚数
   tickets: number; // 買った枚数
+}
+
+// ── ぶんせき（管理者だけ。op: 'adminStats'）──
+// 日付は、1 日の画像の上限と同じ数え方（UTC の日付）
+export type StatsKind = 'clothes' | 'set' | 'face' | 'background' | 'pose';
+export interface WireStatsAccount {
+  // google = Google でログイン、anonymous = 匿名（ログインしていない）、other = ほかの方法、unknown = 調べられなかった
+  kind: 'google' | 'anonymous' | 'other' | 'unknown';
+  email?: string;
+  name?: string;
+}
+export interface WireStatsUser {
+  userCode: string;
+  account: WireStatsAccount;
+  admin: boolean;
+  createdAt: number;
+  lastAt: number | null; // 最後に頼んだ時刻
+  movedTo?: string; // ほかのアカウントへ合わせた（移った先の利用者コード）
+  tickets: number; // いま使える枚数
+  free: number; // そのうち、配った分（無料）
+  bought: number; // そのうち、買った分（期限内）
+  jobs: number; // 頼んだ回数
+  parts: number; // 頼んだ品目の数（セットは品目ごと）
+  kept: number; // できた品目
+  failed: number; // できなかった品目（チケットは戻した）
+  ticketsUsed: number; // 使ったチケット（戻した分を引いたあと）
+  images: number; // 画像の AI の呼び出し（やり直しも数える）
+  imagesToday: number;
+  kinds: Record<StatsKind, number>; // 頼んだ回数の内訳
+  purchases: number; // 支払いが済んだ回数
+  paid: number; // 払った金額（円）
+}
+export interface WireStatsJob {
+  userCode: string;
+  createdAt: number;
+  kind: StatsKind;
+  theme: string;
+  parts: number;
+  kept: number;
+  failed: number;
+  done: boolean;
+  tickets: number;
+  free: boolean; // 管理者が頼んだ（チケットを引いていない）
+}
+export interface WireStatsDay {
+  day: string; // YYYY-MM-DD（UTC）
+  jobs: number;
+  images: number;
+  users: number; // その日に頼んだ人の数
+}
+export interface WireStats {
+  at: number;
+  today: string;
+  limits: { perDay: number; perUserDay: number | null };
+  totals: {
+    users: number;
+    google: number;
+    anonymous: number;
+    moved: number;
+    activeUsers: number; // 1 回でも頼んだ人
+    tickets: number; // みんなの、いま使えるチケット
+    free: number;
+    bought: number;
+    jobs: number;
+    jobsToday: number;
+    parts: number;
+    kept: number;
+    failed: number;
+    ticketsUsed: number;
+    images: number;
+    imagesToday: number;
+    imagesWeek: number;
+    purchases: number;
+    paid: number;
+    open: number; // まだ終わっていない仕事
+  };
+  days: WireStatsDay[]; // 古い順。今日まで 14 日
+  users: WireStatsUser[]; // 画像の呼び出しの多い順
+  recent: WireStatsJob[]; // 新しい順、100 件まで
+  truncated: boolean; // 数が多すぎて、全部は読めなかった
 }

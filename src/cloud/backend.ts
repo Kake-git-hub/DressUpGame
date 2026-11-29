@@ -8,7 +8,7 @@ import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
 import { BACKGROUND_CATEGORY, POSE_CATEGORY } from './wire';
-import type { PayRefusal, PoseId, TradeRefusal, WirePurchase, WireShop, WireTrade } from './wire';
+import type { PayRefusal, PoseId, TradeRefusal, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
 
 export interface StudioUser {
   userCode: string; // 作者に伝えると、チケットや服を届けてもらえる短い文字列
@@ -195,6 +195,8 @@ export interface StudioBackend {
   onWelcome(listener: (tickets: number) => void): () => void;
   // 管理者だけ: 利用者コードの人に、チケットを count 枚配る（無料）。サーバーが古ければ BackendError('old-server')
   giveTickets(userCode: string, count: number): Promise<GiftAnswer>;
+  // 管理者だけ（Google でログインした端末）: ぶんせき。サーバーが古ければ BackendError('old-server')
+  adminStats(): Promise<WireStats>;
 }
 
 // 配った結果: 相手の利用者コード（アカウントへ移った人なら、移った先）と、配ったあとの枚数

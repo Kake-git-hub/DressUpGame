@@ -25,7 +25,7 @@ import type { PayDeps } from './payment.ts';
 import { BACKGROUND_CATEGORY, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
 import type { PoseId } from '../../src/cloud/wire.ts';
 import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
-import type { WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
+import type { WireStatsAccount, WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
 import type { CandidateDoc, CloudFiles, CloudStore, ItemDoc, JobDoc, LayerKind, SetRef, TradeDoc, TradeEndReason } from './store.ts';
 
 // 公開されている素材（一覧と、ドールの型）
@@ -52,6 +52,8 @@ export interface CoreDeps {
   runBudgetMs?: number; // 1 回の呼び出しで、新しい品目に取りかかるのは、始めてからこの時間まで（既定 8 分。関数の時間切れの前に、自分でやめる）
   random?: () => number; // テーマの幅のくじ（既定 Math.random。テストで差し替える）
   measureTimeoutMs?: number; // テーマを測るのを待つ上限（既定 8 秒）
+  // ぶんせき: uid ごとの、ログインの方法とメールアドレス（本物は Firebase Authentication。無ければ「調べられなかった」）
+  accounts?: (uids: string[]) => Promise<Map<string, WireStatsAccount>>;
 }
 
 export interface UserView {
@@ -629,10 +631,12 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
     try {
       const doll = await dollOf(deps, first.dollId).catch(() => null);
       const { text, image } = deps.ai;
-      // 画像を 1 枚作る前: 利用者ごとの上限（1 人が、みんなの分を使い切らないように。管理者にはかけない）と、サーバー全体の上限
+      // 画像を 1 枚作る前: 利用者ごとの上限（1 人が、みんなの分を使い切らないように。管理者にはかけない）と、サーバー全体の上限。
+      // 上限をかけない人の分も、ぶんせきのために数える
       const spend = async () => {
         const day = dayOf(deps.now());
-        if (!first.free && deps.limits.perUserDay !== undefined) await deps.store.spendImage(`${day}:${uid}`, deps.limits.perUserDay);
+        const perUser = !first.free && deps.limits.perUserDay !== undefined ? deps.limits.perUserDay : Number.POSITIVE_INFINITY;
+        await deps.store.spendImage(`${day}:${uid}`, perUser);
         await deps.store.spendImage(day, deps.limits.perDay);
       };
       while (current) {
