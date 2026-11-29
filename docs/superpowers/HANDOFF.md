@@ -83,7 +83,7 @@
   - 見せる人: `adminCodes` の利用者で、しかも Google でログインした端末（`api.ts` の op `adminStats` が匿名を断り、`tools/cloud/analytics.ts` が管理者かを確かめる）。メールアドレスは、関数の中で Firebase Authentication から読む（`functions/src/index.ts` の `lookupAccounts`。保存しない）。
   - 数え方: 頼んだ回数 = 仕事（`users/*/jobs` を全部読む）。画像の呼び出し = `spendImage` の数え（`system/usage-{日付}:{uid}`）。**管理者の分も数えるようにした**（上限は無限 = かけない。`studioCore.ts` の `spend`）。文の AI は数えていない。日付は UTC。
   - アプリ: `src/appStudio/AdminStats.tsx`（タイル・14 日の棒グラフ 2 つ・日ごとの表・利用者の表（さがす・ならべかえ・行でしぼる）・最近の頼み 100 件）。「つくる」の「配る」の下のボタン `stats-open`。偽物は、この端末の利用者と、見本 3 人（`fakeStats`）。
-  - テスト（こちらで走らせた）: `tools/cloud` の単体 290 件全部通過（ぶんせき 3 件を足した）・型・ESLint（エラー 0）・E2E `e2e/adminStats.spec.ts` 4 件通過。エミュレーターの結果は、下の「テスト」の行。別の目のレビューは、していない。
+  - テスト（こちらで走らせた）: `tools/cloud` の単体 290 件全部通過（ぶんせき 3 件を足した）・型・ESLint（エラー 0）・アプリ側の単体 1052 件・E2E（ぶんせき・支払い・つくる）38 件・エミュレーター 57 件（ぶんせきの読み出し 1 件を足した）、全部通過。E2E の全部は走らせていない。別の目のレビューは、していない。
   - 確かめられていないこと: 本物の Firebase で（`getUsers`・`collectionGroup('jobs')` を全部読む速さ）。利用者が多いときの重さ。
 
 ### 0-N-A. 次のセッションが、最初にすること
