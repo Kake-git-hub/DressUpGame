@@ -123,6 +123,13 @@ describe('stripeKeysUsable', () => {
     expect(stripeKeysUsable('sk_test_abc', 'whsec_abc')).toBe(true);
     expect(stripeKeysUsable('sk_live_abc', 'whsec_abc')).toBe(true);
   });
+  it('制限付きキー（rk_）も使える', () => {
+    expect(stripeKeysUsable('rk_test_abc', 'whsec_abc')).toBe(true);
+    expect(stripeKeysUsable('rk_live_abc', 'whsec_abc')).toBe(true);
+  });
+  it('公開可能キー（pk_）は、秘密の鍵ではないので使えない', () => {
+    expect(stripeKeysUsable('pk_live_abc', 'whsec_abc')).toBe(false);
+  });
   it('仮の値（pending）・空・片方だけでは使えない', () => {
     expect(stripeKeysUsable('pending', 'pending')).toBe(false);
     expect(stripeKeysUsable('sk_test_abc', 'pending')).toBe(false);
