@@ -92,6 +92,8 @@
   - **遊ぶだけの人に Firebase を読み込ませない決まりは守った**: つなぎ役を用意しない端末（`bootsAtStart` が false）には、Firebase なしの「Google で ログイン」ボタンを出す。押すと `loginRequested` → つなぎ役を用意 → `Account` の `autoStart` で、用意ができたら、そのまま Google へ移る。そういう端末は空なので、`assumeEmpty` で、サーバーに「空か」を聞かない。ログインしたら `markStudioUsed`（次から起動のときにつなぐ）。
   - 「つくる」の中のアカウントの欄は、そのまま残した（ログイン中しか入れないので、ログアウトの場所になる）。
   - E2E: `e2e/helpers.ts` の `openHome` は、ふだん **Google でログインした状態**で始める（`guest: true` でログインなし）。v0.53.0 までの端末（ログインせずに作れた）のまねは、偽物の設定 `openWithoutLogin: true`（`?studio=fake` のときだけ効く。`App.tsx` の `FAKE_OPEN_WITHOUT_LOGIN`）。合わせのテスト（`account.spec.ts`）は、これで動かす。
+  - 本物の裏側の E2E（`appStudioReal.spec.ts`）は、Firebase の保存（IndexedDB。キーは `firebase:authUser:<apiKey>:dressup-studio`）に Google の利用者を置いて始める（`seedGoogleUser`）。
+  - テスト（2026-11-29、こちらで走らせた）: 単体の全部・型・ESLint（エラー 0、前からある警告 1）・ビルド・E2E の全部 221 件（1 件は直したあと単独で通過）、全部通過。
   - 確かめられていないこと: 実機。本物の Firebase で、ホームから入る流れ。
 
 ### 0-N-A. 次のセッションが、最初にすること
