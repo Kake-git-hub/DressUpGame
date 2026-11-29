@@ -38,6 +38,8 @@ export interface FakeOptions {
   welcome?: number;
   anonymous?: boolean;
   fakeLots?: { count: number; daysLeft: number }[];
+  openWithoutLogin?: boolean; // v0.53.0 までの端末のまね: ログインしていなくても「つくる」などを開ける（guest と一緒に使う）
+  guest?: boolean; // ログインしていない状態で始める（ふだんは、Google でログインした状態で始める。v0.54.0 から、ログインしないと「つくる」などは押せない）
   partner?: { claimAfterMs?: number; chooseMs?: number; acceptAfterMs?: number; refuse?: string; cancelAfterMs?: number };
 }
 
@@ -63,7 +65,9 @@ export const expectPixel = (page: Page, x: number, y: number, color: number[]) =
 // 偽物の速さなどを決めて、ホームを開く（偽物の設定は、端末の保存から読まれる。最初の 1 回だけ書く）
 export async function openHome(page: Page, options: FakeOptions = {}, url = FAKE) {
   await page.addInitScript((o) => {
-    if (!localStorage.getItem('dressup_fake_options')) localStorage.setItem('dressup_fake_options', JSON.stringify(o));
+    if (localStorage.getItem('dressup_fake_options')) return;
+    localStorage.setItem('dressup_fake_options', JSON.stringify(o));
+    if (!o.guest) localStorage.setItem('dressup_fake_account', JSON.stringify({ google: true }));
   }, { delayMs: 300, planMs: 200, ...options });
   await page.goto(url);
   await expect(page.getByTestId('home-screen')).toBeVisible({ timeout: 60_000 });

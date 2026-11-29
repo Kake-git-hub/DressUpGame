@@ -5,7 +5,11 @@
  * 欄は、「Google で ログイン」のボタン 1 つだけ（v0.48.0。小さい窓のボタン・説明の文・たたむ見出しは、やめた）。
  */
 import { test, expect, type Page } from '@playwright/test';
-import { APP, dismissReveal, FAKE, fakeState, openHome, openStudio, order } from './helpers';
+import { APP, dismissReveal, FAKE, fakeState, openHome as openHomeAs, openStudio, order } from './helpers';
+import type { FakeOptions } from './helpers';
+
+// この文書は、ログインしていない端末から始める。v0.53.0 までの端末（ログインせずに「つくる」で服やチケットを持てた）のまね
+const openHome = (page: Page, options: FakeOptions = {}, url?: string) => openHomeAs(page, { guest: true, openWithoutLogin: true, ...options }, url);
 
 const NAME = 'ためし はなこ';
 const EMAIL = 'tameshi@example.com';

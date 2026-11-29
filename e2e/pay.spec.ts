@@ -61,7 +61,8 @@ test('売っていなくても、管理者には、チケットの残りが、�
 });
 
 test('ログインしていないと、押してすぐ、ログインの案内が出る（保護者の確認の前）', async ({ page }) => {
-  await openHome(page);
+  // v0.53.0 までの端末のまね（ログインしていなくても「つくる」を開けた）
+  await openHome(page, { guest: true, openWithoutLogin: true });
   await openStudio(page);
   await tickets(page).click();
   await expect(page.getByTestId('shop-login-message')).toContainText('Google で ログインすると かえます');

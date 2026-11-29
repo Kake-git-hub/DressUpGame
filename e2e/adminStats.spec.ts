@@ -18,7 +18,8 @@ test('管理者でなければ、ぶんせきのボタンは出ない', async ({
 });
 
 test('管理者でも、Google でログインしていなければ、中身は見せない', async ({ page }) => {
-  await openHome(page, { admin: true });
+  // v0.53.0 までの端末のまね（ログインしていなくても「つくる」を開けた）
+  await openHome(page, { admin: true, guest: true, openWithoutLogin: true });
   await openStudio(page);
   await page.getByTestId('stats-open').click();
   await expect(page.getByTestId('stats-error')).toContainText('Google で ログインした 管理者の端末だけ');

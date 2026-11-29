@@ -31,6 +31,7 @@ import type { PayReturn } from './appStudio/payReturn';
 import { PayNotice } from './appStudio/PayNotice';
 import { clearReturn, hasReturn } from './cloud/googleRedirect';
 import type { CloudSession, SessionState } from './cloud/session';
+import type { AccountInfo } from './cloud/account';
 import { startsOnHome } from './home/homeMode';
 import { isStandalone as standaloneOf } from './home/installHint';
 import type { LoadedContent } from './content/loadContent';
@@ -117,6 +118,15 @@ const sessionAtStart = (): boolean => {
     return false;
   }
 };
+// 確認用の裏側（?studio=fake）だけ: v0.53.0 までの端末（ログインせずに「つくる」などを使えた）を再現する（E2E の合わせのテスト用）
+const FAKE_OPEN_WITHOUT_LOGIN = ((): boolean => {
+  if (STUDIO_MODE !== 'fake') return false;
+  try {
+    return (JSON.parse(localStorage.getItem('dressup_fake_options') ?? 'null') as { openWithoutLogin?: unknown } | null)?.openWithoutLogin === true;
+  } catch {
+    return false;
+  }
+})();
 const StudioRoot = lazy(() => import('./appStudio'));
 const ClosetRoot = lazy(() => import('./closet'));
 // ポーズの画面（カメラのボタンを押したときに読み込む）
@@ -129,6 +139,9 @@ const START_ON_HOME = startsOnHome(window.location.search);
 const HomeScreen = lazy(() => import('./home/HomeScreen'));
 // ログインの結果の知らせ（Google から戻って来たあとだけ。出すときに読み込む）
 const LoginNotice = lazy(() => import('./home/LoginNotice'));
+const LoginAsk = lazy(() => import('./home/LoginNotice').then((m) => ({ default: m.LoginAsk })));
+// ホームのログインの欄（v0.54.0 から、ログインはホームで。「つくる」の中のアカウントの欄と同じ部品）
+const HomeAccount = lazy(() => import('./appStudio/Account').then((m) => ({ default: m.Account })));
 // 読み込み直しの前に置かれた知らせの文（キーは、cloud/account.ts の NOTICE_KEY と同じ。account.ts は、ここでは読み込まない）。
 // 1 回だけ読んで消す（開発用の設定で 2 回描かれても、消えないように、モジュールで 1 回）
 const STARTUP_NOTICE = ((): string | null => {
@@ -388,7 +401,9 @@ function App() {
   }, [studioOpen, closetOpen, albumOpen]);
   // 1 回用意すると決めたら、閉じても、そのまま
   const [sessionAsked, setSessionAsked] = useState(sessionAtStart);
-  if (!sessionAsked && (studioOpen || closetOpen || albumOpen)) setSessionAsked(true);
+  // ホームの「Google で ログイン」を押したとき（はじめての端末。押してから用意し、用意ができたら、そのまま Google へ移る）
+  const [loginRequested, setLoginRequested] = useState(false);
+  if (!sessionAsked && (studioOpen || closetOpen || albumOpen || loginRequested)) setSessionAsked(true);
   useEffect(() => {
     if (!STUDIO_MODE || !sessionAsked) return;
     let cancelled = false;
@@ -427,14 +442,30 @@ function App() {
   }, [refreshMyItems, sessionAsked]);
   // ログインしている Google のアカウントの名前（右上に薄く出す。メールアドレスは出さない）。
   // 「つくる」を閉じたときにも聞き直す（中でログイン・ログアウトしたかもしれない）
-  const [accountName, setAccountName] = useState<string | null>(null);
+  // ホームのログインの欄からも知らせが来る（null = まだ分からない。分かるまでは、ログインしていない扱い）。
+  // つなぎ役を用意しない端末（「つくる」などを 1 回も開いておらず、ログインもしていない）は、ずっと null（ログインしていない）
+  const [accountInfo, setAccountInfo] = useState<AccountInfo | null>(null);
+  const accountName = accountInfo?.kind === 'google' ? accountInfo.name.trim() || 'ログイン中' : null;
+  const signedIn = accountInfo?.kind === 'google' || FAKE_OPEN_WITHOUT_LOGIN;
+  // ログインした端末は、次から起動のときにつなぐ（届いた知らせが、開かなくても出るように）
+  useEffect(() => {
+    if (STUDIO_MODE && signedIn) markStudioUsed();
+  }, [signedIn]);
+  // ホームのログインの欄: 「つくる」などを 1 回も開いていない端末は、空と決めてよい（サーバーに聞かない）
+  const [deviceFresh] = useState(() => !bootsAtStart(STUDIO_MODE));
+  // ゲームの画面で、ログインしていないのに 📷 を押した: ログインへの案内
+  const [loginAsk, setLoginAsk] = useState(false);
+  const [loginHighlight, setLoginHighlight] = useState(false);
+  useEffect(() => {
+    if (!onHome) setLoginHighlight(false);
+  }, [onHome]);
   useEffect(() => {
     if (!session || studioOpen) return;
     let alive = true;
     session.backend.account
       .prepare()
       .then((info) => {
-        if (alive) setAccountName(info.kind === 'google' ? info.name.trim() || 'ログイン中' : null);
+        if (alive) setAccountInfo(info);
       })
       .catch(() => undefined);
     return () => {
@@ -450,6 +481,18 @@ function App() {
     });
   }, [session, loadState]);
 
+  const loginAskLayer = loginAsk && !onHome && (
+    <Suspense fallback={null}>
+      <LoginAsk
+        onClose={() => setLoginAsk(false)}
+        onLogin={() => {
+          setLoginAsk(false);
+          setLoginHighlight(true);
+          setOnHome(true);
+        }}
+      />
+    </Suspense>
+  );
   const noticeLayer = loginNotice && (
     <Suspense fallback={null}>
       <LoginNotice message={loginNotice} onClose={() => setLoginNotice(null)} />
@@ -1055,6 +1098,26 @@ function App() {
               closetDot={closetDot}
               onAlbum={STUDIO_MODE ? () => setAlbumOpen(true) : undefined}
               albumDot={albumDot}
+              login={
+                !STUDIO_MODE ? undefined : session ? (
+                  <Suspense fallback={<p className="home-login-wait">じゅんびしています…</p>}>
+                    <HomeAccount session={session} library={library} assumeEmpty={deviceFresh} onInfo={setAccountInfo} autoStart={loginRequested} big />
+                  </Suspense>
+                ) : sessionAsked ? (
+                  <p className="home-login-wait">じゅんびしています…</p>
+                ) : (
+                  // はじめての端末: Firebase は、押してから読み込む（遊ぶだけの人には、読み込ませない）
+                  <div className="studio-account big">
+                    <div className="studio-account-buttons">
+                      <button type="button" onClick={() => setLoginRequested(true)} data-testid="account-login-redirect">
+                        Google で ログイン
+                      </button>
+                    </div>
+                  </div>
+                )
+              }
+              signedIn={signedIn}
+              loginHighlight={loginHighlight}
               onGuideReset={() => {
                 resetGuides();
                 setGuideTick((t) => t + 1);
@@ -1096,7 +1159,14 @@ function App() {
 
   // ボタン（横では画面の右、縦では下のボタンの行に置く）
   const screenshotButton = currentDoll && (
-    <button className="screenshot-button" onClick={STUDIO_MODE ? () => setPoseOpen(true) : handleScreenshot} title="スクショ" data-testid="screenshot-button">
+    <button
+      className={`screenshot-button${STUDIO_MODE && !signedIn ? ' locked' : ''}`}
+      // ログインしていなければ、押すと、ログインへの案内（ポーズの画面は開かない）
+      onClick={STUDIO_MODE ? () => (signedIn ? setPoseOpen(true) : setLoginAsk(true)) : handleScreenshot}
+      title="スクショ"
+      aria-disabled={STUDIO_MODE && !signedIn ? true : undefined}
+      data-testid="screenshot-button"
+    >
       📷
     </button>
   );
@@ -1263,6 +1333,7 @@ function App() {
 
       {revealLayer}
       {poseLayer}
+      {loginAskLayer}
       {noticeLayer}
 
       {/* アイテムドラッグ中のプレビュー（サムネイル表示） */}

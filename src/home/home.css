@@ -51,6 +51,7 @@
   background: linear-gradient(135deg, #ff69b4 0%, #ff9ac9 100%);
 }
 .home-create {
+  position: relative;
   background: linear-gradient(135deg, #9370db 0%, #b89cf0 100%);
 }
 .home-closet {
@@ -63,6 +64,235 @@
   position: relative;
   background: linear-gradient(135deg, #ff9f43 0%, #ffc988 100%);
 }
+/* ログインしていない間は、さわれない（薄く、🔒） */
+.home-button.locked {
+  filter: grayscale(0.85);
+  opacity: 0.45;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.home-button.locked:active {
+  transform: none;
+}
+.home-lock {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  font-size: clamp(18px, 4vmin, 28px);
+  line-height: 1;
+}
+
+/* ログインの欄（ホームの上のほう。ログインしていない間は大きく、している間は小さく 1 行） */
+.home-login {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(92vw, 520px);
+  padding: clamp(14px, 3vmin, 24px) clamp(16px, 4vmin, 28px);
+  box-sizing: border-box;
+  background: white;
+  border: 3px solid #ffc1de;
+  border-radius: 28px;
+  box-shadow: 0 6px 0 rgba(255, 105, 180, 0.15);
+  text-align: center;
+}
+.home-login.signed-in {
+  width: auto;
+  max-width: 92vw;
+  padding: 6px 8px 6px 18px;
+  border-width: 2px;
+  border-color: #e6dcec;
+  border-radius: 999px;
+  box-shadow: none;
+}
+.home-login.highlight {
+  animation: home-login-pulse 1.2s ease-in-out 3;
+}
+@keyframes home-login-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    border-color: #ffc1de;
+  }
+  50% {
+    transform: scale(1.04);
+    border-color: #ff69b4;
+  }
+}
+.home-login-lead {
+  margin: 0;
+  font-size: clamp(15px, 3.4vmin, 19px);
+  font-weight: bold;
+  line-height: 1.5;
+  color: #a05a8a;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.home-login .studio-account {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.home-login .studio-account p {
+  margin: 0;
+  font-size: 14px;
+  color: #666;
+  overflow-wrap: anywhere;
+}
+.home-login .studio-account-buttons {
+  width: 100%;
+}
+.home-login .studio-account-buttons button {
+  width: 100%;
+  min-height: clamp(56px, 11vmin, 76px);
+  padding: 8px 20px;
+  font-size: clamp(20px, 5vmin, 28px);
+  font-weight: bold;
+  color: white;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff69b4 0%, #9370db 100%);
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.home-login .studio-account-buttons button:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12);
+}
+.home-login .studio-account-buttons button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.home-login .studio-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.home-login .studio-account-email {
+  font-size: 15px;
+  font-weight: bold;
+  color: #5a3a86;
+  overflow-wrap: anywhere;
+}
+.home-login .studio-row button {
+  min-height: 36px;
+  padding: 4px 14px;
+  font-size: 14px;
+  font-weight: bold;
+  color: #9370db;
+  background: white;
+  border: 2px solid #d9c8f5;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.home-login .studio-account-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 420px;
+  padding: 8px 4px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.home-login .studio-account-message {
+  font-weight: bold;
+  color: #5a3a86;
+}
+/* ログインの欄があるときは、すきまを少し詰める。入りきらなければ、なぞって動かす */
+.home-screen.with-login {
+  gap: clamp(12px, 3vmin, 28px);
+  overflow-y: auto;
+  justify-content: safe center;
+}
+@media (orientation: portrait) {
+  .home-screen.with-login .home-main-buttons.four .home-button {
+    height: clamp(72px, 13vmin, 140px);
+  }
+}
+@media (orientation: landscape) {
+  .home-screen.with-login .home-button {
+    height: clamp(90px, 19vmin, 160px);
+  }
+}
+@media (orientation: portrait) {
+  .home-screen.with-login .home-main-buttons.four .home-button {
+    font-size: min(clamp(24px, 6vmin, 44px), 6.4vw);
+  }
+}
+/* 背の低い縦の画面（小さいスマホ）: ログインの欄とボタンを低くする */
+@media (orientation: portrait) and (max-height: 600px) {
+  .home-screen.with-login {
+    gap: 10px;
+    padding-top: calc(var(--top-inset, 0px) + 12px);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  }
+  .home-screen.with-login .home-title {
+    font-size: clamp(26px, 8vmin, 40px);
+  }
+  .home-screen.with-login .home-login {
+    gap: 6px;
+    padding: 10px 14px;
+  }
+  .home-screen.with-login .home-login-lead {
+    font-size: 13px;
+  }
+  .home-screen.with-login .home-login .studio-account-buttons button {
+    min-height: 46px;
+    font-size: 18px;
+  }
+  .home-screen.with-login .home-main-buttons.four .home-button {
+    height: 60px;
+  }
+  .home-screen.with-login .home-guide-button {
+    margin-top: 0;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .home-screen.with-login {
+    gap: 8px;
+    padding-top: calc(var(--top-inset, 0px) + 8px);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  }
+  .home-screen.with-login .home-title {
+    font-size: clamp(22px, 7vmin, 36px);
+  }
+  .home-screen.with-login .home-button {
+    height: clamp(64px, 18vmin, 120px);
+  }
+  .home-screen.with-login .home-share-button {
+    padding: 6px 18px;
+    font-size: 16px;
+  }
+  .home-screen.with-login .home-guide-button {
+    margin-top: 0;
+    padding: 2px 16px;
+  }
+  .home-screen.with-login .home-login:not(.signed-in) {
+    flex-direction: row;
+    width: min(92vw, 720px);
+    padding: 6px 12px;
+    gap: 12px;
+  }
+  .home-screen.with-login .home-login-lead {
+    flex: 1;
+    font-size: 14px;
+    text-align: left;
+  }
+  .home-screen.with-login .home-login .studio-account {
+    flex: 1;
+  }
+  .home-screen.with-login .home-login .studio-account-buttons button {
+    min-height: 42px;
+    font-size: 17px;
+  }
+}
+
 /* 新しい服・絵がある・作っている途中の印 */
 .home-dot {
   position: absolute;
@@ -301,4 +531,13 @@ p.install-hint-steps {
   color: #444;
   text-align: center;
   overflow-wrap: anywhere;
+}
+.home-login-wait {
+  margin: 0;
+  font-size: 15px;
+  color: #999;
+}
+/* ひらがなの文は、空白の所でだけ折り返す */
+.home-ask-text {
+  word-break: keep-all;
 }

@@ -423,6 +423,17 @@ textarea {
 .screenshot-button:active {
   transform: scale(0.9);
 }
+/* ログインしていない間: さわれない見た目（押すと、ログインへの案内が出る） */
+.screenshot-button.locked,
+.portrait-tools .screenshot-button.locked {
+  background: #c9c2d1;
+  box-shadow: none;
+  opacity: 0.6;
+  filter: grayscale(1);
+}
+.screenshot-button.locked:active {
+  transform: none;
+}
 
 /* 着せたときの演出: 服が一瞬光り、きらきらが出る */
 .equip-flash {

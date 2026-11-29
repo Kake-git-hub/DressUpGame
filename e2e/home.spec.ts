@@ -1,10 +1,8 @@
 /**
  * E2Eテスト: ホーム画面（だれにでも出る。「つくる」「クローゼット」も、だれにでも。?studio=0 で隠せる）
  */
-import fs from 'node:fs';
-import path from 'node:path';
 import { test, expect } from '@playwright/test';
-import { firebaseFiles, studioFiles, watch } from './helpers';
+import { FAKE, firebaseFiles, openHome, studioFiles, watch } from './helpers';
 
 const APP = '/DressUpGame/?content=e2e-content/';
 const gameReady = (page: import('@playwright/test').Page) => expect(page.locator('.palette-section button', { hasText: 'トップス' })).toBeVisible({ timeout: 60_000 });
@@ -56,32 +54,54 @@ test('はじめての端末にも、つくる・クローゼットがある。�
   expect(outside).toEqual([]);
 });
 
-for (const entry of [
-  { name: 'つくる', button: 'home-create', screen: 'app-studio' },
-  { name: 'クローゼット', button: 'home-closet', screen: 'closet' },
-  { name: 'アルバム', button: 'home-album', screen: 'album' },
-]) {
-  test(`はじめての端末で「${entry.name}」を開くと、そのとき、つなぎ役と Firebase を読み込む。次からは、起動のときに用意する`, async ({ page }) => {
-    const { scripts } = await watch(page);
-    await page.goto(APP);
-    await expect(page.getByTestId(entry.button)).toBeVisible();
-    await page.waitForTimeout(1000);
-    const firebase = firebaseFiles();
-    expect(firebase.length).toBeGreaterThan(0);
-    expect(scripts.filter((file) => firebase.includes(file))).toEqual([]);
-    // 開く: 画面が出て、Firebase の部品を読み込む（外へは出られないので、つながらない。それでも、落ちない）
-    await page.getByTestId(entry.button).click();
-    await expect(page.getByTestId(entry.screen)).toBeVisible({ timeout: 60_000 });
-    await expect.poll(() => scripts.filter((file) => firebase.includes(file)).length, { timeout: 30_000 }).toBeGreaterThan(0);
-    expect(await page.evaluate(() => localStorage.getItem('dressup_studio_used'))).toBe('1');
-    // 次に開いたときは、何も押さなくても、つなぎ役を用意する
-    scripts.length = 0;
-    await page.goto(APP);
-    await expect(page.getByTestId('home-create')).toBeVisible();
-    const boot = fs.readdirSync(path.resolve('dist/assets')).filter((file) => file.endsWith('.js') && fs.readFileSync(path.resolve('dist/assets', file), 'utf8').includes('dressup_cloud_used'));
-    await expect.poll(() => scripts.filter((file) => boot.includes(file)).length, { timeout: 30_000 }).toBeGreaterThan(0);
-  });
-}
+test('ログインしていない端末: ログインの欄が大きく出て、つくる・クローゼット・アルバムは押せない。「Google で ログイン」を押したときに、はじめて Firebase を読み込む', async ({ page }) => {
+  const { scripts } = await watch(page);
+  await page.goto(APP);
+  await expect(page.getByTestId('home-login')).toBeVisible();
+  for (const id of ['home-create', 'home-closet', 'home-album']) {
+    await expect(page.getByTestId(id)).toBeDisabled();
+    await expect(page.getByTestId(id)).toHaveClass(/locked/);
+  }
+  await expect(page.getByTestId('home-play')).toBeEnabled();
+  await page.waitForTimeout(1000);
+  const firebase = firebaseFiles();
+  expect(firebase.length).toBeGreaterThan(0);
+  expect(scripts.filter((file) => firebase.includes(file))).toEqual([]);
+  // 押す: Firebase の部品を読み込む（外へは出られないので、つながらない。それでも、落ちない。ボタンは押せないまま）
+  await page.getByTestId('account-login-redirect').click();
+  await expect.poll(() => scripts.filter((file) => firebase.includes(file)).length, { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect(page.getByTestId('home-create')).toBeDisabled();
+  expect(await page.evaluate(() => localStorage.getItem('dressup_studio_used'))).toBeNull();
+});
+
+test('ログインした端末（確認用の裏側）: 欄は小さく「ログイン中」とログアウト。つくる・クローゼット・アルバムが開ける', async ({ page }) => {
+  await openHome(page);
+  await expect(page.getByTestId('home-login')).toHaveClass(/signed-in/);
+  await expect(page.getByTestId('account-email')).toContainText('ログイン中');
+  await expect(page.getByTestId('account-logout')).toBeVisible();
+  for (const [button, screen] of [
+    ['home-closet', 'closet'],
+    ['home-album', 'album'],
+  ]) {
+    await page.getByTestId(button).click();
+    await expect(page.getByTestId(screen)).toBeVisible({ timeout: 60_000 });
+    await page.goto(FAKE);
+    await expect(page.getByTestId('home-screen')).toBeVisible();
+  }
+  await page.getByTestId('home-create').click();
+  await expect(page.getByTestId('app-studio')).toBeVisible({ timeout: 60_000 });
+});
+
+test('ログインしていない端末（確認用の裏側）: 「Google で ログイン」→ 戻ると知らせ → つくるが押せる', async ({ page }) => {
+  await openHome(page, { guest: true });
+  await expect(page.getByTestId('home-create')).toBeDisabled();
+  await expect(page.getByTestId('account-login-redirect')).toBeEnabled({ timeout: 30_000 });
+  await page.getByTestId('account-login-redirect').click();
+  await expect(page.getByTestId('login-notice')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('login-notice-ok').click();
+  await expect(page.getByTestId('home-create')).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByTestId('home-login')).toHaveClass(/signed-in/);
+});
 
 test('?studio=0 で、つくる・クローゼットを隠す。次に開いても、隠れたまま（つなぎ役も読み込まない）。?studio=1 で、もどる', async ({ page }) => {
   const { scripts, outside } = await watch(page);
@@ -108,6 +128,8 @@ test('?studio=0 で、つくる・クローゼットを隠す。次に開いて�
 });
 
 test('確認用の裏側（?studio=fake）を覚える。つくるは、保護者の確認なしで開く。ゲームの画面に ✨ は無い', async ({ page }) => {
+  // ログインした端末（v0.54.0 から、ログインしていないと「つくる」は押せない）
+  await page.addInitScript(() => localStorage.setItem('dressup_fake_account', JSON.stringify({ google: true })));
   await page.goto(`${APP}&studio=fake`);
   await expect(page.getByTestId('home-create')).toBeVisible();
   await expect(page.getByTestId('home-closet')).toBeVisible();
@@ -148,7 +170,7 @@ for (const size of [
   test(`はじめての端末で、ホームの題とボタンが全部、画面に収まり、重ならない（${size.name}）`, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height });
     await page.goto(APP);
-    const ids = ['home-play', 'home-create', 'home-closet', 'home-album', 'home-share', 'home-guide'];
+    const ids = ['home-login', 'home-play', 'home-create', 'home-closet', 'home-album', 'home-share', 'home-guide'];
     await expect(page.getByTestId('home-guide')).toBeVisible();
     const boxes = [(await page.locator('.home-title').boundingBox())!];
     for (const id of ids) boxes.push((await page.getByTestId(id).boundingBox())!);

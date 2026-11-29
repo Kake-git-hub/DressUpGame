@@ -398,25 +398,27 @@ test('?studio=0 の端末では、カメラを押すと、すぐ保存する（�
   await expect(page.getByTestId('pose-screen')).toHaveCount(0);
 });
 
-test('はじめての端末（本物の裏側）で、カメラ → そのまま だけなら、Firebase の部品もつなぎ役も読み込まない。ポーズのタイルを選ぶと、そのとき読み込む', async ({ page }) => {
+test('ログインしていない端末（本物の裏側）では、カメラはさわれない見た目。押すと、ログインへの案内（ポーズの画面は開かず、Firebase の部品もつなぎ役も読み込まない）。「ログインへ」でホームのログインの欄へ', async ({ page }) => {
   const { scripts, outside } = await watch(page);
   await page.goto(APP);
   await expect(page.getByTestId('home-play')).toBeVisible();
   await page.getByTestId('home-play').click();
   await gameReady(page);
   await dress(page);
-  await page.getByTestId('screenshot-button').click();
-  await expect(page.getByTestId('pose-screen')).toBeVisible();
-  await Promise.all([page.waitForEvent('download'), page.getByTestId('pose-asis').click()]);
+  const camera = page.getByTestId('screenshot-button');
+  await expect(camera).toHaveClass(/locked/);
+  await camera.click({ force: true }); // aria-disabled（見た目だけ。押すと案内が出る）
+  await expect(page.getByTestId('login-ask')).toBeVisible();
+  await expect(page.getByTestId('pose-screen')).toHaveCount(0);
+  await page.getByTestId('login-ask-close').click();
+  await expect(page.getByTestId('login-ask')).toHaveCount(0);
+  await camera.click({ force: true });
+  await page.getByTestId('login-ask-go').click();
+  await expect(page.getByTestId('home-login')).toHaveClass(/highlight/);
+  await expect(page.getByTestId('account-login-redirect')).toBeVisible();
   await page.waitForTimeout(1500);
-  const forbidden = studioFiles();
   expect(scripts.filter((file) => firebaseFiles().includes(file))).toEqual([]);
-  expect(scripts.filter((file) => forbidden.includes(file))).toEqual([]);
+  expect(scripts.filter((file) => studioFiles().includes(file))).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem('dressup_studio_used'))).toBeNull();
   expect(outside).toEqual([]);
-  // つづけて、タイルを選ぶと、そのとき読み込む（外へは出られないので、つながらない。それでも、落ちない）
-  await page.getByTestId('screenshot-button').click();
-  await choose(page, 'peace');
-  await expect.poll(() => scripts.filter((file) => firebaseFiles().includes(file)).length, { timeout: 30_000 }).toBeGreaterThan(0);
-  expect(await page.evaluate(() => localStorage.getItem('dressup_studio_used'))).toBe('1');
 });

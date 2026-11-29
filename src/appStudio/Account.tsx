@@ -18,6 +18,11 @@ interface Props {
   session: CloudSession;
   library: Library;
   reload?: () => void;
+  // ホームの大きなログインの欄（v0.54.0）。「つくる」などを 1 回も開いていない端末は、空と決めてよい（サーバーに聞かない）
+  assumeEmpty?: boolean;
+  onInfo?: (info: AccountInfo) => void; // いまのアカウントが分かった・変わった
+  big?: boolean; // ホームの大きな見た目
+  autoStart?: boolean; // 用意ができたら、押さなくても Google へ移る（ホームで、用意の前に押されていた）
 }
 
 const TEXT = {
@@ -41,7 +46,7 @@ const safeStorage = (pick: () => Storage): Storage | null => {
   }
 };
 
-export function Account({ session, library, reload = () => window.location.reload() }: Props) {
+export function Account({ session, library, reload = () => window.location.reload(), assumeEmpty = false, onInfo, big = false, autoStart = false }: Props) {
   const { account } = session.backend;
   const [info, setInfo] = useState<AccountInfo | null>(null); // null = まだ準備中
   const [unavailable, setUnavailable] = useState(false);
@@ -50,6 +55,10 @@ export function Account({ session, library, reload = () => window.location.reloa
   const [message, setMessage] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const mounted = useRef(true);
+  // 知らせる先（onInfo）は、変わらない関数を渡す（setState など）
+  useEffect(() => {
+    if (info) onInfo?.(info);
+  }, [info, onInfo]);
 
   useEffect(() => {
     mounted.current = true;
@@ -74,6 +83,12 @@ export function Account({ session, library, reload = () => window.location.reloa
   const signedIn = info?.kind === 'google';
   useEffect(() => {
     let alive = true;
+    if (assumeEmpty) {
+      setChecked({ stamp, empty: true });
+      return () => {
+        alive = false;
+      };
+    }
     const check = () =>
       void deviceEmpty(session.backend).then((isEmpty) => {
         if (alive) setChecked({ stamp, empty: isEmpty });
@@ -98,7 +113,7 @@ export function Account({ session, library, reload = () => window.location.reloa
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', check);
     };
-  }, [session, stamp, signedIn]);
+  }, [session, stamp, signedIn, assumeEmpty]);
   const empty = checked?.stamp === stamp ? checked.empty : null; // 状態が変わったあと、聞き直しが済むまでは null
 
   const ready = info !== null && empty !== null;
@@ -137,6 +152,14 @@ export function Account({ session, library, reload = () => window.location.reloa
       () => handle({ outcome: 'failed' }, before),
     );
   };
+
+  // 用意の前に押されていた（ホーム）: 用意ができたら、1 回だけ、そのまま Google へ移る
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!autoStart || autoStarted.current || !ready || info?.kind === 'google' || busy) return;
+    autoStarted.current = true;
+    loginWithRedirect();
+  });
 
   const logout = async () => {
     setBusy(true);
@@ -183,7 +206,7 @@ export function Account({ session, library, reload = () => window.location.reloa
   const note = unavailable ? TEXT.unavailable : message;
 
   return (
-    <div className="studio-account" data-testid="account-section">
+    <div className={`studio-account${big ? ' big' : ''}`} data-testid="account-section">
       {info?.kind === 'google' ? (
         <>
           <div className="studio-row studio-account-row">
