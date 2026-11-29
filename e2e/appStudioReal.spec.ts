@@ -7,7 +7,7 @@
  */
 import sharp from 'sharp';
 import { test, expect, type Page, type Route } from '@playwright/test';
-import { GOOGLE_CLIENT_ID } from '../src/cloud/firebaseConfig';
+import { firebaseConfig, GOOGLE_CLIENT_ID } from '../src/cloud/firebaseConfig';
 import { chooseTarget, themeAndCheck } from './helpers';
 
 const REAL = '/DressUpGame/?content=e2e-content/&studio=1';
@@ -25,9 +25,9 @@ async function openStudio(page: Page) {
 
 const b64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
 // 匿名の利用者の ID トークン（形だけ。中身を確かめるのはサーバーで、ここには無い）
-function idToken(uid: string): string {
+function idToken(uid: string, provider = 'anonymous'): string {
   const now = Math.floor(Date.now() / 1000);
-  return `${b64url({ alg: 'RS256', typ: 'JWT' })}.${b64url({ iss: 'https://securetoken.google.com/dressup-game-89f6e', aud: 'dressup-game-89f6e', auth_time: now, user_id: uid, sub: uid, iat: now, exp: now + 3600, firebase: { identities: {}, sign_in_provider: 'anonymous' } })}.sig`;
+  return `${b64url({ alg: 'RS256', typ: 'JWT' })}.${b64url({ iss: 'https://securetoken.google.com/dressup-game-89f6e', aud: 'dressup-game-89f6e', auth_time: now, user_id: uid, sub: uid, iat: now, exp: now + 3600, firebase: { identities: {}, sign_in_provider: provider } })}.sig`;
 }
 
 interface Fake {
@@ -42,7 +42,42 @@ interface Fake {
  * 本物では、関数がまだ載っていないときの返事は、ブラウザからは読めない見込み（ほかのサイトから読んでよいという印が付かない）。
  * そのときアプリからは 'down' と同じに見える（この道具では、読めない返事をまねできないので、'down' で確かめる）。
  */
-async function fakeFirebase(page: Page, functions: 'ok' | 'old' | 'missing' | 'down' = 'ok'): Promise<Fake> {
+// Google でログインした端末のまね（v0.54.0 から、ログインしていないと「つくる」などは押せない）:
+// Firebase の保存（IndexedDB）に、Google の利用者を置いておく（最初の 1 回だけ）。起動のとき、Firebase は accounts:lookup で確かめ直す
+const GOOGLE_USER = { email: 'tameshi@example.com', displayName: 'ためし はなこ' };
+async function seedGoogleUser(page: Page) {
+  const key = `firebase:authUser:${firebaseConfig.apiKey}:dressup-studio`; // アプリの中の Firebase の名前（firebaseTransport.ts）
+  const value = {
+    uid: 'uid1',
+    email: GOOGLE_USER.email,
+    emailVerified: true,
+    displayName: GOOGLE_USER.displayName,
+    isAnonymous: false,
+    providerData: [{ providerId: 'google.com', uid: 'g-1', displayName: GOOGLE_USER.displayName, email: GOOGLE_USER.email, phoneNumber: null, photoURL: null }],
+    stsTokenManager: { refreshToken: 'refresh-1', accessToken: idToken('uid1', 'google.com'), expirationTime: Date.now() + 3_600_000 },
+    createdAt: String(Date.now()),
+    lastLoginAt: String(Date.now()),
+    apiKey: firebaseConfig.apiKey,
+    appName: 'dressup-studio',
+  };
+  await page.addInitScript(
+    ([k, v]) => {
+      if (localStorage.getItem('e2e_seeded')) return;
+      localStorage.setItem('e2e_seeded', '1');
+      const open = indexedDB.open('firebaseLocalStorageDb', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('firebaseLocalStorage', { keyPath: 'fbase_key' });
+      open.onsuccess = () => {
+        const tx = open.result.transaction('firebaseLocalStorage', 'readwrite');
+        tx.objectStore('firebaseLocalStorage').put({ fbase_key: k, value: v });
+        tx.oncomplete = () => open.result.close();
+      };
+    },
+    [key, value] as const,
+  );
+}
+
+async function fakeFirebase(page: Page, functions: 'ok' | 'old' | 'missing' | 'down' = 'ok', google = true): Promise<Fake> {
+  if (google) await seedGoogleUser(page);
   const webp = (await sharp({ create: { width: 240, height: 200, channels: 4, background: { ...COLOR, alpha: 1 } } }).webp().toBuffer()).toString('base64');
   const user = { userCode: 'ABCD2345', tickets: 2, admin: false };
   let started = false;
@@ -82,7 +117,8 @@ async function fakeFirebase(page: Page, functions: 'ok' | 'old' | 'missing' | 'd
     fake.authUriCalls++;
     return json(route, { authUri: 'https://accounts.google.com/o/oauth2/auth?client_id=test-client.apps.googleusercontent.com' });
   });
-  await page.route(/identitytoolkit\.googleapis\.com\/v1\/accounts:lookup/, (route) => json(route, { kind: 'identitytoolkit#GetAccountInfoResponse', users: [{ localId: 'uid1', lastLoginAt: String(Date.now()), createdAt: String(Date.now()) }] }));
+  const googleInfo = google ? { email: GOOGLE_USER.email, displayName: GOOGLE_USER.displayName, providerUserInfo: [{ providerId: 'google.com', rawId: 'g-1', email: GOOGLE_USER.email, displayName: GOOGLE_USER.displayName }] } : {};
+  await page.route(/identitytoolkit\.googleapis\.com\/v1\/accounts:lookup/, (route) => json(route, { kind: 'identitytoolkit#GetAccountInfoResponse', users: [{ localId: 'uid1', lastLoginAt: String(Date.now()), createdAt: String(Date.now()), ...googleInfo }] }));
   await page.route(/securetoken\.googleapis\.com\/v1\/token/, (route) => json(route, { access_token: idToken('uid1'), id_token: idToken('uid1'), expires_in: '3600', token_type: 'Bearer', refresh_token: 'refresh-1', user_id: 'uid1', project_id: '389373249780' }));
   if (functions === 'down') return fake;
   await page.route(`${FUNCTIONS}/studio`, (route) => {
@@ -118,13 +154,13 @@ async function fakeFirebase(page: Page, functions: 'ok' | 'old' | 'missing' | 'd
 }
 
 test.describe('アプリの中のスタジオ（本物の裏側。Firebase は偽の返事）', () => {
-  test('匿名のログインをして、関数を呼ぶ: チケットの残りと利用者コードが出る。作る → チケットの演出 → できたら、自分の服に入る。開き直しても、同じ利用者', async ({ page }) => {
+  test('Google でログインした端末で、関数を呼ぶ: チケットの残りと利用者コードが出る。作る → チケットの演出 → できたら、自分の服に入る。開き直しても、同じ利用者', async ({ page }) => {
     const fake = await fakeFirebase(page);
     await openStudio(page);
     await expect(page.getByTestId('studio-tickets')).toContainText('のこり 2 枚');
     await expect(page.getByTestId('studio-user-code')).toHaveText('ABCD2345');
     await expect(page.getByTestId('studio-demo')).toHaveCount(0); // 確認用（偽物）の知らせは、出ない
-    expect(fake.signUps).toBe(1);
+    expect(fake.signUps).toBe(0); // 保存してある利用者のまま（匿名の利用者は作らない）
     // 関数は、ログインした利用者の印（ID トークン）を付けて呼ばれる
     expect(fake.calls[0]).toMatchObject({ op: 'signIn' });
     expect(fake.calls[0].auth).toMatch(/^Bearer ey/);
@@ -163,7 +199,7 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
     const before = fake.calls.length;
     await openStudio(page);
     await expect(page.getByTestId('studio-user-code')).toHaveText('ABCD2345');
-    expect(fake.signUps).toBe(1);
+    expect(fake.signUps).toBe(0);
     await expect.poll(() => fake.calls.slice(before).map((c) => c.op)).toEqual(expect.arrayContaining(['signIn', 'jobs', 'items']));
     expect(fake.calls.slice(before).map((c) => c.op)).not.toContain('itemFiles');
     // ゲームのメニューにも入っている
@@ -173,8 +209,14 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
     await expect(page.locator('img[alt="うみのトップス"]').first()).toBeVisible();
   });
 
-  test('はじめての端末（URL に何も付けない）: あそぶだけなら、利用者を作らず、関数も呼ばない。「つくる」を開くと、そのとき匿名のログインをする。次に開いたときは、起動のあと、裏でつなぐ', async ({ page }) => {
-    const fake = await fakeFirebase(page);
+  test('はじめての端末（URL に何も付けない）: あそぶだけなら、利用者を作らず、関数も呼ばない。つくる・クローゼット・アルバムは押せない。ホームの「Google で ログイン」を押すと、そのとき Firebase を用意し、定数の client_id（GOOGLE_CLIENT_ID）を付けて accounts.google.com へ移る（Google へは、通信を出さない）', async ({ page }) => {
+    const fake = await fakeFirebase(page, 'ok', false);
+    // Google の画面への移動は、ここで受け止めて、空のページを返す
+    const moved: string[] = [];
+    await page.route(/^https:\/\/accounts\.google\.com\//, (route) => {
+      moved.push(route.request().url());
+      return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>google</title>' });
+    });
     await page.goto(PLAIN);
     await expect(page.getByTestId('home-create')).toBeVisible({ timeout: 60_000 });
     await page.getByTestId('home-play').click();
@@ -182,32 +224,36 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
     await page.waitForTimeout(1500);
     expect(fake.signUps).toBe(0);
     expect(fake.calls).toEqual([]);
-    // 「つくる」を開く
     await page.getByTestId('home-back-button').click();
-    await page.getByTestId('home-create').click();
-    await expect(page.getByTestId('app-studio')).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByTestId('studio-tickets')).toContainText('のこり 2 枚');
-    await expect(page.getByTestId('studio-demo')).toHaveCount(0);
+    for (const id of ['home-create', 'home-closet', 'home-album']) await expect(page.getByTestId(id)).toBeDisabled();
+
+    // ホームの「Google で ログイン」: 用意ができたら、押し直さなくても、Google へ移る。はじめての端末は空なので、サーバーに「空か」を聞かない
+    await page.getByTestId('account-login-redirect').click();
+    await expect.poll(() => moved.length, { timeout: 30_000 }).toBe(1);
+    const url = new URL(moved[0]);
+    expect(`${url.origin}${url.pathname}`).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+    expect(url.searchParams.get('client_id')).toBe(GOOGLE_CLIENT_ID);
+    expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:4173/DressUpGame/');
+    expect(url.searchParams.get('response_type')).toBe('id_token');
+    expect(url.searchParams.get('nonce')).toBeTruthy();
+    expect(url.searchParams.get('state')).toBeTruthy();
+    // client_id を聞きに、Firebase へは行かない。結び付ける前の匿名の利用者は、押したときに 1 回だけ作る（関数は呼ばない）
+    expect(fake.authUriCalls).toBe(0);
     expect(fake.signUps).toBe(1);
-    expect(fake.calls[0]).toMatchObject({ op: 'signIn' });
-    // 次に開いたとき: 何も押さなくても、裏でつなぐ（届いた知らせのため）。ログインは、やり直さない
-    const before = fake.calls.length;
-    await page.goto(PLAIN);
-    await expect(page.getByTestId('home-create')).toBeVisible({ timeout: 60_000 });
-    await expect.poll(() => fake.calls.slice(before).map((c) => c.op), { timeout: 30_000 }).toEqual(expect.arrayContaining(['signIn', 'jobs']));
-    expect(fake.signUps).toBe(1);
+    expect(fake.calls).toEqual([]);
+    expect(moved).toHaveLength(1);
   });
 
-  test('はじめての端末で「クローゼット」を開いても、そのとき匿名のログインをする', async ({ page }) => {
+  test('Google でログインした端末: ホームの欄は「ログイン中」。「クローゼット」を開くと、保存してある利用者のまま、つなぐ', async ({ page }) => {
     const fake = await fakeFirebase(page);
-    await page.goto(PLAIN);
-    await expect(page.getByTestId('home-closet')).toBeVisible({ timeout: 60_000 });
-    await page.waitForTimeout(1000);
-    expect(fake.signUps).toBe(0);
+    await page.goto(REAL);
+    await expect(page.getByTestId('account-email')).toContainText('ためし はなこ でログイン中', { timeout: 60_000 });
     await page.getByTestId('home-closet').click();
     await expect(page.getByTestId('closet')).toBeVisible({ timeout: 60_000 });
     await expect.poll(() => fake.calls.map((c) => c.op), { timeout: 30_000 }).toEqual(expect.arrayContaining(['signIn', 'items']));
-    expect(fake.signUps).toBe(1);
+    expect(fake.signUps).toBe(0);
+    // ログインした端末は覚える（次から、起動のあと、裏でつなぐ）
+    expect(await page.evaluate(() => localStorage.getItem('dressup_studio_used'))).toBe('1');
   });
 
   test('はじめての端末に、支払いのページから戻って来た（?pay=done）: 「つくる」が開き、そのとき、つなぐ', async ({ page }) => {
@@ -215,7 +261,7 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
     await page.goto(`${PLAIN}&pay=done&session=cs_test_1`);
     await expect(page.getByTestId('app-studio')).toBeVisible({ timeout: 60_000 });
     await expect.poll(() => fake.calls.map((c) => c.op), { timeout: 30_000 }).toContain('signIn');
-    expect(fake.signUps).toBe(1);
+    expect(fake.signUps).toBe(0);
     expect(page.url()).not.toMatch(/pay=|session=/);
   });
 
@@ -244,33 +290,5 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
     await page.getByTestId('studio-close').click();
     await page.getByTestId('home-play').click();
     await expect(page.locator('.palette-section button', { hasText: 'トップス' })).toBeVisible({ timeout: 60_000 });
-  });
-
-  test('「アカウント」の欄: 準備が済むと「Google で ログイン」が押せる（ログイン前）。押すと、定数の client_id（GOOGLE_CLIENT_ID）を付けて accounts.google.com へ移る（Google へは、通信を出さない）', async ({ page }) => {
-    const fake = await fakeFirebase(page);
-    // Google の画面への移動は、ここで受け止めて、空のページを返す
-    const moved: string[] = [];
-    await page.route(/^https:\/\/accounts\.google\.com\//, (route) => {
-      moved.push(route.request().url());
-      return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>google</title>' });
-    });
-    await openStudio(page);
-    await expect(page.getByTestId('account-section')).toBeVisible();
-    await expect(page.getByTestId('account-login-redirect')).toBeEnabled({ timeout: 30_000 });
-    await expect(page.getByTestId('account-email')).toHaveCount(0);
-    await expect(page.getByTestId('account-message')).toHaveCount(0);
-
-    await page.getByTestId('account-login-redirect').click();
-    await expect.poll(() => moved.length, { timeout: 15_000 }).toBe(1);
-    const url = new URL(moved[0]);
-    expect(`${url.origin}${url.pathname}`).toBe('https://accounts.google.com/o/oauth2/v2/auth');
-    expect(url.searchParams.get('client_id')).toBe(GOOGLE_CLIENT_ID);
-    expect(url.searchParams.get('redirect_uri')).toBe('http://localhost:4173/DressUpGame/');
-    expect(url.searchParams.get('response_type')).toBe('id_token');
-    expect(url.searchParams.get('nonce')).toBeTruthy();
-    expect(url.searchParams.get('state')).toBeTruthy();
-    // client_id を聞きに、Firebase へは行かない。Google へ出た通信も、この移動の 1 回だけ
-    expect(fake.authUriCalls).toBe(0);
-    expect(moved).toHaveLength(1);
   });
 });
