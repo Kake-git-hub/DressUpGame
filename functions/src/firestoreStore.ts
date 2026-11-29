@@ -6,7 +6,7 @@
  *   users/{uid}/jobs/{jobId}    生成の仕事（進み具合）
  *   users/{uid}/items/{itemId}  自分の服
  *   userCodes/{利用者コード}    利用者コード → uid（重ならないようにするため）
- *   system/usage-{日付}         その日に作った画像の枚数
+ *   system/usage-{日付}         その日に作った画像の枚数（usage-{日付}:{uid} = その人の分。ぶんせきでも読む）
  *   system/trade-{日付}-{uid}   その人がその日に始めた交換の回数
  *   handoffs/{合い言葉}         引き継ぎの合い言葉（元の uid・時刻・使った人）
  *   trades/{id}                 交換（双方の uid・服・状態・読み取りの印）
@@ -15,7 +15,7 @@
  *
  * アプリからは直接読めない（firestore.rules で全部断る）。ここは、管理者の権限で読み書きする。
  */
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
 import type { CloudStore, Draw, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
@@ -467,5 +467,28 @@ export class FirestoreStore implements CloudStore {
       tx.update(opened.ref, { welcomed: true });
       return n;
     });
+  }
+
+  // ── ぶんせき（管理者だけ。読むだけ）──
+  async listAllUsers(limit: number): Promise<{ uid: string; user: UserDoc }[]> {
+    const snap = await this.db.collection('users').limit(limit).get();
+    return snap.docs.map((doc) => ({ uid: decodeURIComponent(doc.id), user: doc.data() as UserDoc }));
+  }
+  async listAllJobs(limit: number): Promise<{ uid: string; job: JobDoc }[]> {
+    // 並べないで読む（並べると、全部の利用者をまたぐ索引が要る）
+    const snap = await this.db.collectionGroup('jobs').limit(limit).get();
+    return snap.docs.flatMap((doc) => {
+      const owner = doc.ref.parent.parent;
+      return owner ? [{ uid: decodeURIComponent(owner.id), job: doc.data() as JobDoc }] : [];
+    });
+  }
+  async listImageUsage(): Promise<{ key: string; count: number }[]> {
+    // system/usage-{日付} と system/usage-{日付}:{uid}（spendImage が書く。名前は docId で書き換えてある）
+    const snap = await this.db.collection('system').where(FieldPath.documentId(), '>=', 'usage-').where(FieldPath.documentId(), '<', 'usage.').get();
+    return snap.docs.map((doc) => ({ key: decodeURIComponent(doc.id.slice('usage-'.length)), count: Number((doc.data() as { count?: unknown }).count) || 0 }));
+  }
+  async listPurchases(limit: number): Promise<PurchaseDoc[]> {
+    const snap = await this.db.collection('purchases').limit(limit).get();
+    return snap.docs.map((doc) => doc.data() as PurchaseDoc);
   }
 }

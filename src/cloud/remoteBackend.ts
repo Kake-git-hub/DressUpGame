@@ -10,9 +10,9 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { ADOPT_API, BG_API, FIT_API, GIFT_API, MIN_API, PAY_API, POSE_API, TRADE_API } from './wire';
+import { ADOPT_API, BG_API, FIT_API, GIFT_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
-import type { PayRefusal, TradeRefusal, WirePurchase, WireShop, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
+import type { PayRefusal, TradeRefusal, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
 export interface StudioTransport {
   // サーバーの関数 studio を呼ぶ。失敗は BackendError
@@ -378,6 +378,11 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       if ((serverApi ?? 0) < GIFT_API) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       const { gift } = took(await transport.call<{ gift: GiftAnswer; user: WireUser }>({ op: 'giveTickets', userCode: normalizeUserCode(userCode), count }));
       return gift;
+    },
+    async adminStats() {
+      // 古いサーバーは、adminStats を知らない
+      if (!(await atLeast(STATS_API))) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      return (await transport.call<{ stats: WireStats }>({ op: 'adminStats' })).stats;
     },
   };
   return backend;

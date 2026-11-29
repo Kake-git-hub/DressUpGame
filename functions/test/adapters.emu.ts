@@ -519,6 +519,27 @@ describe('Firestore の置き場（⑥ 支払い）', () => {
   });
 });
 
+describe('ぶんせき（読むだけ）', () => {
+  it('全部の利用者・仕事・画像の数え（その人の分は uid を戻して読める）・支払いを読む', async () => {
+    const u = uid();
+    const made = await store.createUser(u, () => `S${run}A`.toUpperCase(), 5);
+    await store.createJob(u, job(`stats-${run}`, 7));
+    const day = `2099-01-${run.slice(-2).replace(/[^0-9]/g, '1').padStart(2, '0')}`;
+    await store.spendImage(day, 100);
+    await store.spendImage(`${day}:${u}`, Number.POSITIVE_INFINITY);
+    await store.spendImage(`${day}:${u}`, Number.POSITIVE_INFINITY);
+    expect((await store.listAllUsers(10_000)).find((r) => r.uid === u)?.user).toEqual(made);
+    expect((await store.listAllJobs(10_000)).find((r) => r.job.id === `stats-${run}`)?.uid).toBe(u);
+    const usage = await store.listImageUsage();
+    expect(usage.find((r) => r.key === `${day}:${u}`)?.count).toBe(2);
+    expect(usage.find((r) => r.key === day)?.count).toBe(1);
+    // 交換の回数（system/trade-…）や設定は、まざらない
+    await store.countTrade(u, day, 5);
+    expect((await store.listImageUsage()).every((r) => !r.key.startsWith('trade') && r.key !== 'config')).toBe(true);
+    expect(Array.isArray(await store.listPurchases(10))).toBe(true);
+  });
+});
+
 describe('Storage の置き場', () => {
   it('置く・読む（無ければ null）・prefix でまとめて消す（ほかは残る）', async () => {
     const base = `users/${uid()}`;

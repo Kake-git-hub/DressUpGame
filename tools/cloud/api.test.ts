@@ -8,6 +8,7 @@ import { ContentStore } from '../content/manifestEdit.ts';
 import type { ImageAi, TextAi } from '../studio/ai.ts';
 import { callerOfToken, handleCall } from './api.ts';
 import type { ItemView, JobView } from './api.ts';
+import type { WireStats } from '../../src/cloud/wire.ts';
 import { createFakeGateway } from './fakeGateway.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { parsePacks } from './payment.ts';
@@ -95,7 +96,7 @@ describe('アプリからの呼び出し', () => {
   it('ひととおり: 利用者 → 始める → 進める → 進み具合 → 自分の服（絵つきで取れる）→ 消す', async () => {
     const { user, api } = await call<{ user: UserView; api: number }>('u1', { op: 'signIn' });
     expect(user.tickets).toBe(0);
-    expect(api).toBe(10); // 10 = ポーズ（9 = 背景を作る、8 = テーマの幅、7 = はじめの位置、6 = 支払い、5 = チケットを配る、4 = 交換、3 = 引き継ぎ）
+    expect(api).toBe(11); // 11 = ぶんせき、10 = ポーズ（9 = 背景を作る、8 = テーマの幅、7 = はじめの位置、6 = 支払い、5 = チケットを配る、4 = 交換、3 = 引き継ぎ）
     await store.addTickets('u1', 3, 'test', clock);
     const started = await call<{ jobId: string; cost: number; user: UserView }>('u1', { op: 'startJob', dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' } });
     expect(started).toMatchObject({ cost: 1, user: { tickets: 2 } });
@@ -191,11 +192,11 @@ describe('引き継ぎ（③-b）: offer・adopt', () => {
   const callAs = <T>(uid: string, data: unknown, caller: { anonymous: boolean }) => handleCall(deps, uid, data, caller) as Promise<T>;
 
   it('signIn の返事の api は 6。匿名でない signIn で named の印が付く（匿名・既定では付かない）', async () => {
-    expect((await call<{ api: number }>('a1', { op: 'signIn' })).api).toBe(10);
-    expect((await callAs<{ api: number }>('a1', { op: 'signIn' }, anon)).api).toBe(10);
+    expect((await call<{ api: number }>('a1', { op: 'signIn' })).api).toBe(11);
+    expect((await callAs<{ api: number }>('a1', { op: 'signIn' }, anon)).api).toBe(11);
     expect((await store.getUser('a1'))!.named).toBeUndefined();
     const answer = await callAs<{ user: UserView; api: number }>('g1', { op: 'signIn' }, named);
-    expect(answer).toMatchObject({ api: 10, user: { tickets: 0, admin: false } });
+    expect(answer).toMatchObject({ api: 11, user: { tickets: 0, admin: false } });
     expect((await store.getUser('g1'))!.named).toBe(true);
   });
 
@@ -236,7 +237,7 @@ describe('引き継ぎ（③-b）: offer・adopt', () => {
     store.moveTickets = async () => {
       throw new Error('store is down');
     };
-    expect((await callAs<{ user: UserView; api: number }>('g1', { op: 'signIn' }, named)).api).toBe(10);
+    expect((await callAs<{ user: UserView; api: number }>('g1', { op: 'signIn' }, named)).api).toBe(11);
   });
 
   it('名前のある利用者（1 台めとして結び付けた）の合い言葉は、使えない（refused）', async () => {
@@ -388,5 +389,57 @@ describe('チケットを配る（giveTickets）', () => {
     expect(answer.gift).toEqual({ userCode: account.userCode, tickets: 4 });
     expect((await store.getUser('account'))!.tickets).toBe(4);
     expect((await store.getUser('kid'))!.tickets).toBe(0);
+  });
+});
+
+describe('ぶんせき（adminStats）', () => {
+  const google = { anonymous: false };
+  const stats = async (uid = 'admin', caller = google) => ((await handleCall(deps, uid, { op: 'adminStats' }, caller)) as { stats: WireStats }).stats;
+  const setup = async () => {
+    const admin = (await call<{ user: UserView }>('admin', { op: 'signIn' })).user;
+    const kid = (await call<{ user: UserView }>('kid', { op: 'signIn' })).user;
+    deps.adminCodes = [admin.userCode];
+    deps.accounts = async (uids) => new Map(uids.filter((u) => u !== 'kid').map((u) => [u, { kind: 'google' as const, email: `${u}@example.test` }]));
+    return { admin, kid };
+  };
+  it('利用者ごとに、頼んだ回数・画像の呼び出し・チケットの残りを数える（管理者の分も数える）', async () => {
+    const { admin, kid } = await setup();
+    deps.limits = { perDay: 20, perUserDay: 5, maxAttempts: 1 };
+    await store.addTickets('kid', 3, 'test', clock);
+    const started = await call<{ jobId: string }>('kid', { op: 'startJob', dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' } });
+    await runJob(deps, 'kid', started.jobId);
+    const mine = (await handleCall(deps, 'admin', { op: 'startJob', dollId, theme: 'もり', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' } }, google)) as { jobId: string };
+    await runJob(deps, 'admin', mine.jobId);
+    const s = await stats();
+    const kidRow = s.users.find((u) => u.userCode === kid.userCode)!;
+    expect(kidRow).toMatchObject({ account: { kind: 'unknown' }, admin: false, tickets: 2, free: 2, bought: 0, jobs: 1, parts: 1, kept: 1, failed: 0, ticketsUsed: 1, images: 1, imagesToday: 1, lastAt: clock });
+    expect(kidRow.kinds.clothes).toBe(1);
+    const adminRow = s.users.find((u) => u.userCode === admin.userCode)!;
+    expect(adminRow).toMatchObject({ account: { kind: 'google', email: 'admin@example.test' }, admin: true, jobs: 1, ticketsUsed: 0, images: 1 });
+    expect(s.totals).toMatchObject({ users: 2, google: 1, activeUsers: 2, jobs: 2, jobsToday: 2, images: 2, imagesToday: 2, imagesWeek: 2, tickets: 2, ticketsUsed: 1, open: 0 });
+    expect(s.limits).toEqual({ perDay: 20, perUserDay: 5 });
+    expect(s.days).toHaveLength(14);
+    expect(s.days.at(-1)).toEqual({ day: s.today, jobs: 2, images: 2, users: 2 });
+    expect(s.recent.map((j) => j.theme).sort()).toEqual(['うみ', 'もり']);
+    expect(s.recent.find((j) => j.theme === 'もり')).toMatchObject({ free: true, tickets: 0, userCode: admin.userCode });
+    expect(s.truncated).toBe(false);
+    // 読むだけ（チケットは変わらない）
+    expect((await store.getUser('kid'))!.tickets).toBe(2);
+  }, 60_000);
+  it('管理者でない・匿名（Google でログインしていない）の管理者には、見せない', async () => {
+    await setup();
+    await expect(stats('kid')).rejects.toSatisfy((e) => codeOf(e) === 'refused');
+    await expect(stats('admin', { anonymous: true })).rejects.toSatisfy((e) => codeOf(e) === 'refused');
+  });
+  it('アカウントを調べられなくても、数は返す。合わせた利用者は、移った先のコードを出す', async () => {
+    const { kid } = await setup();
+    const account = (await call<{ user: UserView }>('account', { op: 'signIn' })).user;
+    await store.markUser('kid', { movedTo: 'account' });
+    deps.accounts = async () => {
+      throw new Error('down');
+    };
+    const s = await stats();
+    expect(s.users.find((u) => u.userCode === kid.userCode)).toMatchObject({ movedTo: account.userCode, account: { kind: 'unknown' } });
+    expect(s.totals.moved).toBe(1);
   });
 });

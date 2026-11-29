@@ -15,7 +15,7 @@ import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
 import { isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
-import type { PoseId, TradeRefusal, WirePurchase, WireShop } from './wire';
+import type { PoseId, StatsKind, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -907,6 +907,91 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       save();
       return { userCode: code, tickets: state.user.tickets };
     },
+    async adminStats() {
+      online();
+      if (options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      if (!state.user.admin) throw new BackendError('refused', 'ぶんせきを見られるのは、管理者だけです');
+      if (!google) throw new BackendError('refused', 'ぶんせきは、Google で ログインした 管理者の端末だけで 見られます');
+      return fakeStats(state, Date.now());
+    },
   };
   return backend;
+}
+
+// ── ぶんせきの偽物: この端末の利用者（本当の数）と、見本の利用者 3 人（決まった数）──
+const statsDay = (at: number) => new Date(at).toISOString().slice(0, 10);
+const statsKind = (job: StudioJob): StatsKind => (job.candidates.some((c) => c.categoryId === POSE_CATEGORY) ? 'pose' : job.candidates.some((c) => c.categoryId === BACKGROUND_CATEGORY) ? 'background' : job.set ? 'set' : 'clothes');
+const noKinds = (): Record<StatsKind, number> => ({ clothes: 0, set: 0, face: 0, background: 0, pose: 0 });
+function fakeStats(state: State, now: number): WireStats {
+  const today = statsDay(now);
+  const me: WireStatsUser = {
+    userCode: state.user.userCode,
+    account: { kind: 'google', email: 'you@example.com', name: 'あなた' },
+    admin: true,
+    createdAt: now - 30 * DAY_MS,
+    lastAt: state.jobs.reduce<number | null>((m, j) => Math.max(m ?? 0, j.createdAt), null),
+    tickets: state.user.tickets,
+    free: state.user.free,
+    bought: state.user.tickets - state.user.free,
+    jobs: state.jobs.length,
+    parts: state.jobs.reduce((n, j) => n + j.candidates.length, 0),
+    kept: state.jobs.reduce((n, j) => n + j.candidates.filter((c) => c.status === 'kept').length, 0),
+    failed: state.jobs.reduce((n, j) => n + j.candidates.filter((c) => c.status === 'failed').length, 0),
+    ticketsUsed: 0,
+    images: state.jobs.reduce((n, j) => n + j.candidates.filter((c) => c.status !== 'waiting').length, 0),
+    imagesToday: state.jobs.filter((j) => statsDay(j.createdAt) === today).reduce((n, j) => n + j.candidates.filter((c) => c.status !== 'waiting').length, 0),
+    kinds: noKinds(),
+    purchases: 0,
+    paid: 0,
+  };
+  for (const j of state.jobs) me.kinds[statsKind(j)] += 1;
+  const sample = (i: number, over: Partial<WireStatsUser>): WireStatsUser => ({ ...me, userCode: `SAMPLE${i}AB`, account: { kind: 'google', email: `sample${i}@example.com` }, admin: false, createdAt: now - (10 + i) * DAY_MS, lastAt: now - i * 3_600_000, kinds: noKinds(), purchases: 0, paid: 0, ...over });
+  const users = [
+    me,
+    sample(1, { tickets: 4, free: 1, bought: 3, jobs: 12, parts: 15, kept: 13, failed: 2, ticketsUsed: 13, images: 21, imagesToday: 4, kinds: { clothes: 8, set: 1, face: 0, background: 2, pose: 1 }, purchases: 1, paid: 300 }),
+    sample(2, { tickets: 0, free: 0, bought: 0, jobs: 5, parts: 5, kept: 4, failed: 1, ticketsUsed: 4, images: 7, imagesToday: 0, kinds: { clothes: 3, set: 0, face: 1, background: 0, pose: 1 } }),
+    sample(3, { account: { kind: 'anonymous' }, tickets: 3, free: 3, bought: 0, jobs: 0, parts: 0, kept: 0, failed: 0, ticketsUsed: 0, images: 0, imagesToday: 0, lastAt: null }),
+  ].sort((a, b) => b.images - a.images || b.jobs - a.jobs);
+  const days = Array.from({ length: 14 }, (_, k) => {
+    const day = statsDay(now - (13 - k) * DAY_MS);
+    const mine = state.jobs.filter((j) => statsDay(j.createdAt) === day);
+    const extra = [0, 1, 0, 2, 3, 1, 0, 4, 2, 1, 5, 3, 2, 4][k];
+    return { day, jobs: mine.length + extra, images: mine.length + extra * 2, users: (mine.length > 0 ? 1 : 0) + (extra > 0 ? 1 : 0) };
+  });
+  const recent: WireStatsJob[] = state.jobs
+    .map((j) => ({ userCode: me.userCode, createdAt: j.createdAt, kind: statsKind(j), theme: j.set?.name ?? j.candidates[0]?.name ?? '', parts: j.candidates.length, kept: j.candidates.filter((c) => c.status === 'kept').length, failed: j.candidates.filter((c) => c.status === 'failed').length, done: j.done, tickets: 0, free: true }))
+    .concat([{ userCode: 'SAMPLE1AB', createdAt: now - 3_600_000, kind: 'clothes', theme: 'うみ', parts: 1, kept: 1, failed: 0, done: true, tickets: 1, free: false }])
+    .sort((a, b) => b.createdAt - a.createdAt);
+  const sum = (pick: (u: WireStatsUser) => number) => users.reduce((n, u) => n + pick(u), 0);
+  return {
+    at: now,
+    today,
+    limits: { perDay: 100, perUserDay: 30 },
+    totals: {
+      users: users.length,
+      google: users.filter((u) => u.account.kind === 'google').length,
+      anonymous: users.filter((u) => u.account.kind === 'anonymous').length,
+      moved: 0,
+      activeUsers: users.filter((u) => u.jobs > 0).length,
+      tickets: sum((u) => u.tickets),
+      free: sum((u) => u.free),
+      bought: sum((u) => u.bought),
+      jobs: sum((u) => u.jobs),
+      jobsToday: days.at(-1)!.jobs,
+      parts: sum((u) => u.parts),
+      kept: sum((u) => u.kept),
+      failed: sum((u) => u.failed),
+      ticketsUsed: sum((u) => u.ticketsUsed),
+      images: sum((u) => u.images),
+      imagesToday: days.at(-1)!.images,
+      imagesWeek: days.slice(-7).reduce((n, d) => n + d.images, 0),
+      purchases: sum((u) => u.purchases),
+      paid: sum((u) => u.paid),
+      open: state.jobs.filter((j) => !j.done).length,
+    },
+    days,
+    users,
+    recent,
+    truncated: false,
+  };
 }

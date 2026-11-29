@@ -359,6 +359,18 @@ export class MemoryStore implements CloudStore {
     opened.user.welcomed = true;
     return n;
   }
+  async listAllUsers(limit: number): Promise<{ uid: string; user: UserDoc }[]> {
+    return [...this.users.entries()].slice(0, limit).map(([uid, user]) => ({ uid, user: clone(user) }));
+  }
+  async listAllJobs(limit: number): Promise<{ uid: string; job: JobDoc }[]> {
+    return [...this.jobs.entries()].slice(0, limit).map(([key, job]) => ({ uid: key.slice(0, key.indexOf('/')), job: clone(job) }));
+  }
+  async listImageUsage(): Promise<{ key: string; count: number }[]> {
+    return [...this.usage.entries()].map(([key, count]) => ({ key, count }));
+  }
+  async listPurchases(limit: number): Promise<PurchaseDoc[]> {
+    return [...this.purchases.values()].slice(0, limit).map(clone);
+  }
 }
 
 export class MemoryFiles implements CloudFiles {

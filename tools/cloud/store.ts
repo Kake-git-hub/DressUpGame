@@ -254,6 +254,16 @@ export interface CloudStore {
   countCheckout(uid: string, day: string, perDay: number): Promise<void>;
   // 最初に配る分（ようこそ）を配る（1 つの取り引き）。welcomed が無ければ free に n 枚・welcomed・台帳 welcome。足した枚数（もう配っていれば 0）
   markWelcome(uid: string, n: number, now: number): Promise<number>;
+
+  // ── ぶんせき（管理者だけ。読むだけ）──
+  // 全部の利用者（limit 件まで。並びは決まっていない）
+  listAllUsers(limit: number): Promise<{ uid: string; user: UserDoc }[]>;
+  // 全部の利用者の仕事（limit 件まで。並びは決まっていない）
+  listAllJobs(limit: number): Promise<{ uid: string; job: JobDoc }[]>;
+  // spendImage が数えた枚数（key = spendImage の day。`{日付}` = サーバー全体、`{日付}:{uid}` = その人）
+  listImageUsage(): Promise<{ key: string; count: number }[]>;
+  // 支払い（limit 件まで）
+  listPurchases(limit: number): Promise<PurchaseDoc[]>;
 }
 
 // 絵の置き場
