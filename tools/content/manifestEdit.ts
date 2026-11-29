@@ -242,7 +242,7 @@ export class ContentStore {
   // 改名・カテゴリ移動・重ね順などの変更。ID は変えない。layer / overlap に null を渡すと、カテゴリの値に戻す。
   // set: null で全部のセットから外す。セットの ID で、そのセットにも入れる（ほかのセットからは外さない）。
   // { name } で、新しいセットを作って入れる。leaveSet: そのセットだけから外す
-  updateItem(itemId: string, change: { name?: string; category?: string; layer?: number | null; overlap?: boolean | null; set?: null | string | { name: string }; leaveSet?: string }): Promise<ManifestItem> {
+  updateItem(itemId: string, change: { name?: string; category?: string; layer?: number | null; overlap?: boolean | null; set?: null | string | { name: string }; leaveSet?: string; hidden?: boolean }): Promise<ManifestItem> {
     return this.change((manifest) => {
       const { doll, item } = ContentStore.findItem(manifest, itemId);
       if (change.name !== undefined) item.name = checkPlainName(change.name, '名前');
@@ -265,6 +265,9 @@ export class ContentStore {
         setItemSets(item, [...itemSetIds(item), set.id]);
       }
       if (change.leaveSet !== undefined) setItemSets(item, itemSetIds(item).filter((id) => id !== change.leaveSet));
+      // ゲームに出すかどうか（hidden: false で項目ごと消す）
+      if (change.hidden === true) item.hidden = true;
+      else if (change.hidden === false) delete item.hidden;
       return item;
     });
   }
@@ -496,8 +499,20 @@ export class ContentStore {
       if (have) return { ...have };
       const all = new Set([...manifest.backgrounds, ...manifest.dolls.flatMap((d) => d.backgrounds)].map((b) => b.id));
       const copy: ManifestBackground = { ...source, id: uniqueId(target === null ? `bg/${source.name}` : `${target}/bg/${source.name}`, all) };
+      delete copy.hidden; // コピーした先では、ゲームに出す
       list.push(copy);
       return { ...copy };
+    });
+  }
+
+  // 背景の、ゲームに出すかどうか（ドール専用・共通のどちらも。hidden: false で項目ごと消す）
+  updateBackground(id: string, change: { hidden?: boolean }): Promise<ManifestBackground> {
+    return this.change((manifest) => {
+      const background = [...manifest.backgrounds, ...manifest.dolls.flatMap((d) => d.backgrounds)].find((b) => b.id === id);
+      if (!background) throw new ContentError(`背景「${id}」がありません`, 404);
+      if (change.hidden === true) background.hidden = true;
+      else if (change.hidden === false) delete background.hidden;
+      return { ...background };
     });
   }
 

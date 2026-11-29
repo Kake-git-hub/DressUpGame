@@ -69,6 +69,11 @@ details.form > summary { cursor: pointer; font-weight: bold; width: 100%; }
 .dialog label { display: flex; flex-direction: column; align-items: stretch; margin: 8px 0; }
 .log { background: #f1f0f6; padding: 8px; border-radius: 6px; white-space: pre-wrap; max-height: 240px; overflow: auto; font-size: 12px; }
 .thumbs figure.dragging { opacity: 0.4; }
+/* ゲームに出さない服・背景 */
+.thumbs figure.off { background: #eee; }
+.thumbs figure.off img { opacity: 0.35; }
+.thumbs figure label.hide-toggle { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.thumbs figure label.hide-toggle input { margin: 0; }
 .thumbs img[draggable='true'] { cursor: grab; }
 .order-buttons { justify-content: space-between; margin: 0; }
 .order-buttons button { padding: 1px 8px; font-size: 12px; }

@@ -3,7 +3,7 @@
  */
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
 import { itemSetIds, parseManifest } from './manifest';
-import type { ManifestBackground, ManifestCategory, ManifestItem } from './manifest';
+import type { ManifestBackground, ManifestCategory, ManifestDoll, ManifestItem } from './manifest';
 
 export const DEFAULT_CONTENT_URL = 'https://kake-git-hub.github.io/DressUpGame-content/';
 
@@ -136,13 +136,15 @@ export async function loadContent(baseUrl: string, fetchImpl: typeof fetch = fet
   const clothing: ClothingItemData[] = [];
   const backgrounds: BackgroundData[] = [];
   const categoriesByDoll: Record<string, ManifestCategory[]> = {};
-  // 服が 1 点も無いドール（スタジオで作りかけ）と、非表示にしたドールは、遊ぶ側には出さない。
+  // 服が 1 点も無いドール（スタジオで作りかけ・服を全部ゲームに出さない）と、非表示にしたドールは、遊ぶ側には出さない。
   // 出せるドールが 1 体も無くなるときは、服のあるドールを（それも無ければ全部を）そのまま出す
-  const playable = (d: { items: unknown[]; hidden?: true }) => d.items.length > 0 && !d.hidden;
+  // 「ゲームに出さない」にした服・背景は、遊ぶ側には無いものとして扱う
+  const visibleItems = (d: ManifestDoll) => d.items.filter((i) => !i.hidden);
+  const playable = (d: ManifestDoll) => visibleItems(d).length > 0 && !d.hidden;
   const shown = manifest.dolls.some(playable)
     ? manifest.dolls.filter(playable)
-    : manifest.dolls.some((d) => d.items.length > 0)
-      ? manifest.dolls.filter((d) => d.items.length > 0)
+    : manifest.dolls.some((d) => visibleItems(d).length > 0)
+      ? manifest.dolls.filter((d) => visibleItems(d).length > 0)
       : manifest.dolls;
   for (const doll of shown) {
     dolls.push({
@@ -157,7 +159,7 @@ export async function loadContent(baseUrl: string, fetchImpl: typeof fetch = fet
     const categories = new Map(doll.categories.map((c) => [c.id, c]));
     const setNames = new Map((doll.sets ?? []).map((x, order) => [x.id, { name: x.name, order, layers: x.layers }]));
     categoriesByDoll[doll.id] = doll.categories;
-    for (const item of doll.items) {
+    for (const item of visibleItems(doll)) {
       const category = categories.get(item.category);
       if (!category) continue; // parseManifest が保証しているので通らない
       const sets = itemSetIds(item).flatMap((id) => {
@@ -168,8 +170,8 @@ export async function loadContent(baseUrl: string, fetchImpl: typeof fetch = fet
       });
       clothing.push(...itemToClothing(doll.id, category, item, url, sets));
     }
-    for (const bg of doll.backgrounds) backgrounds.push(toBackground(bg, doll.id));
+    for (const bg of doll.backgrounds) if (!bg.hidden) backgrounds.push(toBackground(bg, doll.id));
   }
-  for (const bg of manifest.backgrounds) backgrounds.push(toBackground(bg));
+  for (const bg of manifest.backgrounds) if (!bg.hidden) backgrounds.push(toBackground(bg));
   return { dolls, clothing, backgrounds, categories: categoriesByDoll };
 }

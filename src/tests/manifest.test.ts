@@ -79,6 +79,22 @@ describe('parseManifest', () => {
     expect('hidden' in parseManifest(mutate((c) => (c.dolls[0].hidden = false))).dolls[0]).toBe(false);
     expect('hidden' in parseManifest(valid()).dolls[0]).toBe(false);
   });
+  it('服と背景の「ゲームに出さない」（hidden: true）を保つ。true 以外は無視する', () => {
+    const m = parseManifest(mutate((c) => {
+      c.dolls[0].items[0].hidden = true;
+      c.dolls[0].backgrounds[0].hidden = true;
+      c.backgrounds = [{ id: 'bg/1', name: '1', file: 'files/b.jpg', thumb: 'files/bt.jpg', hidden: true }];
+    }));
+    expect(m.dolls[0].items[0].hidden).toBe(true);
+    expect(m.dolls[0].backgrounds[0].hidden).toBe(true);
+    expect(m.backgrounds[0].hidden).toBe(true);
+    const off = parseManifest(mutate((c) => {
+      c.dolls[0].items[0].hidden = 'yes';
+      c.backgrounds = [{ id: 'bg/1', name: '1', file: 'files/b.jpg', thumb: 'files/bt.jpg', hidden: false }];
+    }));
+    expect('hidden' in off.dolls[0].items[0]).toBe(false);
+    expect('hidden' in off.backgrounds[0]).toBe(false);
+  });
   it('layer の上書きが数値でなければ Error', () => {
     expect(() => parseManifest(mutate((c) => (c.dolls[0].items[0].layer = '5')))).toThrow();
   });

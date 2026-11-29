@@ -308,6 +308,16 @@ describe('服の追加', () => {
     expect(moved.image.box).toMatchObject({ x: a.image.box.x + 5, y: a.image.box.y - 7, w: a.image.box.w });
     expect((await call('POST', '/api/items/transform', { id: a.id, scale: 'x', dx: 0, dy: 0 })).status).toBe(400);
     expect((await call('PATCH', '/api/dolls', { id: 'いない', hidden: true })).status).toBe(404);
+    // 服の「ゲームに出さない」
+    expect(await ok('PATCH', '/api/items', { id: a.id, hidden: true })).toMatchObject({ id: a.id, hidden: true });
+    expect((await call('PATCH', '/api/items', { id: a.id, hidden: 'yes' })).status).toBe(400);
+    expect('hidden' in (await ok<{ id: string }>('PATCH', '/api/items', { id: a.id, hidden: false }))).toBe(false);
+    // 背景の「ゲームに出さない」
+    const bg = await ok<{ id: string }>('POST', `/api/backgrounds?doll=&name=${encodeURIComponent('うみ')}`, await sharp({ create: { width: 64, height: 64, channels: 3, background: '#3080ff' } }).png().toBuffer());
+    expect(await ok('PATCH', '/api/backgrounds', { id: bg.id, hidden: true })).toMatchObject({ id: bg.id, hidden: true });
+    expect((await ok<{ backgrounds: { hidden?: boolean }[] }>('GET', '/api/content')).backgrounds[0].hidden).toBe(true);
+    expect((await call('PATCH', '/api/backgrounds', { id: bg.id, hidden: 1 })).status).toBe(400);
+    expect((await call('PATCH', '/api/backgrounds', { id: 'ない', hidden: true })).status).toBe(404);
   }, 30_000);
   it('シルエットから作った服は、余白つきのキャンバスで処理され、ドールのキャンバスより上に描いた分も残る', async () => {
     const silhouette = (await call('GET', `/api/silhouette?doll=${dollId}`)).body as Buffer;

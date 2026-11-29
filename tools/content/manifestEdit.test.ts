@@ -105,6 +105,14 @@ describe('ContentStore', () => {
     expect(changed).toMatchObject({ id: first.id, name: 'あたらしいなまえ', category: 'ドレス', layer: 7 });
     expect((await store.updateItem(first.id, { layer: null })).layer).toBeUndefined();
   });
+  it('服の「ゲームに出さない」: hidden は false で項目ごと消える。無い服は Error', async () => {
+    const first = await store.addItem(dollId, item('ふく'));
+    expect(await store.updateItem(first.id, { hidden: true })).toMatchObject({ id: first.id, hidden: true });
+    expect((await store.read()).dolls[0].items.find((i) => i.id === first.id)?.hidden).toBe(true);
+    await store.updateItem(first.id, { hidden: false });
+    expect('hidden' in (await store.read()).dolls[0].items.find((i) => i.id === first.id)!).toBe(false);
+    await expect(store.updateItem('ない', { hidden: true })).rejects.toThrow(/ありません/);
+  });
   it('ドールの改名と非表示: ID は変わらない。hidden は false で項目ごと消える。使えない名前・無いドールは Error', async () => {
     const changed = await store.updateDoll(dollId, { name: 'おんなのこ', hidden: true });
     expect(changed).toMatchObject({ id: dollId, name: 'おんなのこ', hidden: true });
@@ -232,6 +240,22 @@ describe('ContentStore', () => {
     expect(m.dolls.find((d) => d.id === dollId)!.backgrounds).toEqual([bg]);
     await expect(store.copyBackground('ない', other.id)).rejects.toThrow(/ありません/);
     await expect(store.copyBackground(bg.id, 'いない')).rejects.toThrow(/ありません/);
+  });
+  it('背景の「ゲームに出さない」: 専用・共通のどちらも。false で項目ごと消える。コピーした先では出す。無い背景は Error', async () => {
+    const data = await png(64, 64, [0, 0, 64, 64], '#3080ff');
+    const own = await store.addBackground(dollId, { name: 'うみ', data });
+    const shared = await store.addBackground(null, { name: 'そら', data });
+    expect(await store.updateBackground(own.id, { hidden: true })).toMatchObject({ id: own.id, hidden: true });
+    await store.updateBackground(shared.id, { hidden: true });
+    let m = await store.read();
+    expect(m.dolls[0].backgrounds[0].hidden).toBe(true);
+    expect(m.backgrounds[0].hidden).toBe(true);
+    const other = await store.addDoll({ name: 'べつ', data: await png(300, 600, [100, 50, 100, 500]) });
+    expect('hidden' in (await store.copyBackground(own.id, other.id))).toBe(false);
+    await store.updateBackground(shared.id, { hidden: false });
+    m = await store.read();
+    expect('hidden' in m.backgrounds[0]).toBe(false);
+    await expect(store.updateBackground('ない', { hidden: true })).rejects.toThrow(/ありません/);
   });
   it('壊れた画像は背景にできない', async () => {
     await expect(store.addBackground(null, { name: 'x', data: Buffer.from('no') })).rejects.toThrow(/読めません/);

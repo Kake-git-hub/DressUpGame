@@ -99,7 +99,7 @@ export const api = {
   addItem: (input: { dollId: string; category: string; name: string; png: string; replaceId?: string; hide?: string; shape?: string; front?: string; under?: string; set?: SetRef }) => send<ManifestItem>('POST', '/items', input),
   // set: null で全部のセットから外す。セットの ID でそのセットにも入れる（ほかのセットはそのまま）。{ name } で新しいセットを作って入れる。
   // leaveSet: そのセットだけから外す。layer: null でカテゴリの重ね順に戻す
-  updateItem: (change: { id: string; name?: string; category?: string; layer?: number | null; set?: null | string | { name: string }; leaveSet?: string }) => send<ManifestItem>('PATCH', '/items', change),
+  updateItem: (change: { id: string; name?: string; category?: string; layer?: number | null; set?: null | string | { name: string }; leaveSet?: string; hidden?: boolean }) => send<ManifestItem>('PATCH', '/items', change),
   // カテゴリの中の服の並び（ids はそのカテゴリの服の全部を、新しい順に）
   reorderItems: (dollId: string, category: string, ids: string[]) => send<{ ok: true }>('POST', '/items/order', { dollId, category, ids }),
   // 服の位置と大きさ: 服の中心を軸に scale 倍してから (dx, dy) 動かす（キャンバスの px）
@@ -118,6 +118,7 @@ export const api = {
     (await (await request('POST', `/backgrounds?${q({ doll: dollId, name })}`, file)).json()) as ManifestBackground,
   // 背景を、ほかのドールにも置く（doll が null なら、全部のドールで使う背景）
   copyBackground: (id: string, doll: string | null) => send<ManifestBackground>('POST', '/backgrounds/copy', { id, doll }),
+  updateBackground: (id: string, change: { hidden?: boolean }) => send<ManifestBackground>('PATCH', '/backgrounds', { id, ...change }),
   deleteBackground: (id: string) => request('DELETE', `/backgrounds?${q({ id })}`),
   addDoll: async (name: string, file: Blob) => (await (await request('POST', `/dolls?${q({ name })}`, file)).json()) as { doll: ManifestDoll; template: TemplateData },
   template: (dollId: string) => get<TemplateData>(`/template?${q({ doll: dollId })}`),
