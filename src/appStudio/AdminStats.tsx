@@ -9,8 +9,8 @@ import type { CloudSession } from '../cloud/session';
 import type { StatsKind, WireStats, WireStatsDay, WireStatsUser } from '../cloud/wire';
 import './adminStats.css';
 
-const KIND_LABEL: Record<StatsKind, string> = { clothes: 'ふく', set: 'セット', face: 'かお（写真）', background: 'はいけい', pose: 'ポーズ' };
-const KINDS: StatsKind[] = ['clothes', 'set', 'face', 'background', 'pose'];
+const KIND_LABEL: Record<StatsKind, string> = { clothes: 'ふく', set: 'セット', face: 'かお（写真）', background: 'はいけい', pose: 'ポーズ', group: 'しゅうごう' };
+const KINDS: StatsKind[] = ['clothes', 'set', 'face', 'background', 'pose', 'group'];
 type SortKey = 'images' | 'jobs' | 'tickets' | 'lastAt' | 'createdAt' | 'paid';
 const SORTS: { key: SortKey; label: string }[] = [
   { key: 'images', label: '画像の呼び出し' },

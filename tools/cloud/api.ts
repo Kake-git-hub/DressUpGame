@@ -70,6 +70,12 @@ function target(value: unknown): Target {
   if (v.kind === 'background') return { kind: 'background' };
   // 中身（ポーズの ID）の確かめは startJob
   if (v.kind === 'pose') return { kind: 'pose', poseId: str((v as { poseId?: unknown }).poseId, 40) as PoseId };
+  // 中身（自分の写真か・数）の確かめは startJob
+  if (v.kind === 'group') {
+    const ids = (v as { itemIds?: unknown }).itemIds;
+    if (!Array.isArray(ids) || ids.length > 20) throw refused();
+    return { kind: 'group', itemIds: ids.map((id) => str(id)) };
+  }
   if (v.kind === 'set' && Array.isArray(v.categoryIds) && v.categoryIds.length <= 20) return { kind: 'set', categoryIds: v.categoryIds.map((id) => str(id)) };
   throw refused();
 }

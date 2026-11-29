@@ -24,8 +24,8 @@ export interface TextAi {
 }
 
 export interface ImageAi {
-  // 指示と参考画像（PNG）を渡し、できた画像を受け取る
-  generate(input: { prompt: string; images: Buffer[] }): Promise<Buffer>;
+  // 指示と参考画像（PNG）を渡し、できた画像を受け取る。aspect = 縦横の比（無ければ正方形 '1:1'）
+  generate(input: { prompt: string; images: Buffer[]; aspect?: string }): Promise<Buffer>;
 }
 
 export interface AiClients {
@@ -100,14 +100,14 @@ export const IMAGE_SIZES: ImageSize[] = ['1K', '2K', '4K'];
 // 画像の大きさは値段に効く。ドールのキャンバスは 1024px なので、既定は 1K
 export function createGemini(apiKey: string, model: string, fetchImpl: typeof fetch = fetch, imageSize: ImageSize = '1K'): ImageAi {
   return {
-    async generate(input: { prompt: string; images: Buffer[] }): Promise<Buffer> {
+    async generate(input: { prompt: string; images: Buffer[]; aspect?: string }): Promise<Buffer> {
       const body = {
         model,
         input: [
           ...input.images.map((data) => ({ type: 'image', mime_type: 'image/png', data: data.toString('base64') })),
           { type: 'text', text: input.prompt },
         ],
-        response_format: { type: 'image', aspect_ratio: '1:1', image_size: imageSize },
+        response_format: { type: 'image', aspect_ratio: input.aspect ?? '1:1', image_size: imageSize },
       };
       let response: Response;
       try {

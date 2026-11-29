@@ -9,12 +9,12 @@
 import { isPlainFit, normalizeFit, sameFit } from '../engine/fit';
 import type { ItemFit } from '../engine/fit';
 import { browserAccountEnv, createAccount } from './account';
-import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, BackendError, POSE_CATEGORY, HUE_MAX, HUE_MIN, GIFT_MAX, NAME_MAX, normalizeUserCode, OLD_SERVER_MESSAGE, SET_MAX, SET_MIN, THEME_MAX, ticketCost } from './backend';
+import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, BackendError, isGroupItem, POSE_CATEGORY, HUE_MAX, HUE_MIN, GIFT_MAX, NAME_MAX, normalizeUserCode, OLD_SERVER_MESSAGE, SET_MAX, SET_MIN, THEME_MAX, ticketCost } from './backend';
 import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
-import { isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import { GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import type { PoseId, StatsKind, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
@@ -34,6 +34,7 @@ export interface FakeOptions {
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
   noFit?: boolean; // はじめの位置が、サーバーが古い版のときの動き（old-server）
   noBackground?: boolean; // 背景を作れない、古い版のサーバーのときの動き（「はいけい」を出さない。作ろうとすると old-server）
+  noGroup?: boolean; // 集合写真を作れない、古い版のサーバーのときの動き（作ろうとすると old-server）
   noPose?: boolean; // ポーズを作れない、古い版のサーバーのときの動き（ポーズの入り口を出さない。作ろうとすると old-server）
   // 交換の「にせの あいて」
   partner?: {
@@ -75,6 +76,7 @@ interface SavedItem {
   order: number;
   updatedAt: number;
   fit?: ItemFit;
+  group?: number; // 集合写真（写っている人数）
 }
 // 交換 1 件。にせの あいては、時刻で動く（呼ばれたときに、過ぎた分を進める）
 interface FakeTrade {
@@ -142,7 +144,8 @@ export interface FakeBackend extends StudioBackend {
 
 // dueAt: 作成中の品目が、できあがる時刻
 // pose: ポーズの仕事（頼まれたポーズ・じゆうにの文・送られた PNG の幅と高さ。E2E が、端末の保存から読む）
-type FakeJob = StudioJob & { dueAt: number; pose?: { id: PoseId; text?: string; size: [number, number] } };
+// group: 集合写真の仕事（選ばれた写真の ID）
+type FakeJob = StudioJob & { dueAt: number; pose?: { id: PoseId; text?: string; size: [number, number] }; group?: { itemIds: string[] } };
 interface State {
   user: StoredUser;
   jobs: FakeJob[];
@@ -200,6 +203,26 @@ async function defaultPose(color: string): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('絵を作れませんでした'))), 'image/png'));
 }
 
+// にせの集合写真: 横長（4:3）の白い背景に、人数ぶんの、色のついた丸（頭）と四角（体）
+const GROUP_COLORS = ['#e040a0', '#40a0e0', '#40c080', '#e0a040'];
+async function defaultGroup(count: number): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 480;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < count; i++) {
+    const x = (canvas.width * (i + 1)) / (count + 1);
+    ctx.fillStyle = GROUP_COLORS[i % GROUP_COLORS.length];
+    ctx.beginPath();
+    ctx.arc(x, 140, 44, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(x - 40, 196, 80, 220);
+  }
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('絵を作れませんでした'))), 'image/png'));
+}
+
 // PNG の base64 から、幅と高さを読む（先頭 8 バイトの印と、IHDR）。PNG でなければ null
 function pngSize(base64: string): [number, number] | null {
   try {
@@ -238,6 +261,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const imageMaker = (saved: { categoryId: string }) => (isBg(saved) ? makeBackground : isPose(saved) ? makePose : makeImage);
   const noBackground = () => options.noBackground === true || options.oldServer === true;
   const noPose = () => options.noPose === true || options.oldServer === true;
+  const noGroup = () => options.noGroup === true || options.oldServer === true;
   const fail = new Set(options.failCategories ?? []);
   const userListeners = new Set<(user: StudioUser) => void>();
   const welcomeListeners = new Set<(tickets: number) => void>();
@@ -328,7 +352,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         current.itemId = id;
         state.items = [
           ...state.items,
-          { id, dollId: job.dollId, name: current.name, categoryId: current.categoryId, index: current.index, ...(job.set ? { set: job.set } : {}), createdAt: job.dueAt, hue: 0, order: job.dueAt, updatedAt: job.dueAt },
+          { id, dollId: job.dollId, name: current.name, categoryId: current.categoryId, index: current.index, ...(job.set ? { set: job.set } : {}), ...(job.group ? { group: job.group.itemIds.length } : {}), createdAt: job.dueAt, hue: 0, order: job.dueAt, updatedAt: job.dueAt },
         ];
       }
       const next = job.candidates.find((c) => c.status === 'waiting');
@@ -445,7 +469,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     id: saved.id,
     dollId: saved.dollId,
     // 背景とポーズの絵は、キャンバス全体
-    item: { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: 'image', canvasW: CANVAS, canvasH: CANVAS, box: isBg(saved) || isPose(saved) ? { x: 0, y: 0, w: CANVAS, h: CANVAS } : boxOf(saved.index) }, thumb: 'thumb' },
+    // 集合写真は、本物と同じく、絵の名前で見分ける（横長）
+    item: saved.group
+      ? { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: GROUP_FILE, canvasW: 640, canvasH: 480, box: { x: 0, y: 0, w: 640, h: 480 } }, thumb: 'thumb' }
+      : { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: 'image', canvasW: CANVAS, canvasH: CANVAS, box: isBg(saved) || isPose(saved) ? { x: 0, y: 0, w: CANVAS, h: CANVAS } : boxOf(saved.index) }, thumb: 'thumb' },
     ...(saved.set ? { set: saved.set } : {}),
     createdAt: saved.createdAt,
     hue: saved.hue,
@@ -455,6 +482,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     ...(saved.fit ? { fit: saved.fit } : {}),
   });
   const toMyItem = async (saved: SavedItem): Promise<MyItem> => {
+    if (saved.group) {
+      const picture = options.image ? await options.image(colorOf(saved.index)) : await defaultGroup(saved.group);
+      return { ...toInfo(saved), files: { [GROUP_FILE]: picture, thumb: picture }, owner: state.user.userCode };
+    }
     const blob = await imageMaker(saved)(colorOf(saved.index));
     return { ...toInfo(saved), files: { image: blob, thumb: blob }, owner: state.user.userCode };
   };
@@ -591,8 +622,22 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         if (!size) throw new BackendError('refused', '絵を読み取れませんでした。もう一度ためしてください');
         pose = { id: target.poseId, ...(custom ? { text: said } : {}), size };
       }
-      const text = pose ? POSE_NAMES[pose.id] : theme.trim();
-      if (!pose && (!text || text.length > THEME_MAX)) throw new BackendError('refused', `テーマは 1〜${THEME_MAX} 文字で入力してください`);
+      // 集合写真: 自分のポーズの絵（集合写真でないもの）を 2〜4 枚。文はサーバー（studioCore.startGroupJob）と同じ
+      let group: FakeJob['group'];
+      if (target.kind === 'group') {
+        if (noGroup()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+        const ids = target.itemIds;
+        if (picture !== undefined || (poseText !== undefined && poseText !== '')) throw new BackendError('refused', '呼び出しの形が正しくありません');
+        if (new Set(ids).size !== ids.length) throw new BackendError('refused', 'しゃしんを えらびなおしてください');
+        if (ids.length < GROUP_MIN || ids.length > GROUP_MAX) throw new BackendError('refused', `しゃしんは ${GROUP_MIN}〜${GROUP_MAX} まい えらんでください`);
+        for (const id of ids) {
+          const saved = state.items.find((i) => i.id === id);
+          if (!saved || !isPose(saved) || isGroupItem(toInfo(saved))) throw new BackendError('refused', 'しゃしんを えらびなおしてください');
+        }
+        group = { itemIds: [...ids] };
+      }
+      const text = group ? GROUP_NAME : pose ? POSE_NAMES[pose.id] : theme.trim();
+      if (!pose && !group && (!text || text.length > THEME_MAX)) throw new BackendError('refused', `テーマは 1〜${THEME_MAX} 文字で入力してください`);
       if (target.kind === 'set' && (target.categoryIds.length < SET_MIN || target.categoryIds.length > SET_MAX)) {
         throw new BackendError('refused', `セットに入れるものは ${SET_MIN}〜${SET_MAX} 個にしてください`);
       }
@@ -604,14 +649,15 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       if (planMs > 0) await new Promise((resolve) => setTimeout(resolve, planMs));
       if (!state.user.admin && state.user.tickets < cost) throw new BackendError('no-tickets', `チケットが足りません（のこり ${state.user.tickets} 枚、必要 ${cost} 枚）`);
       const id = `fake-${++state.counter}`;
-      const categories = target.kind === 'set' ? target.categoryIds : [target.kind === 'background' ? BACKGROUND_CATEGORY : target.kind === 'pose' ? POSE_CATEGORY : target.categoryId];
+      const categories = target.kind === 'set' ? target.categoryIds : [target.kind === 'background' ? BACKGROUND_CATEGORY : target.kind === 'pose' || target.kind === 'group' ? POSE_CATEGORY : target.categoryId];
       // ポーズの品目の名前は、ポーズの呼び名そのまま
-      const nameOf = (categoryId: string) => (pose ? text : `${text}の${categoryId === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : categoryId}`).slice(0, NAME_MAX);
+      const nameOf = (categoryId: string) => (pose || group ? text : `${text}の${categoryId === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : categoryId}`).slice(0, NAME_MAX);
       const candidates = categories.map((categoryId, index): StudioCandidate => ({ index, name: nameOf(categoryId), categoryId, status: index === 0 ? 'working' : 'waiting', notes: [] }));
       const now = Date.now();
       const job: FakeJob = {
         id,
-        dollId,
+        // 集合写真は、1 枚めの写真のドール（本物と同じ）
+        dollId: group ? (state.items.find((i) => i.id === group.itemIds[0])?.dollId ?? dollId) : dollId,
         ...(target.kind === 'set' ? { set: { id: `my:set-${id}`, name: `${text}のセット`.slice(0, NAME_MAX) } } : {}),
         done: false,
         candidates,
@@ -619,6 +665,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         createdAt: now,
         dueAt: now + delay,
         ...(pose ? { pose } : {}),
+        ...(group ? { group } : {}),
       };
       state.jobs = [job, ...state.jobs];
       if (!state.user.admin) spend(cost);
@@ -633,6 +680,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async canPose() {
       online();
       return !noPose();
+    },
+    async canGroup() {
+      online();
+      return !noGroup();
     },
     watchJob(jobId, listener) {
       const set = jobListeners.get(jobId) ?? new Set();
@@ -920,8 +971,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
 
 // ── ぶんせきの偽物: この端末の利用者（本当の数）と、見本の利用者 3 人（決まった数）──
 const statsDay = (at: number) => new Date(at).toISOString().slice(0, 10);
-const statsKind = (job: StudioJob): StatsKind => (job.candidates.some((c) => c.categoryId === POSE_CATEGORY) ? 'pose' : job.candidates.some((c) => c.categoryId === BACKGROUND_CATEGORY) ? 'background' : job.set ? 'set' : 'clothes');
-const noKinds = (): Record<StatsKind, number> => ({ clothes: 0, set: 0, face: 0, background: 0, pose: 0 });
+const statsKind = (job: StudioJob): StatsKind => ((job as FakeJob).group ? 'group' : job.candidates.some((c) => c.categoryId === POSE_CATEGORY) ? 'pose' : job.candidates.some((c) => c.categoryId === BACKGROUND_CATEGORY) ? 'background' : job.set ? 'set' : 'clothes');
+const noKinds = (): Record<StatsKind, number> => ({ clothes: 0, set: 0, face: 0, background: 0, pose: 0, group: 0 });
 function fakeStats(state: State, now: number): WireStats {
   const today = statsDay(now);
   const me: WireStatsUser = {
@@ -948,8 +999,8 @@ function fakeStats(state: State, now: number): WireStats {
   const sample = (i: number, over: Partial<WireStatsUser>): WireStatsUser => ({ ...me, userCode: `SAMPLE${i}AB`, account: { kind: 'google', email: `sample${i}@example.com` }, admin: false, createdAt: now - (10 + i) * DAY_MS, lastAt: now - i * 3_600_000, kinds: noKinds(), purchases: 0, paid: 0, ...over });
   const users = [
     me,
-    sample(1, { tickets: 4, free: 1, bought: 3, jobs: 12, parts: 15, kept: 13, failed: 2, ticketsUsed: 13, images: 21, imagesToday: 4, kinds: { clothes: 8, set: 1, face: 0, background: 2, pose: 1 }, purchases: 1, paid: 300 }),
-    sample(2, { tickets: 0, free: 0, bought: 0, jobs: 5, parts: 5, kept: 4, failed: 1, ticketsUsed: 4, images: 7, imagesToday: 0, kinds: { clothes: 3, set: 0, face: 1, background: 0, pose: 1 } }),
+    sample(1, { tickets: 4, free: 1, bought: 3, jobs: 12, parts: 15, kept: 13, failed: 2, ticketsUsed: 13, images: 21, imagesToday: 4, kinds: { clothes: 8, set: 1, face: 0, background: 2, pose: 1, group: 1 }, purchases: 1, paid: 300 }),
+    sample(2, { tickets: 0, free: 0, bought: 0, jobs: 5, parts: 5, kept: 4, failed: 1, ticketsUsed: 4, images: 7, imagesToday: 0, kinds: { clothes: 3, set: 0, face: 1, background: 0, pose: 1, group: 0 } }),
     sample(3, { account: { kind: 'anonymous' }, tickets: 3, free: 3, bought: 0, jobs: 0, parts: 0, kept: 0, failed: 0, ticketsUsed: 0, images: 0, imagesToday: 0, lastAt: null }),
   ].sort((a, b) => b.images - a.images || b.jobs - a.jobs);
   const days = Array.from({ length: 14 }, (_, k) => {

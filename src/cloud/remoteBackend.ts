@@ -10,7 +10,7 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { ADOPT_API, BG_API, FIT_API, GIFT_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { ADOPT_API, BG_API, FIT_API, GIFT_API, GROUP_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
 import type { PayRefusal, TradeRefusal, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
@@ -213,6 +213,8 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       if (input.target.kind === 'background' && !(await backend.canMakeBackground())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // 古いサーバーは、ポーズも知らない
       if (input.target.kind === 'pose' && !(await backend.canPose())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      // 古いサーバーは、集合写真も知らない
+      if (input.target.kind === 'group' && !(await backend.canGroup())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // 絵と文は、ポーズの頼みのときだけ付ける（服の頼みの形は、いままでどおり）
       const started = took(
         await transport.call<{ jobId: string; cost: number; user: WireUser }>({
@@ -229,6 +231,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     },
     canMakeBackground: () => atLeast(BG_API),
     canPose: () => atLeast(POSE_API),
+    canGroup: () => atLeast(GROUP_API),
     watchJob(jobId, listener) {
       const watch = watches.get(jobId) ?? { listeners: new Set(), timer: null, asking: false, over: false };
       watches.set(jobId, watch);

@@ -22,8 +22,9 @@ import { isFaceCategory } from '../studio/processFace.ts';
 import { CloudError } from './store.ts';
 import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
-import { BACKGROUND_CATEGORY, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
+import { BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
 import type { PoseId } from '../../src/cloud/wire.ts';
+import { generateGroup } from './group.ts';
 import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
 import type { WireStatsAccount, WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
 import type { CandidateDoc, CloudFiles, CloudStore, ItemDoc, JobDoc, LayerKind, SetRef, TradeDoc, TradeEndReason } from './store.ts';
@@ -63,8 +64,8 @@ export interface UserView {
   lots: { count: number; left: number; expiresAt: number }[]; // 買った分（期限内で、残りがあるものだけ。期限の早い順）
   admin: boolean;
 }
-// background = そのドール用の背景を 1 枚（チケット 1 枚）／ pose = いまの姿を、ポーズの絵に 1 枚（チケット 1 枚）
-export type Target = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId };
+// background = そのドール用の背景を 1 枚（チケット 1 枚）／ pose = いまの姿を、ポーズの絵に 1 枚（チケット 1 枚）／ group = 自分のポーズの絵 2〜4 枚から、集合写真を 1 枚（チケット 1 枚）
+export type Target = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId } | { kind: 'group'; itemIds: string[] };
 // 自分の背景か（服と同じ置き場に、背景のカテゴリで入っている）
 export const isBackground = (item: Pick<ItemDoc, 'item'>): boolean => item.item.category === BACKGROUND_CATEGORY;
 // ポーズの絵か
@@ -73,6 +74,8 @@ export const isPose = (item: Pick<ItemDoc, 'item'>): boolean => item.item.catego
 const BACKGROUND_SIZE = 1024;
 const BACKGROUND_THUMB = 192;
 const POSE_THUMB = 256;
+// 集合写真か（ポーズの絵のうち、絵の名前が集合写真の印のもの）
+export const isGroup = (item: Pick<ItemDoc, 'item'>): boolean => isPose(item) && item.item.image.file === GROUP_FILE;
 
 export const THEME_MAX = 60;
 export const SET_MIN = 2;
@@ -201,6 +204,7 @@ export async function startJob(
   input: { dollId: string; theme: string; styleId: string; target: Target; photo?: Buffer | null; picture?: Buffer | null; poseText?: string },
 ): Promise<{ jobId: string; cost: number }> {
   const user = await signIn(deps, uid);
+  if (input.target?.kind === 'group') return startGroupJob(deps, uid, user, input as typeof input & { target: { kind: 'group'; itemIds: string[] } });
   if (input.target?.kind === 'pose') return startPoseJob(deps, uid, user, input as typeof input & { target: { kind: 'pose'; poseId: PoseId } });
   // ポーズの絵は、ポーズの頼みでしか使わない
   if (input.picture) throw new CloudError('refused', '呼び出しの形が正しくありません');
@@ -348,6 +352,63 @@ async function startPoseJob(
   return { jobId, cost: need };
 }
 
+// 集合写真を始める: 選ばれた写真（自分のポーズの絵。集合写真は選べない）を確かめ、チケットを 1 枚引いて、順番待ちの仕事を作る。
+// 絵は預からない（作るときに、その写真を読む。それまでに消されていたら、できなかった = 払い戻し）。どこで断っても、引かない
+const GROUP_PICK_AGAIN = 'しゃしんを えらびなおしてください';
+async function startGroupJob(
+  deps: CoreDeps,
+  uid: string,
+  user: UserView,
+  input: { target: { kind: 'group'; itemIds: string[] }; photo?: Buffer | null; picture?: Buffer | null; poseText?: string },
+): Promise<{ jobId: string; cost: number }> {
+  const ids = input.target.itemIds;
+  if (input.photo || input.picture || (input.poseText !== undefined && input.poseText !== '')) throw new CloudError('refused', '呼び出しの形が正しくありません');
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string') || new Set(ids).size !== ids.length) throw new CloudError('refused', GROUP_PICK_AGAIN);
+  if (ids.length < GROUP_MIN || ids.length > GROUP_MAX) throw new CloudError('refused', `しゃしんは ${GROUP_MIN}〜${GROUP_MAX} まい えらんでください`);
+  const items: ItemDoc[] = [];
+  for (const id of ids) {
+    const item = await deps.store.getItem(uid, id);
+    if (!item || !isPose(item) || isGroup(item)) throw new CloudError('refused', GROUP_PICK_AGAIN);
+    items.push(item);
+  }
+  const doll = await dollOf(deps, items[0].dollId);
+  if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
+  const need = 1;
+  if (!user.admin && user.tickets < need) throw new CloudError('no-tickets', `チケットが足りません（のこり ${user.tickets} 枚、必要 ${need} 枚）`);
+  const jobId = deps.newId();
+  const now = deps.now();
+  const job: JobDoc = {
+    id: jobId,
+    dollId: doll.id,
+    theme: '',
+    styleId: '',
+    done: false,
+    tickets: need,
+    createdAt: now,
+    heartbeat: now,
+    v: 2,
+    queuedAt: now,
+    ...(user.admin ? { free: true } : {}),
+    group: { itemIds: [...ids] },
+    candidates: [{ index: 0, name: GROUP_NAME, categoryId: POSE_CATEGORY, description: '', colors: [], status: 'waiting', notes: [] }],
+  };
+  await chargeAndQueue(deps, uid, user.admin, job, need, null);
+  return { jobId, cost: need };
+}
+
+// 集合写真のもとの絵: 選ばれた写真を読んで、AI に渡す形（白の上に重ねた、長い辺 1024 以下の PNG）にする。1 枚でも無ければ、作れない
+async function groupPictures(deps: CoreDeps, uid: string, itemIds: string[]): Promise<Buffer[]> {
+  const pictures: Buffer[] = [];
+  for (const id of itemIds) {
+    const item = await deps.store.getItem(uid, id);
+    const path = item && isPose(item) && !isGroup(item) ? item.paths[item.item.image.file] : undefined;
+    const data = path ? await deps.files.get(path) : null;
+    if (!data) throw new Error('えらんだ しゃしんが 見つかりません');
+    pictures.push(await sharp(data).flatten({ background: '#ffffff' }).resize(POSE_PICTURE_SIDE, POSE_PICTURE_SIDE, { fit: 'inside', withoutEnlargement: true }).png().toBuffer());
+  }
+  return pictures;
+}
+
 // できた絵を、自分の服として保存する（髪の前後の分け方・くつの中の肌・サムネイルは、PC のスタジオと同じ処理）
 async function saveItem(
   deps: CoreDeps,
@@ -411,13 +472,15 @@ async function saveBackground(deps: CoreDeps, uid: string, doll: ManifestDoll, i
 
 // できたポーズの絵を、自分のポーズ（そのドール用）として保存する。背景と同じ形（カテゴリが、ポーズの印）。
 // 絵は、長い辺 1024 の WebP と、256 のサムネイル
-async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId: string, source: { name: string; png: Buffer }): Promise<ItemDoc> {
+async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId: string, source: { name: string; png: Buffer; group?: boolean }): Promise<ItemDoc> {
+  // 集合写真は、絵の名前で見分ける（GROUP_FILE）
+  const stem = source.group ? 'group' : 'pose';
   const base = sharp(source.png).flatten({ background: '#ffffff' });
   const main = await base.clone().resize({ width: POSE_PICTURE_SIDE, height: POSE_PICTURE_SIDE, fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer({ resolveWithObject: true });
   const thumb = await base.clone().resize({ width: POSE_THUMB, height: POSE_THUMB, fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
   const { width, height } = main.info;
-  const item: ManifestItem = { id: itemId, name: plainName(source.name, 'しゃしん'), category: POSE_CATEGORY, image: { file: 'files/pose.webp', canvasW: width, canvasH: height, box: { x: 0, y: 0, w: width, h: height } }, thumb: 'files/pose-thumb.webp' };
-  const paths: Record<string, string> = { [item.image.file]: `${itemPrefix(uid, itemId)}pose.webp`, [item.thumb]: `${itemPrefix(uid, itemId)}pose-thumb.webp` };
+  const item: ManifestItem = { id: itemId, name: plainName(source.name, 'しゃしん'), category: POSE_CATEGORY, image: { file: `files/${stem}.webp`, canvasW: width, canvasH: height, box: { x: 0, y: 0, w: width, h: height } }, thumb: `files/${stem}-thumb.webp` };
+  const paths: Record<string, string> = { [item.image.file]: `${itemPrefix(uid, itemId)}${stem}.webp`, [item.thumb]: `${itemPrefix(uid, itemId)}${stem}-thumb.webp` };
   await deps.files.put(paths[item.image.file], main.data, 'image/webp');
   await deps.files.put(paths[item.thumb], thumb, 'image/webp');
   const now = deps.now();
@@ -651,7 +714,10 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
           if (!text || !image) throw new CloudError('unknown', 'サーバーの準備ができていません');
           // できた絵と、その保存のしかた（背景と服で違う。あとの段取り = 追い越しの確かめ・結果を書く・払い戻しは、同じ）
           let made: { notes: string[]; save: (itemId: string) => Promise<unknown> };
-          if (c.categoryId === POSE_CATEGORY) {
+          if (c.categoryId === POSE_CATEGORY && first.group) {
+            const png = await generateGroup({ text, image, budget: { spend } }, { pictures: await groupPictures(deps, uid, first.group.itemIds) });
+            made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png, group: true }) };
+          } else if (c.categoryId === POSE_CATEGORY) {
             if (!photo || !first.pose) throw new Error('もとの絵が見つかりません');
             const png = await generatePose({ text, image, budget: { spend } }, { picture: photo, pose: poseLine(first.pose) });
             made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png }) };

@@ -22,6 +22,7 @@ const DAY_MS = 86_400_000;
 
 // 頼んだものの種類
 export function kindOf(job: JobDoc): StatsKind {
+  if (job.group) return 'group';
   if (job.pose) return 'pose';
   if (job.candidates.some((c) => c.categoryId === BACKGROUND_CATEGORY)) return 'background';
   if (job.set) return 'set';
@@ -29,7 +30,7 @@ export function kindOf(job: JobDoc): StatsKind {
   return 'clothes';
 }
 
-const emptyKinds = (): Record<StatsKind, number> => ({ clothes: 0, set: 0, face: 0, background: 0, pose: 0 });
+const emptyKinds = (): Record<StatsKind, number> => ({ clothes: 0, set: 0, face: 0, background: 0, pose: 0, group: 0 });
 
 export async function adminStats(deps: CoreDeps, uid: string): Promise<WireStats> {
   const me = await signIn(deps, uid);

@@ -19,7 +19,8 @@ import type { SetRef, StudioUser } from './backend';
 //   9 = 背景を作る（op: 'startJob' の target { kind: 'background' }。できた背景は、カテゴリが BACKGROUND_CATEGORY の「自分の服」として届く）
 //   10 = ポーズ（op: 'startJob' の target { kind: 'pose', poseId } と picture。できた絵は、カテゴリが POSE_CATEGORY の「自分の服」として届く）
 //   11 = ぶんせき（op: 'adminStats'。管理者が Google でログインしているときだけ。利用者ごとの頼んだ回数・画像の呼び出し・チケット）
-export const SERVER_API = 11;
+//   12 = 集合写真（op: 'startJob' の target { kind: 'group', itemIds }。アルバムの写真 2〜4 枚から、みんなが写った 1 枚。できた絵は、ポーズと同じ POSE_CATEGORY で届き、絵の名前が GROUP_FILE）
+export const SERVER_API = 12;
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）
@@ -65,6 +66,16 @@ export const POSE_NAMES: Record<PoseId, string> = {
   random: 'おまかせ',
   custom: 'じゆうに',
 };
+
+// 集合写真（v0.54.0）に要るサーバーの版
+export const GROUP_API = 12;
+// 集合写真に選べる写真の数（1 枚 = 1 人）
+export const GROUP_MIN = 2;
+export const GROUP_MAX = 4;
+// 集合写真の印: できた絵は、ポーズの絵と同じカテゴリ（POSE_CATEGORY）で、絵の名前（item.image.file）がこれ。集合写真は、次の集合写真には選べない
+export const GROUP_FILE = 'files/group.webp';
+// 仕事の品目の名前・できた絵の名前
+export const GROUP_NAME = 'しゅうごうしゃしん';
 
 // 古いサーバーの返事には、free・lots が無い（remoteBackend が、全部を配った分として補う）
 export type WireUser = Omit<StudioUser, 'free' | 'lots'> & Partial<Pick<StudioUser, 'free' | 'lots'>>;
@@ -148,7 +159,7 @@ export interface WirePurchase {
 
 // ── ぶんせき（管理者だけ。op: 'adminStats'）──
 // 日付は、1 日の画像の上限と同じ数え方（UTC の日付）
-export type StatsKind = 'clothes' | 'set' | 'face' | 'background' | 'pose';
+export type StatsKind = 'clothes' | 'set' | 'face' | 'background' | 'pose' | 'group';
 export interface WireStatsAccount {
   // google = Google でログイン、anonymous = 匿名（ログインしていない）、other = ほかの方法、unknown = 調べられなかった
   kind: 'google' | 'anonymous' | 'other' | 'unknown';

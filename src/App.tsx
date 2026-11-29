@@ -994,7 +994,18 @@ function App() {
     <StudioBoundary onClose={() => setAlbumOpen(false)}>
       <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
         {session ? (
-          <AlbumRoot session={session} library={library} onClose={() => setAlbumOpen(false)} onLibraryChanged={refreshMyItems} />
+          <AlbumRoot
+            session={session}
+            library={library}
+            onClose={() => setAlbumOpen(false)}
+            onLibraryChanged={refreshMyItems}
+            askAdult={ASK_ADULT}
+            onOpenStudio={() => {
+              setAlbumOpen(false);
+              setOnHome(true);
+              setStudioOpen(true);
+            }}
+          />
         ) : (
           <div className="studio-loading">よみこみちゅう…</div>
         )}

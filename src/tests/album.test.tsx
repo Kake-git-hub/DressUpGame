@@ -10,6 +10,7 @@ import type { MyItem, StudioJob } from '../cloud/backend';
 import { createFakeBackend } from '../cloud/fakeBackend';
 import type { Library } from '../cloud/library';
 import { createSession } from '../cloud/session';
+import { GROUP_FILE } from '../cloud/wire';
 import HomeScreen from '../home/HomeScreen';
 
 // jsdom ではキャンバスが使えないので、toPng は渡された絵をそのまま返す
@@ -35,20 +36,20 @@ afterEach(() => {
 });
 
 // 配列を持つだけの Library の偽物・偽物の裏側のつなぎ役（newIds を markNew）で <Album> を出す
-function setup(items: MyItem[], newIds: string[] = [], extra: { canShare?: boolean } = {}) {
+function setup(items: MyItem[], newIds: string[] = [], extra: { canShare?: boolean; fake?: Parameters<typeof createFakeBackend>[0]; onOpenStudio?: () => void } = {}) {
   let list = [...items];
   const library: Library = {
     all: async () => [...list],
     put: async (item) => void (list = [...list.filter((i) => i.id !== item.id), item]),
     remove: async (id) => void (list = list.filter((i) => i.id !== id)),
   };
-  const backend = createFakeBackend({ image: async () => blob('x'), delayMs: 0, planMs: 0 });
+  const backend = createFakeBackend({ image: async () => blob('x'), delayMs: 0, planMs: 0, ...extra.fake });
   const session = createSession({ backend, library, onLibraryChanged: () => undefined });
   for (const id of newIds) session.markNew(id);
   const save = vi.fn<(blob: Blob, name: string) => Promise<void>>(async () => undefined);
   const download = vi.fn<(blob: Blob, name: string) => Promise<void>>(async () => undefined);
   const onLibraryChanged = vi.fn();
-  const { unmount } = render(<Album session={session} library={library} onClose={() => undefined} onLibraryChanged={onLibraryChanged} save={save} download={download} canShare={extra.canShare ?? false} />);
+  const { unmount } = render(<Album session={session} library={library} onClose={() => undefined} onLibraryChanged={onLibraryChanged} save={save} download={download} canShare={extra.canShare ?? false} onOpenStudio={extra.onOpenStudio} />);
   return { session, backend, library, save, download, onLibraryChanged, unmount };
 }
 
@@ -357,6 +358,110 @@ describe('アルバム: 次々に見る', () => {
     expect(screen.getByTestId('album-next')).toBeDisabled();
     finish();
     await waitFor(() => expect(screen.getByTestId('album-back')).not.toBeDisabled());
+  });
+});
+
+// ここから: v0.54.0 の集合写真
+const groupItem = (id: string, order: number): MyItem => {
+  const base = myItem(id, 'girl', POSE_CATEGORY, order);
+  return { ...base, item: { ...base.item, image: { ...base.item.image, file: GROUP_FILE } }, files: { [GROUP_FILE]: blob(`image-${id}`), thumb: blob(`thumb-${id}`) } };
+};
+const five = () => [1, 2, 3, 4, 5].map((n) => myItem(`my:p${n}`, 'girl', POSE_CATEGORY, n)); // 新しい順: p5 … p1
+const tile = (id: string) => screen.getAllByTestId('album-item').find((t) => t.getAttribute('data-item') === id)!;
+const marks = () => screen.getAllByTestId('album-item').map((t) => `${t.getAttribute('data-item')}:${t.querySelector('[data-testid="album-pick"]')?.textContent ?? '-'}`);
+describe('アルバム: 集合写真', () => {
+  it('入り口のボタンは、選べる写真（集合写真でないもの）が 2 枚あるときだけ出る', async () => {
+    const { unmount } = setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), groupItem('my:g', 2)]);
+    await screen.findAllByTestId('album-item');
+    expect(screen.queryByTestId('album-group')).toBeNull();
+    unmount();
+    setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), myItem('my:b', 'girl', POSE_CATEGORY, 2)]);
+    expect((await screen.findByTestId('album-group')).textContent).toContain('しゅうごうしゃしん');
+  });
+
+  it('選ぶ: 押した順に 1・2・3 の印。もう一度押すと外れて、番号がつまる。4 枚まで。集合写真は選べない。大きい画面は開かない。2 枚から頼める。やめる で元にもどる', async () => {
+    setup([...five(), groupItem('my:g', 9)], [], { fake: { tickets: 3 } });
+    fireEvent.click(await screen.findByTestId('album-group'));
+    expect(screen.getByTestId('album').getAttribute('data-picking')).toBe('true');
+    expect([tile('my:g').hasAttribute('disabled'), screen.getByTestId('album-group-count').textContent]).toEqual([true, '👥 0 / 4']);
+    await waitFor(() => expect(screen.getByTestId('album-group-tickets').textContent).toBe('🎫 のこり 3 枚'));
+    fireEvent.click(tile('my:p3'));
+    expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true); // 1 枚では頼めない
+    fireEvent.click(tile('my:p5'));
+    await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
+    fireEvent.click(tile('my:p1'));
+    expect(marks()).toEqual(['my:g:-', 'my:p5:2', 'my:p4:-', 'my:p3:1', 'my:p2:-', 'my:p1:3']);
+    fireEvent.click(tile('my:p3'));
+    expect(marks()).toEqual(['my:g:-', 'my:p5:1', 'my:p4:-', 'my:p3:-', 'my:p2:-', 'my:p1:2']);
+    fireEvent.click(tile('my:p3'));
+    fireEvent.click(tile('my:p4'));
+    expect([screen.getByTestId('album-group-count').textContent, tile('my:p2').hasAttribute('disabled'), tile('my:p4').hasAttribute('disabled')]).toEqual(['👥 4 / 4', true, false]);
+    expect(screen.queryByTestId('album-big')).toBeNull();
+    fireEvent.click(screen.getByTestId('album-group-cancel'));
+    expect([screen.queryByTestId('album-group-bar'), screen.getByTestId('album').getAttribute('data-picking'), screen.queryByTestId('album-pick')]).toEqual([null, null, null]);
+    fireEvent.click(tile('my:p3')); // 選ぶのをやめたら、いつもどおり大きく開く
+    expect(screen.getByTestId('album-big')).toBeTruthy();
+  });
+
+  it('頼む: 選んだ順の ID で startJob（group）。写真屋さんの演出 → チケットを切る → OK で、選ぶのを終える', async () => {
+    const { backend } = setup(five(), [], { fake: { tickets: 2 } });
+    const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
+    fireEvent.click(await screen.findByTestId('album-group'));
+    fireEvent.click(tile('my:p2'));
+    fireEvent.click(tile('my:p4'));
+    await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
+    fireEvent.click(screen.getByTestId('album-group-make'));
+    fireEvent.click(screen.getByTestId('album-group-make')); // 2 回押しても、注文は 1 回
+    expect(screen.getByTestId('order-show').getAttribute('data-phase')).toBe('ordering');
+    expect(screen.getByTestId('order-slip').textContent).toContain('しゅうごうしゃしん（2にん）');
+    expect(screen.getByTestId('order-show').textContent).toContain('しゃしんやさん');
+    await waitFor(() => expect(screen.getByTestId('order-show').getAttribute('data-phase')).toBe('ticket'), { timeout: 4000 });
+    expect(start.mock.calls).toEqual([[{ dollId: '', theme: '', styleId: '', target: { kind: 'group', itemIds: ['my:p2', 'my:p4'] } }]]);
+    fireEvent.click(screen.getByTestId('order-ok'));
+    expect([screen.queryByTestId('order-show'), screen.queryByTestId('album-group-bar')]).toEqual([null, null]);
+  });
+
+  it('断られたら、演出を閉じて、選んだまま（もう一度頼める）', async () => {
+    const { backend } = setup(five(), [], { fake: { tickets: 2 } });
+    vi.spyOn(backend, 'startJob').mockRejectedValue(new BackendError('refused', 'しゃしんを えらびなおしてください'));
+    fireEvent.click(await screen.findByTestId('album-group'));
+    fireEvent.click(tile('my:p2'));
+    fireEvent.click(tile('my:p4'));
+    await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
+    fireEvent.click(screen.getByTestId('album-group-make'));
+    await waitFor(() => expect(screen.getByTestId('order-show').getAttribute('data-phase')).toBe('refused'), { timeout: 4000 });
+    expect(screen.getByTestId('order-show').textContent).toContain('しゃしんを えらびなおしてください');
+    fireEvent.click(screen.getByTestId('order-back'));
+    expect([screen.queryByTestId('order-show'), screen.getByTestId('album-group-count').textContent]).toEqual([null, '👥 2 / 4']);
+  });
+
+  it('古いサーバー（noGroup）: 「まだ つかえません」。頼めない', async () => {
+    setup(five(), [], { fake: { tickets: 2, noGroup: true } });
+    fireEvent.click(await screen.findByTestId('album-group'));
+    fireEvent.click(tile('my:p2'));
+    fireEvent.click(tile('my:p4'));
+    await waitFor(() => expect(screen.getByTestId('album-group-old').textContent).toBe('まだ つかえません'));
+    expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('チケットが無いと、頼めない。残りの枚数を押すと、「つくる」へ', async () => {
+    const onOpenStudio = vi.fn();
+    setup(five(), [], { fake: { tickets: 0 }, onOpenStudio });
+    fireEvent.click(await screen.findByTestId('album-group'));
+    fireEvent.click(tile('my:p2'));
+    fireEvent.click(tile('my:p4'));
+    await waitFor(() => expect(screen.getByTestId('album-group-tickets').textContent).toBe('🎫 のこり 0 枚'));
+    expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByTestId('album-group-tickets'));
+    expect(onOpenStudio).toHaveBeenCalledTimes(1);
+  });
+
+  it('集合写真も、一覧に出て、大きく見られる（絵の名前は、集合写真の印）', async () => {
+    setup([groupItem('my:g', 2), myItem('my:a', 'girl', POSE_CATEGORY, 1)]);
+    await screen.findAllByTestId('album-item');
+    expect(tile('my:g').getAttribute('data-group')).toBe('true');
+    fireEvent.click(tile('my:g'));
+    expect(screen.getByTestId('album-big-image').getAttribute('data-item')).toBe('my:g');
   });
 });
 

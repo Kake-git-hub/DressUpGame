@@ -1,16 +1,20 @@
 /**
  * アルバム: ポーズで作った絵の一覧と、大きく見る画面（左右にスライドで次々に見る・ダウンロード・きょうゆう・けす）。子どもも使う画面なので、文は出さない。
+ * 「しゅうごうしゃしん」（v0.54.0）: 一覧で写真を 2〜4 枚選んで（1 枚 = 1 人）、みんなが写った 1 枚を頼む（下の帯 = GroupOrder）。集合写真は、選べない。
  * 見るだけなら、つながっていなくてもよい（端末の控えから出す）。けすのは、サーバーが先。
  * スライドは pointer events（指もマウスも同じ）。縦のスクロールは、touch-action: pan-y でブラウザに任せる。
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { BackendError } from '../cloud/backend';
+import type { ShopArt } from '../appStudio/OrderShow';
+import { BackendError, isGroupItem } from '../cloud/backend';
 import type { MyItem } from '../cloud/backend';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
 import { canSharePicture, downloadPicture, savePicture, toPng } from '../services/savePicture';
+import { GROUP_MAX, GROUP_MIN } from '../cloud/wire';
 import { albumItems } from './albumView';
+import { GroupOrder } from './GroupOrder';
 
 export interface AlbumProps {
   session: CloudSession;
@@ -20,6 +24,9 @@ export interface AlbumProps {
   save?: (blob: Blob, fileName: string) => Promise<void>; // 「きょうゆう」（共有の窓）
   download?: (blob: Blob, fileName: string) => void | Promise<void>; // 「ダウンロード」（共有の窓を通さない）
   canShare?: boolean; // 共有の窓が使える端末か（無ければ、端末を見て決める）
+  askAdult?: boolean; // 集合写真を頼む前に、保護者の確認を毎回出すか（App の ASK_ADULT）
+  onOpenStudio?: () => void; // チケットを買う・ログイン（「つくる」へ）
+  art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）
 }
 
 // 裏側の文（日本語）だけ、そのまま出す。ブラウザなどの文は、見せない
@@ -32,12 +39,15 @@ const COMMIT_RATIO = 0.2;
 const FLICK_MS = 300;
 const FLICK_PX = 30;
 
-export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare }: AlbumProps) {
+export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, askAdult = false, onOpenStudio, art }: AlbumProps) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [items, setItems] = useState<MyItem[] | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set()); // この回の一覧で NEW を付ける絵
   const [openId, setOpenId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  // 集合写真: picking = 写真を選んでいる間。picked = 選んだ写真の ID（選んだ順）
+  const [picking, setPicking] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // スライド: dx = 絵の列の横の動き（px）。dragging = 指・マウスで動かしている間。settling = となりの絵がすべって入っている間
@@ -78,6 +88,18 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     setFresh((before) => new Set([...before, ...seen]));
     for (const id of seen) session.markSeen(id);
   }, [pictures, state.newItemIds, session]);
+
+  // 集合写真に選べる写真（集合写真でないもの）。消えた写真は、選んだ中からも外す
+  const pickable = useMemo(() => new Set(pictures.filter((item) => !isGroupItem(item)).map((item) => item.id)), [pictures]);
+  const chosen = useMemo(() => picked.filter((id) => pickable.has(id)), [picked, pickable]);
+  const togglePick = (id: string) => {
+    if (!pickable.has(id)) return;
+    setPicked(chosen.includes(id) ? chosen.filter((x) => x !== id) : chosen.length < GROUP_MAX ? [...chosen, id] : chosen);
+  };
+  const stopPicking = () => {
+    setPicking(false);
+    setPicked([]);
+  };
 
   const index = openId ? pictures.findIndex((item) => item.id === openId) : -1;
   const open = index >= 0 ? pictures[index] : null;
@@ -219,12 +241,18 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   };
 
   return (
-    <div className="album-overlay" data-testid="album">
+    <div className="album-overlay" data-testid="album" data-picking={picking ? 'true' : undefined}>
       <div className="album-panel">
         <header className="album-header">
           <h2>
-            <span aria-hidden="true">📷</span> アルバム
+            <span aria-hidden="true">{picking ? '👥' : '📷'}</span> {picking ? 'しゅうごうしゃしん' : 'アルバム'}
           </h2>
+          {/* 集合写真の入り口（選べる写真が 2 枚より少ないときは、出さない） */}
+          {!picking && pickable.size >= GROUP_MIN && (
+            <button type="button" className="album-group-open" onClick={() => setPicking(true)} data-testid="album-group">
+              <span aria-hidden="true">👥</span> しゅうごうしゃしん
+            </button>
+          )}
           <button type="button" className="album-close" onClick={onClose} aria-label="とじる" data-testid="album-close">
             ✕
           </button>
@@ -239,8 +267,24 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
         ) : (
           <div className="album-grid">
             {pictures.map((item) => (
-              <button key={item.id} type="button" className="album-item" onClick={() => setOpenId(item.id)} data-testid="album-item" data-new={fresh.has(item.id) ? 'true' : undefined}>
+              <button
+                key={item.id}
+                type="button"
+                className="album-item"
+                onClick={() => (picking ? togglePick(item.id) : setOpenId(item.id))}
+                disabled={picking && (!pickable.has(item.id) || (chosen.length >= GROUP_MAX && !chosen.includes(item.id)))}
+                aria-pressed={picking ? chosen.includes(item.id) : undefined}
+                data-testid="album-item"
+                data-item={item.id}
+                data-group={isGroupItem(item) ? 'true' : undefined}
+                data-new={fresh.has(item.id) ? 'true' : undefined}
+              >
                 <BlobImage blob={item.files[item.item.thumb]} alt="" />
+                {picking && chosen.includes(item.id) && (
+                  <span className="album-pick" data-testid="album-pick">
+                    {chosen.indexOf(item.id) + 1}
+                  </span>
+                )}
                 {fresh.has(item.id) && (
                   <span className="album-new" data-testid="album-new">
                     NEW
@@ -251,6 +295,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
           </div>
         )}
       </div>
+
+      {picking && <GroupOrder session={session} picked={chosen} askAdult={askAdult} onOpenStudio={onOpenStudio} onCancel={stopPicking} onDone={stopPicking} art={art} />}
 
       {open && (
         <div className="album-big" data-testid="album-big" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onClickCapture={onClickCapture}>

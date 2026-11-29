@@ -7,7 +7,7 @@
 import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
-import { BACKGROUND_CATEGORY, POSE_CATEGORY } from './wire';
+import { BACKGROUND_CATEGORY, GROUP_FILE, POSE_CATEGORY } from './wire';
 import type { PayRefusal, PoseId, TradeRefusal, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
 
 export interface StudioUser {
@@ -19,7 +19,7 @@ export interface StudioUser {
 }
 
 // 何を作るか: カテゴリを 1 つ選んで 1 点、カテゴリをいくつか選んでセット、そのドール用の背景を 1 枚、または、着せた姿を、ポーズをつけて 1 枚
-export type StudioTarget = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId };
+export type StudioTarget = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId } | { kind: 'group'; itemIds: string[] };
 
 // 背景の印（仕事の品目の categoryId・できた背景の item.category）と、画面に出す名前
 export { BACKGROUND_CATEGORY };
@@ -32,6 +32,8 @@ export { POSE_CATEGORY };
 export const POSE_LABEL = 'しゃしん';
 // 自分のポーズの絵か（服と同じ形で届く。カテゴリが、ポーズの印）
 export const isPoseItem = (item: { item: { category: string } }): boolean => item.item.category === POSE_CATEGORY;
+// 集合写真か（ポーズの絵のうち、絵の名前が集合写真の印のもの。アルバムには出るが、次の集合写真には選べない）
+export const isGroupItem = (item: { item: { category: string; image: { file: string } } }): boolean => isPoseItem(item) && item.item.image.file === GROUP_FILE;
 
 export interface SetRef {
   id: string;
@@ -133,12 +135,15 @@ export interface StudioBackend {
   onUser(listener: (user: StudioUser) => void): () => void;
   // 生成を始める。チケットは、ここで引かれる（できなかった品目の分は、あとで戻る）。
   // 返ってきたあとは、アプリを閉じても、サーバーが最後まで進める。できた服は、自動で自分の服になる
+  // 集合写真の頼み（target.kind = 'group'）は、自分のポーズの絵の ID を 2〜4 つ（絵は送らない。dollId・theme・styleId は見ない）
   // ポーズの頼みは、着せた姿の絵（picture = PNG の base64。data: の前置きなし）を付ける。poseText は、じゆうにのときだけ
   startJob(input: { dollId: string; theme: string; styleId: string; target: StudioTarget; picture?: string; poseText?: string }): Promise<{ jobId: string; cost: number }>;
   // 背景を作れるか（つないだサーバーの版が BG_API 以上か）。作れないサーバーでは、「はいけい」を出さない
   canMakeBackground(): Promise<boolean>;
   // ポーズを作れるか（つないだサーバーの版が POSE_API 以上か）。作れないサーバーでは、ポーズの入り口を出さない
   canPose(): Promise<boolean>;
+  // 集合写真を作れるか（つないだサーバーの版が GROUP_API 以上か）
+  canGroup(): Promise<boolean>;
   // 進み具合を知らせる。返り値を呼ぶと、知らせを止める
   watchJob(jobId: string, listener: (job: StudioJob) => void): () => void;
   // まだ見ていない仕事（作りかけ + 終わって、結果をまだ見ていないもの）。新しい順

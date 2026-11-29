@@ -1,0 +1,96 @@
+{
+  "record": [
+    {
+      "name": "g2",
+      "looks": [
+        "idol",
+        "cinderella"
+      ],
+      "ok": true,
+      "seconds": 12
+    },
+    {
+      "name": "g2",
+      "inspect": {
+        "ok": true,
+        "reason": "両方のキャラクターが元のデザインのまま正確に描かれており、不適切な要素や不具合もありません。",
+        "fix": ""
+      }
+    },
+    {
+      "name": "g3",
+      "looks": [
+        "idol",
+        "cinderella",
+        "cheer"
+      ],
+      "ok": true,
+      "seconds": 17
+    },
+    {
+      "name": "g3",
+      "inspect": {
+        "ok": false,
+        "reason": "青いドレスのキャラクターに余分な腕があり、手袋の手が3本描かれています。",
+        "fix": "Remove the extra white-gloved arm so the princess has only two arms."
+      }
+    },
+    {
+      "name": "g4",
+      "looks": [
+        "idol",
+        "cinderella",
+        "cheer",
+        "prince"
+      ],
+      "ok": true,
+      "seconds": 25
+    },
+    {
+      "name": "g4",
+      "inspect": {
+        "ok": true,
+        "reason": "4人のキャラクター全員が元の衣装や特徴を正確に維持して描かれています。",
+        "fix": ""
+      }
+    },
+    {
+      "name": "g4bg",
+      "looks": [
+        "cinderella-hall",
+        "idol-bg",
+        "cheer",
+        "prince"
+      ],
+      "ok": true,
+      "seconds": 20
+    },
+    {
+      "name": "g4bg",
+      "inspect": {
+        "ok": false,
+        "reason": "背景の看板に不要な文字が描かれており、右下に透かしが含まれています。",
+        "fix": "Remove all text and lettering from the background buildings. Remove the watermark icon from the bottom right corner."
+      }
+    },
+    {
+      "name": "g4bg2",
+      "looks": [
+        "cinderella-hall",
+        "idol-bg",
+        "cheer",
+        "prince"
+      ],
+      "ok": true,
+      "seconds": 30
+    },
+    {
+      "name": "g4bg2",
+      "inspect": {
+        "ok": true,
+        "reason": "4人全員の衣装や髪型が正しく描かれており、不具合も見られません。",
+        "fix": ""
+      }
+    }
+  ]
+}
