@@ -3,7 +3,7 @@
  * 支払いの方法は、カードだけ（allowed_payment_method_types。Apple Pay・Google Pay もカードの一種として出る）。
  * 売り手は作者（Managed Payments = Stripe が売り手を引き受ける仕組みは使わない。作者の決定、2026-11-25）。
  *   アカウントで Managed Payments が最初からオンだと、カードだけの指定と一緒に使えず、支払いページを作れない。そのため、毎回オフを渡す。
- * 鍵が本物の形か（sk_・whsec_ で始まるか）は stripeKeysUsable で見る（「pending」などの仮の値は、鍵が無いのと同じ扱い）。
+ * 鍵が本物の形か（sk_ か制限付きキーの rk_、と whsec_ で始まるか）は stripeKeysUsable で見る（「pending」などの仮の値は、鍵が無いのと同じ扱い）。
  */
 import Stripe from 'stripe';
 import { BadSignatureError } from '../../tools/cloud/payment.ts';
@@ -11,7 +11,8 @@ import type { CheckoutInput, PayEvent, PaymentGateway } from '../../tools/cloud/
 import { SESSION_MS } from '../../tools/cloud/payment.ts';
 
 // 秘密の値が本物の形のときだけ true（載せ直しのために入れた仮の値「pending」などは、鍵が無いのと同じ）
-export const stripeKeysUsable = (secretKey: string, webhookSecret: string): boolean => secretKey.startsWith('sk_') && webhookSecret.startsWith('whsec_');
+// 制限付きキー（rk_）は、権限「Checkout Sessions: 書き込み」だけあれば足りる（使うのは checkout.sessions の create・retrieve・list だけ）
+export const stripeKeysUsable = (secretKey: string, webhookSecret: string): boolean => /^(sk|rk)_/.test(secretKey) && webhookSecret.startsWith('whsec_');
 
 // Stripe の支払いページの期限は「作ってから 30 分より先」でなければならない。通信の分だけ余裕を足す
 const MIN_SESSION_MS = SESSION_MS + 60_000;
