@@ -955,6 +955,11 @@ function App() {
             return dataUrl ? shrinkPicture(dataUrl) : null;
           }}
           onSaveAsIs={() => void handleScreenshot()}
+          onOpenAlbum={() => {
+            setPoseOpen(false);
+            setOnHome(true);
+            setAlbumOpen(true);
+          }}
           onOpenStudio={() => {
             setPoseOpen(false);
             setOnHome(true);

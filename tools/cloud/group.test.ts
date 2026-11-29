@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { GROUP_API, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, SERVER_API } from '../../src/cloud/wire.ts';
+import { ALBUM_FULL, ALBUM_MAX, ASIS_API, ASIS_NAME, GROUP_API, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, SERVER_API } from '../../src/cloud/wire.ts';
 import type { PoseId } from '../../src/cloud/wire.ts';
 import { GROUP_ASPECT, GROUP_INSPECT_SCHEMA, groupPrompt } from './group.ts';
 import { ContentStore } from '../content/manifestEdit.ts';
@@ -16,13 +16,14 @@ import { kindOf } from './analytics.ts';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
-import { deleteItem, isGroup, runJob, signIn, startJob, tradeOpen } from './studioCore.ts';
+import { deleteItem, isGroup, PHOTO_MAX_BYTES, runJob, savePhoto, signIn, startJob, tradeOpen } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 import type { ItemDoc } from './store.ts';
 
 describe('集合写真の印と頼みの文', () => {
   it('版と数', () => {
-    expect([SERVER_API, GROUP_API, GROUP_MIN, GROUP_MAX, GROUP_FILE, GROUP_NAME, GROUP_ASPECT]).toEqual([12, 12, 2, 4, 'files/group.webp', 'しゅうごうしゃしん', '4:3']);
+    expect([SERVER_API, GROUP_API, GROUP_MIN, GROUP_MAX, GROUP_FILE, GROUP_NAME, GROUP_ASPECT]).toEqual([13, 12, 2, 4, 'files/group.webp', 'しゅうごうしゃしん', '4:3']);
+    expect([ASIS_API, ALBUM_MAX, ASIS_NAME]).toEqual([13, 20, 'そのまま']);
   });
   it('頼みの文: 人数ちょうど・同じ子と同じ服・取り違えない・背景は 1 枚めだけで決める・看板に文字なし・1 つの場面・子ども向け。作り直しでは、理由を足す', () => {
     const p = groupPrompt(3);
@@ -125,6 +126,10 @@ async function userWith(uid: string, tickets: number) {
   if (tickets > 0) await store.addTickets(uid, tickets, 'test', clock);
 }
 const tickets = async (uid: string) => (await signIn(deps, uid)).tickets;
+let PNG_SMALL: Buffer;
+beforeEach(async () => {
+  PNG_SMALL = await png(300, 300);
+});
 const pose = async (poseId = 'peace') => ({ dollId, theme: '', styleId: '', target: { kind: 'pose' as const, poseId: poseId as PoseId }, picture: await png(600, 600) });
 // ポーズの絵（アルバムの写真）を 1 枚、作って返す
 async function photo(uid: string): Promise<ItemDoc> {
@@ -272,5 +277,96 @@ describe('集合写真を作る（runJob）', () => {
     await runJob(deps, 'u1', jobId);
     const id = (await store.getJob('u1', jobId))!.candidates[0].itemId!;
     expect(code(await tradeOpen(deps, 'u1', id).catch((e) => e))).toBe('refused');
+  });
+});
+
+// ここから: v0.56.0 の「そのまま」をアルバムへ・アルバムの上限
+// アルバムを n 枚にする（置き場には書かない、品目だけ）
+async function fill(uid: string, n: number) {
+  await signIn(deps, uid);
+  for (let i = 0; i < n; i++) {
+    const id = `my:fill-${i}`;
+    await store.putItem(uid, { id, dollId, item: { id, name: 'x', category: '__pose', image: { file: 'files/pose.webp', canvasW: 10, canvasH: 10, box: { x: 0, y: 0, w: 10, h: 10 } }, thumb: 'files/pose-thumb.webp' }, paths: {}, createdAt: i });
+  }
+}
+describe('「そのまま」をアルバムに入れる（savePhoto）', () => {
+  it('AI を呼ばず、チケットも引かずに、そのドールの __pose の品目になる（名前「そのまま」。長い辺 1024 の WebP と 256 のサムネイル。透明は白）。仕事は作らない', async () => {
+    await userWith('u1', 2);
+    const item = await savePhoto(deps, 'u1', { dollId, picture: await png(2048, 1536, 0) });
+    expect(item).toMatchObject({ dollId, hue: 0, item: { name: 'そのまま', category: '__pose', image: { file: 'files/pose.webp', canvasW: 1024, canvasH: 768 }, thumb: 'files/pose-thumb.webp' } });
+    expect(item.id).toMatch(/^my:photo-/);
+    expect(isGroup(item)).toBe(false);
+    const main = await sharp((await files.get(item.paths['files/pose.webp']))!).raw().toBuffer({ resolveWithObject: true });
+    expect([main.info.width, main.info.height, main.data[0], main.data[1], main.data[2]]).toEqual([1024, 768, 255, 255, 255]);
+    expect([imageCalls, textCalls, await tickets('u1'), (await store.listJobs('u1')).length, store.ledger.filter((l) => l.count < 0).length]).toEqual([0, 0, 2, 0, 0]);
+    expect((await store.getItem('u1', item.id))!.id).toBe(item.id);
+  });
+  it('チケットが 0 枚でも入る。2 枚入れると、別の ID', async () => {
+    await userWith('u1', 0);
+    const a = await savePhoto(deps, 'u1', { dollId, picture: await png(300, 300) });
+    const b = await savePhoto(deps, 'u1', { dollId, picture: await png(300, 300) });
+    expect([a.id === b.id, (await store.listItems('u1')).length]).toEqual([false, 2]);
+  });
+  it('絵が無い・画像でない・4MB 超・知らないドール、は断る（何も置かない）', async () => {
+    await userWith('u1', 0);
+    for (const input of [{ dollId, picture: null }, { dollId, picture: Buffer.from('not an image') }, { dollId, picture: Buffer.alloc(PHOTO_MAX_BYTES + 1) }, { dollId: 'いない', picture: await png(10, 10) }]) {
+      expect(code(await savePhoto(deps, 'u1', input).catch((e) => e))).toBe('refused');
+    }
+    expect([(await store.listItems('u1')).length, files.files.size]).toEqual([0, 0]);
+  });
+  it('そのままの写真も、集合写真に選べる。交換には出せない', async () => {
+    await userWith('u1', 1);
+    const a = await savePhoto(deps, 'u1', { dollId, picture: await png(300, 300) });
+    const b = await savePhoto(deps, 'u1', { dollId, picture: await png(300, 300) });
+    const { jobId } = await startJob(deps, 'u1', group([a.id, b.id]));
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    expect(code(await tradeOpen(deps, 'u1', a.id).catch((e) => e))).toBe('refused');
+  });
+  it('関数の入口（handleCall）: op savePhoto。絵は base64。返事は、品目（絵は、あとから取る）', async () => {
+    await userWith('u1', 0);
+    const answer = (await handleCall(deps, 'u1', { op: 'savePhoto', dollId, picture: (await png(300, 300)).toString('base64') })) as { item: { id: string; item: { name: string } }; files?: unknown };
+    expect([answer.item.item.name, answer.files]).toEqual(['そのまま', undefined]);
+    for (const bad of [{ op: 'savePhoto', dollId }, { op: 'savePhoto', dollId, picture: 5 }, { op: 'savePhoto', picture: 'AAAA' }]) expect(code(await handleCall(deps, 'u1', bad).catch((e) => e))).toBe('refused');
+  });
+});
+
+describe('アルバムの上限（そのまま・ポーズ・集合写真を合わせて 20 枚）', () => {
+  it('19 枚なら、そのまま は入る。20 枚になったら、そのまま・ポーズ・集合写真のどれも断る（決まった文。チケットは引かない・絵も預からない・AI も呼ばない）', async () => {
+    await fill('u1', 19);
+    await store.addTickets('u1', 3, 'test', clock);
+    const last = await savePhoto(deps, 'u1', { dollId, picture: await png(300, 300) });
+    const before = files.files.size;
+    const full = async (run: () => Promise<unknown>) => {
+      const e = (await run().catch((x) => x)) as CloudError;
+      expect([code(e), e.message]).toEqual(['refused', ALBUM_FULL]);
+    };
+    await full(() => savePhoto(deps, 'u1', { dollId, picture: PNG_SMALL }));
+    await full(async () => startJob(deps, 'u1', await pose()));
+    await full(() => startJob(deps, 'u1', group(['my:fill-0', 'my:fill-1'])));
+    expect([await tickets('u1'), files.files.size, imageCalls, (await store.listJobs('u1')).length]).toEqual([3, before, 0, 0]);
+    // 1 枚消すと、また入る
+    await deleteItem(deps, 'u1', last.id);
+    expect((await savePhoto(deps, 'u1', { dollId, picture: PNG_SMALL })).item.name).toBe('そのまま');
+  });
+  it('作っている途中のポーズ・集合写真も、数に入れる。服と背景は、数えない', async () => {
+    await fill('u1', 18);
+    await store.addTickets('u1', 5, 'test', clock);
+    const top: ItemDoc = { ...(await store.getItem('u1', 'my:fill-0'))!, id: 'my:top', item: { ...(await store.getItem('u1', 'my:fill-0'))!.item, id: 'my:top', category: 'トップス' } };
+    await store.putItem('u1', top);
+    await startJob(deps, 'u1', await pose()); // 19 枚め（作っている途中）
+    await startJob(deps, 'u1', group(['my:fill-0', 'my:fill-1'])); // 20 枚め（作っている途中）
+    expect(code(await savePhoto(deps, 'u1', { dollId, picture: PNG_SMALL }).catch((e) => e))).toBe('refused');
+    expect(code(await startJob(deps, 'u1', await pose()).catch((e) => e))).toBe('refused');
+    expect(await tickets('u1')).toBe(3);
+  });
+  it('できなかったポーズは、数から外れる（また頼める）', async () => {
+    await fill('u1', 19);
+    await store.addTickets('u1', 1, 'test', clock);
+    failImages = true;
+    const { jobId } = await startJob(deps, 'u1', await pose());
+    await runJob(deps, 'u1', jobId);
+    failImages = false;
+    expect(await tickets('u1')).toBe(1);
+    expect((await startJob(deps, 'u1', await pose())).cost).toBe(1);
   });
 });

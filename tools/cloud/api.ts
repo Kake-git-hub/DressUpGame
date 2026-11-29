@@ -11,7 +11,7 @@ import { SERVER_API } from '../../src/cloud/wire.ts';
 import { normalizeFit } from '../../src/engine/fit.ts';
 import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
-import { ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets } from './studioCore.ts';
+import { ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 
 
@@ -161,6 +161,12 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       const dollId = wanted.kind === 'group' ? (typeof d.dollId === 'string' && d.dollId.length <= 200 ? d.dollId : '') : str(d.dollId);
       const started = await startJob(deps, uid, { dollId, theme: typeof d.theme === 'string' ? d.theme : '', styleId: typeof d.styleId === 'string' ? d.styleId : '', target: wanted, photo, picture, ...(d.poseText !== undefined ? { poseText: d.poseText } : {}) });
       return { ...started, user: await user() };
+    }
+    case 'savePhoto': {
+      // 「そのまま」の写真（PNG の base64）を、アルバムに入れる（絵は、いつもの合わせ方で、あとからアプリが取る）
+      const picture = Buffer.from(str(d.picture, Math.ceil((PHOTO_MAX_BYTES * 4) / 3) + 4), 'base64');
+      const item = await savePhoto(deps, uid, { dollId: str(d.dollId), picture });
+      return { item: itemView(item) };
     }
     case 'job': {
       const job = await deps.store.getJob(uid, str(d.jobId, 100));

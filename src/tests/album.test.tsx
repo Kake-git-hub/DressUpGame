@@ -113,6 +113,18 @@ describe('アルバムの画面', () => {
     await waitFor(() => expect(screen.getByTestId('album-empty').textContent).toBe('📷'));
   });
 
+  it('題の横に、何枚あるか（上限 20 枚。服は数えない）。選んでいる間は、出さない', async () => {
+    setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), myItem('my:b', 'girl', POSE_CATEGORY, 2), myItem('my:top', 'girl', 'トップス', 3)]);
+    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('2 / 20'));
+    expect(screen.getByTestId('album-total').getAttribute('data-full')).toBeNull();
+    fireEvent.click(screen.getByTestId('album-group'));
+    expect(screen.queryByTestId('album-total')).toBeNull();
+  });
+  it('20 枚あると、いっぱいの印', async () => {
+    setup(Array.from({ length: 20 }, (_, i) => myItem(`my:${i}`, 'girl', POSE_CATEGORY, i)));
+    await waitFor(() => expect(screen.getByTestId('album-total').getAttribute('data-full')).toBe('true'));
+  });
+
   it('大きく見る → ダウンロード（PNG）→ けす（たずねてから。サーバー → 端末の控え の順。一覧にもどる）', async () => {
     const { backend, library, download, onLibraryChanged } = setup([myItem('my:a', 'girl', POSE_CATEGORY, 1)]);
     const del = vi.spyOn(backend, 'deleteMyItem').mockResolvedValue();

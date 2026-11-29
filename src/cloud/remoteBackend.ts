@@ -10,7 +10,7 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { ADOPT_API, BG_API, FIT_API, GIFT_API, GROUP_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { ADOPT_API, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
 import type { PayRefusal, TradeRefusal, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
@@ -232,6 +232,12 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     canMakeBackground: () => atLeast(BG_API),
     canPose: () => atLeast(POSE_API),
     canGroup: () => atLeast(GROUP_API),
+    canSavePhoto: () => atLeast(ASIS_API),
+    async savePhoto(input) {
+      if (!(await backend.canSavePhoto())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      const { item } = await transport.call<{ item: WireItem }>({ op: 'savePhoto', dollId: input.dollId, picture: input.picture });
+      return toInfo(item);
+    },
     watchJob(jobId, listener) {
       const watch = watches.get(jobId) ?? { listeners: new Set(), timer: null, asking: false, over: false };
       watches.set(jobId, watch);

@@ -22,7 +22,7 @@ import { isFaceCategory } from '../studio/processFace.ts';
 import { CloudError } from './store.ts';
 import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
-import { BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
+import { ALBUM_FULL, ALBUM_MAX, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
 import type { PoseId } from '../../src/cloud/wire.ts';
 import { generateGroup } from './group.ts';
 import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
@@ -321,6 +321,7 @@ async function startPoseJob(
   if (!input.picture) throw new CloudError('refused', '絵を読み取れませんでした。もう一度ためしてください');
   const doll = await dollOf(deps, input.dollId);
   if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
+  await albumRoom(deps, uid);
   const need = 1;
   if (!user.admin && user.tickets < need) throw new CloudError('no-tickets', `チケットが足りません（のこり ${user.tickets} 枚、必要 ${need} 枚）`);
   const picture = await normalizePhoto(input.picture, POSE_PICTURE_SIDE).catch(() => {
@@ -352,6 +353,40 @@ async function startPoseJob(
   return { jobId, cost: need };
 }
 
+// アルバムの枚数: できた絵（そのまま・ポーズ・集合写真）と、作っている途中のもの。仕事を読めなくても、できた絵だけで数える
+async function albumCount(deps: CoreDeps, uid: string): Promise<number> {
+  const made = (await deps.store.listItems(uid)).filter(isPose).length;
+  const jobs = await deps.store.listJobs(uid).catch(() => [] as JobDoc[]);
+  const coming = jobs.filter((job) => !job.done).reduce((n, job) => n + job.candidates.filter((c) => c.categoryId === POSE_CATEGORY && undecided(c)).length, 0);
+  return made + coming;
+}
+// アルバムがいっぱいなら、断る（チケットを引く前・絵を預かる前に呼ぶ）
+async function albumRoom(deps: CoreDeps, uid: string): Promise<void> {
+  if ((await albumCount(deps, uid)) >= ALBUM_MAX) throw new CloudError('refused', ALBUM_FULL);
+}
+
+/**
+ * 「そのまま」の写真を、アルバムに入れる（v0.56.0）: 着せ替えの絵を、AI を使わずに、そのままポーズの絵として保存する。チケットは引かない。
+ * 絵の守りは、ポーズの頼みと同じ（大きさの上限・向き・白の上に重ねる・長い辺 1024）。アルバムの上限（ALBUM_MAX）まで。
+ */
+export async function savePhoto(deps: CoreDeps, uid: string, input: { dollId: string; picture?: Buffer | null }): Promise<ItemDoc> {
+  await signIn(deps, uid);
+  if (!input.picture) throw new CloudError('refused', '絵を読み取れませんでした。もう一度ためしてください');
+  const doll = await dollOf(deps, input.dollId);
+  await albumRoom(deps, uid);
+  const picture = await normalizePhoto(input.picture, POSE_PICTURE_SIDE).catch(() => {
+    throw new CloudError('refused', '絵を読み取れませんでした。もう一度ためしてください');
+  });
+  const itemId = `my:photo-${deps.newId()}`;
+  try {
+    return await savePose(deps, uid, doll, itemId, { name: ASIS_NAME, png: picture });
+  } catch (error) {
+    // 書きかけを残さない
+    await deleteItem(deps, uid, itemId, true).catch(() => undefined);
+    throw error;
+  }
+}
+
 // 集合写真を始める: 選ばれた写真（自分のポーズの絵。集合写真は選べない）を確かめ、チケットを 1 枚引いて、順番待ちの仕事を作る。
 // 絵は預からない（作るときに、その写真を読む。それまでに消されていたら、できなかった = 払い戻し）。どこで断っても、引かない
 const GROUP_PICK_AGAIN = 'しゃしんを えらびなおしてください';
@@ -373,6 +408,7 @@ async function startGroupJob(
   }
   const doll = await dollOf(deps, items[0].dollId);
   if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
+  await albumRoom(deps, uid);
   const need = 1;
   if (!user.admin && user.tickets < need) throw new CloudError('no-tickets', `チケットが足りません（のこり ${user.tickets} 枚、必要 ${need} 枚）`);
   const jobId = deps.newId();

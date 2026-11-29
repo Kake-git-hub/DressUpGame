@@ -20,7 +20,8 @@ import type { SetRef, StudioUser } from './backend';
 //   10 = ポーズ（op: 'startJob' の target { kind: 'pose', poseId } と picture。できた絵は、カテゴリが POSE_CATEGORY の「自分の服」として届く）
 //   11 = ぶんせき（op: 'adminStats'。管理者が Google でログインしているときだけ。利用者ごとの頼んだ回数・画像の呼び出し・チケット）
 //   12 = 集合写真（op: 'startJob' の target { kind: 'group', itemIds }。アルバムの写真 2〜4 枚から、みんなが写った 1 枚。できた絵は、ポーズと同じ POSE_CATEGORY で届き、絵の名前が GROUP_FILE）
-export const SERVER_API = 12;
+//   13 = 「そのまま」の写真をアルバムへ（op: 'savePhoto'。AI を使わず、チケットも引かない）と、アルバムの上限（ALBUM_MAX 枚。そのまま・ポーズ・集合写真を合わせて）
+export const SERVER_API = 13;
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）
@@ -76,6 +77,15 @@ export const GROUP_MAX = 4;
 export const GROUP_FILE = 'files/group.webp';
 // 仕事の品目の名前・できた絵の名前
 export const GROUP_NAME = 'しゅうごうしゃしん';
+
+// 「そのまま」の写真をアルバムに入れる（v0.56.0）のに要るサーバーの版
+export const ASIS_API = 13;
+// アルバムの上限（そのまま・ポーズ・集合写真を合わせた枚数。作っている途中のものも数える）
+export const ALBUM_MAX = 20;
+// 「そのまま」の写真の名前
+export const ASIS_NAME = 'そのまま';
+// 上限のときの文（サーバーも偽物も、この文で断る）
+export const ALBUM_FULL = `アルバムが いっぱいです（${ALBUM_MAX} まい）。しゃしんを けしてから、ためしてね`;
 
 // 古いサーバーの返事には、free・lots が無い（remoteBackend が、全部を配った分として補う）
 export type WireUser = Omit<StudioUser, 'free' | 'lots'> & Partial<Pick<StudioUser, 'free' | 'lots'>>;

@@ -142,6 +142,10 @@ export interface StudioBackend {
   canMakeBackground(): Promise<boolean>;
   // ポーズを作れるか（つないだサーバーの版が POSE_API 以上か）。作れないサーバーでは、ポーズの入り口を出さない
   canPose(): Promise<boolean>;
+  // 「そのまま」の写真（PNG の base64。data: の前置きなし）を、AI を使わずに、アルバムに入れる。チケットは使わない。アルバムがいっぱいなら BackendError('refused')
+  savePhoto(input: { dollId: string; picture: string }): Promise<MyItemInfo>;
+  // 「そのまま」をアルバムに入れられるか（つないだサーバーの版が ASIS_API 以上か）。入れられないサーバーでは、いままでどおり端末に保存する
+  canSavePhoto(): Promise<boolean>;
   // 集合写真を作れるか（つないだサーバーの版が GROUP_API 以上か）
   canGroup(): Promise<boolean>;
   // 進み具合を知らせる。返り値を呼ぶと、知らせを止める

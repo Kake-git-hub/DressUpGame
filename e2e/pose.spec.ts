@@ -224,14 +224,46 @@ test('アルバム: スマホで、指でなぞって次の絵へ（タッチ）
   await context.close();
 });
 
-test('カメラ → そのまま: 確認なしで、いままでどおり PNG が保存される。画面は閉じる', async ({ page }) => {
+test('カメラ → そのまま: 確認なし・チケットなしで、アルバムに入る（ダウンロードはしない）。「アルバムで みる」で、アルバムに 1 枚（1 / 20）', async ({ page }) => {
   await toPose(page);
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  await page.getByTestId('pose-asis').click();
+  await expect(page.getByTestId('pose-asis-done')).toContainText('アルバムに いれたよ！', { timeout: 30_000 });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/o-asis-done.png` });
+  await expect(page.getByTestId('adult-gate')).toHaveCount(0);
+  const state = (await fakeState(page))!;
+  expect([state.user.tickets, state.jobs.length, state.items.map((i) => i.name)]).toEqual([2, 0, ['そのまま']]);
+  await page.getByTestId('pose-asis-album').click();
+  await expect(page.getByTestId('pose-screen')).toHaveCount(0);
+  await expect(page.getByTestId('album-item')).toHaveCount(1);
+  await expect(page.getByTestId('album-new')).toHaveCount(1);
+  await expect(page.getByTestId('album-total')).toHaveText('1 / 20');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/p-album-total.png` });
+  // アルバムからは、いままでどおりダウンロードできる
+  await page.getByTestId('album-item').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('album-download').click()]);
+  expect(await savedWidth(download)).toBeGreaterThan(100);
+  expect(downloads).toBe(1);
+});
+
+test('そのまま → OK: ポーズの画面が閉じて、遊び続けられる。ホームのアルバムに ●', async ({ page }) => {
+  await toPose(page);
+  await page.getByTestId('pose-asis').click();
+  await expect(page.getByTestId('pose-asis-done')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('pose-asis-ok').click();
+  await expect(page.getByTestId('pose-screen')).toHaveCount(0);
+  await expect(page.getByTestId('screenshot-button')).toBeVisible();
+  await page.getByTestId('home-back-button').click();
+  await expect(page.getByTestId('home-album-dot')).toBeVisible();
+});
+
+test('古いサーバー（noAsIs）: そのまま は、いままでどおり PNG が端末に保存されて、画面は閉じる', async ({ page }) => {
+  await toPose(page, { tickets: 2, noAsIs: true });
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('pose-asis').click()]);
   expect(await savedWidth(download)).toBeGreaterThan(100);
-  await expect(page.getByTestId('adult-gate')).toHaveCount(0);
   await expect(page.getByTestId('pose-screen')).toHaveCount(0);
-  expect((await fakeState(page))?.user.tickets ?? 2).toBe(2);
-  expect((await fakeState(page))?.jobs.length ?? 0).toBe(0);
+  expect((await fakeState(page))?.items.length ?? 0).toBe(0);
 });
 
 test('じゆうに: 文を書いて頼むと、その文が届く。欄は 60 文字まで。空では押せない', async ({ page }) => {
@@ -255,15 +287,15 @@ test('じゆうに: 文を書いて頼むと、その文が届く。欄は 60 �
   expect(pose).toMatchObject({ id: 'custom', text: 'ねこの まね' });
 });
 
-test('服を着ていないと、ポーズは選べない（そのまま は保存できる）', async ({ page }) => {
+test('服を着ていないと、ポーズは選べない（そのまま は、アルバムに入れられる）', async ({ page }) => {
   await openHome(page, { tickets: 2 });
   await play(page);
   await page.getByTestId('screenshot-button').click();
   const tiles = page.getByTestId('pose-tile');
   await expect(tiles).toHaveCount(10);
   for (let i = 0; i < 10; i++) await expect(tiles.nth(i)).toBeDisabled();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('pose-asis').click()]);
-  expect(await savedWidth(download)).toBeGreaterThan(0);
+  await page.getByTestId('pose-asis').click();
+  await expect(page.getByTestId('pose-asis-done')).toBeVisible({ timeout: 30_000 });
 });
 
 test('古いサーバー（noPose）: タイルを選んだ所で「まだ つかえません」。そのまま は使える', async ({ page }) => {
@@ -271,8 +303,8 @@ test('古いサーバー（noPose）: タイルを選んだ所で「まだ つ�
   await choose(page, 'peace');
   await expect(page.getByTestId('pose-old')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('pose-make')).toBeDisabled();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('pose-asis').click()]);
-  expect(await savedWidth(download)).toBeGreaterThan(100);
+  await page.getByTestId('pose-asis').click();
+  await expect(page.getByTestId('pose-asis-done')).toBeVisible({ timeout: 30_000 });
 });
 
 test('できなかったら、チケットが戻る（「しゃしん」として知らせる）', async ({ page }) => {
@@ -398,7 +430,7 @@ test('?studio=0 の端末では、カメラを押すと、すぐ保存する（�
   await expect(page.getByTestId('pose-screen')).toHaveCount(0);
 });
 
-test('はじめての端末（本物の裏側）で、カメラ → そのまま だけなら、Firebase の部品もつなぎ役も読み込まない。ポーズのタイルを選ぶと、そのとき読み込む', async ({ page }) => {
+test('はじめての端末（本物の裏側）で、ポーズの画面を開いただけなら、Firebase の部品もつなぎ役も読み込まない。そのまま を押すと、そのとき読み込む（つながらないので、端末に保存する）', async ({ page }) => {
   const { scripts, outside } = await watch(page);
   await page.goto(APP);
   await expect(page.getByTestId('home-play')).toBeVisible();
@@ -407,13 +439,16 @@ test('はじめての端末（本物の裏側）で、カメラ → そのまま
   await dress(page);
   await page.getByTestId('screenshot-button').click();
   await expect(page.getByTestId('pose-screen')).toBeVisible();
-  await Promise.all([page.waitForEvent('download'), page.getByTestId('pose-asis').click()]);
   await page.waitForTimeout(1500);
   const forbidden = studioFiles();
   expect(scripts.filter((file) => firebaseFiles().includes(file))).toEqual([]);
   expect(scripts.filter((file) => forbidden.includes(file))).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem('dressup_studio_used'))).toBeNull();
   expect(outside).toEqual([]);
+  // そのまま: 外へは出られないので、つながらない → いままでどおり、端末に保存して閉じる
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), page.getByTestId('pose-asis').click()]);
+  expect(await savedWidth(download)).toBeGreaterThan(100);
+  await expect(page.getByTestId('pose-screen')).toHaveCount(0);
   // つづけて、タイルを選ぶと、そのとき読み込む（外へは出られないので、つながらない。それでも、落ちない）
   await page.getByTestId('screenshot-button').click();
   await choose(page, 'peace');

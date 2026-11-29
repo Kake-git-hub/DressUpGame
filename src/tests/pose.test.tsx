@@ -1,13 +1,15 @@
 /**
  * ポーズの画面（カメラのボタンから開く）のテスト。裏側は偽物
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackendError, POSE_CATEGORY } from '../cloud/backend';
 import type { MyItem, StudioJob } from '../cloud/backend';
 import { createFakeBackend } from '../cloud/fakeBackend';
 import { mergeMyItems } from '../cloud/library';
 import { createSession } from '../cloud/session';
+import { ALBUM_FULL, ALBUM_MAX } from '../cloud/wire';
+import { ASIS_WAIT_MS } from '../pose/PoseScreen';
 import { closetDolls, closetGroups } from '../closet/closetView';
 import type { LoadedContent } from '../content/loadContent';
 import type { ManifestCategory } from '../content/manifest';
@@ -29,6 +31,7 @@ function setup(fakeOptions: Parameters<typeof createFakeBackend>[0] = {}, props:
     onNeedSession: vi.fn(),
     takePicture: vi.fn(async () => PNG as string | null),
     onSaveAsIs: vi.fn(),
+    onOpenAlbum: vi.fn(),
     onOpenStudio: vi.fn(),
     onClose: vi.fn(),
   };
@@ -83,11 +86,66 @@ describe('ポーズの画面', () => {
     expect(screenEl.querySelector('.studio-header')!.contains(screen.getByTestId('pose-tickets'))).toBe(true);
   });
 
-  it('開いただけ・そのまま では、つなぎ役を頼まない。そのまま は、確認なしで保存して閉じる', () => {
-    const { props } = setup({}, { session: null, askAdult: true });
+  it('開いただけでは、つなぎ役を頼まない。そのまま を押すと頼む（確認なし）。つなぎ役が 10 秒たっても来なければ、端末に保存して閉じる', () => {
+    vi.useFakeTimers();
+    try {
+      const { props } = setup({}, { session: null, askAdult: true });
+      expect(props.onNeedSession).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByTestId('pose-asis'));
+      fireEvent.click(screen.getByTestId('pose-asis')); // 2 回押しても、1 回
+      expect([props.onNeedSession.mock.calls.length, props.onSaveAsIs.mock.calls.length, props.onClose.mock.calls.length]).toEqual([1, 0, 0]);
+      expect(screen.getByTestId('pose-asis-cover').dataset.state).toBe('saving');
+      expect(screen.queryByTestId('adult-gate')).toBeNull();
+      act(() => void vi.advanceTimersByTime(ASIS_WAIT_MS - 1));
+      expect(props.onSaveAsIs).not.toHaveBeenCalled();
+      act(() => void vi.advanceTimersByTime(1));
+      expect([props.onSaveAsIs.mock.calls.length, props.onClose.mock.calls.length]).toEqual([1, 1]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('そのまま: AI もチケットも使わずに、アルバムに入る（NEW の印）。「アルバムに いれたよ！」→「アルバムで みる」／「OK」', async () => {
+    const { props, backend, session } = setup({ tickets: 2 });
     fireEvent.click(screen.getByTestId('pose-asis'));
-    expect([props.onSaveAsIs.mock.calls.length, props.onClose.mock.calls.length, props.onNeedSession.mock.calls.length]).toEqual([1, 1, 0]);
-    expect(screen.queryByTestId('adult-gate')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('pose-asis-done').textContent).toContain('アルバムに いれたよ！'));
+    const items = await backend.listMyItems();
+    expect(items.map((i) => [i.item.name, i.item.category])).toEqual([['そのまま', '__pose']]);
+    expect([session.getState().user?.tickets, session.getState().newItemIds, (await backend.openJobs()).length]).toEqual([2, [items[0].id], 0]);
+    expect([props.takePicture.mock.calls.length, props.onSaveAsIs.mock.calls.length, props.onClose.mock.calls.length]).toEqual([1, 0, 0]);
+    fireEvent.click(screen.getByTestId('pose-asis-album'));
+    expect(props.onOpenAlbum).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('pose-asis-ok'));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('そのまま: 古いサーバー（noAsIs）では、いままでどおり、端末に保存して閉じる', async () => {
+    const { props, backend } = setup({ tickets: 2, noAsIs: true });
+    fireEvent.click(screen.getByTestId('pose-asis'));
+    await waitFor(() => expect(props.onSaveAsIs).toHaveBeenCalledTimes(1));
+    expect([props.onClose.mock.calls.length, (await backend.listMyItems()).length]).toEqual([1, 0]);
+  });
+
+  it('アルバムがいっぱい（20 枚）: そのまま は、その文を出して、画面は開いたまま（端末にも保存しない）。ポーズも、頼むと断られる（チケットは使わない）', async () => {
+    const { props, backend, session } = setup({ tickets: 2 });
+    await session.connect();
+    for (let i = 0; i < ALBUM_MAX; i++) await backend.savePhoto({ dollId: 'girl', picture: PNG });
+    fireEvent.click(screen.getByTestId('pose-asis'));
+    await waitFor(() => expect(screen.getByTestId('pose-error').textContent).toBe(ALBUM_FULL));
+    expect([screen.queryByTestId('pose-asis-cover'), props.onSaveAsIs.mock.calls.length, props.onClose.mock.calls.length, (await backend.listMyItems()).length]).toEqual([null, 0, 0, ALBUM_MAX]);
+    fireEvent.click(tile('peace'));
+    await ready();
+    fireEvent.click(screen.getByTestId('pose-make'));
+    await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('refused'), { timeout: 4000 });
+    expect(screen.getByTestId('order-show').textContent).toContain(ALBUM_FULL);
+    expect(session.getState().user?.tickets).toBe(2);
+  });
+
+  it('そのまま: 絵を撮れなかったら、「しゃしんを とれませんでした」（画面は開いたまま）', async () => {
+    const { props } = setup({ tickets: 1 }, { takePicture: vi.fn(async () => null) });
+    fireEvent.click(screen.getByTestId('pose-asis'));
+    await waitFor(() => expect(screen.getByTestId('pose-error').textContent).toBe('しゃしんを とれませんでした'));
+    expect([props.onSaveAsIs.mock.calls.length, props.onClose.mock.calls.length]).toEqual([0, 0]);
   });
 
   it('タイルを選ぶと、つなぎ役を頼む。つながるまで、チケットの残りは出ず、ボタン「🎫 1 つくる」は押せない', () => {
@@ -182,13 +240,13 @@ describe('ポーズの画面', () => {
     expect(screen.getByTestId('pose-asis')).not.toBeDisabled();
   });
 
-  it('古いサーバー: 選ぶと「まだ つかえません」。作れない。そのまま は使える', async () => {
-    const { props } = setup({ tickets: 1, noPose: true });
+  it('古いサーバー（ポーズも そのまま も知らない）: 選ぶと「まだ つかえません」。作れない。そのまま は、端末に保存する', async () => {
+    const { props } = setup({ tickets: 1, noPose: true, noAsIs: true });
     fireEvent.click(tile('wave'));
     await waitFor(() => expect(screen.getByTestId('pose-old').textContent).toBe('まだ つかえません'));
     expect(screen.getByTestId('pose-make')).toBeDisabled();
     fireEvent.click(screen.getByTestId('pose-asis'));
-    expect(props.onSaveAsIs).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(props.onSaveAsIs).toHaveBeenCalledTimes(1));
   });
 
   it('チケット 0: 残りは「0 枚」で、作れない。残りを押すと「つくる」へ', async () => {
@@ -257,13 +315,14 @@ describe('ポーズの画面', () => {
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
-  it('つながらない: 理由を出す。作れない。そのまま は使える', async () => {
+  it('つながらない: 理由を出す。作れない。そのまま は、つなぎ直してみて、だめなら端末に保存する', async () => {
     const { props } = setup({ offline: true });
     fireEvent.click(tile('wave'));
     await waitFor(() => expect(screen.getByTestId('pose-problem')).toBeTruthy());
     expect(screen.getByTestId('pose-make')).toBeDisabled();
     fireEvent.click(screen.getByTestId('pose-asis'));
-    expect(props.onSaveAsIs).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(props.onSaveAsIs).toHaveBeenCalledTimes(1));
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
   it('ログインしていない: 「Google で ログイン」を押すと「つくる」へ', async () => {

@@ -417,3 +417,14 @@
   font-size: 15px;
   color: #4a4050;
 }
+
+/* 何枚あるか（v0.56.0。いっぱいのときは赤） */
+.album-total {
+  margin-left: 10px;
+  font-size: 0.6em;
+  color: #6d6275;
+  letter-spacing: 0.04em;
+}
+.album-total[data-full='true'] {
+  color: #b3261e;
+}

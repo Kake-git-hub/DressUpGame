@@ -16,7 +16,7 @@ import { shareUrl } from '../home/share';
 import { postToInstagram, postToX, stampPicture } from '../services/postPicture';
 import type { PostResult } from '../services/postPicture';
 import { canSharePicture, downloadPicture, savePicture, toPng } from '../services/savePicture';
-import { GROUP_MAX, GROUP_MIN } from '../cloud/wire';
+import { ALBUM_MAX, GROUP_MAX, GROUP_MIN } from '../cloud/wire';
 import { albumItems } from './albumView';
 import { GroupOrder } from './GroupOrder';
 
@@ -285,6 +285,12 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
         <header className="album-header">
           <h2>
             <span aria-hidden="true">{picking ? '👥' : '📷'}</span> {picking ? 'しゅうごうしゃしん' : 'アルバム'}
+            {/* 何枚あるか（上限は ALBUM_MAX 枚。そのまま・ポーズ・集合写真を合わせて） */}
+            {!picking && items !== null && (
+              <span className="album-total" data-testid="album-total" data-full={pictures.length >= ALBUM_MAX ? 'true' : undefined}>
+                {pictures.length} / {ALBUM_MAX}
+              </span>
+            )}
           </h2>
           {/* 集合写真の入り口（選べる写真が 2 枚より少ないときは、出さない） */}
           {!picking && pickable.size >= GROUP_MIN && (

@@ -1,6 +1,8 @@
 /**
  * ポーズの画面（遊ぶ画面のカメラのボタンから開く）: 着せたドールを、AI がポーズをつけて描き直す。
- * 「そのまま」は、いままでの保存（つなぎ役にも、保護者の確認にも触れない）。ポーズを選んだときに、初めてつなぎ役を頼む。
+ * 「そのまま」（v0.56.0 から）: AI を使わず、チケットも使わずに、いまの絵をアルバムに入れる（つなぎ役を頼む。保護者の確認は無い）。
+ *   つながらない・サーバーが古い・つなぎ役が来ないときは、いままでどおり、端末に保存して閉じる（onSaveAsIs）。アルバムがいっぱいなら、その文を出す。
+ * ポーズを選んだときも、つなぎ役を頼む（開いただけでは、頼まない）。
  * チケットは 1 枚で 1 枚の絵。頼んだあとは、「つくる」と同じ注文の演出（OrderShow を、写真屋さんの語と絵で）→ チケットを切る → OK でこの画面ごと閉じる。
  * 閉じても、サーバーが最後まで作る（できた絵は「つくる」と同じ知らせで届く）。
  * 説明の文は置かない（絵とボタンだけ）。
@@ -23,7 +25,8 @@ export interface PoseScreenProps {
   dressed: boolean; // ドレスかトップスを着ている
   askAdult: boolean; // 頼む前に、保護者の確認を毎回出すか（App の ASK_ADULT）
   takePicture: () => Promise<string | null>; // 送る絵（縮めたあとの PNG の base64）
-  onSaveAsIs: () => void; // いままでの保存
+  onSaveAsIs: () => void; // 端末への保存（アルバムに入れられないときの道）
+  onOpenAlbum?: () => void; // 「そのまま」をアルバムに入れたあとの「アルバムで みる」
   onOpenStudio: () => void; // チケットを買う・ログイン（「つくる」へ）
   onClose: () => void;
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）。無ければ、図形と絵文字
@@ -31,13 +34,15 @@ export interface PoseScreenProps {
 
 // 注文の演出を、少なくともこの間は出す（返事が速くても、見えるように。「つくる」と同じ）
 const ORDER_MIN_MS = 1500;
+// 「そのまま」: つなぎ役が、これだけ待っても来ない・つながらないときは、端末に保存する
+export const ASIS_WAIT_MS = 10_000;
 
 const NO_STATE: SessionState = { status: 'idle', user: null, problem: null, problemCode: null, jobs: [], arrivals: [], newItemIds: [], storeFailed: false, welcome: null };
 const noSubscribe = () => () => undefined;
 const getNoState = () => NO_STATE;
 const messageOf = (e: unknown) => (e instanceof BackendError || e instanceof Error ? e.message : String(e));
 
-export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, takePicture, onSaveAsIs, onOpenStudio, onClose, art }: PoseScreenProps) {
+export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, takePicture, onSaveAsIs, onOpenAlbum, onOpenStudio, onClose, art }: PoseScreenProps) {
   const state = useSyncExternalStore(session ? session.subscribe : noSubscribe, session ? session.getState : getNoState);
   const [chosen, setChosen] = useState<PoseId | null>(null);
   const [text, setText] = useState('');
@@ -71,6 +76,62 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
       alive = false;
     };
   }, [session, chosen, ready]);
+
+  // ── そのまま: アルバムに入れる。saving = つないで、送っている間。done = 入った ──
+  const [asIs, setAsIs] = useState<'idle' | 'saving' | 'done'>('idle');
+  const asIsRun = useRef(false); // 送り始めた（2 回送らない・待ち時間切れで端末に保存しない）
+  const asIsTried = useRef(false); // 押してから、つなぎ始めたのを見た（押す前からの「つながらない」で、すぐあきらめない）
+  const toDevice = useRef(() => undefined as void);
+  toDevice.current = () => {
+    onSaveAsIs();
+    onClose();
+  };
+  const pressAsIs = () => {
+    if (asIs !== 'idle' || phase !== null) return;
+    setError(null);
+    asIsTried.current = false;
+    setAsIs('saving');
+    onNeedSession();
+  };
+  useEffect(() => {
+    if (asIs === 'saving' && session) void session.connect();
+  }, [asIs, session]);
+  useEffect(() => {
+    if (asIs !== 'saving' || asIsRun.current) return;
+    if (state.status === 'connecting') asIsTried.current = true;
+    // つなごうとして、つながらない: 端末に保存する
+    if (state.status === 'problem' && asIsTried.current) return toDevice.current();
+    if (!session || !ready) return;
+    asIsRun.current = true;
+    void (async () => {
+      try {
+        if (!(await session.backend.canSavePhoto())) return toDevice.current();
+        const picture = await takePicture().catch(() => null);
+        if (!picture) {
+          setError('しゃしんを とれませんでした');
+          setAsIs('idle');
+          return;
+        }
+        const item = await session.backend.savePhoto({ dollId, picture });
+        await session.refresh().catch(() => undefined); // 端末の控えに取り込む
+        session.markNew(item.id); // 取り込んだあとに付ける（控えに無い服の印は、合わせるときに消されるため）
+        setAsIs('done');
+      } catch (e) {
+        // サーバーが理由つきで断った（アルバムがいっぱい、など）: その文を出す。ほかは、端末に保存する
+        if (e instanceof BackendError && e.code === 'refused' && !e.uncertain) {
+          setError(e.message);
+          setAsIs('idle');
+        } else toDevice.current();
+      } finally {
+        asIsRun.current = false;
+      }
+    })();
+  }, [asIs, session, ready, state.status, dollId, takePicture]);
+  useEffect(() => {
+    if (asIs !== 'saving') return;
+    const timer = setTimeout(() => !asIsRun.current && toDevice.current(), ASIS_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [asIs]);
 
   const choose = (id: PoseId) => {
     setChosen(id);
@@ -132,7 +193,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
   const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} 枚` : `🎫 のこり ${user.tickets} 枚`) : '';
   return (
     <div className="studio-screen" data-testid="pose-screen">
-      <div className="studio-panel pose-panel" inert={phase !== null}>
+      <div className="studio-panel pose-panel" inert={phase !== null || asIs !== 'idle'}>
         <header className="studio-header">
           <h2>📷 しゃしん</h2>
           {user && (
@@ -147,7 +208,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
 
         <section className="studio-wizard" data-testid="pose-wizard">
           <div className="studio-tiles pose-tiles">
-            <button type="button" className="studio-tile" onClick={() => { onSaveAsIs(); onClose(); }} data-testid="pose-asis">
+            <button type="button" className="studio-tile" onClick={pressAsIs} data-testid="pose-asis" data-saving={asIs === 'saving' ? 'true' : undefined}>
               <span className="studio-tile-emoji" aria-hidden="true">{AS_IS.emoji}</span>
               <span>{AS_IS.label}</span>
             </button>
@@ -191,6 +252,32 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
           </div>
         </section>
       </div>
+
+      {/* そのまま: アルバムに入れている間・入ったあと */}
+      {asIs !== 'idle' && (
+        <div className="pose-asis-cover" data-testid="pose-asis-cover" data-state={asIs}>
+          {asIs === 'saving' ? (
+            <div className="pose-asis-card" aria-busy="true">
+              <span className="pose-asis-emoji" aria-hidden="true">📷</span>
+            </div>
+          ) : (
+            <div className="pose-asis-card" data-testid="pose-asis-done">
+              <span className="pose-asis-emoji" aria-hidden="true">📷</span>
+              <strong>アルバムに いれたよ！</strong>
+              <div className="studio-row pose-asis-row">
+                {onOpenAlbum && (
+                  <button type="button" className="primary" onClick={onOpenAlbum} data-testid="pose-asis-album">
+                    アルバムで みる
+                  </button>
+                )}
+                <button type="button" onClick={onClose} data-testid="pose-asis-ok">
+                  OK
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {gate && (
         <AdultGate

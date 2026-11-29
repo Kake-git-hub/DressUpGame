@@ -14,7 +14,7 @@ import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
-import { GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import { ALBUM_FULL, ALBUM_MAX, ASIS_NAME, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import type { PoseId, StatsKind, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
@@ -34,6 +34,7 @@ export interface FakeOptions {
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
   noFit?: boolean; // はじめの位置が、サーバーが古い版のときの動き（old-server）
   noBackground?: boolean; // 背景を作れない、古い版のサーバーのときの動き（「はいけい」を出さない。作ろうとすると old-server）
+  noAsIs?: boolean; // 「そのまま」をアルバムに入れられない、古い版のサーバーのときの動き（old-server。アプリは、端末に保存する）
   noGroup?: boolean; // 集合写真を作れない、古い版のサーバーのときの動き（作ろうとすると old-server）
   noPose?: boolean; // ポーズを作れない、古い版のサーバーのときの動き（ポーズの入り口を出さない。作ろうとすると old-server）
   // 交換の「にせの あいて」
@@ -262,6 +263,12 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const noBackground = () => options.noBackground === true || options.oldServer === true;
   const noPose = () => options.noPose === true || options.oldServer === true;
   const noGroup = () => options.noGroup === true || options.oldServer === true;
+  const noAsIs = () => options.noAsIs === true || options.oldServer === true;
+  // アルバムの枚数（できた絵と、作っている途中のもの）。本物（studioCore.albumCount）と同じ数え方
+  const albumCount = () => state.items.filter(isPose).length + state.jobs.filter((job) => !job.done).reduce((n, job) => n + job.candidates.filter((c) => isPose(c) && (c.status === 'waiting' || c.status === 'working')).length, 0);
+  const albumRoom = () => {
+    if (albumCount() >= ALBUM_MAX) throw new BackendError('refused', ALBUM_FULL);
+  };
   const fail = new Set(options.failCategories ?? []);
   const userListeners = new Set<(user: StudioUser) => void>();
   const welcomeListeners = new Set<(tickets: number) => void>();
@@ -620,6 +627,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         if (!custom && poseText !== undefined && poseText !== '') throw new BackendError('refused', '呼び出しの形が正しくありません');
         const size = picture ? pngSize(picture) : null;
         if (!size) throw new BackendError('refused', '絵を読み取れませんでした。もう一度ためしてください');
+        albumRoom();
         pose = { id: target.poseId, ...(custom ? { text: said } : {}), size };
       }
       // 集合写真: 自分のポーズの絵（集合写真でないもの）を 2〜4 枚。文はサーバー（studioCore.startGroupJob）と同じ
@@ -634,6 +642,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
           const saved = state.items.find((i) => i.id === id);
           if (!saved || !isPose(saved) || isGroupItem(toInfo(saved))) throw new BackendError('refused', 'しゃしんを えらびなおしてください');
         }
+        albumRoom();
         group = { itemIds: [...ids] };
       }
       const text = group ? GROUP_NAME : pose ? POSE_NAMES[pose.id] : theme.trim();
@@ -680,6 +689,21 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async canPose() {
       online();
       return !noPose();
+    },
+    async canSavePhoto() {
+      online();
+      return !noAsIs();
+    },
+    async savePhoto({ dollId, picture }) {
+      online();
+      if (noAsIs()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      if (!pngSize(picture)) throw new BackendError('refused', '絵を読み取れませんでした。もう一度ためしてください');
+      albumRoom();
+      const now = Date.now();
+      const saved: SavedItem = { id: `my:photo-${++state.counter}`, dollId, name: ASIS_NAME, categoryId: POSE_CATEGORY, index: state.counter, createdAt: now, hue: 0, order: now, updatedAt: now };
+      state.items = [...state.items, saved];
+      save();
+      return toInfo(saved);
     },
     async canGroup() {
       online();

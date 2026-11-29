@@ -33,6 +33,7 @@ export interface FakeOptions {
   noBackground?: boolean;
   noPose?: boolean;
   noGroup?: boolean;
+  noAsIs?: boolean;
   shop?: { open?: boolean; packs?: string };
   paySlowMs?: number;
   payResult?: 'paid' | 'cancel' | 'slow';
