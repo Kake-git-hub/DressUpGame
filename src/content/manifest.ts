@@ -44,6 +44,7 @@ export interface ManifestItem {
   // セット（同じテーマの服の集まり）の ID。ManifestDoll.sets にあるもの。
   // 1 つのセットなら文字列、いくつものセットに入っていれば ID の並び（読み書きは itemSetIds / setItemSets で）
   set?: string | string[];
+  hidden?: true; // ゲームに出さない（スタジオには出る。無ければ出す）
 }
 
 // 服が入っているセットの ID（無ければ空）
@@ -70,6 +71,7 @@ export interface ManifestBackground {
   name: string;
   file: string;
   thumb: string;
+  hidden?: true; // ゲームに出さない（スタジオには出る。無ければ出す）
 }
 
 export interface ManifestDoll {
@@ -145,6 +147,7 @@ function background(v: unknown, path: string): ManifestBackground {
     name: str(o.name, `${path}.name`),
     file: str(o.file, `${path}.file`),
     thumb: str(o.thumb, `${path}.thumb`),
+    ...(o.hidden === true ? { hidden: true as const } : {}),
   };
 }
 
@@ -198,6 +201,7 @@ function doll(v: unknown, path: string): ManifestDoll {
     if (r.back !== undefined) item.back = image(r.back, `${p}.back`);
     if (r.backThumb !== undefined) item.backThumb = str(r.backThumb, `${p}.backThumb`);
     if (r.under !== undefined) item.under = image(r.under, `${p}.under`);
+    if (r.hidden === true) item.hidden = true;
     // セットの印（文字列か、文字列の並び）。一覧に無いセットを指していたら（形が違っていても）、その印を捨てる（服はそのまま使える）
     const marks = typeof r.set === 'string' ? [r.set] : Array.isArray(r.set) ? r.set.filter((x): x is string => typeof x === 'string') : [];
     setItemSets(item, marks.filter((x) => setIds.has(x)));

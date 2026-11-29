@@ -679,5 +679,38 @@ test.describe('スタジオ', () => {
       await page.getByTestId('bg-copy-run').click();
       await expect.poll(() => anime().backgrounds.map((b) => b.file)).toEqual([first.file]);
     });
+    test('服と背景（専用・共通）を、1 点ずつゲームに出さない・出し直すことができ、ゲームには出ない', async ({ page, request }) => {
+      type Hidable = { id: string; hidden?: boolean };
+      const m = () => manifestNow() as unknown as { backgrounds: Hidable[]; dolls: { id: string; items: Hidable[]; backgrounds: Hidable[] }[] };
+      const anime = () => m().dolls.find((d) => d.id === 'アニメ')!;
+      await page.getByTestId('doll-select').selectOption('アニメ');
+      // 服
+      await page.getByTestId('tab-library').click();
+      const card = page.getByTestId('library-item').first();
+      const itemId = (await card.getAttribute('data-item-id'))!;
+      await card.getByTestId('item-hidden').check();
+      await expect.poll(() => anime().items.find((i) => i.id === itemId)?.hidden).toBe(true);
+      await expect(page.locator(`[data-item-id="${itemId}"]`)).toHaveClass(/off/);
+      // 背景: ドール専用と共通の両方
+      await page.getByTestId('tab-backgrounds').click();
+      const own = anime().backgrounds[0].id;
+      const shared = m().backgrounds[0].id;
+      const bgCount = await page.getByTestId('bg-item').count();
+      await page.getByTestId('bg-item').first().getByTestId('bg-hidden').check();
+      await expect.poll(() => anime().backgrounds.find((b) => b.id === own)?.hidden).toBe(true);
+      await page.getByTestId('bg-item').nth(bgCount - 1).getByTestId('bg-hidden').check();
+      await expect.poll(() => m().backgrounds.find((b) => b.id === shared)?.hidden).toBe(true);
+      // スタジオにはまだ出ている（消えていない）
+      await expect(page.getByTestId('bg-item')).toHaveCount(bgCount);
+      // ゲームが読む一覧にも、印が付いている
+      const served = (await (await request.get('http://127.0.0.1:4174/DressUpGame/local-content/manifest.json')).json()) as ReturnType<typeof m>;
+      expect(served.dolls.find((d) => d.id === 'アニメ')!.items.find((i) => i.id === itemId)?.hidden).toBe(true);
+      // 出し直す
+      await page.getByTestId('bg-item').first().getByTestId('bg-hidden').uncheck();
+      await expect.poll(() => anime().backgrounds.find((b) => b.id === own)?.hidden).toBeUndefined();
+      await page.getByTestId('tab-library').click();
+      await page.locator(`[data-item-id="${itemId}"]`).getByTestId('item-hidden').uncheck();
+      await expect.poll(() => anime().items.find((i) => i.id === itemId)?.hidden).toBeUndefined();
+    });
   });
 });

@@ -185,6 +185,29 @@ describe('loadContent', () => {
     expect(content.backgrounds.some((b) => b.dollId === 'リアル')).toBe(false);
   });
 
+  it('「ゲームに出さない」にした服と背景（専用・共通）は、遊ぶ側に出さない', async () => {
+    const m: Manifest = structuredClone(manifest);
+    const hiddenItem = m.dolls[0].items[0].id;
+    m.dolls[0].items[0].hidden = true;
+    m.dolls[0].backgrounds[0].hidden = true;
+    m.backgrounds[0].hidden = true;
+    const content = await loadContent(BASE, okFetch(m));
+    expect(content.clothing.some((c) => c.id === hiddenItem)).toBe(false);
+    expect(content.clothing.length).toBeGreaterThan(0);
+    expect(content.backgrounds).toEqual([]);
+  });
+
+  it('服を全部「ゲームに出さない」にしたドールは、ほかに出せるドールがあれば出さない', async () => {
+    const m: Manifest = structuredClone(manifest);
+    const other = structuredClone(m.dolls[0]);
+    other.id = 'リアル';
+    other.name = 'リアル';
+    other.items = other.items.map((i) => ({ ...i, id: `リアル/${i.id}`, hidden: true as const }));
+    m.dolls.push(other);
+    const content = await loadContent(BASE, okFetch(m));
+    expect(content.dolls.map((d) => d.id)).toEqual(['アニメ']);
+  });
+
   it('全部のドールを非表示にしたときは、服のあるドールを出す（何も出せなくならない）', async () => {
     const m: Manifest = structuredClone(manifest);
     m.dolls[0].hidden = true;

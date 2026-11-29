@@ -415,12 +415,13 @@ export class StudioApi {
         return json(await this.store.addItem(doll.id, { category: item.category, name: item.name, ...layers, replaceId: item.id }));
       }
       case 'PATCH /api/items': {
-        const b = this.body<{ id: string; name?: string; category?: string; layer?: number | null; overlap?: boolean | null; set?: null | string | { name: string }; leaveSet?: string }>(req);
+        const b = this.body<{ id: string; name?: string; category?: string; layer?: number | null; overlap?: boolean | null; set?: null | string | { name: string }; leaveSet?: string; hidden?: boolean }>(req);
+        if (b.hidden !== undefined && typeof b.hidden !== 'boolean') throw new HttpError(400, 'hidden は true か false です');
         if (b.leaveSet !== undefined && typeof b.leaveSet !== 'string') throw new HttpError(400, 'leaveSet はセットの ID です');
         if (b.layer !== undefined && b.layer !== null && (typeof b.layer !== 'number' || !Number.isFinite(b.layer))) throw new HttpError(400, 'layer は数値です');
         const set = b.set === null || typeof b.set === 'string' ? b.set : b.set !== undefined && typeof b.set === 'object' && typeof b.set.name === 'string' ? { name: b.set.name } : undefined;
         if (b.set !== undefined && set === undefined) throw new HttpError(400, 'set の形が正しくありません');
-        return json(await this.store.updateItem(b.id, { name: b.name, category: b.category, layer: b.layer, overlap: b.overlap, ...(set !== undefined ? { set } : {}), ...(b.leaveSet !== undefined ? { leaveSet: b.leaveSet } : {}) }));
+        return json(await this.store.updateItem(b.id, { name: b.name, category: b.category, layer: b.layer, overlap: b.overlap, ...(set !== undefined ? { set } : {}), ...(b.leaveSet !== undefined ? { leaveSet: b.leaveSet } : {}), ...(b.hidden !== undefined ? { hidden: b.hidden } : {}) }));
       }
       case 'POST /api/items/order': {
         // カテゴリの中の服の並び（メニューでの順番）
@@ -492,6 +493,13 @@ export class StudioApi {
         const b = this.body<{ id: string; doll: string | null }>(req);
         if (b.doll !== null && typeof b.doll !== 'string') throw new HttpError(400, 'doll を指定してください');
         return json(await this.store.copyBackground(b.id, b.doll));
+      }
+      case 'PATCH /api/backgrounds': {
+        // 背景を、ゲームに出すかどうか
+        const b = this.body<{ id: string; hidden?: boolean }>(req);
+        if (typeof b.id !== 'string') throw new HttpError(400, 'id を指定してください');
+        if (b.hidden !== undefined && typeof b.hidden !== 'boolean') throw new HttpError(400, 'hidden は true か false です');
+        return json(await this.store.updateBackground(b.id, { hidden: b.hidden }));
       }
       case 'DELETE /api/backgrounds':
         await this.store.deleteBackground(this.param(req, 'id'));

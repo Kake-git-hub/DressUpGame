@@ -475,6 +475,24 @@ export function Backgrounds({ doll, manifest, onChanged }: Common & { manifest: 
     setBusy(false);
   };
   const list = [...doll.backgrounds.map((b) => ({ ...b, own: true })), ...manifest.backgrounds.map((b) => ({ ...b, own: false }))];
+  // 「ゲームに出さない」は、押したらすぐ変える（失敗したら戻す）
+  const [hiddenDraft, setHiddenDraft] = useState<Record<string, boolean>>({});
+  const isHidden = (b: { id: string; hidden?: true }) => hiddenDraft[b.id] ?? !!b.hidden;
+  const setHidden = (id: string, value: boolean) => {
+    setHiddenDraft((d) => ({ ...d, [id]: value }));
+    setError(null);
+    void api.updateBackground(id, { hidden: value }).then(
+      () => onChanged(),
+      (e) => {
+        setHiddenDraft((d) => {
+          const rest = { ...d };
+          delete rest[id];
+          return rest;
+        });
+        setError(message(e));
+      },
+    );
+  };
   // コピーする背景と、コピー先（ドールの ID。SHARED は全部のドール）
   const [picked, setPicked] = useState<string[]>([]);
   const others = manifest.dolls.filter((d) => d.id !== doll.id);
@@ -530,12 +548,15 @@ export function Backgrounds({ doll, manifest, onChanged }: Common & { manifest: 
       </div>
       <div className="thumbs" data-testid="bg-list">
         {list.map((b) => (
-          <figure key={b.id} data-testid="bg-item">
+          <figure key={b.id} data-testid="bg-item" className={isHidden(b) ? 'off' : undefined}>
             <label>
               <input type="checkbox" checked={picked.includes(b.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.id] : p.filter((x) => x !== b.id)))} data-testid="bg-pick" />
               <img src={contentUrl(b.thumb)} alt={b.name} loading="lazy" />
             </label>
             <figcaption>{b.name}{b.own ? '' : '（共通）'}</figcaption>
+            <label className="hide-toggle" title="入れると、ゲームの背景の一覧に出なくなります（スタジオには残ります。公開すると届きます）">
+              <input type="checkbox" disabled={busy} checked={isHidden(b)} onChange={(e) => setHidden(b.id, e.target.checked)} data-testid="bg-hidden" /> ゲームに出さない
+            </label>
             <button disabled={busy} onClick={() => confirm(`背景「${b.name}」を消しますか？`) && void guard(() => api.deleteBackground(b.id))}>消す</button>
           </figure>
         ))}
@@ -592,6 +613,23 @@ export function Library({ doll, onChanged }: Common) {
   const [placing, setPlacing] = useState<string | null>(null); // 位置と大きさを直している服
   const [dragged, setDragged] = useState<{ id: string; category: string } | null>(null); // 並べ替えでつかんでいる服
   const placingItem = doll.items.find((i) => i.id === placing) ?? null;
+  // 「ゲームに出さない」は、押したらすぐ変える（保存が終わって読み直すまで待たない。失敗したら戻す）
+  const [hiddenDraft, setHiddenDraft] = useState<Record<string, boolean>>({});
+  const isHidden = (item: { id: string; hidden?: true }) => hiddenDraft[item.id] ?? !!item.hidden;
+  const setHidden = (id: string, value: boolean) => {
+    setHiddenDraft((d) => ({ ...d, [id]: value }));
+    void api.updateItem({ id, hidden: value }).then(
+      () => onChanged(),
+      (e) => {
+        setHiddenDraft((d) => {
+          const rest = { ...d };
+          delete rest[id];
+          return rest;
+        });
+        setError(message(e));
+      },
+    );
+  };
   const guard = async (fn: () => Promise<unknown>) => {
     setError(null);
     try {
@@ -699,6 +737,7 @@ export function Library({ doll, onChanged }: Common) {
           })}
         </div>
       )}
+      <p className="hint">「ゲームに出さない」に入れた服は、薄く表示されます。ゲームのメニューには出ません（セットで着たときも着きません）。消さずに、あとで出し直せます。</p>
       <p className="hint">「重ね順」は大きいほど手前。メニューでの順番は「ならべかえ」で変えられます（カテゴリの中の服の順番は、ここでも絵をドラッグするか ◀ ▶ で変えられます）。「位置・大きさ」で、ゲームで最初に着せたときの位置と大きさを直せます。</p>
       {placingItem && <ItemPlacer doll={doll} item={placingItem} onClose={() => setPlacing(null)} onSaved={onChanged} />}
       {categories.map((c) => {
@@ -726,7 +765,7 @@ export function Library({ doll, onChanged }: Common) {
                   key={item.id}
                   data-testid="library-item"
                   data-item-id={item.id}
-                  className={[dragged?.id === item.id ? 'dragging' : '', focus === item.id ? 'flash' : ''].filter(Boolean).join(' ') || undefined}
+                  className={[dragged?.id === item.id ? 'dragging' : '', focus === item.id ? 'flash' : '', isHidden(item) ? 'off' : ''].filter(Boolean).join(' ') || undefined}
                   onDragOver={(e) => dragged?.category === c.id && e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
@@ -796,6 +835,9 @@ export function Library({ doll, onChanged }: Common) {
                       ))}
                     <option value={NEW_SET}>＋ 新しいセット</option>
                   </select>
+                  <label className="hide-toggle" title="入れると、ゲームのメニューに出なくなります（スタジオには残ります。公開すると届きます）">
+                    <input type="checkbox" checked={isHidden(item)} onChange={(e) => setHidden(item.id, e.target.checked)} data-testid="item-hidden" /> ゲームに出さない
+                  </label>
                   <button onClick={() => confirm(`「${item.name}」を消しますか？`) && void guard(() => api.deleteItem(item.id))}>消す</button>
                 </figure>
               ))}
