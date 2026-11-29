@@ -1,5 +1,6 @@
 /**
  * アルバム: ポーズで作った絵の一覧と、大きく見る画面（左右にスライドで次々に見る・ダウンロード・きょうゆう・けす）。子どもも使う画面なので、文は出さない。
+ * 「とうこう」（v0.55.0）: 大きい画面から、見ている写真を、このアプリの URL と一緒に X・Instagram へ（services/postPicture）。
  * 「しゅうごうしゃしん」（v0.54.0）: 一覧で写真を 2〜4 枚選んで（1 枚 = 1 人）、みんなが写った 1 枚を頼む（下の帯 = GroupOrder）。集合写真は、選べない。
  * 見るだけなら、つながっていなくてもよい（端末の控えから出す）。けすのは、サーバーが先。
  * スライドは pointer events（指もマウスも同じ）。縦のスクロールは、touch-action: pan-y でブラウザに任せる。
@@ -11,6 +12,9 @@ import type { MyItem } from '../cloud/backend';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
+import { shareUrl } from '../home/share';
+import { postToInstagram, postToX, stampPicture } from '../services/postPicture';
+import type { PostResult } from '../services/postPicture';
 import { canSharePicture, downloadPicture, savePicture, toPng } from '../services/savePicture';
 import { GROUP_MAX, GROUP_MIN } from '../cloud/wire';
 import { albumItems } from './albumView';
@@ -24,6 +28,9 @@ export interface AlbumProps {
   save?: (blob: Blob, fileName: string) => Promise<void>; // 「きょうゆう」（共有の窓）
   download?: (blob: Blob, fileName: string) => void | Promise<void>; // 「ダウンロード」（共有の窓を通さない）
   canShare?: boolean; // 共有の窓が使える端末か（無ければ、端末を見て決める）
+  // 投稿（X・Instagram）。無ければ、本物（postPicture）。appUrl = 一緒に載せる、このアプリの URL
+  post?: { x: (blob: Blob, fileName: string, url: string) => Promise<PostResult>; instagram: (blob: Blob, fileName: string, url: string) => Promise<PostResult>; stamp: (blob: Blob, url: string) => Promise<Blob> };
+  appUrl?: string;
   askAdult?: boolean; // 集合写真を頼む前に、保護者の確認を毎回出すか（App の ASK_ADULT）
   onOpenStudio?: () => void; // チケットを買う・ログイン（「つくる」へ）
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）
@@ -38,13 +45,22 @@ const TAP_PX = 8;
 const COMMIT_RATIO = 0.2;
 const FLICK_MS = 300;
 const FLICK_PX = 30;
+const REAL_POST = { x: postToX, instagram: postToInstagram, stamp: stampPicture };
+// 投稿のあとに出す、ひとこと（共有の窓を閉じたときは、何も出さない）
+const POST_HINT: Record<'x' | 'instagram', Record<PostResult, string>> = {
+  x: { shared: '', cancelled: '', opened: 'しゃしんを ダウンロードしました。X の がめんで、しゃしんを つけてね' },
+  instagram: { shared: 'ぶんと URL を コピーしました。キャプションに はりつけてね', cancelled: '', opened: 'しゃしんを ダウンロードして、ぶんと URL を コピーしました。Instagram で、しゃしんを えらんで、はりつけてね' },
+};
 
-export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, askAdult = false, onOpenStudio, art }: AlbumProps) {
+export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onOpenStudio, art }: AlbumProps) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [items, setItems] = useState<MyItem[] | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set()); // この回の一覧で NEW を付ける絵
   const [openId, setOpenId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  // 投稿: posting = X か Instagram かを選ぶ札を出している。postHint = 投稿のあとの、ひとこと
+  const [posting, setPosting] = useState(false);
+  const [postHint, setPostHint] = useState<string | null>(null);
   // 集合写真: picking = 写真を選んでいる間。picked = 選んだ写真の ID（選んだ順）
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
@@ -117,6 +133,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     setDx(0);
     setOpenId(null);
     setAsking(false);
+    setPosting(false);
+    setPostHint(null);
     setError(null);
   };
 
@@ -133,6 +151,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
         window.setTimeout(() => {
           setOpenId(target.id);
           setAsking(false); // たずねている間に動いても、べつの絵を消さない
+          setPosting(false);
+          setPostHint(null);
           setError(null);
           setInstant(true);
           setDx(0);
@@ -212,6 +232,25 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     setError(null);
     try {
       await run(await toPng(picture), `dressup-pose-${Date.now()}.png`);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  // 見ている写真を、下にアプリの名前と URL を入れて、X・Instagram へ（失敗したら、札のまま、文を出す）
+  const sendPost = async (item: MyItem, to: 'x' | 'instagram') => {
+    const picture = item.files[item.item.image.file];
+    if (!picture || busy) return;
+    setBusy(true);
+    setError(null);
+    setPostHint(null);
+    try {
+      const url = appUrl ?? shareUrl(window.location.origin, import.meta.env.BASE_URL);
+      const result = await post[to](await post.stamp(await toPng(picture), url), `dressup-pose-${Date.now()}.png`, url);
+      const hint = POST_HINT[to][result];
+      if (hint) setPostHint(hint);
+      else if (result === 'shared') setPosting(false);
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -343,10 +382,46 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                 きょうゆう
               </button>
             )}
+            <button type="button" disabled={busy} onClick={() => !settling.current && (setPostHint(null), setPosting(true))} data-testid="album-post">
+              とうこう
+            </button>
             <button type="button" disabled={busy} onClick={back} data-testid="album-back">
               もどる
             </button>
           </div>
+          {/* 投稿の札: X か Instagram かを選ぶ（絵の下に、アプリの名前と URL が入る） */}
+          {posting && (
+            <div className="album-confirm" data-testid="album-post-card">
+              <div className="album-confirm-card">
+                <div className="album-confirm-thumb">
+                  <BlobImage blob={open.files[open.item.thumb]} alt="" />
+                </div>
+                <div className="album-post-row">
+                  <button type="button" className="album-post-x" disabled={busy} onClick={() => void sendPost(open, 'x')} data-testid="album-post-x">
+                    X に とうこう
+                  </button>
+                  <button type="button" className="album-post-instagram" disabled={busy} onClick={() => void sendPost(open, 'instagram')} data-testid="album-post-instagram">
+                    <span aria-hidden="true">📸</span> Instagram に とうこう
+                  </button>
+                </div>
+                {postHint && (
+                  <p className="album-post-hint" data-testid="album-post-hint">
+                    {postHint}
+                  </p>
+                )}
+                {error && (
+                  <p className="album-error" data-testid="album-post-error">
+                    {error}
+                  </p>
+                )}
+                <div className="album-confirm-row">
+                  <button type="button" disabled={busy} onClick={() => (setPosting(false), setPostHint(null), setError(null))} data-testid="album-post-close">
+                    とじる
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           {/* クローゼットと同じ確かめ（絵を見せて、もう 1 回たずねる） */}
           {asking && (
             <div className="album-confirm" data-testid="album-confirm">

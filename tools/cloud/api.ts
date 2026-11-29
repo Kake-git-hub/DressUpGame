@@ -156,7 +156,10 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       // ポーズの絵（PNG の base64）。上限は写真と同じ
       const picture = d.picture === undefined || d.picture === null ? null : Buffer.from(str(d.picture, Math.ceil((PHOTO_MAX_BYTES * 4) / 3) + 4), 'base64');
       if (d.poseText !== undefined && (typeof d.poseText !== 'string' || d.poseText.length > 200)) throw refused();
-      const started = await startJob(deps, uid, { dollId: str(d.dollId), theme: typeof d.theme === 'string' ? d.theme : '', styleId: typeof d.styleId === 'string' ? d.styleId : '', target: target(d.target), photo, picture, ...(d.poseText !== undefined ? { poseText: d.poseText } : {}) });
+      const wanted = target(d.target);
+      // 集合写真は、ドールを選ばない（写真のドールを使う）。dollId は、空でもよい
+      const dollId = wanted.kind === 'group' ? (typeof d.dollId === 'string' && d.dollId.length <= 200 ? d.dollId : '') : str(d.dollId);
+      const started = await startJob(deps, uid, { dollId, theme: typeof d.theme === 'string' ? d.theme : '', styleId: typeof d.styleId === 'string' ? d.styleId : '', target: wanted, photo, picture, ...(d.poseText !== undefined ? { poseText: d.poseText } : {}) });
       return { ...started, user: await user() };
     }
     case 'job': {

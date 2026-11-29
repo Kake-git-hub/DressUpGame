@@ -11,6 +11,7 @@ import { createFakeBackend } from '../cloud/fakeBackend';
 import type { Library } from '../cloud/library';
 import { createSession } from '../cloud/session';
 import { GROUP_FILE } from '../cloud/wire';
+import type { PostResult } from '../services/postPicture';
 import HomeScreen from '../home/HomeScreen';
 
 // jsdom ではキャンバスが使えないので、toPng は渡された絵をそのまま返す
@@ -36,7 +37,7 @@ afterEach(() => {
 });
 
 // 配列を持つだけの Library の偽物・偽物の裏側のつなぎ役（newIds を markNew）で <Album> を出す
-function setup(items: MyItem[], newIds: string[] = [], extra: { canShare?: boolean; fake?: Parameters<typeof createFakeBackend>[0]; onOpenStudio?: () => void } = {}) {
+function setup(items: MyItem[], newIds: string[] = [], extra: { canShare?: boolean; fake?: Parameters<typeof createFakeBackend>[0]; onOpenStudio?: () => void; postResult?: { x?: PostResult | Error; instagram?: PostResult | Error } } = {}) {
   let list = [...items];
   const library: Library = {
     all: async () => [...list],
@@ -49,8 +50,19 @@ function setup(items: MyItem[], newIds: string[] = [], extra: { canShare?: boole
   const save = vi.fn<(blob: Blob, name: string) => Promise<void>>(async () => undefined);
   const download = vi.fn<(blob: Blob, name: string) => Promise<void>>(async () => undefined);
   const onLibraryChanged = vi.fn();
-  const { unmount } = render(<Album session={session} library={library} onClose={() => undefined} onLibraryChanged={onLibraryChanged} save={save} download={download} canShare={extra.canShare ?? false} onOpenStudio={extra.onOpenStudio} />);
-  return { session, backend, library, save, download, onLibraryChanged, unmount };
+  // 投稿の偽物: どこへ・どの絵・どの URL で呼ばれたかを覚える
+  const result = (to: 'x' | 'instagram') => async () => {
+    const r = extra.postResult?.[to] ?? 'shared';
+    if (r instanceof Error) throw r;
+    return r;
+  };
+  const post = {
+    x: vi.fn<(blob: Blob, name: string, url: string) => Promise<PostResult>>(result('x')),
+    instagram: vi.fn<(blob: Blob, name: string, url: string) => Promise<PostResult>>(result('instagram')),
+    stamp: vi.fn(async (picture: Blob, url: string) => new Blob([`stamped:${url}:`, picture], { type: 'image/png' })),
+  };
+  const { unmount } = render(<Album session={session} library={library} onClose={() => undefined} onLibraryChanged={onLibraryChanged} save={save} download={download} canShare={extra.canShare ?? false} onOpenStudio={extra.onOpenStudio} post={post} appUrl="https://example.test/app/" />);
+  return { session, backend, library, save, download, post, onLibraryChanged, unmount };
 }
 
 describe('アルバムの並び・ホームの印', () => {
@@ -462,6 +474,61 @@ describe('アルバム: 集合写真', () => {
     expect(tile('my:g').getAttribute('data-group')).toBe('true');
     fireEvent.click(tile('my:g'));
     expect(screen.getByTestId('album-big-image').getAttribute('data-item')).toBe('my:g');
+  });
+});
+
+// ここから: v0.55.0 の投稿（X・Instagram）
+describe('アルバム: とうこう', () => {
+  const openCard = async () => {
+    fireEvent.click((await screen.findAllByTestId('album-item'))[0]);
+    fireEvent.click(screen.getByTestId('album-post'));
+  };
+  it('大きい画面の「とうこう」→ 札（絵・X・Instagram・とじる）。X: 見ている絵に、アプリの名前と URL を入れて、URL と一緒に渡す。渡せたら、札は閉じる', async () => {
+    const { post } = setup(three());
+    await openCard();
+    expect(screen.getByTestId('album-post-card').querySelector('.album-confirm-thumb')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('album-post-x'));
+    await waitFor(() => expect(post.x).toHaveBeenCalledTimes(1));
+    const [sent, name, url] = post.x.mock.calls[0];
+    // 帯を入れる所には、見ている絵（my:c）と URL。投稿には、帯を入れたあとの絵
+    expect([post.stamp.mock.calls[0][0], post.stamp.mock.calls[0][1], url]).toEqual([three()[2].files.image, 'https://example.test/app/', 'https://example.test/app/']);
+    expect(sent).toBe(await post.stamp.mock.results[0].value);
+    expect(name).toMatch(/^dressup-pose-\d+\.png$/);
+    await waitFor(() => expect(screen.queryByTestId('album-post-card')).toBeNull());
+    expect(post.instagram).not.toHaveBeenCalled();
+  });
+  it('X: PC（絵をダウンロードして、投稿の画面を開いた）なら、札のまま「しゃしんを つけてね」', async () => {
+    setup(three(), [], { postResult: { x: 'opened' } });
+    await openCard();
+    fireEvent.click(screen.getByTestId('album-post-x'));
+    await waitFor(() => expect(screen.getByTestId('album-post-hint').textContent).toContain('しゃしんを つけてね'));
+    fireEvent.click(screen.getByTestId('album-post-close'));
+    expect(screen.queryByTestId('album-post-card')).toBeNull();
+  });
+  it('Instagram: 渡したあと、「コピーしました。キャプションに はりつけてね」と出す', async () => {
+    const { post } = setup(three());
+    await openCard();
+    fireEvent.click(screen.getByTestId('album-post-instagram'));
+    await waitFor(() => expect(screen.getByTestId('album-post-hint').textContent).toContain('キャプションに はりつけてね'));
+    expect([post.instagram.mock.calls.length, post.instagram.mock.calls[0][2], post.x.mock.calls.length]).toEqual([1, 'https://example.test/app/', 0]);
+  });
+  it('共有の窓を閉じただけなら、札のまま、何も出さない。失敗したら「うまくいきませんでした」', async () => {
+    const { unmount } = setup(three(), [], { postResult: { x: 'cancelled', instagram: new Error('boom') } });
+    await openCard();
+    fireEvent.click(screen.getByTestId('album-post-x'));
+    await waitFor(() => expect(screen.getByTestId('album-post-x').hasAttribute('disabled')).toBe(false));
+    expect([screen.queryByTestId('album-post-hint'), screen.getByTestId('album-post-card') !== null]).toEqual([null, true]);
+    fireEvent.click(screen.getByTestId('album-post-instagram'));
+    await waitFor(() => expect(screen.getByTestId('album-post-error').textContent).toBe('うまくいきませんでした'));
+    unmount();
+  });
+  it('札を出したまま、次の絵へ動くと、札は閉じる（べつの絵を投稿しない）', async () => {
+    widen();
+    setup(three());
+    await openCard();
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await waitFor(() => expect(shown()).toBe('my:b'));
+    expect(screen.queryByTestId('album-post-card')).toBeNull();
   });
 });
 

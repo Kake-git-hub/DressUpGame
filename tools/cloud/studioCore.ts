@@ -398,9 +398,11 @@ async function startGroupJob(
 
 // 集合写真のもとの絵: 選ばれた写真を読んで、AI に渡す形（白の上に重ねた、長い辺 1024 以下の PNG）にする。1 枚でも無ければ、作れない
 async function groupPictures(deps: CoreDeps, uid: string, itemIds: string[]): Promise<Buffer[]> {
+  // 頼んだあとに、アカウントへ移した（匿名だった）利用者の写真は、移った先にある
+  const movedTo = (await deps.store.getUser(uid).catch(() => null))?.movedTo;
   const pictures: Buffer[] = [];
   for (const id of itemIds) {
-    const item = await deps.store.getItem(uid, id);
+    const item = (await deps.store.getItem(uid, id)) ?? (movedTo ? await deps.store.getItem(movedTo, id) : null);
     const path = item && isPose(item) && !isGroup(item) ? item.paths[item.item.image.file] : undefined;
     const data = path ? await deps.files.get(path) : null;
     if (!data) throw new Error('えらんだ しゃしんが 見つかりません');

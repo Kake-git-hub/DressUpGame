@@ -385,3 +385,35 @@
     font-size: 17px;
   }
 }
+
+/* ── 投稿（v0.55.0）: X か Instagram かを選ぶ札 ── */
+.album-post-row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+.album-post-row button {
+  min-height: 52px;
+  padding: 8px 16px;
+  font-size: 18px;
+  font-weight: bold;
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.album-post-row button:disabled {
+  opacity: 0.5;
+}
+.album-post-x {
+  background: #14171a;
+}
+.album-post-instagram {
+  background: linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%);
+}
+.album-post-hint {
+  font-size: 15px;
+  color: #4a4050;
+}

@@ -194,13 +194,19 @@ describe('集合写真を始める（startJob）', () => {
     const call = (target: unknown) => handleCall(deps, 'u1', { op: 'startJob', dollId: dollId, theme: '', styleId: '', target });
     expect(code(await call({ kind: 'group', itemIds: 'x' }).catch((e) => e))).toBe('refused');
     expect(code(await call({ kind: 'group', itemIds: Array.from({ length: 21 }, (_, i) => `my:${i}`) }).catch((e) => e))).toBe('refused');
-    expect(await call({ kind: 'group', itemIds: ids })).toMatchObject({ cost: 1 });
+    // アプリは、dollId を空で送る（集合写真は、ドールを選ばない）
+    expect(await handleCall(deps, 'u1', { op: 'startJob', dollId: '', theme: '', styleId: '', target: { kind: 'group', itemIds: ids } })).toMatchObject({ cost: 1 });
   });
 });
 
 describe('集合写真を作る（runJob）', () => {
   it('できた絵は、__pose の品目で、絵の名前が集合写真の印（横長のまま 1024 の WebP と 256 のサムネイル）。AI には、選んだ写真を順番どおり・横長で頼む。点検には、もとの絵たちと、できた絵', async () => {
     const ids = await ready('u1', 3, 1);
+    // 見分けられるように、写真ごとに幅を変える（100・200・300）
+    for (const [i, id] of ids.entries()) {
+      const item = (await store.getItem('u1', id))!;
+      await files.put(item.paths[item.item.image.file], await sharp(await png(100 * (i + 1), 80)).webp().toBuffer(), 'image/webp');
+    }
     const { jobId } = await startJob(deps, 'u1', group([ids[2], ids[0], ids[1]]));
     expect(await runJob(deps, 'u1', jobId)).toBe('done');
     const item = (await store.getItem('u1', (await store.getJob('u1', jobId))!.candidates[0].itemId!))!;
@@ -212,6 +218,8 @@ describe('集合写真を作る（runJob）', () => {
     expect(imagePrompts).toEqual([groupPrompt(3)]);
     expect(imageAspects).toEqual([GROUP_ASPECT]);
     expect(imageInputs[0]).toHaveLength(3);
+    // 選んだ順（3 枚め → 1 枚め → 2 枚め）で渡る: 写真ごとに幅を変えてある
+    expect(await Promise.all(imageInputs[0].map(async (input) => (await sharp(input).metadata()).width))).toEqual([300, 100, 200]);
     for (const input of imageInputs[0]) expect((await sharp(input).metadata()).format).toBe('png');
     const inspect = textInputs[0] as { images: Buffer[]; schema: unknown; prompt: string };
     expect([inspect.images.length, inspect.schema, inspect.images.slice(0, 3)]).toEqual([4, GROUP_INSPECT_SCHEMA, imageInputs[0]]);
@@ -245,6 +253,19 @@ describe('集合写真を作る（runJob）', () => {
   it('内容の決まりで 2 回断られたら、できなかった（点検は呼ばない）', () => failsWith(() => { blockImages = 2; }, { image: 2, text: 0 }));
   it('その日の上限に達していたら、絵を作らない', () => failsWith(() => { deps.limits.perDay = 0; }, { image: 0 }));
   it('頼んだあとに、選んだ写真が消されていたら、できなかった（AI を呼ばない・払い戻し）', () => failsWith(async (ids) => { await deleteItem(deps, 'u1', ids[1]); }, { image: 0, text: 0 }));
+  it('頼んだあとに、アカウントへ移した（匿名だった）利用者の写真は、移った先から読んで、作れる', async () => {
+    const ids = await ready('u1', 2, 1);
+    const { jobId } = await startJob(deps, 'u1', group(ids));
+    await signIn(deps, 'g1');
+    // 写真だけ、移った先へ（仕事は、もとの利用者に残る）
+    for (const id of ids) {
+      await store.putItem('g1', (await store.getItem('u1', id))!);
+      await store.deleteItem('u1', id);
+    }
+    await store.markUser('u1', { movedTo: 'g1' });
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    expect((await store.getJob('u1', jobId))!.candidates[0].status).toBe('kept');
+  });
   it('集合写真は、交換に出せない', async () => {
     const ids = await ready('u1', 2, 1);
     const { jobId } = await startJob(deps, 'u1', group(ids));
