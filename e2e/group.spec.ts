@@ -167,13 +167,14 @@ test('スマホの縦（390×844）でも、下の帯とボタンが画面の幅
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
 });
 
-test('ポーズを知らないサーバー（版 13）: 札を出さず、帯の「つくる」で、すぐ頼む', async ({ page }) => {
+test('ポーズを知らないサーバー（版 13）でも、おまかせ・じゆうに の札は出る。頼みには付けない', async ({ page }) => {
   await toAlbum(page, 2, { tickets: 4, noGroupStyle: true });
   await page.getByTestId('album-group').click();
   await page.getByTestId('album-item').nth(0).click();
   await page.getByTestId('album-item').nth(1).click();
   await page.getByTestId('album-group-make').click();
-  await expect(page.getByTestId('album-group-style')).toHaveCount(0);
+  await expect(page.getByTestId('album-group-pose')).toHaveCount(2);
+  await page.getByTestId('album-group-style-make').click();
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
   expect((await fakeState(page))!.jobs[0].group).toEqual({ itemIds: expect.any(Array) });
 });

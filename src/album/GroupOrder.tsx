@@ -1,8 +1,8 @@
 /**
  * 集合写真を頼む帯（アルバムで、写真を選んでいる間、下に出る）: 選んだ写真（1 枚 = 1 人、2〜4 枚）を、AI が 1 枚の集合写真に描く。
- * ポーズ（v0.58.0。サーバーの版が GROUP_STYLE_API 以上のとき）: 帯の「つくる」で、写真と同じ「おまかせ」「じゆうに」の札が開き、札の「つくる」で頼む。
+ * ポーズ（v0.58.0）: 帯の「つくる」で、写真と同じ「おまかせ」「じゆうに」の札が開き、札の「つくる」で頼む。
  *   じゆうに は、文でポーズも場所も書ける（サーバーが、文に場所があれば、その場所で描く）。
- *   はじめは「なかよく」「1まいめの ばしょ」（いままでの集合写真と同じ）。古いサーバーでは札を出さず、帯の「つくる」で、すぐ頼む。
+ *   札は、いつも出す（v0.58.1）。サーバーが GROUP_STYLE_API より古いと、選んだものは送らない（いままでどおりの集合写真）。
  * チケットは 1 枚で 1 枚の絵。頼んだあとは、ポーズと同じ注文の演出（OrderShow を、写真屋さんの語と絵で）→ チケットを切る → OK で、選ぶのを終える。
  * 閉じても、サーバーが最後まで作る（できた絵は、ポーズと同じ知らせで届き、アルバムに入る）。説明の文は置かない。
  */
@@ -77,12 +77,12 @@ export function GroupOrder({ session, picked, askAdult, onOpenStudio, onCancel, 
     if (ordering.current) return;
     ordering.current = true;
     const itemIds = [...picked];
-    // ポーズは、選べるサーバーのときだけ付ける
+    // ポーズは、選べるサーバーのときだけ付ける（載せ直す前のサーバーには付けない。札は出すが、いままでどおりの集合写真になる）
     const style = canStyle ? { pose, ...(pose === 'custom' ? { poseText: said } : {}) } : {};
     setChoosing(false);
     setLines([
       `しゅうごうしゃしん（${itemIds.length}にん）`,
-      ...(canStyle ? [pose === 'custom' ? said : GROUP_POSE_NAMES[pose]] : []),
+      pose === 'custom' ? said : GROUP_POSE_NAMES[pose],
     ]);
     setPhase({ kind: 'ordering' });
     const started = Date.now();
@@ -108,8 +108,9 @@ export function GroupOrder({ session, picked, askAdult, onOpenStudio, onCancel, 
   // 帯の「つくる」: 選べるサーバーなら札を開く。札の「つくる」（または古いサーバーの帯の「つくる」）で頼む
   const make = () => {
     if (!canMake) return;
-    if (canStyle && !choosing) return setChoosing(true);
-    if (canStyle && !styleReady) return;
+    // おまかせ・じゆうに の札は、いつも出す（v0.58.1。サーバーの版によらない）
+    if (!choosing) return setChoosing(true);
+    if (!styleReady) return;
     if (askAdult) setGate(true);
     else void order();
   };

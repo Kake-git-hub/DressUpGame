@@ -498,7 +498,7 @@ describe('アルバム: 集合写真', () => {
     expect(screen.getAllByTestId('album-group-pose').find((b) => b.dataset.pose === 'custom')!.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('ポーズを知らないサーバー（版 13）: 札を出さず、帯の「つくる」で、すぐ頼む（いままでの形）', async () => {
+  it('ポーズを知らないサーバー（版 13）でも、おまかせ・じゆうに の札は出る。頼みには、選んだものを付けない（いままでの形）', async () => {
     const { backend } = setup(five(), [], { fake: { tickets: 2, noGroupStyle: true } });
     const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
     fireEvent.click(await screen.findByTestId('album-group'));
@@ -506,7 +506,8 @@ describe('アルバム: 集合写真', () => {
     fireEvent.click(tile('my:p4'));
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByTestId('album-group-make'));
-    expect(screen.queryByTestId('album-group-style')).toBeNull();
+    expect(screen.getAllByTestId('album-group-pose').map((b) => b.dataset.pose)).toEqual(['random', 'custom']);
+    fireEvent.click(screen.getByTestId('album-group-style-make'));
     await waitFor(() => expect(screen.getByTestId('order-show').getAttribute('data-phase')).toBe('ticket'), { timeout: 4000 });
     expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:p2', 'my:p4'] });
   });
