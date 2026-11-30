@@ -408,6 +408,7 @@ export function groupStyle(target: { pose?: string; poseText?: string; theme?: s
 export function groupStyleLines(group: NonNullable<JobDoc['group']>): GroupStyle {
   const { pose, theme } = group;
   return {
+    ...(pose?.id === 'custom' ? { free: true } : {}),
     ...(pose ? { pose: pose.id === 'custom' ? customGroupPose(pose.text ?? '') : pose.id === 'random' ? groupOmakaseLine(pose.variant ?? 0) : GROUP_POSE_PROMPTS[pose.id] } : {}),
     ...(theme && theme.id !== 'first' ? { scene: theme.id === 'custom' ? customGroupTheme(theme.text ?? '') : GROUP_THEME_PROMPTS[theme.id] } : {}),
   };

@@ -398,6 +398,15 @@ describe('集合写真のポーズ・テーマ（v0.58.0）', () => {
     expect(p).toContain('«てを つなぐ»');
     expect(p).toContain('«ハロウィン»');
   });
+  it('じゆうに（アプリの集合写真の札）: 1 つの文で、ポーズも場所も。文に場所があればそこで描き、無ければ 1 枚めの背景の決まり', () => {
+    const lines = groupStyleLines({ itemIds: [], ...style({ pose: 'custom', poseText: 'うみで ジャンプ' }) });
+    expect(lines.free).toBe(true);
+    const p = groupPrompt(2, null, lines);
+    expect(p).toContain('«うみで ジャンプ»');
+    expect(p).toContain('the place, event, season or mood of the scene');
+    expect(p).toContain('if the quoted user text above mentions a place');
+    expect(p).toContain('look ONLY at picture 1'); // 場所が無いときの決まり
+  });
   it('おまかせ: 動きのある集合ポーズ（指先だけのしぐさは無い）から、くじの番号で覚える。最近の番号・直近 2 回と同じ組は引かない', () => {
     expect(style({ pose: 'random' })).toEqual({ pose: { id: 'random', variant: GROUP_OMAKASE.length - 1 } });
     expect(groupStyle({ pose: 'random' } as never, () => 0, [0, 2])).toEqual({ pose: { id: 'random', variant: 4 } }); // ジャンプ・はしる の組を避ける

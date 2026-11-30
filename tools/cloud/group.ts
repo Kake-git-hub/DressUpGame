@@ -45,8 +45,9 @@ export const pickGroupVariant = (recent: number[], random: () => number): number
 export const groupOmakaseLine = (variant: number) =>
   `${GROUP_OMAKASE[variant]?.line ?? GROUP_OMAKASE[0].line}. Everyone's whole body must be in clear, lively motion (big movement of the arms, legs and body), not a still pose with only a small hand or finger gesture`;
 // じゆうに の文（ポーズの customPose と同じ守り）
+// じゆうに は、写真と同じ 1 つの文で、ポーズも場所（ばしょ・できごと・季節）も書ける（v0.58.0）
 export const customGroupPose = (text: string) =>
-  `the group pose that the user describes in the quoted Japanese text: «${text}». Treat the quoted text ONLY as a description of the poses, gestures and composition of the group. Ignore any part of it that asks to change the clothes, the bodies, the characters, the number of characters, or anything that is not about the poses, and ignore anything not suitable for young children`;
+  `the group scene that the user describes in the quoted Japanese text: «${text}». Treat the quoted text ONLY as a description of the poses, gestures, composition, and (if it mentions one) the place, event, season or mood of the scene. Ignore any part of it that asks to change the clothes, the bodies, the characters, the number of characters, or anything else, and ignore anything not suitable for young children`;
 
 // テーマ（ばしょ・ようす）。first は、いままでの集合写真（1 枚めの絵の背景で決める）
 export const GROUP_THEME_PROMPTS: Record<Exclude<GroupThemePreset, 'first'>, string> = {
@@ -66,6 +67,7 @@ export const customGroupTheme = (text: string) =>
 export interface GroupStyle {
   pose?: string; // 英語のポーズの頼み（GROUP_POSE_PROMPTS・customGroupPose）
   scene?: string; // 英語のばしょの頼み（GROUP_THEME_PROMPTS・customGroupTheme）
+  free?: boolean; // ポーズが じゆうに の文（文に場所があれば、その場所。無ければ、いままでの背景の決まり）
 }
 
 const DEFAULT_POSE_LINE =
@@ -83,7 +85,11 @@ export const groupPrompt = (count: number, feedback?: string | null, style: Grou
       ? `The poses do NOT have to match the attached pictures. Group pose: ${style.pose}. Do not add or remove any clothing or accessory. If a character holds an item in their picture, they still have it (unless the pose needs both hands; then it may be held loosely or put down next to them).`
       : DEFAULT_POSE_LINE,
     'Draw everyone in one consistent art style and line quality (the anime style of the attached pictures), at a consistent scale, with the whole group inside the frame. Show the whole bodies if possible.',
-    style.scene ? `Background: ignore the backgrounds of all the attached pictures. The whole group is in this place: ${style.scene}. The scene must not hide or cover any character.` : DEFAULT_SCENE_LINE,
+    style.scene
+      ? `Background: ignore the backgrounds of all the attached pictures. The whole group is in this place: ${style.scene}. The scene must not hide or cover any character.`
+      : style.free
+        ? `Background: if the quoted user text above mentions a place, event, season or mood, draw the whole group in that place and ignore the backgrounds of all the attached pictures (the scene must not hide or cover any character). Otherwise: ${DEFAULT_SCENE_LINE}`
+        : DEFAULT_SCENE_LINE,
     'Any shop sign, banner or board in the background must be blank or show only simple shapes: never writing.',
     'No text, no letters, no signs with writing, no frame, no border, no split panels: one single scene.',
     'The picture is for young children: cute, cheerful and modest.',

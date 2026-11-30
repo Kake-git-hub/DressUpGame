@@ -447,10 +447,13 @@
   color: #e8862a;
 }
 .album-style-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  gap: 8px;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
   width: 100%;
+}
+.album-style-tile {
+  width: 104px;
 }
 .album-style-tile {
   display: flex;

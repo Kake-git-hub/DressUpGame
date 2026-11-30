@@ -434,16 +434,16 @@ describe('アルバム: 集合写真', () => {
     fireEvent.click(tile('my:p2'));
     fireEvent.click(tile('my:p4'));
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
-    fireEvent.click(screen.getByTestId('album-group-make')); // ポーズ・テーマの札が開く（はじめは、いままでと同じ「なかよく」「1まいめの ばしょ」）
-    expect(screen.getAllByTestId('album-group-pose').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.pose)).toEqual(['friends']);
-    expect(screen.getAllByTestId('album-group-theme').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.theme)).toEqual(['first']);
+    fireEvent.click(screen.getByTestId('album-group-make')); // ポーズの札が開く（写真と同じ おまかせ・じゆうに。はじめは おまかせ。テーマは無い）
+    expect(screen.getAllByTestId('album-group-pose').map((b) => `${b.dataset.pose}:${b.getAttribute('aria-pressed')}`)).toEqual(['random:true', 'custom:false']);
+    expect(screen.queryAllByTestId('album-group-theme')).toEqual([]);
     fireEvent.click(screen.getByTestId('album-group-style-make'));
     fireEvent.click(screen.getByTestId('album-group-make')); // 2 回押しても、注文は 1 回
     expect(screen.getByTestId('order-show').getAttribute('data-phase')).toBe('ordering');
     expect(screen.getByTestId('order-slip').textContent).toContain('しゅうごうしゃしん（2にん）');
     expect(screen.getByTestId('order-show').textContent).toContain('しゃしんやさん');
     await waitFor(() => expect(screen.getByTestId('order-show').getAttribute('data-phase')).toBe('ticket'), { timeout: 4000 });
-    expect(start.mock.calls).toEqual([[{ dollId: '', theme: '', styleId: '', target: { kind: 'group', itemIds: ['my:p2', 'my:p4'], pose: 'friends', theme: 'first' } }]]);
+    expect(start.mock.calls).toEqual([[{ dollId: '', theme: '', styleId: '', target: { kind: 'group', itemIds: ['my:p2', 'my:p4'], pose: 'random' } }]]);
     fireEvent.click(screen.getByTestId('order-ok'));
     expect([screen.queryByTestId('order-show'), screen.queryByTestId('album-group-bar')]).toEqual([null, null]);
   });
@@ -463,7 +463,7 @@ describe('アルバム: 集合写真', () => {
     expect([screen.queryByTestId('order-show'), screen.getByTestId('album-group-count').textContent]).toEqual([null, '👥 2 / 4']);
   });
 
-  it('ポーズ・テーマ（v0.58.0）: タイルで選ぶ。じゆうには、文を書くまで頼めない。伝票に、えらんだポーズとテーマ', async () => {
+  it('じゆうに（v0.58.0）: 写真と同じく、文で頼む（ポーズも場所も 1 つの文）。文を書くまで頼めない。伝票に、その文', async () => {
     const { backend } = setup(five(), [], { fake: { tickets: 2 } });
     const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
     fireEvent.click(await screen.findByTestId('album-group'));
@@ -473,35 +473,32 @@ describe('アルバム: 集合写真', () => {
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByTestId('album-group-make'));
     const poseTile = (id: string) => screen.getAllByTestId('album-group-pose').find((b) => b.dataset.pose === id)!;
-    const themeTile = (id: string) => screen.getAllByTestId('album-group-theme').find((b) => b.dataset.theme === id)!;
     fireEvent.click(poseTile('custom'));
-    fireEvent.click(themeTile('beach'));
     expect(screen.getByTestId('album-group-style-make').hasAttribute('disabled')).toBe(true); // じゆうに の文が、まだ無い
-    fireEvent.change(screen.getByTestId('album-group-pose-text'), { target: { value: '  てを つないで まるく  ' } });
+    fireEvent.change(screen.getByTestId('album-group-pose-text'), { target: { value: '  うみで てを つないで まるく  ' } });
     expect(screen.getByTestId('album-group-style-make').hasAttribute('disabled')).toBe(false);
     fireEvent.click(screen.getByTestId('album-group-style-make'));
     expect(screen.queryByTestId('album-group-style')).toBeNull();
-    expect(screen.getByTestId('order-slip').textContent).toContain('てを つないで まるく');
-    expect(screen.getByTestId('order-slip').textContent).toContain('うみ');
+    expect(screen.getByTestId('order-slip').textContent).toContain('うみで てを つないで まるく');
     await waitFor(() => expect(screen.getByTestId('order-show').getAttribute('data-phase')).toBe('ticket'), { timeout: 4000 });
-    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:p1', 'my:p3', 'my:p2'], pose: 'custom', poseText: 'てを つないで まるく', theme: 'beach' });
+    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:p1', 'my:p3', 'my:p2'], pose: 'custom', poseText: 'うみで てを つないで まるく' });
   });
 
-  it('ポーズ・テーマの札は「もどる」で閉じる。選んだものは残る', async () => {
+  it('ポーズの札は「もどる」で閉じる。選んだものは残る', async () => {
     setup(five(), [], { fake: { tickets: 2 } });
     fireEvent.click(await screen.findByTestId('album-group'));
     fireEvent.click(tile('my:p1'));
     fireEvent.click(tile('my:p2'));
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByTestId('album-group-make'));
-    fireEvent.click(screen.getAllByTestId('album-group-pose').find((b) => b.dataset.pose === 'jump')!);
+    fireEvent.click(screen.getAllByTestId('album-group-pose').find((b) => b.dataset.pose === 'custom')!);
     fireEvent.click(screen.getByTestId('album-group-style-back'));
     expect(screen.queryByTestId('album-group-style')).toBeNull();
     fireEvent.click(screen.getByTestId('album-group-make'));
-    expect(screen.getAllByTestId('album-group-pose').find((b) => b.dataset.pose === 'jump')!.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByTestId('album-group-pose').find((b) => b.dataset.pose === 'custom')!.getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('ポーズ・テーマを知らないサーバー（版 13）: 札を出さず、帯の「つくる」で、すぐ頼む（いままでの形）', async () => {
+  it('ポーズを知らないサーバー（版 13）: 札を出さず、帯の「つくる」で、すぐ頼む（いままでの形）', async () => {
     const { backend } = setup(five(), [], { fake: { tickets: 2, noGroupStyle: true } });
     const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
     fireEvent.click(await screen.findByTestId('album-group'));

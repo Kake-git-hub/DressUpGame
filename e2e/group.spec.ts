@@ -55,13 +55,14 @@ test('アルバム → しゅうごうしゃしん → 2 枚選ぶ → 頼む �
   await expect(page.getByTestId('album-big')).toHaveCount(0); // 選んでいる間は、大きく開かない
   await shot(page, 'b-picking');
   await page.getByTestId('album-group-make').click();
-  // ポーズ・テーマの札（v0.58.0）: はじめは「なかよく」「1まいめの ばしょ」。ジャンプ・うみ を選ぶ
+  // ポーズの札（v0.58.0）: 写真と同じ おまかせ・じゆうに（はじめは おまかせ）。じゆうに で、文を書く
   const style = page.getByTestId('album-group-style');
   await expect(style).toBeVisible();
-  await expect(style.locator('[data-testid="album-group-pose"][aria-pressed="true"]')).toHaveAttribute('data-pose', 'friends');
-  await expect(style.locator('[data-testid="album-group-theme"][aria-pressed="true"]')).toHaveAttribute('data-theme', 'first');
-  await style.locator('[data-pose="jump"]').click();
-  await style.locator('[data-theme="beach"]').click();
+  await expect(style.locator('[data-testid="album-group-pose"][aria-pressed="true"]')).toHaveAttribute('data-pose', 'random');
+  await expect(style.getByTestId('album-group-theme')).toHaveCount(0);
+  await style.locator('[data-pose="custom"]').click();
+  await expect(page.getByTestId('album-group-style-make')).toBeDisabled();
+  await page.getByTestId('album-group-pose-text').fill('うみで みんなで ジャンプ');
   await shot(page, 'b2-style');
   await page.getByTestId('album-group-style-make').click();
   await expect(page.getByTestId('adult-gate')).toHaveCount(0);
@@ -69,8 +70,7 @@ test('アルバム → しゅうごうしゃしん → 2 枚選ぶ → 頼む �
   await expect(show).toHaveAttribute('data-phase', 'ordering');
   await expect(show.locator('.order-shop-name')).toHaveText('📷 しゃしんやさん');
   await expect(page.getByTestId('order-slip')).toContainText('しゅうごうしゃしん（2にん）');
-  await expect(page.getByTestId('order-slip')).toContainText('みんなで ジャンプ');
-  await expect(page.getByTestId('order-slip')).toContainText('うみ');
+  await expect(page.getByTestId('order-slip')).toContainText('うみで みんなで ジャンプ');
   await shot(page, 'c-ordering');
   await expect(show).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
   await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかいました（のこり 1 まい）');
@@ -88,7 +88,7 @@ test('アルバム → しゅうごうしゃしん → 2 枚選ぶ → 頼む �
   await expect(page.getByTestId('reveal-try')).toHaveCount(0);
   await shot(page, 'e-reveal');
   const state = (await fakeState(page))!;
-  expect([state.user.tickets, state.jobs[0].group]).toEqual([1, { itemIds: [ids[2], ids[0]], pose: 'jump', theme: 'beach' }]); // 選んだ順
+  expect([state.user.tickets, state.jobs[0].group]).toEqual([1, { itemIds: [ids[2], ids[0]], pose: 'custom', poseText: 'うみで みんなで ジャンプ' }]); // 選んだ順
   await expect(page.getByTestId('making-tile')).toHaveCount(0);
   await page.getByTestId('reveal-album').click();
   await expect(items).toHaveCount(4);
@@ -158,7 +158,7 @@ test('スマホの縦（390×844）でも、下の帯とボタンが画面の幅
     expect(box.y + box.height).toBeLessThanOrEqual(844);
   }
   await page.getByTestId('album-group-make').click();
-  // ポーズ・テーマの札も、画面の幅に収まる（はみ出す分は、札の中でスクロール）
+  // ポーズの札も、画面の幅に収まる（はみ出す分は、札の中でスクロール）
   const card = (await page.locator('.album-style-card').boundingBox())!;
   expect([card.x >= 0, card.x + card.width <= 390, card.y >= 0, card.y + card.height <= 844]).toEqual([true, true, true, true]);
   await shot(page, 'j-phone-style');
@@ -167,7 +167,7 @@ test('スマホの縦（390×844）でも、下の帯とボタンが画面の幅
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
 });
 
-test('ポーズ・テーマを知らないサーバー（版 13）: 札を出さず、帯の「つくる」で、すぐ頼む', async ({ page }) => {
+test('ポーズを知らないサーバー（版 13）: 札を出さず、帯の「つくる」で、すぐ頼む', async ({ page }) => {
   await toAlbum(page, 2, { tickets: 4, noGroupStyle: true });
   await page.getByTestId('album-group').click();
   await page.getByTestId('album-item').nth(0).click();
