@@ -1,0 +1,77 @@
+/* 作りかけの品目の「進み具合の円」（v0.58.0） */
+.making-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background: repeating-linear-gradient(135deg, #fff8f0 0 10px, #fff1e2 10px 20px);
+  border: 2px dashed #ffc988;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+.making-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 70%;
+  max-width: 96px;
+  aspect-ratio: 1;
+}
+.making-ring svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.making-ring-track {
+  fill: none;
+  stroke: #ffe2c2;
+  stroke-width: 4;
+}
+.making-ring-bar {
+  fill: none;
+  stroke: #ff8a1f;
+  stroke-width: 4;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.5s linear;
+}
+.making-ring[data-status='waiting'] svg {
+  animation: making-spin 1.6s linear infinite;
+}
+/* カテゴリのボタンに付ける、小さな円（このカテゴリに、作りかけがある） */
+.making-badge {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 26px;
+  height: 26px;
+  padding: 2px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #ffc988;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+.making-badge .making-ring {
+  width: 100%;
+  max-width: none;
+}
+.making-badge .making-ring-track,
+.making-badge .making-ring-bar {
+  stroke-width: 7;
+}
+@keyframes making-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .making-ring[data-status='waiting'] svg {
+    animation: none;
+  }
+  .making-ring-bar {
+    transition: none;
+  }
+}

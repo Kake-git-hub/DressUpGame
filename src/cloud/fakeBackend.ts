@@ -14,8 +14,8 @@ import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
-import { ALBUM_FULL, ALBUM_MAX, ASIS_NAME, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
-import type { PoseId, StatsKind, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
+import { ALBUM_FULL, ALBUM_MAX, ASIS_NAME, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import type { GroupPoseId, GroupThemeId, PoseId, StatsKind, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -36,6 +36,7 @@ export interface FakeOptions {
   noBackground?: boolean; // 背景を作れない、古い版のサーバーのときの動き（「はいけい」を出さない。作ろうとすると old-server）
   noAsIs?: boolean; // 「そのまま」をアルバムに入れられない、古い版のサーバーのときの動き（old-server。アプリは、端末に保存する）
   noGroup?: boolean; // 集合写真を作れない、古い版のサーバーのときの動き（作ろうとすると old-server）
+  noGroupStyle?: boolean; // 集合写真のポーズ・テーマを知らない、古い版（13）のサーバーのときの動き（選んで頼むと old-server）
   noPose?: boolean; // ポーズを作れない、古い版のサーバーのときの動き（ポーズの入り口を出さない。作ろうとすると old-server）
   // 交換の「にせの あいて」
   partner?: {
@@ -146,7 +147,7 @@ export interface FakeBackend extends StudioBackend {
 // dueAt: 作成中の品目が、できあがる時刻
 // pose: ポーズの仕事（頼まれたポーズ・じゆうにの文・送られた PNG の幅と高さ。E2E が、端末の保存から読む）
 // group: 集合写真の仕事（選ばれた写真の ID）
-type FakeJob = StudioJob & { dueAt: number; pose?: { id: PoseId; text?: string; size: [number, number] }; group?: { itemIds: string[] } };
+type FakeJob = StudioJob & { dueAt: number; pose?: { id: PoseId; text?: string; size: [number, number] }; group?: { itemIds: string[]; pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string } };
 interface State {
   user: StoredUser;
   jobs: FakeJob[];
@@ -250,6 +251,22 @@ const publicJob = (job: FakeJob): StudioJob => {
   return rest;
 };
 
+
+// 集合写真のポーズ・テーマを確かめる（文はサーバーの groupStyle と同じ）。おまかせは、そのまま覚える（偽物は絵を描かない）
+function groupStyleOf(target: { pose?: unknown; poseText?: unknown; theme?: unknown; themeText?: unknown }): { pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string } {
+  const pose = target.pose ?? 'friends';
+  const theme = target.theme ?? 'first';
+  if (!isGroupPoseId(pose) || !isGroupThemeId(theme)) throw new BackendError('refused', '作るものを選び直してください');
+  const poseText = typeof target.poseText === 'string' ? target.poseText.trim() : '';
+  const themeText = typeof target.themeText === 'string' ? target.themeText.trim() : '';
+  if ((target.poseText !== undefined && typeof target.poseText !== 'string') || (target.themeText !== undefined && typeof target.themeText !== 'string')) throw new BackendError('refused', '呼び出しの形が正しくありません');
+  if (pose === 'custom' && (poseText.length < 1 || poseText.length > POSE_TEXT_MAX)) throw new BackendError('refused', `ポーズは 1〜${POSE_TEXT_MAX} 文字で入力してください`);
+  if (pose !== 'custom' && poseText !== '') throw new BackendError('refused', '呼び出しの形が正しくありません');
+  if (theme === 'custom' && (themeText.length < 1 || themeText.length > GROUP_THEME_TEXT_MAX)) throw new BackendError('refused', `テーマは 1〜${GROUP_THEME_TEXT_MAX} 文字で入力してください`);
+  if (theme !== 'custom' && themeText !== '') throw new BackendError('refused', '呼び出しの形が正しくありません');
+  return { ...(target.pose !== undefined ? { pose } : {}), ...(pose === 'custom' ? { poseText } : {}), ...(target.theme !== undefined ? { theme } : {}), ...(theme === 'custom' ? { themeText } : {}) };
+}
+
 export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const delay = options.delayMs ?? 1500;
   const planMs = options.planMs ?? 800;
@@ -263,6 +280,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const noBackground = () => options.noBackground === true || options.oldServer === true;
   const noPose = () => options.noPose === true || options.oldServer === true;
   const noGroup = () => options.noGroup === true || options.oldServer === true;
+  const noGroupStyle = () => noGroup() || options.noGroupStyle === true;
   const noAsIs = () => options.noAsIs === true || options.oldServer === true;
   // アルバムの枚数（できた絵と、作っている途中のもの）。本物（studioCore.albumCount）と同じ数え方
   const albumCount = () => state.items.filter(isPose).length + state.jobs.filter((job) => !job.done).reduce((n, job) => n + job.candidates.filter((c) => isPose(c) && (c.status === 'waiting' || c.status === 'working')).length, 0);
@@ -642,8 +660,12 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
           const saved = state.items.find((i) => i.id === id);
           if (!saved || !isPose(saved) || isGroupItem(toInfo(saved))) throw new BackendError('refused', 'しゃしんを えらびなおしてください');
         }
+        // ポーズ・テーマ（サーバーの groupStyle と同じ決まり）
+        const styled = target.pose !== undefined || target.theme !== undefined || target.poseText !== undefined || target.themeText !== undefined;
+        if (styled && noGroupStyle()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+        const style = groupStyleOf(target);
         albumRoom();
-        group = { itemIds: [...ids] };
+        group = { itemIds: [...ids], ...style };
       }
       const text = group ? GROUP_NAME : pose ? POSE_NAMES[pose.id] : theme.trim();
       if (!pose && !group && (!text || text.length > THEME_MAX)) throw new BackendError('refused', `テーマは 1〜${THEME_MAX} 文字で入力してください`);
@@ -708,6 +730,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async canGroup() {
       online();
       return !noGroup();
+    },
+    async canGroupStyle() {
+      online();
+      return !noGroupStyle();
     },
     watchJob(jobId, listener) {
       const set = jobListeners.get(jobId) ?? new Set();

@@ -24,8 +24,9 @@ export const OTHER_LABEL = 'そのほか';
  * 自分の服のあるドール。いまのドール → ほかのゲームに出ているドール（素材の順）→ ゲームに出ていないドール（ID の順）。
  * ゲームに出ていないドール（公開をやめた、など）の服も、見て消せるように出す。
  */
-export function closetDolls(items: MyItem[], dolls: DollData[], currentDollId: string): ClosetDoll[] {
-  const owned = new Set(items.filter((item) => !isPoseItem(item)).map((item) => item.dollId));
+// making = 作っている途中の服・背景のドール（まだ 1 点も無くても、タブを出す。v0.58.0）
+export function closetDolls(items: MyItem[], dolls: DollData[], currentDollId: string, making: string[] = []): ClosetDoll[] {
+  const owned = new Set([...items.filter((item) => !isPoseItem(item)).map((item) => item.dollId), ...making]);
   const usable = dolls.filter((doll) => owned.has(doll.id)).map((doll): ClosetDoll => ({ id: doll.id, name: doll.name, usable: true }));
   const known = new Set(dolls.map((doll) => doll.id));
   const gone = [...owned].filter((id) => !known.has(id)).sort().map((id): ClosetDoll => ({ id, name: UNUSABLE_DOLL_NAME, usable: false }));
@@ -33,15 +34,17 @@ export function closetDolls(items: MyItem[], dolls: DollData[], currentDollId: s
 }
 
 // そのドールの服を、カテゴリごとに。カテゴリは、メニューの順。組の中は、ゲームのメニューと同じ順番。素材に無いカテゴリの服は、最後に「そのほか」。
-// 自分の背景は、服のあとに「はいけい」の組（「そのほか」の前）
-export function closetGroups(items: MyItem[], dollId: string, categories: ManifestCategory[]): ClosetGroup[] {
+// 自分の背景は、服のあとに「はいけい」の組（「そのほか」の前）。
+// making = そのドールで作っている途中のカテゴリ（BACKGROUND_CATEGORY を含む）: まだ 1 点も無くても、組を出す（できたら入る所に、進み具合の円を出すため。v0.58.0）
+export function closetGroups(items: MyItem[], dollId: string, categories: ManifestCategory[], making: string[] = []): ClosetGroup[] {
   const mine = items.filter((item) => item.dollId === dollId && !isPoseItem(item)).sort(byClosetOrder);
+  const coming = new Set(making);
   const groups = [...categories]
     .sort((a, b) => a.menuOrder - b.menuOrder)
     .map((category): ClosetGroup => ({ categoryId: category.id, label: category.label, items: mine.filter((item) => item.item.category === category.id) }))
-    .filter((group) => group.items.length > 0);
+    .filter((group) => group.items.length > 0 || coming.has(group.categoryId));
   const backgrounds = mine.filter(isBackgroundItem);
-  if (backgrounds.length > 0) groups.push({ categoryId: BACKGROUND_CATEGORY, label: BACKGROUND_LABEL, items: backgrounds });
+  if (backgrounds.length > 0 || coming.has(BACKGROUND_CATEGORY)) groups.push({ categoryId: BACKGROUND_CATEGORY, label: BACKGROUND_LABEL, items: backgrounds });
   const known = new Set(categories.map((category) => category.id));
   const others = mine.filter((item) => !known.has(item.item.category) && !isBackgroundItem(item));
   return others.length > 0 ? [...groups, { categoryId: '', label: OTHER_LABEL, items: others }] : groups;

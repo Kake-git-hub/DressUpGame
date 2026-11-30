@@ -21,7 +21,8 @@ import type { SetRef, StudioUser } from './backend';
 //   11 = ぶんせき（op: 'adminStats'。管理者が Google でログインしているときだけ。利用者ごとの頼んだ回数・画像の呼び出し・チケット）
 //   12 = 集合写真（op: 'startJob' の target { kind: 'group', itemIds }。アルバムの写真 2〜4 枚から、みんなが写った 1 枚。できた絵は、ポーズと同じ POSE_CATEGORY で届き、絵の名前が GROUP_FILE）
 //   13 = 「そのまま」の写真をアルバムへ（op: 'savePhoto'。AI を使わず、チケットも引かない）と、アルバムの上限（ALBUM_MAX 枚。そのまま・ポーズ・集合写真を合わせて）
-export const SERVER_API = 13;
+//   14 = 集合写真のポーズとテーマ（target { kind: 'group', itemIds, pose?, poseText?, theme?, themeText? }。どちらも無ければ、13 までと同じ絵）
+export const SERVER_API = 14;
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）
@@ -77,6 +78,43 @@ export const GROUP_MAX = 4;
 export const GROUP_FILE = 'files/group.webp';
 // 仕事の品目の名前・できた絵の名前
 export const GROUP_NAME = 'しゅうごうしゃしん';
+
+// 集合写真のポーズとテーマ（v0.58.0）に要るサーバーの版。これより古いサーバーには、選ぶ札を出さない（いままでどおりの集合写真）
+export const GROUP_STYLE_API = 14;
+// 集合写真のポーズ。friends（なかよく）が、いままでの集合写真。random = サーバーがほかの 6 つから選ぶ。custom = 文（POSE_TEXT_MAX まで）
+export const GROUP_POSE_PRESETS = ['friends', 'peace', 'jump', 'shoulder', 'heart', 'dance', 'cheer'] as const;
+export type GroupPosePreset = (typeof GROUP_POSE_PRESETS)[number];
+export type GroupPoseId = GroupPosePreset | 'random' | 'custom';
+export const isGroupPoseId = (value: unknown): value is GroupPoseId => value === 'random' || value === 'custom' || (GROUP_POSE_PRESETS as readonly unknown[]).includes(value);
+export const GROUP_POSE_NAMES: Record<GroupPoseId, string> = {
+  friends: 'なかよく',
+  peace: 'みんなで ピース',
+  jump: 'みんなで ジャンプ',
+  shoulder: 'かたを くむ',
+  heart: 'ハート',
+  dance: 'ダンス',
+  cheer: 'ばんざい',
+  random: 'おまかせ',
+  custom: 'じゆうに',
+};
+// 集合写真のテーマ（ばしょ・ようす）。first（1 まいめの ばしょ）が、いままでの集合写真。custom = 文（GROUP_THEME_TEXT_MAX まで）
+export const GROUP_THEME_PRESETS = ['first', 'park', 'beach', 'castle', 'party', 'snow', 'flowers', 'space', 'stage'] as const;
+export type GroupThemePreset = (typeof GROUP_THEME_PRESETS)[number];
+export type GroupThemeId = GroupThemePreset | 'custom';
+export const isGroupThemeId = (value: unknown): value is GroupThemeId => value === 'custom' || (GROUP_THEME_PRESETS as readonly unknown[]).includes(value);
+export const GROUP_THEME_NAMES: Record<GroupThemeId, string> = {
+  first: '1まいめの ばしょ',
+  park: 'こうえん',
+  beach: 'うみ',
+  castle: 'おしろ',
+  party: 'パーティー',
+  snow: 'ゆきの ひ',
+  flowers: 'おはなばたけ',
+  space: 'うちゅう',
+  stage: 'ステージ',
+  custom: 'じゆうに',
+};
+export const GROUP_THEME_TEXT_MAX = 60;
 
 // 「そのまま」の写真をアルバムに入れる（v0.56.0）のに要るサーバーの版
 export const ASIS_API = 13;

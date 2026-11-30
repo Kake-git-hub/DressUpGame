@@ -22,6 +22,8 @@ import type { GuideName } from './guide/guideStore';
 import { mergeMyItems, openLibrary } from './cloud/library';
 import { isPoseItem } from './cloud/backend';
 import { homeDots } from './album/albumView';
+import { makingSlots } from './cloud/making';
+import type { MakingSlot } from './cloud/making';
 import { savePicture } from './services/savePicture';
 import { shrinkPicture } from './pose/picture';
 import { wearsClothes } from './pose/poses';
@@ -519,6 +521,25 @@ function App() {
   const filteredBackgrounds = useMemo(() => {
     return allBackgrounds.filter(bg => !bg.dollId || bg.dollId === currentDoll?.id);
   }, [allBackgrounds, currentDoll]);
+
+  // 作っている途中の服・背景（v0.58.0）: メニューの、できたら入る所（そのカテゴリの先頭・背景の先頭）に、進み具合の円を出す
+  const cloudJobs = cloud?.jobs;
+  const menuMaking = useMemo(() => {
+    const dollId = currentDoll?.id;
+    const slots = dollId && cloudJobs ? makingSlots(cloudJobs).filter((slot) => slot.dollId === dollId && slot.kind !== 'photo') : [];
+    const clothes: Record<string, MakingSlot[]> = {};
+    const backgrounds: MakingSlot[] = [];
+    for (const slot of slots) {
+      if (slot.kind === 'background') {
+        backgrounds.push(slot);
+        continue;
+      }
+      // メニューのカテゴリは、カテゴリの名前でまとまっている
+      const label = categoriesByDoll[slot.dollId]?.find((c) => c.id === slot.categoryId)?.label;
+      if (label) (clothes[label] ??= []).push(slot);
+    }
+    return { clothes, backgrounds };
+  }, [cloudJobs, currentDoll?.id, categoriesByDoll]);
 
   // 装備変更時に保存。
   // 復元直後の状態は保存しない: 欠けた（または空の）服装が保存済みデータを
@@ -1220,6 +1241,7 @@ function App() {
               itemTile={layout.itemTile}
               onSetDrop={handleSetDrop}
               setsOrder={currentDoll?.setsOrder}
+              making={menuMaking}
             />
             {portrait && (
               <div className="portrait-tools" data-testid="portrait-tools">

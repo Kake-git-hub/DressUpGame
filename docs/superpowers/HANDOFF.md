@@ -1,4 +1,4 @@
-# 引き継ぎ（2026-11-29 時点、v0.57.0）
+# 引き継ぎ（2026-11-30 時点、v0.58.0）
 
 **0 章が、いまの状態。** 1 章から下は、v0.28.0（2026-11-20）までの記録で、0 章と食い違う所は 0 章が正しい。
 
@@ -95,6 +95,12 @@
 
 - **v0.56.0（「そのまま」もアルバムに入る・アルバムは 20 枚まで。2026-11-29、作者の言葉「このかたちで作って。今はそのままもポーズも含めて上限２０枚にして」）。公開済み**（2026-11-29、作者の言葉「公開して」。同じ作業ブランチ）。設計と結果 `specs/2026-11-29-v0.56.0-asis-album-design.md`（上限の数え方 = 集合写真と作りかけも数える、は、こちらの判断）。**サーバーを変えた（`SERVER_API` 13・`ASIS_API` 13。op `savePhoto`）。載せ直しは `docs/firebase-setup.md` の 2-22**（2-21 がまだなら、1 回で両方）。載せ直す前の「そのまま」は、いままでどおり端末に保存する。作り: `studioCore.ts` の `savePhoto`・`albumCount`・`albumRoom`、`PoseScreen.tsx` の `pressAsIs`、裏側の `savePhoto`・`canSavePhoto`、偽物の `noAsIs`。**「そのまま」を押すと Firebase を読み込むようになった**（開いただけでは読み込まない）。 確かめ（2026-11-29、最終の版）: 単体テスト 1680/1681（落ちた 1 件は、いつもの `processSwap.test.ts`。変えていない所で、落ちたり通ったりする: その 1 つだけ 3 回走らせて、2 回通った）・E2E 232 全部通過・リントはエラー 0。本物のサーバーでの通し・エミュレーターは、まだ。
 - **v0.57.0（PC のスタジオで、配信している服と背景を、1 点ずつ公開・非公開・削除。2026-11-29、作者の言葉「PCのスタジオで、共通アイテムの管理　(公開非公開削除)ができるようにして」「背景も」）**: 作業ブランチ `claude/peaceful-ramanujan-djkfc7`。**公開済み**（2026-11-29、作者の言葉「公開して」）。 「共通アイテム」は、カードで聞いて「配信している服（1 点ずつ）」に決まった（利用者が作った服を全員に、ではない）。あとから「背景も」。サーバーは変えていない。画像生成 0 枚。作り: 一覧ファイルの服と背景（ドール専用・共通）に `hidden?: true`（`src/content/manifest.ts`。ドールの `hidden` と同じ形）。ゲームは `loadContent.ts` で読み飛ばす（服を全部 hidden にしたドールも出さない）。スタジオは「一覧」の服のカードと「背景」のカードに「ゲームに出さない」（`item-hidden`・`bg-hidden`。押したらすぐ変わる。薄く表示）。裏側 `ContentStore.updateItem` の `hidden`・`updateBackground`、API `PATCH /api/items` の `hidden`・`PATCH /api/backgrounds`。背景をコピーした先では、出す（`hidden` を写さない）。削除は前からある「消す」のまま。注意: v0.56.0 までのアプリ（更新前の端末）は `hidden` を知らないので、更新されるまで出る。確かめ: 単体テスト 1686 件全部・スタジオと背景の E2E 27 件、通過。型・リントのエラー 0。
+- **v0.58.0（集合写真のポーズ・テーマ／作りかけの「進み具合の円」。2026-11-30、作者の言葉「集合写真もポーズやテーマ指定できるようにして。また写真類もアイテム類も出来上がるまでのプログレスサークルを、アイテムが追加される予定のところにだして」）**: 作業ブランチ `ccr-4ac53266-ixygfv`。**まだ公開していない**（main には入れていない）。画像生成 0 枚（頼みの文は、本物の AI で試していない）。**サーバーを変えた（`SERVER_API` 14・`GROUP_STYLE_API` 14）。載せ直しは `docs/firebase-setup.md` の 2-23**。載せ直す前は、選ぶ札を出さず、いままでどおりの集合写真。
+  - こちらで決めたこと（作者に聞いていない）: ポーズ 7 つ + おまかせ・じゆうに、テーマ 9 つ + じゆうに（タイルの語と絵文字は `src/album/groupStyles.ts`、名前は `src/cloud/wire.ts` の `GROUP_POSE_NAMES`・`GROUP_THEME_NAMES`）。はじめは「なかよく」「1まいめの ばしょ」= いままでと同じ頼みの文。選ぶ所は、帯の「つくる」で開く札（帯に並べると、スマホで狭いため）。おまかせはサーバーのくじ（なかよく 以外）。品目・できた絵の名前は、ポーズの呼び名（じゆうに・なかよく は「しゅうごうしゃしん」のまま）。点検（`inspectGroup`）は変えていない（ポーズ・背景は見ない決まりのまま）。
+  - 作り（集合写真）: target `{ kind: 'group', itemIds, pose?, poseText?, theme?, themeText? }`。サーバー `studioCore.ts` の `groupStyle`（確かめ・おまかせ）・`groupStyleLines`・`groupName`、仕事の記録 `group.pose`・`group.theme`、`group.ts` の `GROUP_POSE_PROMPTS`・`GROUP_THEME_PROMPTS`・`customGroupPose`・`customGroupTheme`・`groupPrompt` の 3 つめの引数。アプリ `GroupOrder.tsx`（札 `album-group-style`）、裏側の `canGroupStyle`、偽物の `noGroupStyle`。
+  - 作り（進み具合の円）: `src/cloud/making.ts`（作りかけの品目の一覧 `makingSlots` と、見積もり `makingProgress`。サーバーは「順番待ち／作っている」しか知らせないので、作り始めてからの時間で進める。上限 95%）、`src/components/MakingRing.tsx`・`making.css`。置き場: アルバムの一覧の先頭／クローゼットの組の先頭（`closetGroups`・`closetDolls` の `making`。上の「つくっています…」の帯は外した）／メニューの服の一覧・背景の一覧の先頭とカテゴリの角（`DressUpMenu` の `making`。App の `menuMaking`）。
+  - 確かめ: 下の「テスト」の行を参照。写真 `/tmp` ではなく、E2E を `SHOTS=<フォルダ>` で撮り直せる（`e2e/group.spec.ts`・`e2e/making.spec.ts`）。
+  - 確かめられていないこと: 本物の AI で、ポーズ・テーマどおりの集合写真になるか（画像を使うので、作者の了承がいる）。本物のサーバーでの、作りかけの円の進み方（目安の時間 `MAKING_TAU_MS` は見当。服 50 秒・背景 15 秒・写真 25 秒）。実機。
 
 ### 0-N-A. 次のセッションが、最初にすること
 

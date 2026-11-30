@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { closetDolls, closetGroups, movedOrder, OTHER_LABEL, UNUSABLE_DOLL_NAME } from '../closet/closetView';
+import { BACKGROUND_CATEGORY } from '../cloud/backend';
 import type { MyItem } from '../cloud/backend';
 import type { ManifestCategory } from '../content/manifest';
 import type { DollData } from '../types';
@@ -81,5 +82,18 @@ describe('movedOrder', () => {
     expect(movedOrder(group, 'a', -1)).toBeNull();
     expect(movedOrder(group, 'c', 1)).toBeNull();
     expect(movedOrder(group, 'zzz', 1)).toBeNull();
+  });
+});
+
+describe('作りかけ（v0.58.0）', () => {
+  it('作っている途中のドールは、服が 1 点も無くてもタブに出る。カテゴリ・背景の組も、空のまま出る（できたら入る所）', () => {
+    expect(closetDolls([], dolls, 'girl', ['boy']).map((d) => d.id)).toEqual(['boy']);
+    const categories = [category('dress', 2), category('top', 1), category('hat', 3)];
+    const groups = closetGroups([item('d1', 'girl', 'dress')], 'girl', categories, ['top', BACKGROUND_CATEGORY]);
+    expect(groups.map((g) => [g.categoryId, g.items.length])).toEqual([
+      ['top', 0],
+      ['dress', 1],
+      [BACKGROUND_CATEGORY, 0],
+    ]);
   });
 });

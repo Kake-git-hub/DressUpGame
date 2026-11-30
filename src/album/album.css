@@ -271,7 +271,8 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.album-actions button.primary {
+.album-actions button.primary,
+.album-confirm-row button.primary {
   color: #fff;
   border: none;
   background: linear-gradient(135deg, #ff9f43 0%, #ffc988 100%);
@@ -427,4 +428,70 @@
 }
 .album-total[data-full='true'] {
   color: #b3261e;
+}
+
+/* ── 集合写真のポーズ・テーマ（v0.58.0）: 帯の「つくる」で開く札 ── */
+.album-style {
+  position: fixed;
+  z-index: 1006; /* 下の帯（1005）の上 */
+}
+.album-style-card {
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  gap: 8px;
+}
+.album-style-title {
+  margin: 4px 0 0;
+  font-size: 18px;
+  color: #e8862a;
+}
+.album-style-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.album-style-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 72px;
+  padding: 6px 4px;
+  font-size: 13px;
+  font-weight: bold;
+  line-height: 1.2;
+  color: #6b4a2b;
+  background: #fff8f0;
+  border: 2px solid #ffd9ad;
+  border-radius: 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.album-style-tile[aria-pressed='true'] {
+  border-color: #ff7a00;
+  background: #ffe9d2;
+  box-shadow: 0 0 0 3px rgba(255, 122, 0, 0.3);
+}
+.album-style-emoji {
+  font-size: 28px;
+}
+.album-style-text {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 16px;
+  border: 2px solid #ffd9ad;
+  border-radius: 12px;
+}
+.album-style .album-confirm-row {
+  margin-top: 8px;
+}
+/* 作っている途中の写真（v0.58.0）: できたら入る所（一覧の先頭）に、進み具合の円 */
+.album-item.album-making {
+  cursor: default;
+  border: 3px dashed #ffc988;
 }

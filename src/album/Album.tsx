@@ -18,6 +18,8 @@ import type { PostResult } from '../services/postPicture';
 import { canSharePicture, downloadPicture, savePicture, toPng } from '../services/savePicture';
 import { ALBUM_MAX, GROUP_MAX, GROUP_MIN } from '../cloud/wire';
 import { albumItems } from './albumView';
+import { makingSlots } from '../cloud/making';
+import { MakingTile } from '../components/MakingRing';
 import { GroupOrder } from './GroupOrder';
 
 export interface AlbumProps {
@@ -96,6 +98,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   }, [library, stamp]);
 
   const pictures = useMemo(() => albumItems(items ?? []), [items]);
+  // 作っている途中の写真（ポーズ・集合写真）。新しい順の一覧の先頭（できたら入る所）に、進み具合の円を出す
+  const making = useMemo(() => makingSlots(state.jobs).filter((slot) => slot.kind === 'photo'), [state.jobs]);
   // 新しいポーズの絵の印は、見せたら全部消す（服の印は残す）。この回の一覧には、NEW を付ける
   useEffect(() => {
     const poseIds = new Set(pictures.map((item) => item.id));
@@ -305,12 +309,15 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
 
         {items === null ? (
           <p className="album-loading">よみこみちゅう…</p>
-        ) : pictures.length === 0 ? (
+        ) : pictures.length === 0 && making.length === 0 ? (
           <p className="album-empty" data-testid="album-empty">
             📷
           </p>
         ) : (
           <div className="album-grid">
+            {making.map((slot) => (
+              <MakingTile key={slot.key} slot={slot} className="album-item album-making" />
+            ))}
             {pictures.map((item) => (
               <button
                 key={item.id}

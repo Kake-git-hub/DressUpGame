@@ -67,40 +67,14 @@
   font-size: 18px;
   text-align: center;
 }
-/* 作りかけ */
-.closet-making {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  background: #fff;
-  border: 2px dashed #b8e3d8;
-  border-radius: 16px;
+/* 作りかけ（v0.58.0）: できたら入る組の先頭のタイル。円は components/making.css */
+.closet-making-item {
+  cursor: default;
+  border-style: dashed;
 }
-.closet-making-title {
-  font-weight: bold;
-  color: #2f9c8b;
-}
-.closet-making-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  font-size: 14px;
-  background: #e9fbf6;
-  border-radius: 999px;
-}
-.closet-spinner {
-  width: 14px;
-  height: 14px;
-  border: 3px solid #b8e3d8;
-  border-top-color: #2f9c8b;
-  border-radius: 50%;
-  animation: closet-spin 0.9s linear infinite;
-}
-@keyframes closet-spin {
-  to { transform: rotate(360deg); }
+.closet-making-item .making-tile {
+  border: none;
+  background: none;
 }
 /* ドールの切り替え */
 .closet-dolls {
@@ -377,11 +351,6 @@
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-}
-@media (prefers-reduced-motion: reduce) {
-  .closet-spinner {
-    animation: none;
-  }
 }
 /* 交換のボタン（ヘッダー） */
 .closet-trade {

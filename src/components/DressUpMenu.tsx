@@ -8,6 +8,8 @@ import type { CSSProperties } from 'react';
 import type { ClothingItemData, ClothingType, DollData, BackgroundData, Position } from '../types';
 import { menuSets, setsIndex } from './menuSets';
 import type { MenuSet } from './menuSets';
+import type { MakingSlot } from '../cloud/making';
+import { MakingRing, MakingTile } from './MakingRing';
 
 interface DressUpMenuProps {
   items: ClothingItemData[];
@@ -35,7 +37,16 @@ interface DressUpMenuProps {
   onSetDrop?: (items: ClothingItemData[]) => void;
   // メニューでの「セット」の位置（素材の一覧のドールの setsOrder。カテゴリの並び順と同じ数え方）。無ければ先頭
   setsOrder?: number;
+  // 作っている途中の服（カテゴリの名前ごと）と背景（v0.58.0）。できたら入る所（一覧の先頭）に、進み具合の円を出す
+  making?: MenuMaking;
 }
+
+export interface MenuMaking {
+  clothes: Record<string, MakingSlot[]>;
+  backgrounds: MakingSlot[];
+}
+const NO_MAKING: MenuMaking = { clothes: {}, backgrounds: [] };
+const NO_SLOTS: MakingSlot[] = [];
 
 // メニューの「セット」。カテゴリの名前とは別物（同じ名前のカテゴリがあっても混ざらない）
 const SET_CATEGORY = '__set';
@@ -63,6 +74,7 @@ export function DressUpMenu({
   itemTile = DEFAULT_PORTRAIT_TILE,
   onSetDrop,
   setsOrder,
+  making = NO_MAKING,
 }: DressUpMenuProps) {
   // 背景選択画面の表示状態
   const [showBackgrounds, setShowBackgrounds] = useState(false);
@@ -105,8 +117,13 @@ export function DressUpMenu({
       return a[1].layerOrder - b[1].layerOrder;
     });
     
-    return new Map(sorted.map(([key, val]) => [key, val.items]));
-  }, [items]);
+    const grouped = new Map(sorted.map(([key, val]) => [key, val.items]));
+    // 作っている途中の服のカテゴリが、まだ 1 点も無いときは、最後に足す（できたら入る所に、円を出すため）
+    for (const type of Object.keys(making.clothes)) if (!grouped.has(type)) grouped.set(type, []);
+    return grouped;
+  }, [items, making.clothes]);
+  const makingOf = (category: string): MakingSlot[] => making.clothes[category] ?? NO_SLOTS;
+  const showBackgroundButton = backgrounds.length > 0 || making.backgrounds.length > 0;
 
   // カテゴリ一覧
   const categories = useMemo(() => Array.from(groupedItems.keys()), [groupedItems]);
@@ -151,6 +168,7 @@ export function DressUpMenu({
         onDragEnd={onDragEnd}
         onBackgroundDragMove={onBackgroundDragMove}
         onBackgroundDragEnd={onBackgroundDragEnd}
+        making={making}
       />
     );
   }
@@ -181,6 +199,9 @@ export function DressUpMenu({
           {/* スクロール可能な背景リスト */}
           <ScrollList>
             <div style={styles.scrollContent}>
+              {making.backgrounds.map((slot) => (
+                <MakingTile key={slot.key} slot={slot} size={ITEM_SIZE} />
+              ))}
               {backgrounds.map(bg => (
                 <DraggableBackground
                   key={bg.id}
@@ -193,7 +214,7 @@ export function DressUpMenu({
                 />
               ))}
 
-              {backgrounds.length === 0 && (
+              {backgrounds.length === 0 && making.backgrounds.length === 0 && (
                 <p style={styles.emptyMessage}>
                   背景がありません<br />
                   設定からプリセットを取り込んでください
@@ -242,6 +263,9 @@ export function DressUpMenu({
           {/* スクロール可能なアイテムリスト */}
           <ScrollList>
             <div style={styles.scrollContent}>
+              {makingOf(selectedCategoryLandscape).map((slot) => (
+                <MakingTile key={slot.key} slot={slot} size={ITEM_SIZE} />
+              ))}
               {selectedCategoryItemsLandscape.map(item => (
                 <DraggableItem
                   key={item.id}
@@ -289,7 +313,7 @@ export function DressUpMenu({
         <ScrollList>
           <div style={styles.scrollContent}>
             {/* 背景ボタン（カテゴリと同じサイズ） */}
-            {backgrounds.length > 0 && (
+            {showBackgroundButton && (
               <button
                 style={{
                   ...styles.categoryButton,
@@ -299,6 +323,7 @@ export function DressUpMenu({
               >
                 <div style={styles.categoryThumbnail}>
                   <span style={{ fontSize: '28px' }}>🖼️</span>
+                  {making.backgrounds[0] && <MakingBadge slot={making.backgrounds[0]} />}
                   {currentBackgroundId && (
                     <div style={styles.categoryEquippedBadge}>✓</div>
                   )}
@@ -353,6 +378,7 @@ export function DressUpMenu({
                     {hasEquipped && (
                       <div style={styles.categoryEquippedBadge}>✓</div>
                     )}
+                    {makingOf(category)[0] && <MakingBadge slot={makingOf(category)[0]} />}
                   </div>
                   {/* カテゴリ名 */}
                   <span style={styles.categoryButtonLabel}>{category}</span>
@@ -360,7 +386,7 @@ export function DressUpMenu({
               );
             })}
 
-            {items.length === 0 && (
+            {items.length === 0 && categories.length === 0 && (
               <p style={styles.emptyMessage}>
                 まだ ふくが ありません
               </p>
@@ -399,6 +425,7 @@ interface PortraitMenuProps {
   onDragEnd?: () => void;
   onBackgroundDragMove?: (bg: BackgroundData, position: Position) => void;
   onBackgroundDragEnd?: () => void;
+  making: MenuMaking;
 }
 
 function PortraitMenu({
@@ -423,18 +450,21 @@ function PortraitMenu({
   onDragEnd,
   onBackgroundDragMove,
   onBackgroundDragEnd,
+  making,
 }: PortraitMenuProps) {
   const categories = Array.from(groupedItems.keys());
+  const makingOf = (category: string): MakingSlot[] => making.clothes[category] ?? NO_SLOTS;
+  const hasBackgrounds = backgrounds.length > 0 || making.backgrounds.length > 0;
   const [chosen, setChosen] = useState<string | null>(null);
   // 選んだカテゴリが無くなったら（ドールを替えたとき）、先頭のカテゴリに戻す
   const selected =
-    chosen === PORTRAIT_BACKGROUND && backgrounds.length > 0
+    chosen === PORTRAIT_BACKGROUND && hasBackgrounds
       ? PORTRAIT_BACKGROUND
       : chosen === SET_CATEGORY && sets.length > 0
         ? SET_CATEGORY
         : chosen !== null && chosen !== SET_CATEGORY && groupedItems.has(chosen)
           ? chosen
-          : (categories[0] ?? (backgrounds.length > 0 ? PORTRAIT_BACKGROUND : null));
+          : (categories[0] ?? (hasBackgrounds ? PORTRAIT_BACKGROUND : null));
   const items = selected && selected !== PORTRAIT_BACKGROUND && selected !== SET_CATEGORY ? (groupedItems.get(selected) ?? []) : [];
   const isSetWorn = (set: MenuSet) => set.items.every((i) => equippedIds.has(i.id));
   // 服は、上から下へ段を埋めてから右へ進む（横に流す）
@@ -455,14 +485,17 @@ function PortraitMenu({
             ))
           )}
         </select>
-        {backgrounds.length > 0 && (
+        {hasBackgrounds && (
           <button
             type="button"
             className={`portrait-category${currentBackgroundId ? ' worn' : ''}`}
             aria-pressed={selected === PORTRAIT_BACKGROUND}
             onClick={() => setChosen(PORTRAIT_BACKGROUND)}
           >
-            <span className="portrait-category-thumb" aria-hidden="true">🖼️</span>
+            <span className="portrait-category-thumb" aria-hidden="true">
+              🖼️
+              {making.backgrounds[0] && <MakingBadge slot={making.backgrounds[0]} />}
+            </span>
             <span className="portrait-category-label">はいけい</span>
           </button>
         )}
@@ -492,6 +525,7 @@ function PortraitMenu({
             >
               <span className="portrait-category-thumb">
                 {first && <img src={first.thumbnailUrl || first.imageUrl} alt="" draggable={false} loading="lazy" />}
+                {makingOf(category)[0] && <MakingBadge slot={makingOf(category)[0]} />}
               </span>
               <span className="portrait-category-label">{category}</span>
             </button>
@@ -507,6 +541,9 @@ function PortraitMenu({
                 ✕ なし
               </button>
             )}
+            {making.backgrounds.map((slot) => (
+              <MakingTile key={slot.key} slot={slot} size={itemTile} />
+            ))}
             {backgrounds.map((bg) => (
               <DraggableBackground
                 key={bg.id}
@@ -526,7 +563,9 @@ function PortraitMenu({
             <DraggableSet key={set.id} set={set} isWorn={isSetWorn(set)} onDrop={onSetDrop} onRemove={onItemRemove} dropTargetId={dropTargetId} onDragMove={onDragMove} onDragEnd={onDragEnd} size={itemTile} scrollRow />
           ))
         ) : (
-          items.map((item) => (
+          <>
+          {selected !== null && makingOf(selected).map((slot) => <MakingTile key={slot.key} slot={slot} size={itemTile} />)}
+          {items.map((item) => (
             <DraggableItem
               key={item.id}
               item={item}
@@ -539,10 +578,20 @@ function PortraitMenu({
               size={itemTile}
               scrollRow
             />
-          ))
+          ))}
+          </>
         )}
       </div>
     </div>
+  );
+}
+
+// カテゴリのボタンの角に付ける、小さな円（このカテゴリに、作っている途中の服がある）
+function MakingBadge({ slot }: { slot: MakingSlot }) {
+  return (
+    <span className="making-badge" data-testid="making-badge">
+      <MakingRing slot={slot} />
+    </span>
   );
 }
 

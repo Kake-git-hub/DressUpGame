@@ -1310,6 +1310,7 @@ textarea {
   color: #ff69b4;
 }
 .portrait-category-thumb {
+  position: relative; /* 作りかけの小さな円（making-badge）の置き場 */
   flex: 1;
   min-height: 0;
   width: 100%;

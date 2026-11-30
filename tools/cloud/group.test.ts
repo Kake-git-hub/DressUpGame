@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ALBUM_FULL, ALBUM_MAX, ASIS_API, ASIS_NAME, GROUP_API, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, SERVER_API } from '../../src/cloud/wire.ts';
+import { ALBUM_FULL, ALBUM_MAX, ASIS_API, ASIS_NAME, GROUP_API, GROUP_STYLE_API, GROUP_POSE_PRESETS, GROUP_THEME_PRESETS, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, SERVER_API } from '../../src/cloud/wire.ts';
 import type { PoseId } from '../../src/cloud/wire.ts';
-import { GROUP_ASPECT, GROUP_INSPECT_SCHEMA, groupPrompt } from './group.ts';
+import { GROUP_ASPECT, GROUP_INSPECT_SCHEMA, GROUP_POSE_PROMPTS, GROUP_THEME_PROMPTS, groupPrompt, pickGroupPose } from './group.ts';
 import { ContentStore } from '../content/manifestEdit.ts';
 import { AiError } from '../studio/ai.ts';
 import type { ImageAi, TextAi } from '../studio/ai.ts';
@@ -16,13 +16,13 @@ import { kindOf } from './analytics.ts';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
-import { deleteItem, isGroup, PHOTO_MAX_BYTES, runJob, savePhoto, signIn, startJob, tradeOpen } from './studioCore.ts';
+import { deleteItem, groupStyle, groupStyleLines, isGroup, PHOTO_MAX_BYTES, runJob, savePhoto, signIn, startJob, tradeOpen } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 import type { ItemDoc } from './store.ts';
 
 describe('集合写真の印と頼みの文', () => {
   it('版と数', () => {
-    expect([SERVER_API, GROUP_API, GROUP_MIN, GROUP_MAX, GROUP_FILE, GROUP_NAME, GROUP_ASPECT]).toEqual([13, 12, 2, 4, 'files/group.webp', 'しゅうごうしゃしん', '4:3']);
+    expect([SERVER_API, GROUP_API, GROUP_MIN, GROUP_MAX, GROUP_FILE, GROUP_NAME, GROUP_ASPECT]).toEqual([14, 12, 2, 4, 'files/group.webp', 'しゅうごうしゃしん', '4:3']);
     expect([ASIS_API, ALBUM_MAX, ASIS_NAME]).toEqual([13, 20, 'そのまま']);
   });
   it('頼みの文: 人数ちょうど・同じ子と同じ服・取り違えない・背景は 1 枚めだけで決める・看板に文字なし・1 つの場面・子ども向け。作り直しでは、理由を足す', () => {
@@ -368,5 +368,65 @@ describe('アルバムの上限（そのまま・ポーズ・集合写真を合�
     failImages = false;
     expect(await tickets('u1')).toBe(1);
     expect((await startJob(deps, 'u1', await pose())).cost).toBe(1);
+  });
+});
+
+describe('集合写真のポーズ・テーマ（v0.58.0）', () => {
+  const style = (target: Record<string, unknown>) => groupStyle(target as never, () => 0.99);
+  const refused = (target: Record<string, unknown>) => expect(code((() => { try { return style(target); } catch (e) { return e; } })())).toBe('refused');
+  it('版 14。ポーズは 7 つ + おまかせ・じゆうに、テーマは 9 つ + じゆうに。頼みの文は、どれにもある', () => {
+    expect([SERVER_API, GROUP_STYLE_API]).toEqual([14, 14]);
+    expect(Object.keys(GROUP_POSE_PROMPTS).sort()).toEqual([...GROUP_POSE_PRESETS].sort());
+    expect(Object.keys(GROUP_THEME_PROMPTS).sort()).toEqual(GROUP_THEME_PRESETS.filter((id) => id !== 'first').sort());
+  });
+  it('何も無い・なかよく・1まいめの ばしょ は、いままでと同じ（何も付けない = 頼みの文も同じ）', () => {
+    expect([style({}), style({ pose: 'friends', theme: 'first' })]).toEqual([{}, {}]);
+    expect(groupPrompt(2, null, groupStyleLines({ itemIds: [], ...style({ pose: 'friends', theme: 'first' }) }))).toBe(groupPrompt(2));
+  });
+  it('ポーズ・テーマを選ぶと、頼みの文に、そのポーズとばしょ（1 枚めの背景の決まりは使わない）', () => {
+    const lines = groupStyleLines({ itemIds: [], ...style({ pose: 'jump', theme: 'beach' }) });
+    const p = groupPrompt(3, null, lines);
+    expect(p).toContain(GROUP_POSE_PROMPTS.jump);
+    expect(p).toContain(GROUP_THEME_PROMPTS.beach);
+    expect(p).not.toContain('look ONLY at picture 1');
+    for (const part of ['exactly three characters', 'Do NOT mix up or blend the characters', 'never writing', 'young children']) expect(p).toContain(part);
+  });
+  it('じゆうに: 文は「」の中だけ（ポーズ・ばしょの説明として）。前後の空白と制御文字は落とす', () => {
+    const got = style({ pose: 'custom', poseText: '  てを\nつなぐ ', theme: 'custom', themeText: 'ハロウィン' });
+    expect(got).toEqual({ pose: { id: 'custom', text: 'てを つなぐ' }, theme: { id: 'custom', text: 'ハロウィン' } });
+    const p = groupPrompt(2, null, groupStyleLines({ itemIds: [], ...got }));
+    expect(p).toContain('«てを つなぐ»');
+    expect(p).toContain('«ハロウィン»');
+  });
+  it('おまかせ: なかよく 以外から、くじで決めた ID で覚える', () => {
+    expect(style({ pose: 'random' })).toEqual({ pose: { id: pickGroupPose(() => 0.99) } });
+    expect(pickGroupPose(() => 0)).toBe('peace');
+    expect(new Set(Array.from({ length: 60 }, (_, i) => pickGroupPose(() => i / 60))).has('friends')).toBe(false);
+  });
+  it('知らない ID・じゆうに の文が無い・長すぎる・じゆうに でないのに文がある、は断る', () => {
+    refused({ pose: 'nope' });
+    refused({ theme: 'mars' });
+    refused({ pose: 'custom' });
+    refused({ pose: 'custom', poseText: 'あ'.repeat(61) });
+    refused({ theme: 'custom', themeText: '   ' });
+    refused({ pose: 'peace', poseText: 'ねこ' });
+    refused({ theme: 'park', themeText: 'うみ' });
+  });
+  it('始める: ポーズ・テーマを仕事に覚えて、品目の名前はポーズの呼び名。作るときの頼みの文に入る', async () => {
+    const ids = await ready('u1', 2, 2);
+    const { jobId } = await startJob(deps, 'u1', { dollId: '', theme: '', styleId: '', target: { kind: 'group', itemIds: ids, pose: 'heart', theme: 'castle' } });
+    const job = (await store.getJob('u1', jobId))!;
+    expect(job.group).toEqual({ itemIds: ids, pose: { id: 'heart' }, theme: { id: 'castle' } });
+    expect(job.candidates[0].name).toBe('ハート');
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    expect(imagePrompts[0]).toContain(GROUP_POSE_PROMPTS.heart);
+    expect(imagePrompts[0]).toContain(GROUP_THEME_PROMPTS.castle);
+  });
+  it('関数の入口（handleCall）: pose・theme・文を受け取る。文字でないものは断る', async () => {
+    const ids = await ready('u1', 2, 2);
+    const call = (target: unknown) => handleCall(deps, 'u1', { op: 'startJob', dollId: '', theme: '', styleId: '', target });
+    expect(code(await call({ kind: 'group', itemIds: ids, pose: 5 }).catch((e) => e))).toBe('refused');
+    const { jobId } = (await call({ kind: 'group', itemIds: ids, pose: 'custom', poseText: 'ねこの まね', theme: 'space' })) as { jobId: string };
+    expect((await store.getJob('u1', jobId))!.group).toEqual({ itemIds: ids, pose: { id: 'custom', text: 'ねこの まね' }, theme: { id: 'space' } });
   });
 });

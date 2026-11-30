@@ -74,7 +74,11 @@ function target(value: unknown): Target {
   if (v.kind === 'group') {
     const ids = (v as { itemIds?: unknown }).itemIds;
     if (!Array.isArray(ids) || ids.length > 20) throw refused();
-    return { kind: 'group', itemIds: ids.map((id) => str(id)) };
+    // ポーズ・テーマ（v0.58.0）。中身の確かめは startJob。無ければ、いままでの集合写真
+    const g = v as { pose?: unknown; poseText?: unknown; theme?: unknown; themeText?: unknown };
+    const opt = (x: unknown, max: number) => (x === undefined ? undefined : str(x, max));
+    const style = { pose: opt(g.pose, 40), poseText: opt(g.poseText, 200), theme: opt(g.theme, 40), themeText: opt(g.themeText, 200) };
+    return { kind: 'group', itemIds: ids.map((id) => str(id)), ...Object.fromEntries(Object.entries(style).filter(([, x]) => x !== undefined)) } as Target;
   }
   if (v.kind === 'set' && Array.isArray(v.categoryIds) && v.categoryIds.length <= 20) return { kind: 'set', categoryIds: v.categoryIds.map((id) => str(id)) };
   throw refused();

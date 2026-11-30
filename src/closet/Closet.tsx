@@ -5,7 +5,8 @@
  * 見るだけなら、つながっていなくてもよい（端末の控えから出す）。直す・消すは、サーバーにつながっているときだけ。
  */
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, POSE_CATEGORY, POSE_LABEL } from '../cloud/backend';
+import { makingSlots } from '../cloud/making';
+import { MakingTile } from '../components/MakingRing';
 import type { MyItem } from '../cloud/backend';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
@@ -66,15 +67,15 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
     };
   }, [library, stamp]);
 
-  const tabs = useMemo(() => closetDolls(items ?? [], dolls, currentDollId), [items, dolls, currentDollId]);
+  // 作りかけの服・背景（v0.58.0）: できたら入る組の先頭に、進み具合の円を出す。まだ 1 点も無いドール・カテゴリも、タブと組を出す
+  const making = useMemo(() => makingSlots(state.jobs).filter((slot) => slot.kind !== 'photo'), [state.jobs]);
+  const tabs = useMemo(() => closetDolls(items ?? [], dolls, currentDollId, making.map((slot) => slot.dollId)), [items, dolls, currentDollId, making]);
   const dollId = tabs.some((doll) => doll.id === chosenDoll) ? chosenDoll! : (tabs[0]?.id ?? '');
-  const groups = useMemo(() => closetGroups(items ?? [], dollId, categoriesByDoll[dollId] ?? NO_CATEGORIES), [items, dollId, categoriesByDoll]);
+  const comingHere = useMemo(() => making.filter((slot) => slot.dollId === dollId), [making, dollId]);
+  const groups = useMemo(() => closetGroups(items ?? [], dollId, categoriesByDoll[dollId] ?? NO_CATEGORIES, comingHere.map((slot) => slot.categoryId)), [items, dollId, categoriesByDoll, comingHere]);
   const open = openId ? (items?.find((item) => item.id === openId) ?? null) : null;
   const openGroup = open ? (groups.find((group) => group.items.some((item) => item.id === open.id))?.items ?? [open]) : [];
   const online = state.status === 'ready';
-  const labelOf = (forDoll: string, id: string) => (id === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : id === POSE_CATEGORY ? POSE_LABEL : (categoriesByDoll[forDoll]?.find((c) => c.id === id)?.label ?? id));
-  // 作りかけの品目（どのドールの分も）
-  const making = state.jobs.filter((job) => !job.done).flatMap((job) => job.candidates.filter((c) => c.status === 'waiting' || c.status === 'working').map((c) => ({ key: `${job.id}:${c.index}`, label: labelOf(job.dollId, c.categoryId) })));
 
   useEffect(() => {
     if (!online || fitReady !== null) return;
@@ -128,18 +129,6 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           </p>
         )}
 
-        {making.length > 0 && (
-          <div className="closet-making" data-testid="closet-making">
-            <span className="closet-making-title">つくっています…</span>
-            {making.map((m) => (
-              <span key={m.key} className="closet-making-chip">
-                <span className="closet-spinner" aria-hidden="true" />
-                {m.label}
-              </span>
-            ))}
-          </div>
-        )}
-
         {tabs.length > 1 && (
           <div className="closet-dolls" role="tablist">
             {tabs.map((doll) => (
@@ -166,6 +155,14 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
             <section key={group.categoryId || 'other'} className="closet-group" data-testid="closet-group" data-category={group.categoryId}>
               <h3>{group.label}</h3>
               <div className="closet-grid">
+                {comingHere
+                  .filter((slot) => slot.categoryId === group.categoryId)
+                  .map((slot) => (
+                    <div key={slot.key} className="closet-item closet-making-item" data-testid="closet-making">
+                      <MakingTile slot={slot} className="closet-thumb" />
+                      <span className="closet-name">{slot.name}</span>
+                    </div>
+                  ))}
                 {group.items.map((item) => (
                   <button key={item.id} type="button" className="closet-item" onClick={() => show(item)} data-testid="closet-item" data-new={state.newItemIds.includes(item.id) ? 'true' : undefined} data-hue={item.hue}>
                     <span className="closet-thumb">
