@@ -24,7 +24,7 @@ import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
 import { ALBUM_FULL, ALBUM_MAX, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
 import type { PoseId } from '../../src/cloud/wire.ts';
-import { customGroupPose, customGroupTheme, generateGroup, GROUP_POSE_PROMPTS, GROUP_THEME_PROMPTS, pickGroupPose } from './group.ts';
+import { customGroupPose, customGroupTheme, generateGroup, groupOmakaseLine, GROUP_POSE_PROMPTS, GROUP_THEME_PROMPTS, pickGroupVariant, recentGroupVariants } from './group.ts';
 import type { GroupStyle } from './group.ts';
 import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
 import type { WireStatsAccount, WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
@@ -389,8 +389,8 @@ export async function savePhoto(deps: CoreDeps, uid: string, input: { dollId: st
 }
 
 // 集合写真のポーズ・テーマ（v0.58.0）を確かめる。無ければ（古いアプリ）、いままでの集合写真（pose・theme を付けない）。
-// friends・first は、いままでと同じ絵なので、付けない。おまかせは、ここでくじを引いて、決めた ID で覚える
-export function groupStyle(target: { pose?: string; poseText?: string; theme?: string; themeText?: string }, random: () => number): Pick<NonNullable<JobDoc['group']>, 'pose' | 'theme'> {
+// friends・first は、いままでと同じ絵なので、付けない。おまかせは、ここでくじを引いて（recent = 最近のおまかせの番号。新しい順。避ける）、番号で覚える
+export function groupStyle(target: { pose?: string; poseText?: string; theme?: string; themeText?: string }, random: () => number, recent: number[] = []): Pick<NonNullable<JobDoc['group']>, 'pose' | 'theme'> {
   const poseId = target.pose ?? 'friends';
   const themeId = target.theme ?? 'first';
   if (!isGroupPoseId(poseId) || !isGroupThemeId(themeId)) throw new CloudError('refused', '作るものを選び直してください');
@@ -400,7 +400,7 @@ export function groupStyle(target: { pose?: string; poseText?: string; theme?: s
   if (poseId !== 'custom' && target.poseText !== undefined && target.poseText !== '') throw new CloudError('refused', '呼び出しの形が正しくありません');
   if (themeId === 'custom' && (themeText.length < 1 || themeText.length > GROUP_THEME_TEXT_MAX)) throw new CloudError('refused', `テーマは 1〜${GROUP_THEME_TEXT_MAX} 文字で入力してください`);
   if (themeId !== 'custom' && target.themeText !== undefined && target.themeText !== '') throw new CloudError('refused', '呼び出しの形が正しくありません');
-  const pose = poseId === 'custom' ? { id: 'custom' as const, text: poseText } : poseId === 'random' ? { id: pickGroupPose(random) } : poseId === 'friends' ? null : { id: poseId };
+  const pose = poseId === 'custom' ? { id: 'custom' as const, text: poseText } : poseId === 'random' ? { id: 'random' as const, variant: pickGroupVariant(recent, random) } : poseId === 'friends' ? null : { id: poseId };
   const theme = themeId === 'custom' ? { id: 'custom' as const, text: themeText } : themeId === 'first' ? null : { id: themeId };
   return { ...(pose ? { pose } : {}), ...(theme ? { theme } : {}) };
 }
@@ -408,11 +408,11 @@ export function groupStyle(target: { pose?: string; poseText?: string; theme?: s
 export function groupStyleLines(group: NonNullable<JobDoc['group']>): GroupStyle {
   const { pose, theme } = group;
   return {
-    ...(pose ? { pose: pose.id === 'custom' ? customGroupPose(pose.text ?? '') : GROUP_POSE_PROMPTS[pose.id] } : {}),
+    ...(pose ? { pose: pose.id === 'custom' ? customGroupPose(pose.text ?? '') : pose.id === 'random' ? groupOmakaseLine(pose.variant ?? 0) : GROUP_POSE_PROMPTS[pose.id] } : {}),
     ...(theme && theme.id !== 'first' ? { scene: theme.id === 'custom' ? customGroupTheme(theme.text ?? '') : GROUP_THEME_PROMPTS[theme.id] } : {}),
   };
 }
-// 仕事の品目の名前（できた絵の名前）: ポーズを選んだら、その呼び名。じゆうに・なかよく は、いままでどおり
+// 仕事の品目の名前（できた絵の名前）: ポーズを選んだら、その呼び名（おまかせ は「おまかせ」）。じゆうに・なかよく は、いままでどおり
 export const groupName = (group: NonNullable<JobDoc['group']>): string => (group.pose && group.pose.id !== 'custom' ? GROUP_POSE_NAMES[group.pose.id] : GROUP_NAME);
 
 // 集合写真を始める: 選ばれた写真（自分のポーズの絵。集合写真は選べない）を確かめ、チケットを 1 枚引いて、順番待ちの仕事を作る。
@@ -426,7 +426,9 @@ async function startGroupJob(
 ): Promise<{ jobId: string; cost: number }> {
   const ids = input.target.itemIds;
   if (input.photo || input.picture || (input.poseText !== undefined && input.poseText !== '')) throw new CloudError('refused', '呼び出しの形が正しくありません');
-  const style = groupStyle(input.target, deps.random ?? Math.random);
+  // おまかせは、この人の最近の集合写真のおまかせと重ならない番号（仕事を読めなくても頼める）
+  const recent = input.target.pose === 'random' ? recentGroupVariants(await deps.store.listJobs(uid).catch(() => [])) : [];
+  const style = groupStyle(input.target, deps.random ?? Math.random, recent);
   if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string') || new Set(ids).size !== ids.length) throw new CloudError('refused', GROUP_PICK_AGAIN);
   if (ids.length < GROUP_MIN || ids.length > GROUP_MAX) throw new CloudError('refused', `しゃしんは ${GROUP_MIN}〜${GROUP_MAX} まい えらんでください`);
   const items: ItemDoc[] = [];

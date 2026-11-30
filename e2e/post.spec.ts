@@ -23,7 +23,7 @@ async function toPostCard(page: Page) {
   await wear(page, 'red');
   await page.locator('.palette-section button', { hasText: 'もどる' }).click();
   await page.getByTestId('screenshot-button').click();
-  await page.locator('[data-testid="pose-tile"][data-pose="peace"]').click();
+  await page.locator('[data-testid="pose-tile"][data-pose="random"]').click();
   await expect(page.getByTestId('pose-make')).toBeEnabled({ timeout: 30_000 });
   await page.getByTestId('pose-make').click();
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });

@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ALBUM_FULL, ALBUM_MAX, ASIS_API, ASIS_NAME, GROUP_API, GROUP_STYLE_API, GROUP_POSE_PRESETS, GROUP_THEME_PRESETS, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, SERVER_API } from '../../src/cloud/wire.ts';
 import type { PoseId } from '../../src/cloud/wire.ts';
-import { GROUP_ASPECT, GROUP_INSPECT_SCHEMA, GROUP_POSE_PROMPTS, GROUP_THEME_PROMPTS, groupPrompt, pickGroupPose } from './group.ts';
+import { GROUP_ASPECT, GROUP_INSPECT_SCHEMA, GROUP_POSE_PROMPTS, GROUP_OMAKASE, GROUP_THEME_PROMPTS, groupOmakaseLine, groupPrompt, pickGroupVariant, recentGroupVariants } from './group.ts';
 import { ContentStore } from '../content/manifestEdit.ts';
 import { AiError } from '../studio/ai.ts';
 import type { ImageAi, TextAi } from '../studio/ai.ts';
@@ -398,10 +398,22 @@ describe('集合写真のポーズ・テーマ（v0.58.0）', () => {
     expect(p).toContain('«てを つなぐ»');
     expect(p).toContain('«ハロウィン»');
   });
-  it('おまかせ: なかよく 以外から、くじで決めた ID で覚える', () => {
-    expect(style({ pose: 'random' })).toEqual({ pose: { id: pickGroupPose(() => 0.99) } });
-    expect(pickGroupPose(() => 0)).toBe('peace');
-    expect(new Set(Array.from({ length: 60 }, (_, i) => pickGroupPose(() => i / 60))).has('friends')).toBe(false);
+  it('おまかせ: 動きのある集合ポーズ（指先だけのしぐさは無い）から、くじの番号で覚える。最近の番号・直近 2 回と同じ組は引かない', () => {
+    expect(style({ pose: 'random' })).toEqual({ pose: { id: 'random', variant: GROUP_OMAKASE.length - 1 } });
+    expect(groupStyle({ pose: 'random' } as never, () => 0, [0, 2])).toEqual({ pose: { id: 'random', variant: 4 } }); // ジャンプ・はしる の組を避ける
+    expect(GROUP_OMAKASE.map((p) => p.line).join(' ')).not.toMatch(/peace sign|heart shape/i);
+    expect(groupStyleLines({ itemIds: [], pose: { id: 'random', variant: 3 } }).pose).toBe(groupOmakaseLine(3));
+    expect(groupOmakaseLine(3)).toContain('whole body must be in clear, lively motion');
+    const fam = (i: number) => GROUP_OMAKASE[i].family;
+    const picks: number[] = [];
+    let seed = 0.11;
+    for (let i = 0; i < 30; i++) {
+      seed = (seed * 9301 + 0.49297) % 1;
+      picks.unshift(pickGroupVariant(picks.slice(0, 5), () => seed));
+      if (picks.length > 1) expect(fam(picks[0])).not.toBe(fam(picks[1]));
+    }
+    const job = (variant: number) => ({ group: { pose: { id: 'random', variant } } });
+    expect(recentGroupVariants([job(1), {}, { group: { pose: { id: 'jump' } } }, job(4), job(5), job(6), job(7), job(8)])).toEqual([1, 4, 5, 6, 7]);
   });
   it('知らない ID・じゆうに の文が無い・長すぎる・じゆうに でないのに文がある、は断る', () => {
     refused({ pose: 'nope' });

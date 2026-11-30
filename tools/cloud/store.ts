@@ -111,8 +111,8 @@ export interface JobDoc {
   free?: boolean; // 管理者が始めた仕事（チケットを引いていないので、できなくても戻さない）
   photo?: string; // 顔を似せる写真、または、ポーズのもとの絵の置き場のパス。仕事が終わったら消す
   pose?: { id: PoseId; variant: number; text?: string }; // ポーズの仕事（variant = おまかせの番号 0〜19。ほかは 0。text = じゆうにの文）
-  // 集合写真の仕事（選ばれた写真 = 自分のポーズの絵の ID。2〜4）。pose・theme（v0.58.0）= 選んだポーズ・テーマ（おまかせは、決めたあとの ID。text = じゆうにの文）。無ければ、いままでの集合写真
-  group?: { itemIds: string[]; pose?: { id: GroupPosePreset | 'custom'; text?: string }; theme?: { id: GroupThemeId; text?: string } };
+  // 集合写真の仕事（選ばれた写真 = 自分のポーズの絵の ID。2〜4）。pose・theme（v0.58.0）= 選んだポーズ・テーマ（おまかせは variant = GROUP_OMAKASE の番号。text = じゆうにの文）。無ければ、いままでの集合写真
+  group?: { itemIds: string[]; pose?: { id: GroupPosePreset | 'custom' | 'random'; text?: string; variant?: number }; theme?: { id: GroupThemeId; text?: string } };
   v?: 2; // 列で進める版の仕事（できた服は、自動で自分の服になる）
   seen?: boolean; // 利用者が、結果（できた・できなかった）を見た
   queuedAt?: number; // 最後に列に入れた（入れようとした）時刻（入れ直しすぎないため）

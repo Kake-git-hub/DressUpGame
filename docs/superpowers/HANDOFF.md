@@ -100,6 +100,7 @@
   - 作り（集合写真）: target `{ kind: 'group', itemIds, pose?, poseText?, theme?, themeText? }`。サーバー `studioCore.ts` の `groupStyle`（確かめ・おまかせ）・`groupStyleLines`・`groupName`、仕事の記録 `group.pose`・`group.theme`、`group.ts` の `GROUP_POSE_PROMPTS`・`GROUP_THEME_PROMPTS`・`customGroupPose`・`customGroupTheme`・`groupPrompt` の 3 つめの引数。アプリ `GroupOrder.tsx`（札 `album-group-style`）、裏側の `canGroupStyle`、偽物の `noGroupStyle`。
   - 作り（進み具合の円）: `src/cloud/making.ts`（作りかけの品目の一覧 `makingSlots` と、見積もり `makingProgress`。サーバーは「順番待ち／作っている」しか知らせないので、作り始めてからの時間で進める。上限 95%）、`src/components/MakingRing.tsx`・`making.css`。置き場: アルバムの一覧の先頭／クローゼットの組の先頭（`closetGroups`・`closetDolls` の `making`。上の「つくっています…」の帯は外した）／メニューの服の一覧・背景の一覧の先頭とカテゴリの角（`DressUpMenu` の `making`。App の `menuMaking`）。
   - 確かめ: 下の「テスト」の行を参照。写真 `/tmp` ではなく、E2E を `SHOTS=<フォルダ>` で撮り直せる（`e2e/group.spec.ts`・`e2e/making.spec.ts`）。
+  - 追加の頼み（同じ日、作者の言葉「写真のプリセットポーズは無しにして そのまま、おまかせ、じゆうに だけでよい。おまかせは連続で同じポーズに偏らないように、また指先だけピースなどではなく動きのあるポーズになるようにして」）: 📷 のタイルは そのまま・おまかせ・じゆうに だけ（`src/pose/poses.ts` の `POSE_TILES`。サーバーの `POSE_PRESETS` は、古いアプリのため残す）。おまかせを入れ替え（`tools/cloud/pose.ts` の `OMAKASE_POSES`: 24 とおり・8 つの組。頼みに `OMAKASE_MOTION` を足す。くじ `pickAvoiding` = 最近 8 回の番号と直近 3 回の組を避ける）。集合写真のおまかせも、動きのある 12 とおり（`group.ts` の `GROUP_OMAKASE`、番号で覚える `group.pose = { id: 'random', variant }`、最近 5 回の番号と直近 2 回の組を避ける）。集合写真の決まったポーズのタイル（ピース・ハートなど）は、残している（作者に確かめ中）。
   - 確かめられていないこと: 本物の AI で、ポーズ・テーマどおりの集合写真になるか（画像を使うので、作者の了承がいる）。本物のサーバーでの、作りかけの円の進み方（目安の時間 `MAKING_TAU_MS` は見当。服 50 秒・背景 15 秒・写真 25 秒）。実機。
 
 ### 0-N-A. 次のセッションが、最初にすること

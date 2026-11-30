@@ -67,7 +67,7 @@ describe('ポーズの画面', () => {
   it('タイルは、そのまま ＋ 10 個（名前と絵文字）。説明の文は無い', () => {
     setup();
     expect(screen.getByTestId('pose-asis').textContent).toBe('📷そのまま');
-    expect(screen.getAllByTestId('pose-tile').map((t) => `${t.getAttribute('data-pose')}:${t.textContent}`)).toEqual(['peace:✌️ピース', 'wave:👋てをふる', 'jump:🤸ジャンプ', 'twirl:💫くるっと', 'sit:🧎すわる', 'heart:🫶ハート', 'dance:💃おどる', 'walk:🚶あるく', 'random:🎲おまかせ', 'custom:✏️じゆうに']);
+    expect(screen.getAllByTestId('pose-tile').map((t) => `${t.getAttribute('data-pose')}:${t.textContent}`)).toEqual(['random:🎲おまかせ', 'custom:✏️じゆうに']);
     expect(screen.getByTestId('pose-screen').querySelectorAll('p').length).toBe(0);
   });
 
@@ -76,12 +76,12 @@ describe('ポーズの画面', () => {
     const screenEl = screen.getByTestId('pose-screen');
     expect(screenEl.classList.contains('studio-screen')).toBe(true);
     expect(screenEl.querySelector('.studio-header h2')!.textContent).toBe('📷 しゃしん');
-    expect(screenEl.querySelectorAll('.studio-tiles .studio-tile').length).toBe(11);
+    expect(screenEl.querySelectorAll('.studio-tiles .studio-tile').length).toBe(3);
     // 「つくる」の段と同じ入れ物（studio-wizard）の中に、タイルと、下の段（studio-nav）のボタン
     const wizard = screenEl.querySelector('.studio-panel > section.studio-wizard')!;
     expect(wizard.querySelector('.studio-tiles')).toBeTruthy();
     expect(wizard.querySelector('.studio-nav [data-testid="pose-make"].pose-make')).toBeTruthy();
-    fireEvent.click(tile('peace'));
+    fireEvent.click(tile('random'));
     await waitFor(() => expect(screen.getByTestId('pose-tickets')).toBeTruthy());
     expect(screenEl.querySelector('.studio-header')!.contains(screen.getByTestId('pose-tickets'))).toBe(true);
   });
@@ -133,7 +133,7 @@ describe('ポーズの画面', () => {
     fireEvent.click(screen.getByTestId('pose-asis'));
     await waitFor(() => expect(screen.getByTestId('pose-error').textContent).toBe(ALBUM_FULL));
     expect([screen.queryByTestId('pose-asis-cover'), props.onSaveAsIs.mock.calls.length, props.onClose.mock.calls.length, (await backend.listMyItems()).length]).toEqual([null, 0, 0, ALBUM_MAX]);
-    fireEvent.click(tile('peace'));
+    fireEvent.click(tile('random'));
     await ready();
     fireEvent.click(screen.getByTestId('pose-make'));
     await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('refused'), { timeout: 4000 });
@@ -150,7 +150,7 @@ describe('ポーズの画面', () => {
 
   it('タイルを選ぶと、つなぎ役を頼む。つながるまで、チケットの残りは出ず、ボタン「🎫 1 つくる」は押せない', () => {
     const { props } = setup({}, { session: null });
-    fireEvent.click(tile('peace'));
+    fireEvent.click(tile('random'));
     expect(props.onNeedSession).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('pose-tickets')).toBeNull();
     expect(screen.getByTestId('pose-make')).toBeDisabled();
@@ -160,7 +160,7 @@ describe('ポーズの画面', () => {
   it('頼む（askAdult）: ボタン → 保護者の確認 → 通ると、注文の演出（写真屋さん）→ チケットを切る → OK で閉じる。「やめる」なら頼まれず、次も確認が出る（覚えない）', async () => {
     const { props, backend } = setup({ tickets: 2 }, { askAdult: true });
     const startJob = vi.spyOn(backend, 'startJob');
-    fireEvent.click(tile('jump'));
+    fireEvent.click(tile('random'));
     await ready();
     expect(screen.getByTestId('pose-tickets').textContent).toBe('🎫 のこり 2 枚');
     fireEvent.click(screen.getByTestId('pose-make'));
@@ -173,7 +173,7 @@ describe('ポーズの画面', () => {
     await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('ordering'));
     await ticketShown();
     expect(startJob).toHaveBeenCalledTimes(1);
-    expect(startJob).toHaveBeenCalledWith({ dollId: 'girl', theme: '', styleId: '', target: { kind: 'pose', poseId: 'jump' }, picture: PNG });
+    expect(startJob).toHaveBeenCalledWith({ dollId: 'girl', theme: '', styleId: '', target: { kind: 'pose', poseId: 'random' }, picture: PNG });
     expect(props.onClose).not.toHaveBeenCalled(); // OK を押すまでは、ポーズの画面は閉じない
     fireEvent.click(screen.getByTestId('order-ok'));
     expect(props.onClose).toHaveBeenCalledTimes(1);
@@ -182,13 +182,13 @@ describe('ポーズの画面', () => {
   it('askAdult が false なら、確認なしで演出に進む。写真屋さんの語で、伝票はポーズの呼び名 1 行、できたら「アルバム」に届く', async () => {
     const { props, backend } = setup({ tickets: 2 });
     const startJob = vi.spyOn(backend, 'startJob');
-    fireEvent.click(tile('jump'));
+    fireEvent.click(tile('random'));
     await ready();
     fireEvent.click(screen.getByTestId('pose-make'));
     expect(screen.queryByTestId('adult-gate')).toBeNull();
     const show = screen.getByTestId('order-show');
     expect(show.querySelector('.order-shop-name')!.textContent).toBe('📷 しゃしんやさん');
-    expect(Array.from(show.querySelectorAll('.order-slip-line')).map((l) => l.textContent)).toEqual(['ジャンプ']);
+    expect(Array.from(show.querySelectorAll('.order-slip-line')).map((l) => l.textContent)).toEqual(['おまかせ']);
     expect(show.querySelector('.order-slip-head')!.textContent).toBe('ごちゅうもん');
     expect(screen.getByTestId('pose-screen').querySelector('.studio-panel')!.hasAttribute('inert')).toBe(true); // うしろは触れない
     expect(props.onClose).not.toHaveBeenCalled();
@@ -205,7 +205,7 @@ describe('ポーズの画面', () => {
   it('2 回続けて押しても、注文は 1 回だけ', async () => {
     const { backend } = setup({ tickets: 3 });
     const startJob = vi.spyOn(backend, 'startJob');
-    fireEvent.click(tile('wave'));
+    fireEvent.click(tile('random'));
     await ready();
     fireEvent.click(screen.getByTestId('pose-make'));
     fireEvent.click(screen.getByTestId('pose-make'));
@@ -235,14 +235,14 @@ describe('ポーズの画面', () => {
   it('服を着ていない: タイル 10 個は押せない。そのまま は押せる', () => {
     const { props } = setup({}, { dressed: false });
     for (const t of screen.getAllByTestId('pose-tile')) expect(t).toBeDisabled();
-    fireEvent.click(tile('peace'));
+    fireEvent.click(tile('random'));
     expect(props.onNeedSession).not.toHaveBeenCalled();
     expect(screen.getByTestId('pose-asis')).not.toBeDisabled();
   });
 
   it('古いサーバー（ポーズも そのまま も知らない）: 選ぶと「まだ つかえません」。作れない。そのまま は、端末に保存する', async () => {
     const { props } = setup({ tickets: 1, noPose: true, noAsIs: true });
-    fireEvent.click(tile('wave'));
+    fireEvent.click(tile('random'));
     await waitFor(() => expect(screen.getByTestId('pose-old').textContent).toBe('まだ つかえません'));
     expect(screen.getByTestId('pose-make')).toBeDisabled();
     fireEvent.click(screen.getByTestId('pose-asis'));
@@ -251,7 +251,7 @@ describe('ポーズの画面', () => {
 
   it('チケット 0: 残りは「0 枚」で、作れない。残りを押すと「つくる」へ', async () => {
     const { props } = setup({ tickets: 0 });
-    fireEvent.click(tile('wave'));
+    fireEvent.click(tile('random'));
     await waitFor(() => expect(screen.getByTestId('pose-tickets').textContent).toBe('🎫 のこり 0 枚'));
     expect(screen.getByTestId('pose-make')).toBeDisabled();
     fireEvent.click(screen.getByTestId('pose-tickets'));
@@ -261,7 +261,7 @@ describe('ポーズの画面', () => {
   it('断られたら: 演出は「うけられませんでした」（チケットは使っていない）と、サーバーの文。もどるで、ポーズの画面にもどり、画面は閉じない', async () => {
     const { props, backend } = setup({ tickets: 2 });
     vi.spyOn(backend, 'startJob').mockRejectedValue(new BackendError('refused', 'だめ'));
-    fireEvent.click(tile('wave'));
+    fireEvent.click(tile('random'));
     await ready();
     fireEvent.click(screen.getByTestId('pose-make'));
     await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('refused'), { timeout: 4000 });
@@ -278,7 +278,7 @@ describe('ポーズの画面', () => {
   it('絵が撮れなければ、頼まず、演出も出ない。「しゃしんを とれませんでした」だけ（pose-error）', async () => {
     const { props, backend } = setup({ tickets: 2 });
     const startJob = vi.spyOn(backend, 'startJob');
-    fireEvent.click(tile('wave'));
+    fireEvent.click(tile('random'));
     await ready();
     props.takePicture.mockResolvedValueOnce(null);
     fireEvent.click(screen.getByTestId('pose-make'));
@@ -290,7 +290,7 @@ describe('ポーズの画面', () => {
   it('古いサーバーが断った: 演出で断りを出し、もどると「まだ つかえません」', async () => {
     const { backend } = setup({ tickets: 2 });
     vi.spyOn(backend, 'startJob').mockRejectedValue(new BackendError('old-server', 'まだ つかえません。'));
-    fireEvent.click(tile('wave'));
+    fireEvent.click(tile('random'));
     await ready();
     fireEvent.click(screen.getByTestId('pose-make'));
     await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('refused'), { timeout: 4000 });
@@ -303,7 +303,7 @@ describe('ポーズの画面', () => {
     const { backend, session, props } = setup({ tickets: 2 });
     vi.spyOn(backend, 'startJob').mockRejectedValue(new Error('切れた'));
     const refresh = vi.spyOn(session, 'refresh');
-    fireEvent.click(tile('wave'));
+    fireEvent.click(tile('random'));
     await ready();
     fireEvent.click(screen.getByTestId('pose-make'));
     await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('unsure'), { timeout: 4000 });
@@ -317,7 +317,7 @@ describe('ポーズの画面', () => {
 
   it('つながらない: 理由を出す。作れない。そのまま は、つなぎ直してみて、だめなら端末に保存する', async () => {
     const { props } = setup({ offline: true });
-    fireEvent.click(tile('wave'));
+    fireEvent.click(tile('random'));
     await waitFor(() => expect(screen.getByTestId('pose-problem')).toBeTruthy());
     expect(screen.getByTestId('pose-make')).toBeDisabled();
     fireEvent.click(screen.getByTestId('pose-asis'));
@@ -327,7 +327,7 @@ describe('ポーズの画面', () => {
 
   it('ログインしていない: 「Google で ログイン」を押すと「つくる」へ', async () => {
     const { props } = setup({ anonymous: true });
-    fireEvent.click(tile('wave'));
+    fireEvent.click(tile('random'));
     await waitFor(() => expect(screen.getByTestId('pose-login').textContent).toBe('Google で ログイン'));
     fireEvent.click(screen.getByTestId('pose-login'));
     expect(props.onOpenStudio).toHaveBeenCalledTimes(1);
