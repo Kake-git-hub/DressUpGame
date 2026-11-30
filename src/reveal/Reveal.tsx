@@ -2,6 +2,7 @@
  * 服が届いた演出: クローゼットのとびらが開いて、光の中から、ドールが着た服が出る。
  * 仕事 1 つにつき 1 回（セットは、全部を着た絵で 1 回）。1 点もできなかった仕事は、とびらは出さず、知らせだけ出す。
  */
+import { CloseX } from '../components/CloseX';
 import { useEffect } from 'react';
 import { useItemLayers } from '../cloud/itemLayers';
 import { Stage } from '../cloud/Stage';
@@ -31,6 +32,7 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
   return (
     <div className="reveal" data-testid="reveal" data-kind={view.kind} role="dialog" aria-modal="true">
       <div className="reveal-card">
+        <CloseX onClick={onClose} testId="reveal-close" />
         {arrived ? (
           <>
             <h2 className="reveal-title">
@@ -98,9 +100,6 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
               アルバムで みる
             </button>
           )}
-          <button type="button" onClick={onClose} data-testid="reveal-close">
-            とじる
-          </button>
         </div>
       </div>
     </div>

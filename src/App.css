@@ -1363,29 +1363,30 @@ textarea {
   border-radius: 8px;
   cursor: pointer;
 }
-/* ボタンの行（ホーム・調整・写真・リセット） */
+.portrait-none[aria-pressed='true'] {
+  color: #fff;
+  background: #dc3545;
+}
+/* ボタンの行（調整・写真・リセット。ホームへの ✕ は、画面の右上） */
 .portrait-tools {
   flex: none;
   height: 56px;
-  /* 4 つの決まった場所。リセットが出たり消えたりしても、ほかのボタンは動かない */
+  /* 3 つの決まった場所（ホームへの ✕ は、画面の右上）。リセットが出たり消えたりしても、ほかのボタンは動かない */
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   align-items: center;
   justify-items: center;
   padding: 0 12px;
   border-top: 1px solid #ffe3ef;
 }
-.portrait-tools .home-back-button {
+.portrait-tools .tool-button {
   grid-column: 1;
 }
-.portrait-tools .tool-button {
+.portrait-tools .screenshot-button {
   grid-column: 2;
 }
-.portrait-tools .screenshot-button {
-  grid-column: 3;
-}
 .portrait-tools .reset-button-fixed {
-  grid-column: 4;
+  grid-column: 3;
 }
 
 .portrait-tools .tool-button,
@@ -1525,17 +1526,26 @@ textarea {
   background: #fff;
 }
 
-/* ゲームの画面から、ホームにもどるボタン */
+/* ゲームの画面から、ホームにもどるボタン（✕。横は右の列のいちばん上、縦は画面の右上） */
 .home-back-button {
   width: 44px;
   height: 44px;
   padding: 0;
   flex: none;
   font-size: 22px;
+  line-height: 1;
+  color: #6d6275;
   background: white;
   border: 2px solid #f0d6e6;
   border-radius: 50%;
   cursor: pointer;
+  touch-action: manipulation;
+}
+.play-close-portrait {
+  position: fixed;
+  top: calc(var(--top-inset, 0px) + 14px);
+  right: 10px;
+  z-index: 50;
 }
 .home-back-button:active {
   transform: scale(0.9);
@@ -1592,4 +1602,12 @@ textarea {
 }
 .fit-editor-error {
   color: #c0392b;
+}
+
+/* はじめの位置を決める画面の ✕（画面の右上。やめる） */
+.fit-editor-close button.close-x.close-x {
+  position: fixed;
+  top: calc(var(--top-inset) + 10px);
+  right: 10px;
+  z-index: 330;
 }

@@ -22,3 +22,37 @@ body {
 #root {
   min-height: 100vh;
 }
+
+/* 画面・札を閉じる ✕（v0.58.0。components/CloseX）。親の右上に出る */
+/* 置き場の button の決まり（.closet-sheet button など）に負けないように、強めに書く */
+button.close-x.close-x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  color: #6d6275;
+  background: #fff;
+  border: 2px solid #f0d6e6;
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button.close-x.close-x:active {
+  transform: scale(0.92);
+}
+button.close-x.close-x:disabled {
+  opacity: 0.5;
+}
+
+/* ✕ を置く札（右上に出すため） */
+.reveal-card,
+.home-share-panel,
+.shop-panel,
+.studio-panel.stats-panel {
+  position: relative;
+}

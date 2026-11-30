@@ -186,15 +186,15 @@ export function DressUpMenu({
             ← もどる
           </button>
 
-          {/* 背景の「なし」ボタン（背景選択中の場合） */}
-          {currentBackgroundId !== null && (
-            <button
-              style={styles.categoryRemoveButton}
-              onClick={() => onBackgroundChange?.(null)}
-            >
-              ✕ なし
-            </button>
-          )}
+          {/* 背景の「なし」ボタン。いつも出しておく（選んだときに出てくると、背景の絵がずれて、押した指が「なし」に当たっていた。v0.58.0） */}
+          <button
+            style={{ ...styles.categoryRemoveButton, ...(currentBackgroundId === null ? styles.categoryRemoveButtonChosen : {}) }}
+            aria-pressed={currentBackgroundId === null}
+            onClick={() => onBackgroundChange?.(null)}
+            data-testid="background-none"
+          >
+            ✕ なし
+          </button>
 
           {/* スクロール可能な背景リスト */}
           <ScrollList>
@@ -536,11 +536,10 @@ function PortraitMenu({
       <div className="portrait-items" data-testid="portrait-items" style={grid}>
         {selected === PORTRAIT_BACKGROUND ? (
           <>
-            {currentBackgroundId !== null && (
-              <button type="button" className="portrait-none" style={{ width: itemTile, height: itemTile }} onClick={() => onBackgroundChange?.(null)}>
-                ✕ なし
-              </button>
-            )}
+            {/* 「なし」は、いつも先頭に（選んだときに出てくると、絵がずれて、押した指が「なし」に当たっていた。v0.58.0） */}
+            <button type="button" className="portrait-none" aria-pressed={currentBackgroundId === null} style={{ width: itemTile, height: itemTile }} onClick={() => onBackgroundChange?.(null)} data-testid="background-none">
+              ✕ なし
+            </button>
             {making.backgrounds.map((slot) => (
               <MakingTile key={slot.key} slot={slot} size={itemTile} />
             ))}
@@ -1173,6 +1172,11 @@ const styles: Record<string, CSSProperties> = {
     cursor: 'pointer',
     flexShrink: 0,
     marginBottom: '4px',
+  },
+  // 背景なし を選んでいるとき
+  categoryRemoveButtonChosen: {
+    color: 'white',
+    backgroundColor: '#dc3545',
   },
   categoryButton: {
     display: 'flex',

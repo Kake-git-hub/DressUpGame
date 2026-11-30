@@ -16,6 +16,7 @@ import type { CloudSession } from '../cloud/session';
 import { GROUP_MAX, GROUP_MIN, GROUP_POSE_NAMES, POSE_TEXT_MAX } from '../cloud/wire';
 import type { GroupPoseId } from '../cloud/wire';
 import { DEFAULT_GROUP_POSE, GROUP_POSE_TILES } from './groupStyles';
+import { CloseX } from '../components/CloseX';
 
 export interface GroupOrderProps {
   session: CloudSession;
@@ -161,6 +162,7 @@ export function GroupOrder({ session, picked, askAdult, onOpenStudio, onCancel, 
       {choosing && !gate && (
         <div className="album-confirm album-style" data-testid="album-group-style" inert={phase !== null}>
           <div className="album-confirm-card album-style-card">
+            <CloseX onClick={() => setChoosing(false)} testId="album-group-style-back" label="もどる" />
             <div className="album-style-tiles" role="group" aria-label="ポーズ">
               {GROUP_POSE_TILES.map((tile) => (
                 <button key={tile.id} type="button" className="album-style-tile" aria-pressed={pose === tile.id} onClick={() => setPose(tile.id)} data-testid="album-group-pose" data-pose={tile.id}>
@@ -175,9 +177,6 @@ export function GroupOrder({ session, picked, askAdult, onOpenStudio, onCancel, 
             <div className="album-confirm-row">
               <button type="button" className="primary" onClick={make} disabled={!canMake || !styleReady} data-testid="album-group-style-make">
                 🎫 1 つくる
-              </button>
-              <button type="button" onClick={() => setChoosing(false)} data-testid="album-group-style-back">
-                もどる
               </button>
             </div>
           </div>

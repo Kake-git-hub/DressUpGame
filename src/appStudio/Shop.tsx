@@ -5,6 +5,7 @@
  * 同意の印を付けるまで「支払いへ進む」は押せない。保護者の確認（AdultGate）は、呼ぶ側が毎回済ませ、通った時刻を adultAt で渡す。
  * 文言は仮（作者の了承を得てから売り始める）。カード・金額・支払いの番号は、きろくに書かない。
  */
+import { CloseX } from '../components/CloseX';
 import { useEffect, useMemo, useState } from 'react';
 import { BackendError } from '../cloud/backend';
 import type { StudioBackend } from '../cloud/backend';
@@ -77,6 +78,7 @@ export function Shop({ backend, packs, adultAt, onClose, onLogin, go = (url) => 
   return (
     <div className="shop-overlay" data-testid="shop">
       <div className="studio-panel shop-panel">
+        <CloseX onClick={onClose} testId="shop-close" />
         {!pack ? (
           <>
             <h2>🎫 チケットを買う</h2>
@@ -88,11 +90,6 @@ export function Shop({ backend, packs, adultAt, onClose, onLogin, go = (url) => 
                   <span>{p.price} 円</span>
                 </button>
               ))}
-            </div>
-            <div className="studio-row">
-              <button type="button" onClick={onClose} data-testid="shop-close">
-                やめる
-              </button>
             </div>
           </>
         ) : (

@@ -3,6 +3,7 @@
  * どの利用者（Google のアカウント）が何回頼んで、画像の AI を何回呼んだか。チケットの残り・支払い・最近の頼み。
  * 中身はサーバーが数える（tools/cloud/analytics.ts）。この画面は読むだけ。
  */
+import { CloseX } from '../components/CloseX';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackendError } from '../cloud/backend';
 import type { CloudSession } from '../cloud/session';
@@ -123,14 +124,12 @@ export function AdminStats({ session, onClose }: { session: CloudSession; onClos
   return (
     <div className="shop-overlay stats-overlay" data-testid="admin-stats">
       <div className="studio-panel stats-panel">
+        <CloseX onClick={onClose} testId="stats-close" />
         <div className="stats-head">
           <h2>📊 ぶんせき</h2>
           <div className="studio-row">
             <button type="button" onClick={() => void load()} disabled={busy} data-testid="stats-reload">
               {busy ? 'よみこみ中…' : 'よみなおす'}
-            </button>
-            <button type="button" className="primary" onClick={onClose} data-testid="stats-close">
-              とじる
             </button>
           </div>
         </div>

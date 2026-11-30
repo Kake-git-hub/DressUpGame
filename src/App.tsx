@@ -54,6 +54,7 @@ import { playDressUpSound } from './services/sound';
 import type { ClothingItemData, DollData, BackgroundData, DollTransform, Position } from './types';
 import { DEFAULT_DOLL_TRANSFORM } from './types';
 import { APP_VERSION } from './version';
+import { CloseX } from './components/CloseX';
 import { diag, diagReport, reportIssueUrl } from './services/diag';
 import './App.css';
 
@@ -1062,7 +1063,7 @@ function App() {
           <div className="status-screen studio-loading-screen" data-testid="studio-load-error">
             <p>インターネットにつないでね</p>
             <button onClick={handleRetryLoad}>もういちど</button>
-            <button onClick={closeStudio}>とじる</button>
+            <CloseX onClick={closeStudio} testId="studio-load-close" />
           </div>
         ) : (
           <div className="studio-loading studio-loading-screen">よみこみちゅう…</div>
@@ -1158,8 +1159,8 @@ function App() {
   );
   // ホームにもどる
   const homeButton = (
-    <button className="home-back-button" onClick={() => setOnHome(true)} title="ホーム" data-testid="home-back-button">
-      🏠
+    <button className="home-back-button" onClick={() => setOnHome(true)} title="ホーム" aria-label="とじる（ホームへ）" data-testid="home-back-button">
+      ✕
     </button>
   );
 
@@ -1207,6 +1208,8 @@ function App() {
 
         {/* 横: 右のボタンの列（ホーム・調整・写真・リセット）。上から下まで等間隔の 4 つの決まった場所に置く
             （リセットが出たり消えたりしても、ほかのボタンは動かない）。調整中は非表示 */}
+        {/* 縦: ホームへの ✕ は、画面の右上（v0.58.0。横は、右の列のいちばん上） */}
+        {portrait && !isAdjustingItem && <div className="play-close-portrait">{homeButton}</div>}
         {!portrait && !isAdjustingItem && adjustButton && (
           <div className="tool-buttons">
             {homeButton}
@@ -1245,7 +1248,6 @@ function App() {
             />
             {portrait && (
               <div className="portrait-tools" data-testid="portrait-tools">
-                {homeButton}
                 {adjustButton}
                 {screenshotButton}
                 {resetButton}

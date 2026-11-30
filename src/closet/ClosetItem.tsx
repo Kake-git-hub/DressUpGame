@@ -3,6 +3,7 @@
  *
  * 直す・消すは、サーバーを先に変え、通ったら端末の控えを変える（通らなければ、何も変えずに知らせる）。
  */
+import { CloseX } from '../components/CloseX';
 import { mergeInfo } from './mergeInfo';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackendError, HUE_MAX, HUE_MIN, NAME_MAX, isBackgroundItem } from '../cloud/backend';
@@ -158,7 +159,8 @@ export function ClosetItem({ item, doll, group, online, backend, library, onChan
   return (
     <div className="closet-sheet-backdrop" data-testid="closet-item-sheet" onClick={onClose}>
       <div className="closet-sheet" onClick={(e) => e.stopPropagation()}>
-        {/* けす は、左上（「できた」のとなりで、押しまちがえないように） */}
+        <CloseX onClick={onClose} testId="closet-item-done" />
+        {/* けす は、左上（右上の ✕ と、押しまちがえないように） */}
         <div className="closet-sheet-top">
           <button type="button" className="danger" disabled={locked} onClick={() => setConfirming(true)} data-testid="closet-delete">
             けす
@@ -249,11 +251,6 @@ export function ClosetItem({ item, doll, group, online, backend, library, onChan
               {error}
             </p>
           )}
-          <div className="closet-row closet-sheet-actions">
-            <button type="button" className="primary" onClick={onClose} data-testid="closet-item-done">
-              できた
-            </button>
-          </div>
         </div>
 
         {confirming && (

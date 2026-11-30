@@ -21,6 +21,7 @@ import { albumItems } from './albumView';
 import { makingSlots } from '../cloud/making';
 import { MakingTile } from '../components/MakingRing';
 import { GroupOrder } from './GroupOrder';
+import { CloseX } from '../components/CloseX';
 
 export interface AlbumProps {
   session: CloudSession;
@@ -356,6 +357,10 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
           <button type="button" className="album-delete" disabled={busy} onClick={() => !settling.current && setAsking(true)} data-testid="album-delete">
             けす
           </button>
+          {/* もどる は、右上の ✕（v0.58.0） */}
+          <span className="album-big-close">
+            <CloseX onClick={back} disabled={busy} testId="album-back" label="もどる" />
+          </span>
           <p className="album-count" data-testid="album-count">
             {index + 1} / {pictures.length}
           </p>
@@ -397,9 +402,6 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
             )}
             <button type="button" disabled={busy} onClick={() => !settling.current && (setPostHint(null), setPosting(true))} data-testid="album-post">
               とうこう
-            </button>
-            <button type="button" disabled={busy} onClick={back} data-testid="album-back">
-              もどる
             </button>
           </div>
           {/* 投稿の札: X か Instagram かを選ぶ（絵の下に、アプリの名前と URL が入る） */}

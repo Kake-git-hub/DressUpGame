@@ -3,6 +3,7 @@
  * 「つくる」「クローゼット」「アルバム」は、だれにでも出す。?studio=0 で隠した端末には出さない（onCreate・onCloset・onAlbum が渡されたときだけ出す）。
  * ゲームの最初の読み込みには入れず、ホーム画面を出す端末でだけ読み込む（QR コードの部品も一緒）。
  */
+import { CloseX } from '../components/CloseX';
 import { useMemo, useState } from 'react';
 import { copyText, qrSvg, shareUrl } from './share';
 import { InstallHint } from './InstallHint';
@@ -84,6 +85,7 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
       {shareOpen && (
         <div className="home-share-overlay" onClick={() => setShareOpen(false)} data-testid="home-share-dialog">
           <div className="home-share-panel" onClick={(e) => e.stopPropagation()}>
+            <CloseX onClick={() => setShareOpen(false)} testId="home-share-close" />
             <div className="home-share-qr" data-testid="home-share-qr" dangerouslySetInnerHTML={{ __html: qrSvg(url) }} />
             <p className="home-share-url" data-testid="home-share-url">
               {url}
@@ -98,9 +100,6 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
               {copy === 'failed' && (
                 <button onClick={() => void copyText(url).then((ok) => setCopy(ok ? 'copied' : 'failed'))}>もういちどコピー</button>
               )}
-              <button className="primary" onClick={() => setShareOpen(false)} data-testid="home-share-close">
-                とじる
-              </button>
             </div>
           </div>
         </div>

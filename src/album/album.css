@@ -498,3 +498,14 @@
   cursor: default;
   border: 3px dashed #ffc988;
 }
+
+/* 大きく見る画面の ✕（右上。もどる。v0.58.0） */
+.album-big-close button.close-x.close-x {
+  top: calc(var(--top-inset, 0px) + 8px);
+  right: max(8px, env(safe-area-inset-right, 0px));
+}
+/* ポーズの札の ✕（札の右上） */
+.album-style-card {
+  position: relative;
+  padding-top: 60px;
+}

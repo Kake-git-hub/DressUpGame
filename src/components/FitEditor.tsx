@@ -3,6 +3,7 @@
  * ドールがその服だけを着た画面で、着せ替えと同じ調整画面（スマホ縦は虫めがねつき）を開く。✓ で決める、「やめる」で何もしない。
  * 色の帯・重なりの一覧・× は出さない（覚えるのは、位置・大きさ・向きだけ）。
  */
+import { CloseX } from './CloseX';
 import { useMemo, useRef, useState } from 'react';
 import { AvatarCanvas } from './AvatarCanvas';
 import { ItemAdjustPanel } from './ItemAdjustPanel';
@@ -106,11 +107,12 @@ export function FitEditor({ doll, parts, fit, layout, onSave, onCancel }: FitEdi
           fitMode
         />
       )}
+      {/* やめる は、画面の右上の ✕（v0.58.0） */}
+      <span className="fit-editor-close">
+        <CloseX onClick={onCancel} disabled={busy} testId="fit-cancel" label="やめる" />
+      </span>
       <div className="fit-editor-head">
         <span className="fit-editor-title">はじめの いち</span>
-        <button type="button" className="fit-editor-cancel" onClick={onCancel} disabled={busy} data-testid="fit-cancel">
-          やめる
-        </button>
       </div>
       {busy && <div className="fit-editor-note">きおくしています…</div>}
       {error && (
