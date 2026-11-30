@@ -253,6 +253,25 @@ export interface WireStatsDay {
   images: number;
   users: number; // その日に頼んだ人の数
 }
+// AI の使用量（トークン）。step: plan = 企画の文の AI、draw = 絵の AI、check = 点検（と、断られた説明文の書き直し）の文の AI
+export type WireStatsAiStep = 'plan' | 'draw' | 'check';
+export interface WireStatsAiRow {
+  kind: StatsKind;
+  step: WireStatsAiStep;
+  calls: number; // 呼び出し（失敗も数える）
+  failed: number; // 返答が無かった・断られた・エラー
+  input: number; // 入力のトークン
+  output: number; // 出力のトークン（考えた分は入れない）
+  image: number; // 出力のうち、絵の分
+  thought: number; // 考えた分のトークン
+  usd: number; // 料金のめやす（USD）
+}
+export interface WireStatsAi {
+  from: string | null; // 数え始めた日（まだ 1 回も数えていなければ null）
+  pieces: Record<StatsKind, number>; // 取りかかった点数（1 点あたりを出すための分母）
+  rows: WireStatsAiRow[]; // 数のある 種類 × 段階 だけ
+  usd: number; // 料金のめやすの合計（USD）
+}
 export interface WireStats {
   at: number;
   today: string;
@@ -283,4 +302,5 @@ export interface WireStats {
   users: WireStatsUser[]; // 画像の呼び出しの多い順
   recent: WireStatsJob[]; // 新しい順、100 件まで
   truncated: boolean; // 数が多すぎて、全部は読めなかった
+  ai?: WireStatsAi; // AI の使用量（これを数える前のサーバーには、無い）
 }

@@ -7,11 +7,13 @@ import { CloseX } from '../components/CloseX';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackendError } from '../cloud/backend';
 import type { CloudSession } from '../cloud/session';
-import type { StatsKind, WireStats, WireStatsDay, WireStatsUser } from '../cloud/wire';
+import type { StatsKind, WireStats, WireStatsAi, WireStatsAiStep, WireStatsDay, WireStatsUser } from '../cloud/wire';
 import './adminStats.css';
 
 const KIND_LABEL: Record<StatsKind, string> = { clothes: 'ふく', set: 'セット', face: 'かお（写真）', background: 'はいけい', pose: 'ポーズ', group: 'しゅうごう' };
 const KINDS: StatsKind[] = ['clothes', 'set', 'face', 'background', 'pose', 'group'];
+const STEP_LABEL: Record<WireStatsAiStep, string> = { plan: '企画（文）', draw: '描く（絵）', check: '点検（文）' };
+const usd = (v: number) => `$${v.toFixed(v >= 10 ? 2 : 4)}`;
 type SortKey = 'images' | 'jobs' | 'tickets' | 'lastAt' | 'createdAt' | 'paid';
 const SORTS: { key: SortKey; label: string }[] = [
   { key: 'images', label: '画像の呼び出し' },
@@ -34,6 +36,91 @@ function accountLabel(u: WireStatsUser): string {
   if (u.account.kind === 'anonymous') return '匿名（ログインなし）';
   if (u.account.kind === 'other') return 'ほかのログイン';
   return '（調べられませんでした）';
+}
+
+// AI の使用量: 種類ごとの「1 点あたり」と、種類 × 段階のトークン
+function AiUsage({ ai }: { ai: WireStatsAi }) {
+  if (!ai.from) {
+    return (
+      <p className="studio-hint" data-testid="stats-ai-empty">
+        AI の使用量は、まだ数えていません（サーバーを載せ直したあとに作った分から、数えます）。
+      </p>
+    );
+  }
+  const kinds = KINDS.filter((k) => ai.pieces[k] > 0 || ai.rows.some((r) => r.kind === k));
+  return (
+    <>
+      <p className="studio-hint" data-testid="stats-ai-from">
+        {ai.from} から数えた分。料金は めやす（合計 <b data-testid="stats-ai-usd">{usd(ai.usd)}</b>）。請求の金額は、Google AI Studio で確かめてください。
+      </p>
+      <div className="stats-table-wrap">
+        <table className="stats-table stats-ai" data-testid="stats-ai-kinds">
+          <thead>
+            <tr>
+              <th>種類</th>
+              <th>作った点数</th>
+              <th>1 点あたりの絵の呼び出し</th>
+              <th>絵の失敗</th>
+              <th>1 点あたりの料金</th>
+              <th>料金</th>
+            </tr>
+          </thead>
+          <tbody>
+            {kinds.map((k) => {
+              const rows = ai.rows.filter((r) => r.kind === k);
+              const draw = rows.find((r) => r.step === 'draw');
+              const cost = rows.reduce((sum, r) => sum + r.usd, 0);
+              const pieces = ai.pieces[k];
+              return (
+                <tr key={k} data-testid="stats-ai-kind" data-kind={k}>
+                  <td>{KIND_LABEL[k]}</td>
+                  <td>{n(pieces)}</td>
+                  <td>{pieces > 0 && draw ? (draw.calls / pieces).toFixed(2) : '—'}</td>
+                  <td>{draw ? `${n(draw.failed)} / ${n(draw.calls)}` : '—'}</td>
+                  <td>{pieces > 0 ? usd(cost / pieces) : '—'}</td>
+                  <td>{usd(cost)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <details className="stats-days">
+        <summary>トークンの内訳（種類 × 段階）</summary>
+        <table data-testid="stats-ai-rows">
+          <thead>
+            <tr>
+              <th>種類・段階</th>
+              <th>呼び出し</th>
+              <th>失敗</th>
+              <th>入力</th>
+              <th>出力（うち絵）</th>
+              <th>考えた分</th>
+              <th>料金</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ai.rows.map((r) => (
+              <tr key={`${r.kind}-${r.step}`} data-testid="stats-ai-row">
+                <td>
+                  {KIND_LABEL[r.kind]}・{STEP_LABEL[r.step]}
+                </td>
+                <td>{n(r.calls)}</td>
+                <td>{n(r.failed)}</td>
+                <td>{n(r.input)}</td>
+                <td>
+                  {n(r.output)}
+                  {r.image > 0 && <span className="stats-dim">（{n(r.image)}）</span>}
+                </td>
+                <td>{n(r.thought)}</td>
+                <td>{usd(r.usd)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </>
+  );
 }
 
 function Tile({ label, value, sub, testId }: { label: string; value: string; sub?: string; testId: string }) {
@@ -182,6 +269,13 @@ export function AdminStats({ session, onClose }: { session: CloudSession; onClos
                 </tbody>
               </table>
             </details>
+
+            {stats.ai && (
+              <>
+                <h3>AI の使用量</h3>
+                <AiUsage ai={stats.ai} />
+              </>
+            )}
 
             <h3>利用者ごと</h3>
             <div className="studio-row stats-filters">

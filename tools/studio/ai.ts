@@ -18,14 +18,28 @@ export class AiError extends Error {
   }
 }
 
+// 1 回の呼び出しで使ったトークン（料金のもと）。返答が無かった・断られたときは ok = false で、数は分かった分だけ
+export interface AiUsage {
+  model: string;
+  ok: boolean;
+  input: number; // 入力（頼みの文と、渡した絵）
+  output: number; // 出力（文と絵。考えた分は入れない）
+  image: number; // 出力のうち、絵の分
+  thought: number; // 考えた分（出力とは別に数えられ、課金される）
+}
+export type UsageReport = (usage: AiUsage) => void;
+
 export interface TextAi {
   // 指示と画像（任意）を渡し、schema に合う JSON を受け取る
   json<T>(input: { system: string; prompt: string; images?: Buffer[]; schema: Record<string, unknown> }): Promise<T>;
+  // 同じ AI で、呼び出しごとの使用量を report に知らせるもの（知らせられない AI には無い）
+  metered?(report: UsageReport): TextAi;
 }
 
 export interface ImageAi {
   // 指示と参考画像（PNG）を渡し、できた画像を受け取る。aspect = 縦横の比（無ければ正方形 '1:1'）
   generate(input: { prompt: string; images: Buffer[]; aspect?: string }): Promise<Buffer>;
+  metered?(report: UsageReport): ImageAi;
 }
 
 export interface AiClients {
@@ -81,7 +95,29 @@ interface GeminiBlock {
   type?: string;
   data?: string;
 }
+// 返答の usage（https://aistudio.google.com/api-reference/interactions-api、2026-11-30 確認）
+interface GeminiUsage {
+  total_input_tokens?: number;
+  total_output_tokens?: number;
+  total_thought_tokens?: number;
+  output_tokens_by_modality?: { modality?: string; tokens?: number }[];
+}
+const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
+export function usageOf(model: string, usage: GeminiUsage | undefined, ok: boolean): AiUsage {
+  const image = (Array.isArray(usage?.output_tokens_by_modality) ? usage.output_tokens_by_modality : []).reduce((n, m) => n + (m?.modality === 'image' ? count(m.tokens) : 0), 0);
+  return { model, ok, input: count(usage?.total_input_tokens), output: count(usage?.total_output_tokens), image, thought: count(usage?.total_thought_tokens) };
+}
+// 使用量の知らせは、生成をこわさない
+const tell = (report: UsageReport | undefined, usage: AiUsage) => {
+  try {
+    report?.(usage);
+  } catch {
+    // 知らせられなくても、続ける
+  }
+};
+
 interface GeminiInteraction {
+  usage?: GeminiUsage;
   steps?: { type?: string; content?: GeminiBlock[] }[];
   output_image?: GeminiBlock; // SDK が付ける近道。REST の返答に入っていれば使う
   status?: string;
@@ -98,9 +134,21 @@ export type ImageSize = '1K' | '2K' | '4K';
 export const IMAGE_SIZES: ImageSize[] = ['1K', '2K', '4K'];
 
 // 画像の大きさは値段に効く。ドールのキャンバスは 1024px なので、既定は 1K
-export function createGemini(apiKey: string, model: string, fetchImpl: typeof fetch = fetch, imageSize: ImageSize = '1K'): ImageAi {
+export function createGemini(apiKey: string, model: string, fetchImpl: typeof fetch = fetch, imageSize: ImageSize = '1K', report?: UsageReport): ImageAi {
   return {
+    metered: (to) => createGemini(apiKey, model, fetchImpl, imageSize, to),
     async generate(input: { prompt: string; images: Buffer[]; aspect?: string }): Promise<Buffer> {
+      let usage: GeminiUsage | undefined;
+      let ok = false;
+      try {
+        return await draw(input, (seen) => (usage = seen), () => (ok = true));
+      } finally {
+        tell(report, usageOf(model, usage, ok));
+      }
+    },
+  };
+  async function draw(input: { prompt: string; images: Buffer[]; aspect?: string }, saw: (usage: GeminiUsage | undefined) => void, good: () => void): Promise<Buffer> {
+    {
       const body = {
         model,
         input: [
@@ -121,6 +169,7 @@ export function createGemini(apiKey: string, model: string, fetchImpl: typeof fe
         throw new AiError(`Gemini API に接続できませんでした（${(error as Error).message}）`);
       }
       const json = (await response.json().catch(() => ({}))) as GeminiInteraction;
+      saw(json.usage);
       if (!response.ok) {
         if (response.status === 429) {
           // 月の上限額は、待っても直らない（AI Studio の「Spend」で上限を変える）
@@ -142,11 +191,14 @@ export function createGemini(apiKey: string, model: string, fetchImpl: typeof fe
         if (step.type !== 'model_output') continue;
         for (const block of step.content ?? []) if (block.type === 'image' && block.data) data = block.data;
       }
-      if (data) return Buffer.from(data, 'base64');
+      if (data) {
+        good();
+        return Buffer.from(data, 'base64');
+      }
       if (/prohibited|blocked|safety/i.test(json.status ?? '')) throw new AiError(`Gemini API が内容の決まりにより断りました（${json.status}）`, 422, false, true);
       throw new AiError(`Gemini API が画像を返しませんでした（${json.status ?? '理由なし'}）`, 422, true);
-    },
-  };
+    }
+  }
 }
 
 // Gemini が受け付ける JSON Schema は一部だけ。additionalProperties は、どの深さからも取り除く（渡された schema は書き換えない）
@@ -161,6 +213,7 @@ function forGemini(schema: unknown): unknown {
 }
 
 interface GeminiTextInteraction {
+  usage?: GeminiUsage;
   steps?: { type?: string; content?: { type?: string; text?: string }[] }[];
   status?: string;
   error?: { message?: string };
@@ -172,9 +225,21 @@ interface GeminiTextInteraction {
  *   response_format に type: "text"・mime_type: "application/json"・schema（JSON Schema）を渡すと、その形の JSON が文章で返る。
  * 本物で 1 回呼んで、返答の形（steps の最後の model_output に text）を確かめた（2026-11-20）。
  */
-export function createGeminiText(apiKey: string, model: string, fetchImpl: typeof fetch = fetch): TextAi {
+export function createGeminiText(apiKey: string, model: string, fetchImpl: typeof fetch = fetch, report?: UsageReport): TextAi {
   return {
+    metered: (to) => createGeminiText(apiKey, model, fetchImpl, to),
     async json<T>(input: { system: string; prompt: string; images?: Buffer[]; schema: Record<string, unknown> }): Promise<T> {
+      let usage: GeminiUsage | undefined;
+      let ok = false;
+      try {
+        return await ask<T>(input, (seen) => (usage = seen), () => (ok = true));
+      } finally {
+        tell(report, usageOf(model, usage, ok));
+      }
+    },
+  };
+  async function ask<T>(input: { system: string; prompt: string; images?: Buffer[]; schema: Record<string, unknown> }, saw: (usage: GeminiUsage | undefined) => void, good: () => void): Promise<T> {
+    {
       const body = {
         model,
         system_instruction: input.system,
@@ -196,6 +261,7 @@ export function createGeminiText(apiKey: string, model: string, fetchImpl: typeo
         throw new AiError(`Gemini API に接続できませんでした（${(error as Error).message}）`);
       }
       const json = (await response.json().catch(() => ({}))) as GeminiTextInteraction;
+      saw(json.usage);
       if (!response.ok) {
         const detail = json.error?.message ?? '';
         if (response.status === 429) {
@@ -220,13 +286,16 @@ export function createGeminiText(apiKey: string, model: string, fetchImpl: typeo
         if (/prohibited|blocked|safety/i.test(json.status ?? '')) throw new AiError('Gemini API がこの依頼を受け付けませんでした。テーマを変えてみてください', 422);
         throw new AiError('Gemini API から返答がありませんでした');
       }
+      let parsed: T;
       try {
-        return JSON.parse(text) as T;
+        parsed = JSON.parse(text) as T;
       } catch {
         throw new AiError('Gemini API の返答を読み取れませんでした');
       }
-    },
-  };
+      good();
+      return parsed;
+    }
+  }
 }
 
 // Gemini のモデルの既定（PC のスタジオも、サーバーの関数も、同じものを使う）

@@ -24,6 +24,7 @@ import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
 import { ALBUM_FULL, ALBUM_MAX, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
 import type { PoseId } from '../../src/cloud/wire.ts';
+import { AiTally, kindOf } from './aiUsage.ts';
 import { customGroupPose, customGroupTheme, generateGroup, groupOmakaseLine, GROUP_POSE_PROMPTS, GROUP_THEME_PROMPTS, pickGroupVariant, recentGroupVariants } from './group.ts';
 import type { GroupStyle } from './group.ts';
 import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
@@ -226,8 +227,11 @@ export async function startJob(
   const faceLabel = target.kind === 'category' ? doll.categories.find((c) => c.id === target.categoryId)?.label : undefined;
   if (input.photo && !(faceLabel && isFaceCategory(faceLabel))) throw new CloudError('refused', '写真は、顔を作るときだけ使えます');
   const photo = input.photo ? await normalizePhoto(input.photo) : null;
-  const { text, image } = deps.ai;
-  if (!text || !image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
+  if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
+  // 企画の文の AI の使用量を数える（ぶんせき用。種類は、analytics の kindOf と同じ分け方）
+  const tally = new AiTally();
+  const text = tally.meter(deps.ai, target.kind === 'background' ? 'background' : target.kind === 'set' ? 'set' : photo ? 'face' : 'clothes', 'plan').text!;
+  const saveUsage = () => tally.flush(deps.store, dayOf(deps.now()));
 
   // 足りないと分かっているなら、企画（文章の AI）も呼ばない（チケットの無い人に、作者の費用で AI を使わせない）
   const need = background ? 1 : wanted.length;
@@ -255,8 +259,10 @@ export async function startJob(
       items = await planItems(text, doll, { theme: photo && !typed ? 'a face that looks like the person in the photo' : theme, count: 1, categories: wanted, style: style.prompt, ...(photo ? { photo } : {}), ...extra });
     }
   } catch (error) {
+    await saveUsage();
     throw new CloudError('unknown', `企画を作れませんでした（${(error as Error).message}）`);
   }
+  await saveUsage();
   if (items.length === 0) throw new CloudError('unknown', '企画を作れませんでした。テーマを変えて、もう一度ためしてください');
 
   const jobId = deps.newId();
@@ -629,6 +635,7 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
   const started = Date.now();
   const budget = deps.runBudgetMs ?? 480_000;
   const maxTries = deps.maxTries ?? MAX_TRIES;
+  const tally = new AiTally();
 
   // 前の呼び出しが、払い戻しの前に止まっていたら、ここで戻す。前の版の「できた」は、服にする
   await settleRefunds(deps, uid, jobId);
@@ -763,7 +770,8 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
     }, deps.heartbeatMs ?? 30_000);
     try {
       const doll = await dollOf(deps, first.dollId).catch(() => null);
-      const { text, image } = deps.ai;
+      // AI の使用量を数える（ぶんせき用。文の AI は、点検と、断られた説明文の書き直し）
+      const { text, image } = tally.meter(deps.ai, kindOf(first), 'check');
       // 画像を 1 枚作る前: 利用者ごとの上限（1 人が、みんなの分を使い切らないように。管理者にはかけない）と、サーバー全体の上限。
       // 上限をかけない人の分も、ぶんせきのために数える
       const spend = async () => {
@@ -782,6 +790,7 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
         try {
           if (!doll) throw new CloudError('refused', 'このドールは、いまは使えません');
           if (!text || !image) throw new CloudError('unknown', 'サーバーの準備ができていません');
+          tally.piece(kindOf(first));
           // できた絵と、その保存のしかた（背景と服で違う。あとの段取り = 追い越しの確かめ・結果を書く・払い戻しは、同じ）
           let made: { notes: string[]; save: (itemId: string) => Promise<unknown> };
           if (c.categoryId === POSE_CATEGORY && first.group) {
@@ -862,6 +871,7 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
       }
     } finally {
       clearInterval(beat);
+      await tally.flush(deps.store, dayOf(deps.now()));
     }
   }
   // 取りかかった回数の上限で打ち切った品目の分（前の回が残した服があれば、片付ける）

@@ -1094,5 +1094,20 @@ function fakeStats(state: State, now: number): WireStats {
     users,
     recent,
     truncated: false,
+    // 見本の数（決まった値）
+    ai: {
+      from: statsDay(now - 2 * DAY_MS),
+      pieces: { clothes: 10, set: 0, face: 0, background: 0, pose: 4, group: 2 },
+      rows: [
+        { kind: 'clothes', step: 'plan', calls: 20, failed: 0, input: 9000, output: 3000, image: 0, thought: 6000, usd: 0.0405 },
+        { kind: 'clothes', step: 'draw', calls: 13, failed: 1, input: 15600, output: 13440, image: 13440, thought: 3600, usd: 0.4536 },
+        { kind: 'clothes', step: 'check', calls: 12, failed: 0, input: 18000, output: 1200, image: 0, thought: 4800, usd: 0.036 },
+        { kind: 'pose', step: 'draw', calls: 6, failed: 2, input: 6400, output: 4480, image: 4480, thought: 1200, usd: 0.153 },
+        { kind: 'pose', step: 'check', calls: 4, failed: 0, input: 9600, output: 400, image: 0, thought: 1600, usd: 0.0147 },
+        { kind: 'group', step: 'draw', calls: 3, failed: 0, input: 12000, output: 3360, image: 3360, thought: 900, usd: 0.1256 },
+        { kind: 'group', step: 'check', calls: 3, failed: 0, input: 13500, output: 300, image: 0, thought: 1200, usd: 0.0158 },
+      ],
+      usd: 0.8392,
+    },
   };
 }

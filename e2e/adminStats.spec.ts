@@ -61,6 +61,12 @@ test('管理者: 利用者ごとの頼んだ回数・画像の呼び出し・チ
   await expect(page.getByTestId('stats-job')).toContainText('you@example.com');
   await page.getByTestId('stats-unpick').click();
   await expect(page.getByTestId('stats-job')).toHaveCount(2);
+  // AI の使用量（種類ごとの 1 点あたり・トークンの内訳）
+  await expect(page.getByTestId('stats-ai-usd')).toHaveText('$0.8392');
+  const clothes = page.locator('[data-testid="stats-ai-kind"][data-kind="clothes"]');
+  await expect(clothes).toContainText('1.30'); // 絵の呼び出し 13 回 ÷ 10 点
+  await expect(clothes).toContainText('1 / 13');
+  await expect(page.getByTestId('stats-ai-row')).toHaveCount(7);
   await page.getByTestId('stats-reload').click();
   await expect(rows).toHaveCount(4);
   await page.getByTestId('stats-close').click();

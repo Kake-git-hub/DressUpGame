@@ -6,6 +6,7 @@
  *   users/{uid}/jobs/{jobId}    生成の仕事（進み具合）
  *   users/{uid}/items/{itemId}  自分の服
  *   userCodes/{利用者コード}    利用者コード → uid（重ならないようにするため）
+ *   system/ai-{日付}            その日の AI の使用量（トークン。種類 × 段階ごと。ぶんせきで読む）
  *   system/usage-{日付}         その日に作った画像の枚数（usage-{日付}:{uid} = その人の分。ぶんせきでも読む）
  *   system/trade-{日付}-{uid}   その人がその日に始めた交換の回数
  *   handoffs/{合い言葉}         引き継ぎの合い言葉（元の uid・時刻・使った人）
@@ -486,6 +487,18 @@ export class FirestoreStore implements CloudStore {
     // system/usage-{日付} と system/usage-{日付}:{uid}（spendImage が書く。名前は docId で書き換えてある）
     const snap = await this.db.collection('system').where(FieldPath.documentId(), '>=', 'usage-').where(FieldPath.documentId(), '<', 'usage.').get();
     return snap.docs.map((doc) => ({ key: decodeURIComponent(doc.id.slice('usage-'.length)), count: Number((doc.data() as { count?: unknown }).count) || 0 }));
+  }
+  async addAiUsage(day: string, adds: Record<string, number>): Promise<void> {
+    // system/ai-{日付}（名前ごとの数。足すだけなので、取り引きにしない）
+    const fields = Object.fromEntries(Object.entries(adds).map(([key, n]) => [key, FieldValue.increment(n)]));
+    await this.db.collection('system').doc(`ai-${docId(day)}`).set(fields, { merge: true });
+  }
+  async listAiUsage(): Promise<{ day: string; counts: Record<string, number> }[]> {
+    const snap = await this.db.collection('system').where(FieldPath.documentId(), '>=', 'ai-').where(FieldPath.documentId(), '<', 'ai.').get();
+    return snap.docs.map((doc) => ({
+      day: decodeURIComponent(doc.id.slice('ai-'.length)),
+      counts: Object.fromEntries(Object.entries(doc.data()).flatMap(([key, value]) => (typeof value === 'number' ? [[key, value]] : []))),
+    }));
   }
   async listPurchases(limit: number): Promise<PurchaseDoc[]> {
     const snap = await this.db.collection('purchases').limit(limit).get();

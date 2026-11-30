@@ -4,10 +4,10 @@
  * 読むだけ（何も書かない）。利用者・仕事・画像の数え・支払いを、全部読んで数える（数が多すぎるときは、上限まで）。
  * メールアドレスは、管理者が Google でログインしているときだけ返す（api.ts の op 'adminStats' が確かめる）。
  */
-import { BACKGROUND_CATEGORY } from '../../src/cloud/wire.ts';
 import type { StatsKind, WireStats, WireStatsAccount, WireStatsDay, WireStatsJob, WireStatsUser } from '../../src/cloud/wire.ts';
+import { kindOf, summarizeAi } from './aiUsage.ts';
 import { CloudError } from './store.ts';
-import type { JobDoc, UserDoc } from './store.ts';
+import type { UserDoc } from './store.ts';
 import { dayOf, signIn } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 import { readWallet, usable } from './wallet.ts';
@@ -17,18 +17,9 @@ export const STATS_JOBS_MAX = 5000;
 export const STATS_PURCHASES_MAX = 2000;
 export const STATS_DAYS = 14;
 export const STATS_RECENT = 100;
-const PHOTO_THEME = '写真の顔';
 const DAY_MS = 86_400_000;
 
-// 頼んだものの種類
-export function kindOf(job: JobDoc): StatsKind {
-  if (job.group) return 'group';
-  if (job.pose) return 'pose';
-  if (job.candidates.some((c) => c.categoryId === BACKGROUND_CATEGORY)) return 'background';
-  if (job.set) return 'set';
-  if (job.photo || job.theme === PHOTO_THEME) return 'face';
-  return 'clothes';
-}
+export { kindOf };
 
 const emptyKinds = (): Record<StatsKind, number> => ({ clothes: 0, set: 0, face: 0, background: 0, pose: 0, group: 0 });
 
@@ -37,11 +28,13 @@ export async function adminStats(deps: CoreDeps, uid: string): Promise<WireStats
   if (!me.admin) throw new CloudError('refused', 'ぶんせきを見られるのは、管理者だけです');
   const now = deps.now();
   const today = dayOf(now);
-  const [users, jobs, usage, purchases] = await Promise.all([
+  const [users, jobs, usage, purchases, aiDays] = await Promise.all([
     deps.store.listAllUsers(STATS_USERS_MAX),
     deps.store.listAllJobs(STATS_JOBS_MAX),
     deps.store.listImageUsage(),
     deps.store.listPurchases(STATS_PURCHASES_MAX),
+    // AI の使用量を読めなくても、ほかの数は出す
+    deps.store.listAiUsage().catch(() => []),
   ]);
   const truncated = users.length >= STATS_USERS_MAX || jobs.length >= STATS_JOBS_MAX || purchases.length >= STATS_PURCHASES_MAX;
   const accounts = deps.accounts ? await deps.accounts(users.map((u) => u.uid)).catch(() => new Map<string, WireStatsAccount>()) : new Map<string, WireStatsAccount>();
@@ -185,5 +178,6 @@ export async function adminStats(deps: CoreDeps, uid: string): Promise<WireStats
       .sort((a, b) => b.createdAt - a.createdAt)
       .slice(0, STATS_RECENT),
     truncated,
+    ai: summarizeAi(aiDays),
   };
 }

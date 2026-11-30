@@ -264,6 +264,9 @@ export interface CloudStore {
   listAllJobs(limit: number): Promise<{ uid: string; job: JobDoc }[]>;
   // spendImage が数えた枚数（key = spendImage の day。`{日付}` = サーバー全体、`{日付}:{uid}` = その人）
   listImageUsage(): Promise<{ key: string; count: number }[]>;
+  // AI の使用量を足す（day の文書の、名前ごとの数に足す。aiUsage.ts）
+  addAiUsage(day: string, adds: Record<string, number>): Promise<void>;
+  listAiUsage(): Promise<{ day: string; counts: Record<string, number> }[]>;
   // 支払い（limit 件まで）
   listPurchases(limit: number): Promise<PurchaseDoc[]>;
 }

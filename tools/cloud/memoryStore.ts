@@ -21,6 +21,7 @@ export class MemoryStore implements CloudStore {
   readonly items = new Map<string, ItemDoc>(); // `${uid}/${itemId}`
   readonly ledger: (LedgerRow & { draws?: Draw[]; to?: string })[] = [];
   readonly usage = new Map<string, number>();
+  readonly aiUsage = new Map<string, Record<string, number>>();
   readonly refunds = new Set<string>();
   readonly handoffs = new Map<string, HandoffDoc>();
   readonly trades = new Map<string, TradeDoc>();
@@ -367,6 +368,14 @@ export class MemoryStore implements CloudStore {
   }
   async listImageUsage(): Promise<{ key: string; count: number }[]> {
     return [...this.usage.entries()].map(([key, count]) => ({ key, count }));
+  }
+  async addAiUsage(day: string, adds: Record<string, number>): Promise<void> {
+    const counts = this.aiUsage.get(day) ?? {};
+    for (const [key, n] of Object.entries(adds)) counts[key] = (counts[key] ?? 0) + n;
+    this.aiUsage.set(day, counts);
+  }
+  async listAiUsage(): Promise<{ day: string; counts: Record<string, number> }[]> {
+    return [...this.aiUsage.entries()].map(([day, counts]) => ({ day, counts: { ...counts } }));
   }
   async listPurchases(limit: number): Promise<PurchaseDoc[]> {
     return [...this.purchases.values()].slice(0, limit).map(clone);

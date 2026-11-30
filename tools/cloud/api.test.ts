@@ -5,7 +5,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ContentStore } from '../content/manifestEdit.ts';
-import type { ImageAi, TextAi } from '../studio/ai.ts';
+import type { ImageAi, TextAi, UsageReport } from '../studio/ai.ts';
 import { callerOfToken, handleCall } from './api.ts';
 import type { ItemView, JobView } from './api.ts';
 import type { WireStats } from '../../src/cloud/wire.ts';
@@ -14,7 +14,7 @@ import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { parsePacks } from './payment.ts';
 import { createPublicContent } from './publicContent.ts';
 import { CloudError } from './store.ts';
-import { runJob } from './studioCore.ts';
+import { dayOf, runJob } from './studioCore.ts';
 import type { CoreDeps, UserView } from './studioCore.ts';
 
 let dir: string;
@@ -425,6 +425,37 @@ describe('ぶんせき（adminStats）', () => {
     expect(s.truncated).toBe(false);
     // 読むだけ（チケットは変わらない）
     expect((await store.getUser('kid'))!.tickets).toBe(2);
+  }, 60_000);
+  it('AI の使用量: 企画・描く・点検のトークンを、種類ごとに数える（数えられない AI では、まだ無い）', async () => {
+    await setup();
+    expect((await stats()).ai).toMatchObject({ from: null, rows: [], usd: 0 });
+    // 呼ばれるたびに、決まった使用量を知らせる AI
+    const text = (report?: UsageReport): TextAi => ({
+      metered: (to) => text(to),
+      async json<T>(input: { system: string; prompt: string; schema: Record<string, unknown> }): Promise<T> {
+        report?.({ model: 't', ok: true, input: 100, output: 20, image: 0, thought: 30 });
+        return fakeText.json<T>(input);
+      },
+    });
+    const image = (report?: UsageReport): ImageAi => ({
+      metered: (to) => image(to),
+      async generate(input) {
+        report?.({ model: 'i', ok: true, input: 1300, output: 1120, image: 1120, thought: 400 });
+        return fakeImage.generate(input);
+      },
+    });
+    deps.ai = { text: text(), image: image() };
+    deps.limits = { perDay: 20, perUserDay: 5, maxAttempts: 1 };
+    const mine = (await handleCall(deps, 'admin', { op: 'startJob', dollId, theme: 'もり', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' } }, google)) as { jobId: string };
+    await runJob(deps, 'admin', mine.jobId);
+    const ai = (await stats()).ai!;
+    expect(ai.from).toBe(dayOf(clock));
+    expect(ai.pieces.clothes).toBe(1);
+    const row = (step: string) => ai.rows.find((r) => r.kind === 'clothes' && r.step === step)!;
+    expect(row('draw')).toMatchObject({ calls: 1, failed: 0, input: 1300, output: 1120, image: 1120, thought: 400 });
+    expect(row('check')).toMatchObject({ calls: 1, input: 100, output: 20, thought: 30 });
+    expect(row('plan').calls).toBeGreaterThanOrEqual(1); // 企画（テーマを測る呼び出しも、ここに数える）
+    expect(ai.usd).toBeGreaterThan(0);
   }, 60_000);
   it('管理者でない・匿名（Google でログインしていない）の管理者には、見せない', async () => {
     await setup();

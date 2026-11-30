@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { AiError, createAiFromEnv, createGemini, createGeminiText } from './ai.ts';
+import type { AiUsage } from './ai.ts';
 
 const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
 
@@ -117,5 +118,39 @@ describe('createAiFromEnv', () => {
     const claudeOnly = createAiFromEnv({ ANTHROPIC_API_KEY: 'a' });
     expect(claudeOnly.text).not.toBeNull();
     expect(claudeOnly.image).toBeNull();
+  });
+});
+
+describe('使用量の知らせ（metered）', () => {
+  const usage = { total_input_tokens: 1300, total_output_tokens: 1150, total_thought_tokens: 400, output_tokens_by_modality: [{ modality: 'text', tokens: 30 }, { modality: 'image', tokens: 1120 }] };
+  it('画像: 返答の usage を、呼び出しごとに知らせる（もとの AI は、知らせない）', async () => {
+    const seen: AiUsage[] = [];
+    const base = createGemini('k', 'img', reply(200, { usage, steps: [{ type: 'model_output', content: [{ type: 'image', data: 'AAAA' }] }] }));
+    await base.generate({ prompt: 'x', images: [] });
+    expect(seen).toEqual([]);
+    await base.metered!((u) => seen.push(u)).generate({ prompt: 'x', images: [] });
+    expect(seen).toEqual([{ model: 'img', ok: true, input: 1300, output: 1150, image: 1120, thought: 400 }]);
+  });
+  it('画像: 断られた・画像が無い・通信できない、も 1 回と数える（ok = false）', async () => {
+    const seen: AiUsage[] = [];
+    const tell = (u: AiUsage) => seen.push(u);
+    await createGemini('k', 'img', reply(400, { error: { message: 'blocked by policy' } })).metered!(tell).generate({ prompt: 'x', images: [] }).catch(() => undefined);
+    await createGemini('k', 'img', reply(200, { usage: { total_input_tokens: 50 }, steps: [] })).metered!(tell).generate({ prompt: 'x', images: [] }).catch(() => undefined);
+    await createGemini('k', 'img', (async () => { throw new Error('down'); }) as unknown as typeof fetch).metered!(tell).generate({ prompt: 'x', images: [] }).catch(() => undefined);
+    expect(seen).toEqual([
+      { model: 'img', ok: false, input: 0, output: 0, image: 0, thought: 0 },
+      { model: 'img', ok: false, input: 50, output: 0, image: 0, thought: 0 },
+      { model: 'img', ok: false, input: 0, output: 0, image: 0, thought: 0 },
+    ]);
+  });
+  it('文章: usage を知らせる。知らせる先が投げても、返答はそのまま返す', async () => {
+    const seen: AiUsage[] = [];
+    const ok = reply(200, { usage: { total_input_tokens: 7, total_output_tokens: 23, total_thought_tokens: 49 }, steps: [{ type: 'model_output', content: [{ type: 'text', text: '{"a":1}' }] }] });
+    expect(await createGeminiText('k', 'txt', ok).metered!((u) => seen.push(u)).json({ system: 's', prompt: 'p', schema: {} })).toEqual({ a: 1 });
+    expect(seen).toEqual([{ model: 'txt', ok: true, input: 7, output: 23, image: 0, thought: 49 }]);
+    const thrower = createGeminiText('k', 'txt', ok).metered!(() => {
+      throw new Error('boom');
+    });
+    expect(await thrower.json({ system: 's', prompt: 'p', schema: {} })).toEqual({ a: 1 });
   });
 });
