@@ -85,7 +85,7 @@ export function CloudPanel({ status, manifest, onChanged }: { status: Status; ma
           <li>この PC の <code>.env.local</code> に <code>STUDIO_ADMIN_KEY=（同じ値）</code> を書く。</li>
           <li>サーバーを載せ直して（<code>npm run firebase:deploy</code>）、スタジオを起動し直す。</li>
         </ol>
-        <p className="hint">くわしい手順は docs/firebase-setup.md の 2-25。</p>
+        <p className="hint">くわしい手順は docs/firebase-setup.md の 2-26。</p>
       </section>
     );
   }

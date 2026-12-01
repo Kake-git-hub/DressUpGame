@@ -406,6 +406,11 @@ describe('集合写真のポーズ・テーマ（v0.58.0）', () => {
     expect(p).toContain('the place, event, season or mood of the scene');
     expect(p).toContain('if the quoted user text above mentions a place');
     expect(p).toContain('look ONLY at picture 1'); // 場所が無いときの決まり
+    // 書かれたとおりに: 「なかよく寄りそう記念写真」の決まり文句は入れない（むかいあう と書いても、肩を組む絵になっていた）
+    expect(p).toContain("The user's description matters most");
+    expect(p).toContain('Do NOT turn it into a usual friendly group photo');
+    expect(p).not.toMatch(/commemorative group photo|like good friends|smiling at the camera|cute, cheerful/);
+    for (const part of ['exactly two characters', 'Do NOT mix up or blend the characters', 'young children: keep it modest']) expect(p).toContain(part);
   });
   it('おまかせ: 動きのある集合ポーズ（指先だけのしぐさは無い）から、くじの番号で覚える。最近の番号・直近 2 回と同じ組は引かない', () => {
     expect(style({ pose: 'random' })).toEqual({ pose: { id: 'random', variant: GROUP_OMAKASE.length - 1 } });

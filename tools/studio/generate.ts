@@ -124,6 +124,11 @@ const HAIR_LENGTH_RULE =
   'The hair is no longer than the hips, unless the theme asks for long hair (for example ロング, ロングヘア, ながいかみ, かみがながい, long hair, a princess with very long hair): then make it long hair that reaches the knees, and write the word "knee-length" in the description.';
 export const isLongHair = (description: string): boolean => /knee[- ]?length|to the knees|reach(es|ing)? (down )?(to )?the knees/i.test(description);
 
+// テーマが、そのカテゴリの「いつもの物」ではない物（顔に 仮面、など）を名指ししたら、その物を作る
+const FACE_NOTE = ' (normally the face only: eyes, eyebrows, nose, mouth, blush. If the theme names something worn on the face instead, for example a mask, face paint, glasses or an eye patch, plan exactly that thing. Never any hair.)';
+const THEME_WINS =
+  'The theme decides what the item is. If the theme names a specific thing, plan exactly that thing, even when it is not the usual kind of item for its category, as long as it is worn on or covers the part of the body that the category belongs to (for example a mask or face paint in a face category, a crown or animal ears in a hat category, a cape in a tops category). Do not replace it with a more ordinary item.';
+
 // テーマから品目の一覧を作る
 // 写真（実在の人の顔）から顔の品目を作るときの、企画への指示
 const PHOTO_PLAN_RULES = [
@@ -157,7 +162,7 @@ export async function planItems(
         const kind = categoryKind(c.label);
         const note =
           kind === 'face'
-            ? ' (face only: eyes, eyebrows, nose, mouth, blush. Never any hair.)'
+            ? FACE_NOTE
             : kind === 'hair'
               ? ` (hairstyle only: hair and bangs. ${HAIR_LENGTH_RULE} Never any facial features.)`
               : kind === 'shoes'
@@ -168,6 +173,7 @@ export async function planItems(
       '',
       NO_NAMES,
       'If the theme itself names a character or a work, design an original item that only borrows the general mood and colours.',
+      THEME_WINS,
       '',
       'For each item give:',
       '- category: one of the allowed ids. Spread the items across categories so that complete outfits can be made, unless the theme asks for something specific.',
@@ -176,7 +182,8 @@ export async function planItems(
       '- colors: 2 to 4 hex colours (#rrggbb) that the item will mainly use, including dark shadow tones if the item is dark.',
       '',
       'Special categories:',
-      '- A face category (かお, メイク): the item is only the facial features painted on the doll\'s blank head: eyes, eyebrows, nose, mouth, cheeks, make-up. Describe those only. No hair, no hat, no accessories, no head shape, no skin colour.',
+      '- A face category (かお, メイク): normally the item is only the facial features painted on the doll\'s blank head: eyes, eyebrows, nose, mouth, cheeks, make-up. Describe those only. No hair, no hat, no head shape, no skin colour.',
+      '  If the theme names something worn on the face (a mask, face paint, glasses, an eye patch and so on), the item is that thing: describe its shape, colours and decorations, say which part of the face it covers, and describe the facial features that stay visible around it. It must fit inside the outline of the head (nothing sticking out beyond the head, no straps around the hair).',
       `- A hair category (かみ, ヘア): the item is only the hairstyle, like a wig, optionally with a small hair ornament. No face. ${HAIR_LENGTH_RULE}`,
       ...(input.photo ? ['', ...PHOTO_PLAN_RULES] : []),
     ], input.extra),
@@ -226,7 +233,7 @@ export async function planSet(
         const kind = categoryKind(c.label);
         const note =
           kind === 'face'
-            ? ' (face only: eyes, eyebrows, nose, mouth, blush. Never any hair.)'
+            ? FACE_NOTE
             : kind === 'hair'
               ? ` (hairstyle only: hair and bangs. ${HAIR_LENGTH_RULE} Never any facial features.)`
               : kind === 'shoes'
@@ -242,6 +249,7 @@ export async function planSet(
       '',
       NO_NAMES,
       'If the theme itself names a character or a work, design an original set that only borrows the general mood and colours.',
+      THEME_WINS,
       '',
       'Give:',
       '- name: a short, friendly Japanese name for the whole set in hiragana/katakana only (no kanji), at most 12 characters.',
@@ -291,7 +299,7 @@ export function categoryRules(label: string): string[] {
   switch (categoryKind(label)) {
     case 'face':
       return [
-        '- This item is the face only: eyes, eyebrows, eyelashes, nose, mouth and cheek blush, drawn on the head of the mannequin.',
+        '- This item is the face: eyes, eyebrows, eyelashes, nose, mouth and cheek blush, drawn on the head of the mannequin. If the description asks for something worn on the face (a mask, face paint, glasses and so on), draw that on the face, inside the outline of the head.',
         '- Draw no hair at all: no bangs, fringe, sidelocks, sideburns, ponytail, hair outline or hair accessories. Hairstyles are a separate item, so the top and sides of the head must stay bald.',
         '- No hat, no ears decorations and nothing outside the face area.',
       ];
@@ -425,7 +433,7 @@ export function facePrompt(item: PlannedItem, categoryLabel: string, style: stri
     photo
       ? 'The first image is a close-up of the blank head of a doll (no face yet) on a flat plain background. It is the base layer of a paper-doll dress-up game. The second image is a photo of a real person.'
       : 'The image is a close-up of the blank head of a doll (no face yet) on a flat plain background. It is the base layer of a paper-doll dress-up game.',
-    `Paint this face onto the head: ${item.description}`,
+    `Paint this onto the head: ${item.description}`,
     photo
       ? "Make the face resemble the person in the photo (eye shape and colour, eyebrows, nose, mouth, distinctive facial features), but draw it in the doll's art style. Use the photo only as a likeness reference: do not copy its hair, glasses, lighting, background, head shape or skin colour, and do not paste the photo. The output is the first image with the face painted on it."
       : '',
@@ -434,7 +442,8 @@ export function facePrompt(item: PlannedItem, categoryLabel: string, style: stri
     'The painted head will be cut out along the outline of the original head and laid over the doll like a mask, so:',
     '- Keep the head exactly where it is: same position, same size, same outline, same angle. Do not move, resize, turn or reshape it.',
     '- Paint the complete face on the existing skin: eyes, eyebrows, nose, mouth, cheeks and make-up. You may shade the skin of the face naturally, but keep the same overall skin colour so that the face still matches the neck and body.',
-    '- Do not add hair, a hairline, a hat, glasses, earrings or any other object, and do not add text or a frame. The top and sides of the head stay bald skin.',
+    '- If the description asks for something worn on the face (a mask, face paint, glasses, an eye patch and so on), draw it exactly as described, worn on the face, and keep every part of it inside the outline of the head (nothing sticks out beyond the head, no straps or ties). Paint the parts of the face that it does not cover as a normal face. The skin that stays visible keeps the same skin colour.',
+    '- Apart from what the description asks for, do not add hair, a hairline, a hat, glasses, earrings or any other object, and do not add text or a frame. The top and sides of the head stay bald skin.',
     '- Place the features where a face naturally sits on this head, facing the same direction as the head, at a natural size for it.',
     '- Leave the neck, shoulders and background as they are.',
     feedback ? `A previous attempt at this same face was inspected and rejected. Paint it again and fix these problems:\n${feedback}` : '',

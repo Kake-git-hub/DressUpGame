@@ -798,7 +798,7 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
             made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png, group: true }) };
           } else if (c.categoryId === POSE_CATEGORY) {
             if (!photo || !first.pose) throw new Error('もとの絵が見つかりません');
-            const png = await generatePose({ text, image, budget: { spend } }, { picture: photo, pose: poseLine(first.pose) });
+            const png = await generatePose({ text, image, budget: { spend } }, { picture: photo, pose: poseLine(first.pose), ...(first.pose.id === 'custom' ? { free: true } : {}) });
             made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png }) };
           } else if (c.categoryId === BACKGROUND_CATEGORY) {
             const scene: BackgroundCandidate = { item: { name: c.name, description: c.description }, status: 'waiting', attempts: 0, notes: [] };

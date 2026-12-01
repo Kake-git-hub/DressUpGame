@@ -1,5 +1,5 @@
 /**
- * 限定公開（v0.61.0）: 一覧ファイルの onlyFor に利用者コードがある服は、その利用者のゲームにだけ出る
+ * 限定公開（v0.62.0）: 一覧ファイルの onlyFor に利用者コードがある服は、その利用者のゲームにだけ出る
  */
 import { expect, test } from '@playwright/test';
 import { openHome, openTickets, play } from './helpers';

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ManifestDoll } from '../../src/content/manifest.ts';
 import type { TextAi } from './ai.ts';
-import { categoryKind, categoryRules, hairPrompt, isLongHair, planItems, planSet } from './generate.ts';
+import { categoryKind, categoryRules, facePrompt, hairPrompt, isLongHair, planItems, planSet } from './generate.ts';
+import { matchSkin } from './processFace.ts';
 
 describe('categoryKind / categoryRules', () => {
   it('顔のカテゴリは髪を描かせない', () => {
@@ -72,5 +73,50 @@ describe('企画に足す行（extra）', () => {
     await planSet(text, doll, { theme: 'はる', categories: ['ドレス', 'くつ'], style: 'anime' });
     await planSet(text, doll, { theme: 'はる', categories: ['ドレス', 'くつ'], style: 'anime', extra: ['X'] });
     expect(prompts[1]).toBe(`${prompts[0]}\n\nX`);
+  });
+});
+
+describe('テーマが名指しした物を作る（顔に 仮面、など）', () => {
+  const doll = { id: 'd', name: 'おんなのこ', categories: [{ id: 'かお', label: 'かお' }, { id: 'ぼうし', label: 'ぼうし' }] } as unknown as ManifestDoll;
+  const capture = () => {
+    const prompts: string[] = [];
+    const text: TextAi = { json: async <T>(input: { prompt: string }) => { prompts.push(input.prompt); return { name: 'せっと', items: [{ category: 'かお', name: 'かめん', description: 'A white mask.', colors: ['#ffffff'] }, { category: 'ぼうし', name: 'ぼうし', description: 'A hat.', colors: ['#0000ff'] }] } as T; } };
+    return { text, prompts };
+  };
+  it('企画: テーマが決める（いつもの物に置きかえない）。顔のカテゴリは、仮面・フェイスペイント・めがね も作れる（髪は、いままでどおり描かない）', async () => {
+    const { text, prompts } = capture();
+    await planItems(text, doll, { theme: 'かめん', count: 1, categories: ['かお'], style: 'anime' });
+    await planSet(text, doll, { theme: 'かめん', categories: ['かお', 'ぼうし'], style: 'anime' });
+    for (const p of prompts) {
+      expect(p).toContain('The theme decides what the item is');
+      expect(p).toContain('Do not replace it with a more ordinary item');
+      expect(p).toMatch(/- かお \(normally the face only:.*a mask, face paint, glasses or an eye patch.*Never any hair\.\)/);
+    }
+    expect(prompts[0]).toContain('It must fit inside the outline of the head');
+  });
+  it('顔の頼みの文: 説明が頼んだ物（仮面 など）は、頭の輪郭の中に描く。頼んでいない物・髪は、描かない', () => {
+    const p = facePrompt({ category: 'かお', name: 'かめん', description: 'A white half mask over the eyes.', colors: [] }, 'かお', '', null);
+    expect(p).toContain('Paint this onto the head: A white half mask over the eyes.');
+    expect(p).toContain('If the description asks for something worn on the face (a mask, face paint, glasses, an eye patch and so on), draw it exactly as described');
+    expect(p).toContain('inside the outline of the head');
+    expect(p).toContain('Apart from what the description asks for, do not add hair');
+  });
+  it('肌の色合わせ: 顔を広くおおう仮面の色を、肌とまちがえない（残った肌だけで比べる。肌が残っていなければ、何もしない）', () => {
+    const n = 400;
+    const skin = [240, 200, 180];
+    const doll = new Uint8ClampedArray(n * 4);
+    const made = new Uint8ClampedArray(n * 4);
+    const mask = new Uint8Array(n).fill(255);
+    for (let p = 0; p < n; p++) {
+      doll.set([...skin, 255], p * 4);
+      // 7 割は白い仮面、3 割は、AI が少し濃く塗り直した肌
+      made.set(p < n * 0.7 ? [255, 255, 255, 255] : [220, 180, 160, 255], p * 4);
+    }
+    matchSkin(made, doll, mask);
+    expect([...made.slice((n - 1) * 4, (n - 1) * 4 + 3)]).toEqual(skin); // 肌は、ドールに合う
+    expect(made[1]).toBeGreaterThan(250); // 仮面は、肌色に寄らない（緑・青が落ちない）
+    const all = new Uint8ClampedArray(n * 4).fill(255);
+    matchSkin(all, doll, mask);
+    expect([...all.slice(0, 3)]).toEqual([255, 255, 255]);
   });
 });
