@@ -1,0 +1,179 @@
+/**
+ * チケットの画面（ホームの「チケット」から開く、ひとつの画面。閉じるとホームにもどる）。
+ *
+ * チケットの残り・期限、買う入口（ログインの案内 → 保護者の確認 → パックを選ぶ → 最終確認）、
+ * 支払いから戻ったときの知らせ、利用者コード（コピーできる）を、ここにまとめる。
+ * 「つくる」・ポーズ・アルバムからは、買う画面へは移らない（残りの枚数を出すだけ）。
+ */
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { formatJstDate } from '../cloud/expiry';
+import type { Library } from '../cloud/library';
+import type { CloudSession } from '../cloud/session';
+import { copyText } from '../home/share';
+import { Account } from './Account';
+import { AdultGate } from './AdultGate';
+import type { PayReturn } from './payReturn';
+import { Shop } from './Shop';
+import { RETURN_TEXT, usePay } from './usePay';
+import './shop.css';
+
+export interface TicketsProps {
+  session: CloudSession;
+  library: Library; // 端末の中の自分の服（ログアウトのとき、このアカウントの服を外す）
+  onClose: () => void;
+  payReturn?: PayReturn | null; // 支払いのページから戻ってきたとき（?pay=done / cancel）
+  copy?: (text: string) => Promise<boolean>; // 利用者コードをコピーする（既定は、端末のクリップボード）
+}
+
+type CopyState = 'idle' | 'copied' | 'failed';
+
+export function Tickets({ session, library, onClose, payReturn = null, copy = copyText }: TicketsProps) {
+  const state = useSyncExternalStore(session.subscribe, session.getState);
+  const { user } = state;
+  // 支払い: 買うボタン・戻りの確かめ・お知らせ。保護者の確認は、買うたびに毎回（通った時刻を、最終確認のあと checkout に渡す）
+  const pay = usePay(session, payReturn);
+  const [buying, setBuying] = useState<'login' | 'gate' | 'shop' | null>(null);
+  const [adultAt, setAdultAt] = useState(0);
+  const [copied, setCopied] = useState<CopyState>('idle');
+  const accountRef = useRef<HTMLDivElement>(null);
+
+  // 開いている間は、残りをこまめに聞く。開いたときに、つなぐ（まだなら）
+  useEffect(() => {
+    session.setFast(true);
+    void session.connect();
+    return () => session.setFast(false);
+  }, [session]);
+
+  // 買う: ログインしていなければ、保護者の確認の前に、ログインの案内（口が用意できないときは、そのまま進む。断られたら Shop が案内する）
+  const startBuying = async () => {
+    const info = await session.backend.account.prepare().catch(() => null);
+    setBuying(info?.kind === 'guest' ? 'login' : 'gate');
+  };
+  const goLogin = () => {
+    setBuying(null);
+    // アカウントの欄（「Google で ログイン」のボタン）を、見える所へ
+    accountRef.current?.scrollIntoView?.({ block: 'center' });
+  };
+  const copyCode = () => {
+    if (!user) return;
+    void copy(user.userCode).then(
+      (ok) => setCopied(ok ? 'copied' : 'failed'),
+      () => setCopied('failed'),
+    );
+  };
+
+  const problem =
+    state.status === 'problem' ? (state.problemCode === 'offline' ? `${state.problem ?? ''}（インターネットにつながっているか確かめて、開き直してください）` : (state.problem ?? 'うまくいきませんでした')) : null;
+  const canBuy = Boolean(pay.shop?.open && pay.shop.packs.length > 0);
+
+  return (
+    <div className="studio-screen" data-testid="tickets-screen">
+      <div className="studio-panel">
+        <header className="studio-header">
+          <h2>🎫 チケット</h2>
+          <button type="button" onClick={onClose} aria-label="とじる" data-testid="tickets-close">
+            ✕
+          </button>
+        </header>
+
+        {pay.returned && (
+          <p className="shop-banner" data-testid="pay-return" data-status={pay.returned.status}>
+            <span>{pay.returned.status === 'paid' ? `チケットが ${pay.returned.added} 枚 ふえました` : RETURN_TEXT[pay.returned.status]}</span>
+          </p>
+        )}
+        {pay.notices.map((n) => (
+          <p key={n.id} className="shop-banner" data-testid="pay-notice">
+            <span>{n.text}</span>
+            <button type="button" onClick={() => pay.dismiss(n.id)} data-testid="pay-notice-ok">
+              OK
+            </button>
+          </p>
+        ))}
+
+        {problem ? (
+          <p className="studio-error" data-testid="tickets-problem">
+            {problem}
+          </p>
+        ) : !user ? (
+          <p className="studio-hint">準備しています…</p>
+        ) : (
+          <>
+            <section className="tickets-left">
+              <p className="tickets-count" data-testid="tickets-count">
+                のこり <b>{user.tickets}</b> 枚
+              </p>
+              {user.admin && <p className="studio-hint">管理者（制限なし）</p>}
+              {user.lots.length > 0 && (
+                <ul className="shop-lots tickets-lots" data-testid="tickets-lots">
+                  {user.lots.map((lot) => (
+                    <li key={lot.expiresAt}>
+                      うち {lot.left} 枚は {formatJstDate(lot.expiresAt)}まで
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {canBuy && (
+                <button type="button" className="primary tickets-buy" onClick={() => void startBuying()} data-testid="tickets-buy">
+                  チケットを買う
+                </button>
+              )}
+              {pay.shop && !canBuy && (
+                <p className="studio-hint" data-testid="tickets-closed">
+                  いまは、チケットを 買えません
+                </p>
+              )}
+            </section>
+
+            <div ref={accountRef}>
+              <Account session={session} library={library} />
+            </div>
+
+            <section className="tickets-code">
+              <h3>利用者コード</h3>
+              <div className="studio-row">
+                <b className="tickets-code-text" data-testid="tickets-user-code">
+                  {user.userCode}
+                </b>
+                <button type="button" onClick={copyCode} data-testid="tickets-code-copy">
+                  コピー
+                </button>
+              </div>
+              {copied !== 'idle' && (
+                <p className="studio-hint" role="status" data-testid="tickets-code-status">
+                  {copied === 'copied' ? 'コピーしました' : 'コピーできませんでした。コードを 長押しして、コピーしてください'}
+                </p>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+
+      {buying === 'login' && (
+        <div className="shop-overlay" data-testid="shop-login-guide">
+          <div className="studio-panel shop-panel">
+            <h2>🎫 チケットを買う</h2>
+            <p data-testid="shop-login-message">Google で ログインすると かえます</p>
+            <div className="studio-row">
+              <button type="button" onClick={() => setBuying(null)} data-testid="shop-login-cancel">
+                やめる
+              </button>
+              <button type="button" className="primary" onClick={goLogin} data-testid="shop-login-go">
+                ログインへ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {buying === 'gate' && (
+        <AdultGate
+          onCancel={() => setBuying(null)}
+          onPass={() => {
+            setAdultAt(Date.now());
+            setBuying('shop');
+          }}
+        />
+      )}
+      {buying === 'shop' && pay.shop && <Shop backend={session.backend} packs={pay.shop.packs} adultAt={adultAt} onClose={() => setBuying(null)} onLogin={goLogin} />}
+    </div>
+  );
+}

@@ -210,10 +210,10 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
     expect(fake.signUps).toBe(1);
   });
 
-  test('はじめての端末に、支払いのページから戻って来た（?pay=done）: 「つくる」が開き、そのとき、つなぐ', async ({ page }) => {
+  test('はじめての端末に、支払いのページから戻って来た（?pay=done）: 「チケット」の画面が開き、そのとき、つなぐ', async ({ page }) => {
     const fake = await fakeFirebase(page);
     await page.goto(`${PLAIN}&pay=done&session=cs_test_1`);
-    await expect(page.getByTestId('app-studio')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('tickets-screen')).toBeVisible({ timeout: 60_000 });
     await expect.poll(() => fake.calls.map((c) => c.op), { timeout: 30_000 }).toContain('signIn');
     expect(fake.signUps).toBe(1);
     expect(page.url()).not.toMatch(/pay=|session=/);

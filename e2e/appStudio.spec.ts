@@ -29,12 +29,12 @@ test('「つくる」は、ひとつの画面: 遊ぶ画面の上には重なら
   expect([screen.w, screen.h]).toEqual([screen.vw, screen.vh]);
   // ホームのボタンも、うしろに無い
   await expect(page.getByTestId('home-screen')).toHaveCount(0);
-  // 説明の文・「クローゼットを見る」「チケットを買う」のボタンは無い。利用者コードは「コード: XXXXXXXX」だけ
+  // 説明の文・「クローゼットを見る」「チケットを買う」のボタン・利用者コードは無い（ホームの「チケット」にある）
   await expect(page.getByTestId('studio-open-closet')).toHaveCount(0);
   await expect(page.getByTestId('studio-buy')).toHaveCount(0);
   await expect(page.getByTestId('app-studio')).not.toContainText('絵をえらんで注文すると');
   await expect(page.getByTestId('app-studio')).not.toContainText('クローゼットを見る');
-  expect(await page.getByTestId('studio-user-code').evaluate((el) => el.parentElement!.textContent)).toMatch(/^コード: [A-Z0-9]{8}$/);
+  await expect(page.getByTestId('studio-user-code')).toHaveCount(0);
   // 閉じると、ホーム。クローゼットは、ホームから開ける
   await page.getByTestId('studio-close').click();
   await expect(page.getByTestId('app-studio')).toHaveCount(0);

@@ -35,7 +35,7 @@ export interface AlbumProps {
   post?: { x: (blob: Blob, fileName: string, url: string) => Promise<PostResult>; instagram: (blob: Blob, fileName: string, url: string) => Promise<PostResult>; stamp: (blob: Blob, url: string) => Promise<Blob> };
   appUrl?: string;
   askAdult?: boolean; // 集合写真を頼む前に、保護者の確認を毎回出すか（App の ASK_ADULT）
-  onOpenStudio?: () => void; // チケットを買う・ログイン（「つくる」へ）
+  onOpenStudio?: () => void; // ログイン（「つくる」へ）
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）
 }
 

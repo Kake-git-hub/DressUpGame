@@ -6,9 +6,9 @@
  * サーバーが最後まで作り、できた服は自動でクローゼットに入る（届いた知らせは、つなぎ役 = session が出す）。
  *
  * 遊ぶ画面の上に重ねる幕ではなく、ひとつの画面（ホームから開き、閉じるとホームにもどる）。
- * 説明の文は置かない（絵とボタンだけで進める）。チケットの残りは、売っているときは、買う入口のリンクになる（v0.48.0）。
+ * 説明の文は置かない（絵とボタンだけで進める）。チケットを買う・利用者コードは、ホームの「チケット」の画面にある（ここからは移らない）。
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, BackendError, POSE_CATEGORY, POSE_LABEL, SET_MAX, SET_MIN, THEME_MAX, ticketCost } from '../cloud/backend';
 import type { StudioTarget } from '../cloud/backend';
 import type { Library } from '../cloud/library';
@@ -21,13 +21,10 @@ import { formatJstDate } from '../cloud/expiry';
 import { GiftTickets } from './GiftTickets';
 import { AdminStats } from './AdminStats';
 import { Account } from './Account';
-import { AdultGate } from './AdultGate';
 import { jobNotice } from './jobNotice';
 import { OrderShow } from './OrderShow';
 import type { OrderPhase, ShopArt } from './OrderShow';
-import type { PayReturn } from './payReturn';
-import { Shop } from './Shop';
-import { RETURN_TEXT, usePay } from './usePay';
+import { usePay } from './usePay';
 import './shop.css';
 
 interface Props {
@@ -41,7 +38,6 @@ interface Props {
   onClose: () => void;
   demo?: boolean; // 確認用（偽物の裏側）。絵は色の四角で、チケットもにせもの
   art?: ShopArt;
-  payReturn?: PayReturn | null; // 支払いのページから戻ってきたとき（?pay=done / cancel）
 }
 
 const SET = '__set';
@@ -86,7 +82,7 @@ const NOTICE = {
   crowded: 'こみあっています。できたら、クローゼットに入ります。',
 };
 
-export function AppStudio({ session, library, dolls, categoriesByDoll, clothing = NO_CLOTHING, backgrounds = NO_BACKGROUNDS, initialDollId, onClose, demo = false, art, payReturn = null }: Props) {
+export function AppStudio({ session, library, dolls, categoriesByDoll, clothing = NO_CLOTHING, backgrounds = NO_BACKGROUNDS, initialDollId, onClose, demo = false, art }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { user } = state;
   const [dollId, setDollId] = useState(() => (dolls.some((d) => d.id === initialDollId) ? initialDollId : (dolls[0]?.id ?? '')));
@@ -140,23 +136,10 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
   const bgArt = bgThumb ? <img className="studio-thumb" src={bgThumb} alt="" draggable={false} /> : <span className="studio-tile-emoji" aria-hidden="true">🖼️</span>;
   const [phase, setPhase] = useState<OrderPhase | null>(null);
   const [lines, setLines] = useState<string[]>([]);
-  // 支払い: 買うボタン・戻りの確かめ・お知らせ。保護者の確認は、買うたびに毎回（通った時刻を、最終確認のあと checkout に渡す）
-  const pay = usePay(session, payReturn);
-  const [buying, setBuying] = useState<'login' | 'gate' | 'shop' | null>(null);
+  // お知らせ（ようこそ・もうすぐ切れる・足された）。買うのは、ホームの「チケット」の画面
+  const pay = usePay(session, null);
   const [statsOpen, setStatsOpen] = useState(false); // ぶんせき（管理者だけ）
-  const [adultAt, setAdultAt] = useState(0);
   const [moreLots, setMoreLots] = useState(false);
-  const accountRef = useRef<HTMLDivElement>(null);
-  // 買う: ログインしていなければ、保護者の確認の前に、ログインの案内（口が用意できないときは、そのまま進む。断られたら Shop が案内する）
-  const startBuying = async () => {
-    const info = await session.backend.account.prepare().catch(() => null);
-    setBuying(info?.kind === 'guest' ? 'login' : 'gate');
-  };
-  const goLogin = () => {
-    setBuying(null);
-    // アカウントの欄（「Google で ログイン」のボタン）を、見える所へ
-    accountRef.current?.scrollIntoView?.({ block: 'center' });
-  };
   // 「こみあっています」に切り替えるために、ときどき描き直す
   const [now, setNow] = useState(() => Date.now());
 
@@ -242,8 +225,6 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
   // 作りかけの仕事（どのドールの分も）。終わった仕事は、ここには出さない（届いた知らせが出る）
   const making = state.jobs.filter((job) => !job.done);
   const dollName = (id: string) => dolls.find((d) => d.id === id)?.name ?? 'いまは選べないドール';
-  // チケットを売っているか（売っていれば、残りの枚数が、買う入口になる）
-  const canBuy = Boolean(pay.shop?.open && pay.shop.packs.length > 0);
   const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} 枚` : `🎫 のこり ${user.tickets} 枚`) : '';
 
   return (
@@ -251,16 +232,11 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
       <div className="studio-panel" inert={phase !== null}>
         <header className="studio-header">
           <h2>✨ つくる</h2>
-          {user &&
-            (canBuy && !problem ? (
-              <button type="button" className="studio-tickets studio-tickets-link" onClick={() => void startBuying()} data-testid="studio-tickets">
-                {ticketText}
-              </button>
-            ) : (
-              <span className="studio-tickets" data-testid="studio-tickets">
-                {ticketText}
-              </span>
-            ))}
+          {user && (
+            <span className="studio-tickets" data-testid="studio-tickets">
+              {ticketText}
+            </span>
+          )}
           <button type="button" onClick={onClose} aria-label="とじる" data-testid="studio-close">
             ✕
           </button>
@@ -290,11 +266,6 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
           </div>
         )}
 
-        {pay.returned && (
-          <p className="shop-banner" data-testid="pay-return" data-status={pay.returned.status}>
-            <span>{pay.returned.status === 'paid' ? `チケットが ${pay.returned.added} 枚 ふえました` : RETURN_TEXT[pay.returned.status]}</span>
-          </p>
-        )}
         {pay.notices.map((n) => (
           <p key={n.id} className="shop-banner" data-testid="pay-notice">
             <span>{n.text}</span>
@@ -487,9 +458,7 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
               </section>
             )}
 
-            <div ref={accountRef}>
-              <Account session={session} library={library} />
-            </div>
+            <Account session={session} library={library} />
 
             {user?.admin && <GiftTickets session={session} />}
             {user?.admin && (
@@ -497,52 +466,11 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
                 📊 ぶんせき（管理者だけ）
               </button>
             )}
-
-            {user && (
-              <p className="studio-hint">
-                コード: <b data-testid="studio-user-code">{user.userCode}</b>
-              </p>
-            )}
           </>
         )}
       </div>
 
       {statsOpen && <AdminStats session={session} onClose={() => setStatsOpen(false)} />}
-      {buying === 'login' && (
-        <div className="shop-overlay" data-testid="shop-login-guide">
-          <div className="studio-panel shop-panel">
-            <h2>🎫 チケットを買う</h2>
-            <p data-testid="shop-login-message">Google で ログインすると かえます</p>
-            <div className="studio-row">
-              <button type="button" onClick={() => setBuying(null)} data-testid="shop-login-cancel">
-                やめる
-              </button>
-              <button type="button" className="primary" onClick={goLogin} data-testid="shop-login-go">
-                ログインへ
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      {buying === 'gate' && (
-        <AdultGate
-          onCancel={() => setBuying(null)}
-          onPass={() => {
-            setAdultAt(Date.now());
-            setBuying('shop');
-          }}
-        />
-      )}
-      {buying === 'shop' && pay.shop && (
-        <Shop
-          backend={session.backend}
-          packs={pay.shop.packs}
-          adultAt={adultAt}
-          onClose={() => setBuying(null)}
-          onLogin={goLogin}
-        />
-      )}
-
       {phase && <OrderShow phase={phase} lines={lines} art={art} onDone={() => setPhase(null)} />}
     </div>
   );

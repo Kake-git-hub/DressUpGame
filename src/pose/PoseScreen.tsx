@@ -27,7 +27,7 @@ export interface PoseScreenProps {
   takePicture: () => Promise<string | null>; // 送る絵（縮めたあとの PNG の base64）
   onSaveAsIs: () => void; // 端末への保存（アルバムに入れられないときの道）
   onOpenAlbum?: () => void; // 「そのまま」をアルバムに入れたあとの「アルバムで みる」
-  onOpenStudio: () => void; // チケットを買う・ログイン（「つくる」へ）
+  onOpenStudio: () => void; // ログイン（「つくる」へ）
   onClose: () => void;
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）。無ければ、図形と絵文字
 }
@@ -197,9 +197,9 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
         <header className="studio-header">
           <h2>📷 しゃしん</h2>
           {user && (
-            <button type="button" className="studio-tickets studio-tickets-link" onClick={onOpenStudio} data-testid="pose-tickets">
+            <span className="studio-tickets" data-testid="pose-tickets">
               {ticketText}
-            </button>
+            </span>
           )}
           <button type="button" onClick={onClose} aria-label="とじる" data-testid="pose-close">
             ✕

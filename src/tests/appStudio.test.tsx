@@ -178,12 +178,11 @@ describe('つくる', () => {
     expect(screen.getAllByTestId('studio-theme-idea').length).toBeGreaterThan(0);
   });
 
-  it('利用者コードは、「コード: XXXXXXXX」だけ（説明の文は無い）', async () => {
+  it('利用者コードは、ここには出さない（ホームの「チケット」の画面にある）', async () => {
     const session = open();
-    await waitFor(() => expect(screen.getByTestId('studio-user-code')).toBeTruthy());
-    const code = session.getState().user!.userCode;
-    expect(screen.getByTestId('studio-user-code').textContent).toBe(code);
-    expect(screen.getByTestId('studio-user-code').parentElement?.textContent).toBe(`コード: ${code}`);
+    await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
+    expect(screen.queryByTestId('studio-user-code')).toBeNull();
+    expect(screen.getByTestId('app-studio').textContent).not.toContain(session.getState().user!.userCode);
   });
 
   it('作っている服の欄に、説明の文（閉じても続きます）は無い。進み具合は出る', async () => {

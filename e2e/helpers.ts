@@ -82,6 +82,11 @@ export async function openStudio(page: Page) {
   await page.getByTestId('home-create').click();
   await expect(page.getByTestId('app-studio')).toBeVisible({ timeout: 60_000 });
 }
+// ホーム → チケット（つながるまで待つ）
+export async function openTickets(page: Page) {
+  await page.getByTestId('home-tickets').click();
+  await expect(page.getByTestId('tickets-count')).toBeVisible({ timeout: 60_000 });
+}
 // 「つくる」の段: 何を作るか（カテゴリの絵をタップ。テーマの段へ進む）。ドールの段にいれば、先に進める
 export async function chooseTarget(page: Page, label: string) {
   await expect(page.getByTestId('studio-tickets')).toContainText(/枚|管理者/);
