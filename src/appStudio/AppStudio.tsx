@@ -9,6 +9,7 @@
  * 説明の文は置かない（絵とボタンだけで進める）。チケットを買う・利用者コード・管理者の「配る」「ぶんせき」は、ホームの「チケット」の画面にある（ここからは移らない）。
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { pickThemeIdeas } from './themeIdeas';
 import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, BackendError, POSE_CATEGORY, POSE_LABEL, SET_MAX, SET_MIN, THEME_MAX, ticketCost } from '../cloud/backend';
 import type { StudioTarget } from '../cloud/backend';
 import type { Library } from '../cloud/library';
@@ -56,19 +57,20 @@ const STEP_TITLE: Record<Step, string> = {
   style: 'どんな 絵に する？',
   check: 'これで 作る？',
 };
-// テーマの例（タップで入る）
-const THEME_IDEAS = [
-  { emoji: '🌊', word: 'うみ' },
-  { emoji: '👑', word: 'おひめさま' },
-  { emoji: '🍰', word: 'おかし' },
-  { emoji: '🌸', word: 'さくら' },
-  { emoji: '⭐', word: 'ほし' },
-  { emoji: '❄️', word: 'ゆき' },
-  { emoji: '🐰', word: 'うさぎ' },
-  { emoji: '🎃', word: 'ハロウィン' },
-  { emoji: '🎄', word: 'クリスマス' },
-  { emoji: '🦄', word: 'ユニコーン' },
-];
+// テーマの例（タップで入る）。テーマの段を開くたびに、くじで引き直す（段を開くたびに、この部品が作り直される）
+function ThemeIdeas({ dollName, background, picked, onPick }: { dollName: string; background: boolean; picked: string; onPick: (word: string) => void }) {
+  const [ideas] = useState(() => pickThemeIdeas(dollName, background, Math.random));
+  return (
+    <div className="studio-ideas">
+      {ideas.map((idea) => (
+        <button type="button" key={idea.word} className="studio-idea" aria-pressed={picked === idea.word} onClick={() => onPick(idea.word)} data-testid="studio-theme-idea">
+          <span aria-hidden="true">{idea.emoji}</span>
+          {idea.word}
+        </button>
+      ))}
+    </div>
+  );
+}
 const STYLE_EMOJI: Record<string, string> = { anime: '✨', manga: '✒️', real: '📷', pastel: '🦄', picturebook: '🎨', pop: '🍭' };
 // カテゴリの絵（そのカテゴリの先頭の服のサムネイル）。無ければ、名前の 1 文字め
 function Thumb({ src, label }: { src: string | undefined; label: string }) {
@@ -355,14 +357,7 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
               {step === 'theme' && (
                 <div className="studio-group">
                   <input className="studio-theme-input" value={theme} maxLength={THEME_MAX} onChange={(e) => setTheme(e.target.value)} placeholder="例: うみのおひめさま" aria-label="テーマ" data-testid="studio-theme" />
-                  <div className="studio-ideas">
-                    {THEME_IDEAS.map((idea) => (
-                      <button type="button" key={idea.word} className="studio-idea" aria-pressed={text === idea.word} onClick={() => setTheme(idea.word)} data-testid="studio-theme-idea">
-                        <span aria-hidden="true">{idea.emoji}</span>
-                        {idea.word}
-                      </button>
-                    ))}
-                  </div>
+                  <ThemeIdeas dollName={doll?.name ?? ''} background={isBg} picked={text} onPick={setTheme} />
                 </div>
               )}
 

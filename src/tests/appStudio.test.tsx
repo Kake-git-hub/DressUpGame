@@ -112,15 +112,19 @@ describe('つくる', () => {
     expect(stepOf()).toBe('theme');
     expect((screen.getByTestId('studio-next') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId('studio-hint').textContent).toBe('テーマを入れてください。');
-    fireEvent.click(screen.getAllByTestId('studio-theme-idea')[0]);
-    expect((screen.getByTestId('studio-theme') as HTMLInputElement).value).toBe('うみ');
+    // テーマの例は、くじで 5 個（どれが出るかは、決まっていない）。押した言葉が入る
+    const ideas = screen.getAllByTestId('studio-theme-idea');
+    expect(ideas).toHaveLength(5);
+    const picked = ideas[0].textContent!.replace(/^\P{L}+/u, '');
+    fireEvent.click(ideas[0]);
+    expect((screen.getByTestId('studio-theme') as HTMLInputElement).value).toBe(picked);
     next();
     expect(stepOf()).toBe('style');
     expect(pressed('studio-style')).toEqual(['アニメ']);
     tap('studio-style', 'ポップ');
     expect(stepOf()).toBe('check');
     expect(screen.getByTestId('studio-summary').textContent).toContain('セット（ドレス・かお）');
-    expect(screen.getByTestId('studio-summary').textContent).toContain('「うみ」');
+    expect(screen.getByTestId('studio-summary').textContent).toContain(`「${picked}」`);
     expect(screen.getByTestId('studio-summary').textContent).toContain('ポップ');
     expect(screen.getByTestId('studio-make').textContent).toContain('作る（チケット 2 枚）');
   });
