@@ -6,7 +6,7 @@
  * サーバーが最後まで作り、できた服は自動でクローゼットに入る（届いた知らせは、つなぎ役 = session が出す）。
  *
  * 遊ぶ画面の上に重ねる幕ではなく、ひとつの画面（ホームから開き、閉じるとホームにもどる）。
- * 説明の文は置かない（絵とボタンだけで進める）。チケットを買う・利用者コードは、ホームの「チケット」の画面にある（ここからは移らない）。
+ * 説明の文は置かない（絵とボタンだけで進める）。チケットを買う・利用者コード・管理者の「配る」「ぶんせき」は、ホームの「チケット」の画面にある（ここからは移らない）。
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, BackendError, POSE_CATEGORY, POSE_LABEL, SET_MAX, SET_MIN, THEME_MAX, ticketCost } from '../cloud/backend';
@@ -18,8 +18,6 @@ import { isBackHairCategory } from '../pipeline/hairSplit';
 import { DEFAULT_STYLE_ID, STYLE_PRESETS } from '../studio/stylePresets';
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
 import { formatJstDate } from '../cloud/expiry';
-import { GiftTickets } from './GiftTickets';
-import { AdminStats } from './AdminStats';
 import { Account } from './Account';
 import { jobNotice } from './jobNotice';
 import { OrderShow } from './OrderShow';
@@ -138,7 +136,6 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
   const [lines, setLines] = useState<string[]>([]);
   // お知らせ（ようこそ・もうすぐ切れる・足された）。買うのは、ホームの「チケット」の画面
   const pay = usePay(session, null);
-  const [statsOpen, setStatsOpen] = useState(false); // ぶんせき（管理者だけ）
   const [moreLots, setMoreLots] = useState(false);
   // 「こみあっています」に切り替えるために、ときどき描き直す
   const [now, setNow] = useState(() => Date.now());
@@ -459,18 +456,10 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
             )}
 
             <Account session={session} library={library} />
-
-            {user?.admin && <GiftTickets session={session} />}
-            {user?.admin && (
-              <button type="button" onClick={() => setStatsOpen(true)} data-testid="stats-open">
-                📊 ぶんせき（管理者だけ）
-              </button>
-            )}
           </>
         )}
       </div>
 
-      {statsOpen && <AdminStats session={session} onClose={() => setStatsOpen(false)} />}
       {phase && <OrderShow phase={phase} lines={lines} art={art} onDone={() => setPhase(null)} />}
     </div>
   );

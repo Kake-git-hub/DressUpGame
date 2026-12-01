@@ -3,6 +3,7 @@
  *
  * チケットの残り・期限、買う入口（ログインの案内 → 保護者の確認 → パックを選ぶ → 最終確認）、
  * 支払いから戻ったときの知らせ、利用者コード（コピーできる）を、ここにまとめる。
+ * 管理者には、「チケットを配る」と「ぶんせき」も、ここに出す。
  * 「つくる」・ポーズ・アルバムからは、買う画面へは移らない（残りの枚数を出すだけ）。
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -11,6 +12,8 @@ import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
 import { copyText } from '../home/share';
 import { Account } from './Account';
+import { AdminStats } from './AdminStats';
+import { GiftTickets } from './GiftTickets';
 import { AdultGate } from './AdultGate';
 import type { PayReturn } from './payReturn';
 import { Shop } from './Shop';
@@ -34,6 +37,7 @@ export function Tickets({ session, library, onClose, payReturn = null, copy = co
   const pay = usePay(session, payReturn);
   const [buying, setBuying] = useState<'login' | 'gate' | 'shop' | null>(null);
   const [adultAt, setAdultAt] = useState(0);
+  const [statsOpen, setStatsOpen] = useState(false); // ぶんせき（管理者だけ）
   const [copied, setCopied] = useState<CopyState>('idle');
   const accountRef = useRef<HTMLDivElement>(null);
 
@@ -144,9 +148,18 @@ export function Tickets({ session, library, onClose, payReturn = null, copy = co
                 </p>
               )}
             </section>
+
+            {user.admin && <GiftTickets session={session} />}
+            {user.admin && (
+              <button type="button" onClick={() => setStatsOpen(true)} data-testid="stats-open">
+                📊 ぶんせき（管理者だけ）
+              </button>
+            )}
           </>
         )}
       </div>
+
+      {statsOpen && <AdminStats session={session} onClose={() => setStatsOpen(false)} />}
 
       {buying === 'login' && (
         <div className="shop-overlay" data-testid="shop-login-guide">

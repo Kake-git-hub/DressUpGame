@@ -192,6 +192,31 @@ describe('「チケット」の画面', () => {
     await waitFor(() => expect(screen.getByTestId('tickets-code-status').textContent).toContain('コピーできませんでした'));
   });
 
+  it('管理者でなければ、チケットを配る欄・ぶんせきは出ない。管理者なら出て、自分のコードに配れる（偽物の世界）', async () => {
+    await open();
+    await waitFor(() => expect(screen.getByTestId('tickets-user-code')).toBeTruthy());
+    expect(screen.queryByTestId('gift-section')).toBeNull();
+    expect(screen.queryByTestId('stats-open')).toBeNull();
+    cleanup();
+    localStorage.clear();
+    const { session } = await open({ admin: true, tickets: 0 });
+    await waitFor(() => expect(screen.getByTestId('gift-section')).toBeTruthy());
+    expect(screen.getByTestId('stats-open')).toBeTruthy();
+    const code = session.getState().user!.userCode;
+    fireEvent.change(screen.getByTestId('gift-code'), { target: { value: code.toLowerCase() } });
+    fireEvent.change(screen.getByTestId('gift-count'), { target: { value: '3' } });
+    fireEvent.click(screen.getByTestId('gift-give'));
+    await waitFor(() => expect(screen.getByTestId('gift-message').textContent).toContain(`${code} さんに 3 枚 配りました（いま 3 枚）`));
+    await waitFor(() => expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 3 枚'));
+    fireEvent.change(screen.getByTestId('gift-code'), { target: { value: 'ZZZZZZZZ' } });
+    fireEvent.click(screen.getByTestId('gift-give'));
+    await waitFor(() => expect(screen.getByTestId('gift-message').textContent).toContain('見つかりません'));
+    fireEvent.change(screen.getByTestId('gift-count'), { target: { value: '0' } });
+    expect((screen.getByTestId('gift-give') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('stats-open'));
+    await waitFor(() => expect(screen.getByTestId('admin-stats')).toBeTruthy());
+  });
+
   it('14 日いないに切れる分は、1 回だけ知らせる（その端末で）', async () => {
     await open({ fakeLots: [{ count: 10, daysLeft: 5 }] });
     await waitFor(() => expect(screen.getByTestId('pay-notice').textContent).toContain('10 枚の チケットが'));
