@@ -46,7 +46,6 @@ test('1 点作る: 注文の演出 → チケットの演出（のこりが 1 �
   await openHome(page, { delayMs: 1500, planMs: 900 });
   await openStudio(page);
   await expect(page.getByTestId('studio-tickets')).toContainText('のこり 5 枚');
-  await expect(page.getByTestId('studio-user-code')).toHaveText(/[A-Z0-9]{8}/);
   // 確認用（偽物の裏側）のときは、そうと分かる知らせを出す
   await expect(page.getByTestId('studio-demo')).toContainText('確認用');
   // 写真のボタンと、色のテーマの欄は無い

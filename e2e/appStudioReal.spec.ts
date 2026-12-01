@@ -118,11 +118,10 @@ async function fakeFirebase(page: Page, functions: 'ok' | 'old' | 'missing' | 'd
 }
 
 test.describe('アプリの中のスタジオ（本物の裏側。Firebase は偽の返事）', () => {
-  test('匿名のログインをして、関数を呼ぶ: チケットの残りと利用者コードが出る。作る → チケットの演出 → できたら、自分の服に入る。開き直しても、同じ利用者', async ({ page }) => {
+  test('匿名のログインをして、関数を呼ぶ: チケットの残りが出る。作る → チケットの演出 → できたら、自分の服に入る。開き直しても、同じ利用者', async ({ page }) => {
     const fake = await fakeFirebase(page);
     await openStudio(page);
     await expect(page.getByTestId('studio-tickets')).toContainText('のこり 2 枚');
-    await expect(page.getByTestId('studio-user-code')).toHaveText('ABCD2345');
     await expect(page.getByTestId('studio-demo')).toHaveCount(0); // 確認用（偽物）の知らせは、出ない
     expect(fake.signUps).toBe(1);
     // 関数は、ログインした利用者の印（ID トークン）を付けて呼ばれる
@@ -162,7 +161,7 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
     // 開き直す: ログインはやり直さない（同じ利用者）。服は、端末の控えから出る（絵を取り直さない）
     const before = fake.calls.length;
     await openStudio(page);
-    await expect(page.getByTestId('studio-user-code')).toHaveText('ABCD2345');
+    await expect(page.getByTestId('studio-tickets')).toContainText('のこり');
     expect(fake.signUps).toBe(1);
     await expect.poll(() => fake.calls.slice(before).map((c) => c.op)).toEqual(expect.arrayContaining(['signIn', 'jobs', 'items']));
     expect(fake.calls.slice(before).map((c) => c.op)).not.toContain('itemFiles');

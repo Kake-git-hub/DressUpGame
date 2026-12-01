@@ -13,7 +13,8 @@ test('管理者でなければ、ぶんせきのボタンは出ない', async ({
   await loggedIn(page);
   await openHome(page);
   await openStudio(page);
-  await expect(page.getByTestId('studio-user-code')).toBeVisible();
+  await expect(page.getByTestId('studio-tickets')).toContainText('のこり');
+  await expect(page.getByTestId('account-section')).toBeVisible();
   await expect(page.getByTestId('stats-open')).toHaveCount(0);
 });
 
