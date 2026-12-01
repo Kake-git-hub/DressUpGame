@@ -1,5 +1,5 @@
 /**
- * ホーム画面: 大きな「あそぶ」「つくる」「クローゼット」「アルバム」と、小さめの「ともだちにおしえる」。
+ * ホーム画面: 大きな「あそぶ」「つくる」「クローゼット」「アルバム」と、小さめの「チケット」「ともだちにおしえる」。
  * 「つくる」「クローゼット」「アルバム」は、だれにでも出す。?studio=0 で隠した端末には出さない（onCreate・onCloset・onAlbum が渡されたときだけ出す）。
  * ゲームの最初の読み込みには入れず、ホーム画面を出す端末でだけ読み込む（QR コードの部品も一緒）。
  */
@@ -18,12 +18,13 @@ export interface HomeScreenProps {
   closetDot?: boolean; // 新しい服がある・作っている途中
   onAlbum?: () => void; // 無ければ、「アルバム」を出さない
   albumDot?: boolean; // 新しいポーズの絵がある・作っている途中
+  onTickets?: () => void; // 無ければ、「チケット」を出さない（チケットの残り・買う・利用者コード）
   onGuideReset?: () => void; // 「つかいかた」: 操作ガイドを、また出す
 }
 
 type CopyState = 'copying' | 'copied' | 'failed';
 
-export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onAlbum, albumDot = false, onGuideReset }: HomeScreenProps) {
+export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onAlbum, albumDot = false, onTickets, onGuideReset }: HomeScreenProps) {
   const [guideAgain, setGuideAgain] = useState(false);
   const url = useMemo(() => shareUrl(window.location.origin, import.meta.env.BASE_URL), []);
   const [shareOpen, setShareOpen] = useState(false);
@@ -63,9 +64,16 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
           </button>
         )}
       </div>
-      <button className="home-share-button" onClick={openShare} data-testid="home-share">
-        ともだちにおしえる
-      </button>
+      <div className="home-small-buttons">
+        {onTickets && (
+          <button className="home-share-button home-tickets-button" onClick={onTickets} data-testid="home-tickets">
+            🎫 チケット
+          </button>
+        )}
+        <button className="home-share-button" onClick={openShare} data-testid="home-share">
+          ともだちにおしえる
+        </button>
+      </div>
       {onGuideReset && (
         <button
           className="home-guide-button"

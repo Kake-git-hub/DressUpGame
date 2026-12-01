@@ -536,7 +536,7 @@ describe('アルバム: 集合写真', () => {
     expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true);
   });
 
-  it('チケットが無いと、頼めない。残りの枚数を押すと、「つくる」へ', async () => {
+  it('チケットが無いと、頼めない。残りの枚数を押しても、どこへも移らない', async () => {
     const onOpenStudio = vi.fn();
     setup(five(), [], { fake: { tickets: 0 }, onOpenStudio });
     fireEvent.click(await screen.findByTestId('album-group'));
@@ -544,8 +544,9 @@ describe('アルバム: 集合写真', () => {
     fireEvent.click(tile('my:p4'));
     await waitFor(() => expect(screen.getByTestId('album-group-tickets').textContent).toBe('🎫 のこり 0 枚'));
     expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true);
+    expect(screen.getByTestId('album-group-tickets').tagName).toBe('SPAN');
     fireEvent.click(screen.getByTestId('album-group-tickets'));
-    expect(onOpenStudio).toHaveBeenCalledTimes(1);
+    expect(onOpenStudio).not.toHaveBeenCalled();
   });
 
   it('集合写真も、一覧に出て、大きく見られる（絵の名前は、集合写真の印）', async () => {

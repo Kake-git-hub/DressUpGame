@@ -2,7 +2,7 @@
  * E2Eテスト: ぶんせき（管理者だけ。Google でログインした管理者の端末）。裏側は偽物（この端末の利用者と、見本の利用者 3 人）
  */
 import { test, expect, type Page } from '@playwright/test';
-import { openHome, openStudio, order } from './helpers';
+import { openHome, openStudio, openTickets, order } from './helpers';
 
 const loggedIn = (page: Page) =>
   page.addInitScript(() => {
@@ -12,14 +12,15 @@ const loggedIn = (page: Page) =>
 test('管理者でなければ、ぶんせきのボタンは出ない', async ({ page }) => {
   await loggedIn(page);
   await openHome(page);
-  await openStudio(page);
-  await expect(page.getByTestId('studio-user-code')).toBeVisible();
+  await openTickets(page);
+  await expect(page.getByTestId('tickets-user-code')).toBeVisible();
   await expect(page.getByTestId('stats-open')).toHaveCount(0);
+  await expect(page.getByTestId('gift-section')).toHaveCount(0);
 });
 
 test('管理者でも、Google でログインしていなければ、中身は見せない', async ({ page }) => {
   await openHome(page, { admin: true });
-  await openStudio(page);
+  await openTickets(page);
   await page.getByTestId('stats-open').click();
   await expect(page.getByTestId('stats-error')).toContainText('Google で ログインした 管理者の端末だけ');
   await expect(page.getByTestId('stats-user-table')).toHaveCount(0);
@@ -30,8 +31,15 @@ test('管理者でも、Google でログインしていなければ、中身は�
 test('管理者: 利用者ごとの頼んだ回数・画像の呼び出し・チケットの残りが見え、さがす・ならべかえ・しぼりこみができる', async ({ page }) => {
   await loggedIn(page);
   await openHome(page, { admin: true });
+  // 1 点頼んでから（できあがりを待って、「つくる」を閉じる）、ホームの「チケット」の画面で開く
   await openStudio(page);
   await order(page);
+  await expect(page.getByTestId('stats-open')).toHaveCount(0); // 「つくる」には、もう無い
+  await expect(page.getByTestId('studio-job')).toHaveCount(0, { timeout: 15_000 });
+  await page.getByTestId('reveal-close').click();
+  await page.getByTestId('studio-close').click();
+  await openTickets(page);
+  await expect(page.getByTestId('gift-section')).toBeVisible();
   await page.getByTestId('stats-open').click();
   await expect(page.getByTestId('stats-users')).toContainText('4');
   await expect(page.getByTestId('stats-images')).toContainText('上限 100');
@@ -76,9 +84,11 @@ test('管理者: 利用者ごとの頼んだ回数・画像の呼び出し・チ
 test('サーバーが古いと、「サーバーが古い版です」', async ({ page }) => {
   await loggedIn(page);
   await openHome(page, { admin: true, oldServer: true });
-  await openStudio(page);
+  await page.getByTestId('home-tickets').click();
+  await expect(page.getByTestId('tickets-screen')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('tickets-screen')).toContainText(/のこり|サーバーが古い版/, { timeout: 60_000 });
   const open = page.getByTestId('stats-open');
-  if ((await open.count()) === 0) return; // 古いサーバーでは、つくる自体が開かないことがある
+  if ((await open.count()) === 0) return; // 古いサーバーでは、チケットの画面に中身が出ないことがある
   await open.click();
   await expect(page.getByTestId('stats-error')).toContainText('サーバーが古い版');
 });

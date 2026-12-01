@@ -22,7 +22,7 @@ export interface GroupOrderProps {
   session: CloudSession;
   picked: string[]; // 選んだ写真の ID（選んだ順）
   askAdult: boolean; // 頼む前に、保護者の確認を毎回出すか（App の ASK_ADULT）
-  onOpenStudio?: () => void; // チケットを買う・ログイン（「つくる」へ）
+  onOpenStudio?: () => void; // ログイン（「つくる」へ）
   onCancel: () => void; // やめる
   onDone: () => void; // 頼み終えた（OK を押した）
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）
@@ -123,16 +123,11 @@ export function GroupOrder({ session, picked, askAdult, onOpenStudio, onCancel, 
           <span className="album-group-count" data-testid="album-group-count">
             <span aria-hidden="true">👥</span> {picked.length} / {GROUP_MAX}
           </span>
-          {user &&
-            (onOpenStudio ? (
-              <button type="button" className="album-group-tickets link" onClick={onOpenStudio} data-testid="album-group-tickets">
-                {ticketText}
-              </button>
-            ) : (
-              <span className="album-group-tickets" data-testid="album-group-tickets">
-                {ticketText}
-              </span>
-            ))}
+          {user && (
+            <span className="album-group-tickets" data-testid="album-group-tickets">
+              {ticketText}
+            </span>
+          )}
           {state.problem && (
             <span className="album-error" data-testid="album-group-problem">
               {state.problem}

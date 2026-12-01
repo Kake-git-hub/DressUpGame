@@ -138,24 +138,11 @@ describe('つくる', () => {
     expect(screen.getByTestId('studio-hint').textContent).toBe('チケットが足りません（のこり 1 枚、必要 2 枚）。');
   });
 
-  it('管理者でなければ、チケットを配る欄は出ない。管理者なら出て、自分のコードに配れる（偽物の世界）', async () => {
-    open();
-    await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
+  it('管理者でも、チケットを配る欄・ぶんせきは、ここには出ない（ホームの「チケット」の画面にある）', async () => {
+    open({ admin: true });
+    await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toContain('管理者'));
     expect(screen.queryByTestId('gift-section')).toBeNull();
-    cleanup();
-    localStorage.clear();
-    const session = open({ admin: true, tickets: 0 });
-    await waitFor(() => expect(screen.getByTestId('gift-section')).toBeTruthy());
-    const code = session.getState().user!.userCode;
-    fireEvent.change(screen.getByTestId('gift-code'), { target: { value: code.toLowerCase() } });
-    fireEvent.change(screen.getByTestId('gift-count'), { target: { value: '3' } });
-    fireEvent.click(screen.getByTestId('gift-give'));
-    await waitFor(() => expect(screen.getByTestId('gift-message').textContent).toContain(`${code} さんに 3 枚 配りました（いま 3 枚）`));
-    fireEvent.change(screen.getByTestId('gift-code'), { target: { value: 'ZZZZZZZZ' } });
-    fireEvent.click(screen.getByTestId('gift-give'));
-    await waitFor(() => expect(screen.getByTestId('gift-message').textContent).toContain('見つかりません'));
-    fireEvent.change(screen.getByTestId('gift-count'), { target: { value: '0' } });
-    expect((screen.getByTestId('gift-give') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByTestId('stats-open')).toBeNull();
   });
 
   it('説明の文は置かない（v0.48.0）: 注文の説明・テーマの書き方・セットの選び方の文は無い。「クローゼットを見る」「チケットを買う」のボタンも無い', async () => {
@@ -178,12 +165,11 @@ describe('つくる', () => {
     expect(screen.getAllByTestId('studio-theme-idea').length).toBeGreaterThan(0);
   });
 
-  it('利用者コードは、「コード: XXXXXXXX」だけ（説明の文は無い）', async () => {
+  it('利用者コードは、ここには出さない（ホームの「チケット」の画面にある）', async () => {
     const session = open();
-    await waitFor(() => expect(screen.getByTestId('studio-user-code')).toBeTruthy());
-    const code = session.getState().user!.userCode;
-    expect(screen.getByTestId('studio-user-code').textContent).toBe(code);
-    expect(screen.getByTestId('studio-user-code').parentElement?.textContent).toBe(`コード: ${code}`);
+    await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
+    expect(screen.queryByTestId('studio-user-code')).toBeNull();
+    expect(screen.getByTestId('app-studio').textContent).not.toContain(session.getState().user!.userCode);
   });
 
   it('作っている服の欄に、説明の文（閉じても続きます）は無い。進み具合は出る', async () => {

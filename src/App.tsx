@@ -122,6 +122,7 @@ const sessionAtStart = (): boolean => {
 };
 const StudioRoot = lazy(() => import('./appStudio'));
 const ClosetRoot = lazy(() => import('./closet'));
+const TicketsRoot = lazy(() => import('./appStudio/ticketsRoot'));
 // ポーズの画面（カメラのボタンを押したときに読み込む）
 const PoseRoot = lazy(() => import('./pose'));
 const AlbumRoot = lazy(() => import('./album'));
@@ -271,21 +272,27 @@ function App() {
   const canvasSize = layout.canvas;
 
   // ホーム画面を出している / ゲームの画面
-  // 支払いから戻ったときは、「つくる」を開いて始める（戻りの知らせは、閉じるまで）。
-  // 「つくる」は、ホームの側の、ひとつの画面（遊ぶ画面には入らない）なので、このときもホームから始める
+  // 支払いから戻ったときは、「チケット」の画面を開いて始める（戻りの知らせは、閉じるまで）。
+  // 「チケット」は、ホームの側の、ひとつの画面（遊ぶ画面には入らない）なので、このときもホームから始める
   const [payReturn, setPayReturn] = useState<PayReturn | null>(STUDIO_MODE && PAY_RETURN && PAY_RETURN.kind !== 'fake' ? PAY_RETURN : null);
   useEffect(() => {
     if (PAY_RETURN && PAY_RETURN.kind !== 'fake') clearPayReturn();
   }, []);
   const [onHome, setOnHome] = useState(START_ON_HOME || payReturn !== null);
   // 服を作る画面・クローゼットを開いているか（どちらも、ホームから開き、閉じるとホームにもどる）
-  const [studioOpen, setStudioOpen] = useState(payReturn !== null);
+  const [studioOpen, setStudioOpen] = useState(false);
+  // チケットの画面（残り・買う・利用者コード。ホームから開く）
+  const [ticketsOpen, setTicketsOpen] = useState(payReturn !== null);
   const [closetOpen, setClosetOpen] = useState(false);
   const [poseOpen, setPoseOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
   const [poseIds, setPoseIds] = useState<ReadonlySet<string>>(new Set()); // 端末の控えの、ポーズの絵の ID（ホームの印の分け方）
   const closeStudio = useCallback(() => {
     setStudioOpen(false);
+    setOnHome(true);
+  }, []);
+  const closeTickets = useCallback(() => {
+    setTicketsOpen(false);
     setPayReturn(null);
     setOnHome(true);
   }, []);
@@ -387,11 +394,11 @@ function App() {
   const [session, setSession] = useState<CloudSession | null>(null);
   // 開いたことを覚える（次からは、起動のときに用意する。届いた知らせが、開かなくても出るように）
   useEffect(() => {
-    if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen)) markStudioUsed();
-  }, [studioOpen, closetOpen, albumOpen]);
+    if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen || ticketsOpen)) markStudioUsed();
+  }, [studioOpen, closetOpen, albumOpen, ticketsOpen]);
   // 1 回用意すると決めたら、閉じても、そのまま
   const [sessionAsked, setSessionAsked] = useState(sessionAtStart);
-  if (!sessionAsked && (studioOpen || closetOpen || albumOpen)) setSessionAsked(true);
+  if (!sessionAsked && (studioOpen || closetOpen || albumOpen || ticketsOpen)) setSessionAsked(true);
   useEffect(() => {
     if (!STUDIO_MODE || !sessionAsked) return;
     let cancelled = false;
@@ -429,10 +436,10 @@ function App() {
     };
   }, [refreshMyItems, sessionAsked]);
   // ログインしている Google のアカウントの名前（右上に薄く出す。メールアドレスは出さない）。
-  // 「つくる」を閉じたときにも聞き直す（中でログイン・ログアウトしたかもしれない）
+  // 「つくる」「チケット」を閉じたときにも聞き直す（中でログイン・ログアウトしたかもしれない）
   const [accountName, setAccountName] = useState<string | null>(null);
   useEffect(() => {
-    if (!session || studioOpen) return;
+    if (!session || studioOpen || ticketsOpen) return;
     let alive = true;
     session.backend.account
       .prepare()
@@ -443,7 +450,7 @@ function App() {
     return () => {
       alive = false;
     };
-  }, [session, studioOpen]);
+  }, [session, studioOpen, ticketsOpen]);
   // 前に「つくる」「クローゼット」を使った端末では、素材が読めたあと、裏でつなぐ（服を合わせ、作りかけの仕事を見る）。
   // ゲームの起動は待たせない。つながらなくても、何も出さない
   useEffect(() => {
@@ -927,6 +934,7 @@ function App() {
             if (currentDoll?.id !== dollId) handleDollChange(dollId);
             handleBackgroundChange(background.id);
             setStudioOpen(false);
+            setTicketsOpen(false);
             setClosetOpen(false);
             setOnHome(false);
             return;
@@ -937,18 +945,21 @@ function App() {
           if (parts.length > 1) handleSetDrop(parts);
           else handleItemDrop(parts[0]);
           setStudioOpen(false);
+          setTicketsOpen(false);
           setClosetOpen(false);
           setOnHome(false);
         }}
         onOpenCloset={() => {
           closeReveal();
           setStudioOpen(false);
+          setTicketsOpen(false);
           setOnHome(true);
           setClosetOpen(true);
         }}
         onOpenAlbum={() => {
           closeReveal();
           setStudioOpen(false);
+          setTicketsOpen(false);
           setClosetOpen(false);
           setPoseOpen(false);
           setOnHome(true);
@@ -1055,7 +1066,6 @@ function App() {
             backgrounds={allBackgrounds}
             initialDollId={currentDoll.id}
             onClose={closeStudio}
-            payReturn={payReturn}
             skipGate={!ASK_ADULT}
             demo={STUDIO_MODE === 'fake'}
           />
@@ -1071,6 +1081,14 @@ function App() {
       </Suspense>
     </StudioBoundary>
   );
+  // チケットの画面（ホームから開く、ひとつの画面。支払いから戻ったときも、ここ）
+  const ticketsLayer = ticketsOpen && STUDIO_MODE && (
+    <StudioBoundary onClose={closeTickets}>
+      <Suspense fallback={<div className="studio-loading studio-loading-screen">よみこみちゅう…</div>}>
+        {session ? <TicketsRoot session={session} library={library} onClose={closeTickets} payReturn={payReturn} /> : <div className="studio-loading studio-loading-screen">よみこみちゅう…</div>}
+      </Suspense>
+    </StudioBoundary>
+  );
   // 「つくる」の操作ガイド（はじめて開いたとき、1 回だけ。画面が出てから）
   const studioGuide = studioOpen && STUDIO_MODE && session && currentDoll && shouldShowGuide('studio') && (
     <Guide key="studio" name="studio" steps={guideSteps('studio', false)} onDone={() => setGuideTick((t) => t + 1)} />
@@ -1081,8 +1099,8 @@ function App() {
     return (
       <div className="app">
         {versionBadge}
-        {/* 「つくる」を開いている間は、ホームのボタンは出さない（「つくる」は、ひとつの画面） */}
-        {!studioLayer && (
+        {/* 「つくる」「チケット」を開いている間は、ホームのボタンは出さない（どちらも、ひとつの画面） */}
+        {!studioLayer && !ticketsLayer && (
           <Suspense fallback={null}>
             <HomeScreen
               onPlay={() => setOnHome(false)}
@@ -1093,6 +1111,7 @@ function App() {
               closetDot={closetDot}
               onAlbum={STUDIO_MODE ? () => setAlbumOpen(true) : undefined}
               albumDot={albumDot}
+              onTickets={STUDIO_MODE ? () => setTicketsOpen(true) : undefined}
               onGuideReset={() => {
                 resetGuides();
                 setGuideTick((t) => t + 1);
@@ -1103,6 +1122,7 @@ function App() {
         {closetLayer}
         {albumLayer}
         {studioLayer}
+        {ticketsLayer}
         {revealLayer}
         {noticeLayer}
         {studioGuide}

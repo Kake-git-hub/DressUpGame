@@ -1,11 +1,12 @@
 /**
- * チケットを買う画面（パック → 最終確認）と、「つくる」の中の支払いまわり（偽物の裏側）
+ * チケットを買う画面（パック → 最終確認）と、「チケット」の画面・「つくる」の支払いまわり（偽物の裏側）
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppStudio } from '../appStudio/AppStudio';
 import { pendingSession } from '../appStudio/payReturn';
 import { Shop } from '../appStudio/Shop';
+import { Tickets } from '../appStudio/Tickets';
 import { BackendError } from '../cloud/backend';
 import { createFakeBackend } from '../cloud/fakeBackend';
 import { addMonthsJst, formatJstDate } from '../cloud/expiry';
@@ -104,66 +105,116 @@ describe('Shop（パック → 最終確認）', () => {
   });
 });
 
-async function open(options: Parameters<typeof createFakeBackend>[0] = {}, payReturn: Parameters<typeof AppStudio>[0]['payReturn'] = null) {
+type PayReturnProp = Parameters<typeof Tickets>[0]['payReturn'];
+const ticketsEl = (session: ReturnType<typeof createSession>, payReturn: PayReturnProp = null, copy?: (text: string) => Promise<boolean>) => <Tickets session={session} library={library} onClose={() => undefined} payReturn={payReturn} copy={copy} />;
+const studioEl = (session: ReturnType<typeof createSession>) => <AppStudio session={session} library={library} dolls={[doll]} categoriesByDoll={{ girl: [] }} initialDollId="girl" onClose={() => undefined} />;
+
+// 「チケット」の画面を開く（起動のときのログインは、開くより前に済んでいる）
+async function open(options: Parameters<typeof createFakeBackend>[0] = {}, payReturn: PayReturnProp = null, copy?: (text: string) => Promise<boolean>) {
   const backend = createFakeBackend({ planMs: 0, ...options });
   const session = createSession({ backend, library, onLibraryChanged: () => undefined });
-  // 起動のときのログインは、「つくる」を開くより前に済んでいる
   await act(async () => {
     await session.connect();
-    render(<AppStudio session={session} library={library} dolls={[doll]} categoriesByDoll={{ girl: [] }} initialDollId="girl" onClose={() => undefined} payReturn={payReturn} />);
+    render(ticketsEl(session, payReturn, copy));
+  });
+  return { backend, session };
+}
+async function openStudio(options: Parameters<typeof createFakeBackend>[0] = {}) {
+  const backend = createFakeBackend({ planMs: 0, ...options });
+  const session = createSession({ backend, library, onLibraryChanged: () => undefined });
+  await act(async () => {
+    await session.connect();
+    render(studioEl(session));
   });
   return { backend, session };
 }
 
-// チケットの残り（のこり N 枚）が、買う入口（押せるリンク）になっている。別の「チケットを買う」ボタンは無い
-const buyLink = () => {
-  const el = screen.getByTestId('studio-tickets');
-  expect(el.tagName).toBe('BUTTON');
-  expect(screen.queryByTestId('studio-buy')).toBeNull();
-  return el;
-};
-
-describe('「つくる」の支払いまわり', () => {
-  it('売っているときは、チケットの残りがリンク（下線つきのボタン）。押すと、買う流れが始まる。文は「🎫 のこり N 枚」のまま', async () => {
+describe('「チケット」の画面', () => {
+  it('残りの枚数と、売っているときは「チケットを買う」が出る', async () => {
     await open();
-    await waitFor(() => expect(buyLink()).toBeTruthy());
-    expect(buyLink().textContent).toBe('🎫 のこり 5 枚');
-    expect(buyLink().className).toContain('studio-tickets-link');
+    await waitFor(() => expect(screen.getByTestId('tickets-buy')).toBeTruthy());
+    expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 5 枚');
+    expect(screen.getByTestId('tickets-buy').textContent).toBe('チケットを買う');
   });
 
-  it('ログインしていなければ、押してすぐ案内が出る（保護者の確認の前）。ログインしていれば、確認が出る', async () => {
+  it('ログインしていなければ、押してすぐ案内が出る（保護者の確認の前）。ログインしていれば、確認 → パックを選ぶ', async () => {
     await open();
-    await waitFor(() => expect(buyLink()).toBeTruthy());
-    fireEvent.click(buyLink());
+    await waitFor(() => expect(screen.getByTestId('tickets-buy')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('tickets-buy'));
     await waitFor(() => expect(screen.getByTestId('shop-login-message').textContent).toContain('Google で ログインすると かえます'));
     expect(screen.queryByTestId('adult-gate')).toBeNull();
+    // ログインの欄は、この画面にある
+    fireEvent.click(screen.getByTestId('shop-login-go'));
+    expect(screen.queryByTestId('shop-login-guide')).toBeNull();
+    expect(screen.getByTestId('account-section')).toBeTruthy();
     cleanup();
     localStorage.setItem('dressup_fake_account', JSON.stringify({ google: true }));
     await open();
-    await waitFor(() => expect(buyLink()).toBeTruthy());
-    fireEvent.click(buyLink());
+    await waitFor(() => expect(screen.getByTestId('tickets-buy')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('tickets-buy'));
     await waitFor(() => expect(screen.getByTestId('adult-gate')).toBeTruthy());
   });
 
-  it('売っていないときは、チケットの残りは、ただの文（押せない）。管理者には、押せるリンクになる', async () => {
+  it('売っていないときは、買うボタンを出さず、「買えません」と出す。管理者には、買うボタンが出る', async () => {
     await open({ shop: { open: false } });
-    await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
-    await act(async () => undefined);
-    expect(screen.getByTestId('studio-tickets').tagName).toBe('SPAN');
-    expect(screen.queryByTestId('studio-buy')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('tickets-closed')).toBeTruthy());
+    expect(screen.queryByTestId('tickets-buy')).toBeNull();
     cleanup();
     localStorage.clear();
     await open({ shop: { open: false }, admin: true });
-    await waitFor(() => expect(buyLink()).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('tickets-buy')).toBeTruthy());
   });
 
-  it('買った分の期限が、残りの下に出る（2 つ以上なら、ほか）', async () => {
+  it('買った分の期限が、残りの下に、ぜんぶ出る', async () => {
     await open({ tickets: 2, fakeLots: [{ count: 10, daysLeft: 100 }, { count: 30, daysLeft: 150 }] });
-    await waitFor(() => expect(screen.getByTestId('studio-lot').textContent).toContain('うち 10 枚は'));
-    expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 42 枚');
-    expect(screen.queryByTestId('studio-lots-list')).toBeNull();
-    fireEvent.click(screen.getByTestId('studio-lots-more'));
-    expect(screen.getByTestId('studio-lots-list').textContent).toContain('うち 30 枚は');
+    await waitFor(() => expect(screen.getByTestId('tickets-lots').textContent).toContain('うち 10 枚は'));
+    expect(screen.getByTestId('tickets-lots').textContent).toContain('うち 30 枚は');
+    expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 42 枚');
+  });
+
+  it('利用者コードが出て、「コピー」でコピーできる。コードの文字は、選べる', async () => {
+    const copy = vi.fn(async () => true);
+    const { session } = await open({}, null, copy);
+    await waitFor(() => expect(screen.getByTestId('tickets-user-code')).toBeTruthy());
+    const code = session.getState().user!.userCode;
+    expect(screen.getByTestId('tickets-user-code').textContent).toBe(code);
+    expect(screen.getByTestId('tickets-user-code').className).toContain('tickets-code-text');
+    expect(screen.queryByTestId('tickets-code-status')).toBeNull();
+    fireEvent.click(screen.getByTestId('tickets-code-copy'));
+    await waitFor(() => expect(screen.getByTestId('tickets-code-status').textContent).toBe('コピーしました'));
+    expect(copy).toHaveBeenCalledWith(code);
+  });
+
+  it('コピーできなかったときは、長押しの案内', async () => {
+    await open({}, null, async () => false);
+    await waitFor(() => expect(screen.getByTestId('tickets-user-code')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('tickets-code-copy'));
+    await waitFor(() => expect(screen.getByTestId('tickets-code-status').textContent).toContain('コピーできませんでした'));
+  });
+
+  it('管理者でなければ、チケットを配る欄・ぶんせきは出ない。管理者なら出て、自分のコードに配れる（偽物の世界）', async () => {
+    await open();
+    await waitFor(() => expect(screen.getByTestId('tickets-user-code')).toBeTruthy());
+    expect(screen.queryByTestId('gift-section')).toBeNull();
+    expect(screen.queryByTestId('stats-open')).toBeNull();
+    cleanup();
+    localStorage.clear();
+    const { session } = await open({ admin: true, tickets: 0 });
+    await waitFor(() => expect(screen.getByTestId('gift-section')).toBeTruthy());
+    expect(screen.getByTestId('stats-open')).toBeTruthy();
+    const code = session.getState().user!.userCode;
+    fireEvent.change(screen.getByTestId('gift-code'), { target: { value: code.toLowerCase() } });
+    fireEvent.change(screen.getByTestId('gift-count'), { target: { value: '3' } });
+    fireEvent.click(screen.getByTestId('gift-give'));
+    await waitFor(() => expect(screen.getByTestId('gift-message').textContent).toContain(`${code} さんに 3 枚 配りました（いま 3 枚）`));
+    await waitFor(() => expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 3 枚'));
+    fireEvent.change(screen.getByTestId('gift-code'), { target: { value: 'ZZZZZZZZ' } });
+    fireEvent.click(screen.getByTestId('gift-give'));
+    await waitFor(() => expect(screen.getByTestId('gift-message').textContent).toContain('見つかりません'));
+    fireEvent.change(screen.getByTestId('gift-count'), { target: { value: '0' } });
+    expect((screen.getByTestId('gift-give') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('stats-open'));
+    await waitFor(() => expect(screen.getByTestId('admin-stats')).toBeTruthy());
   });
 
   it('14 日いないに切れる分は、1 回だけ知らせる（その端末で）', async () => {
@@ -172,15 +223,9 @@ describe('「つくる」の支払いまわり', () => {
     expect(screen.getByTestId('pay-notice').textContent).toContain('で つかえなくなります');
     cleanup();
     await open({ fakeLots: [{ count: 10, daysLeft: 5 }] });
-    await waitFor(() => expect(screen.getByTestId('studio-lot')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('tickets-lots')).toBeTruthy());
     await act(async () => undefined);
     expect(screen.queryByTestId('pay-notice')).toBeNull();
-  });
-
-  it('ようこそは、「つくる」を開く前のログインで届いていても、1 回だけ出る', async () => {
-    await open({ welcome: 3 });
-    await waitFor(() => expect(screen.getByTestId('pay-notice').textContent).toContain('ようこそ！ チケットを 3 枚 プレゼント'));
-    expect(screen.getAllByTestId('pay-notice')).toHaveLength(1);
   });
 
   it('戻り done: 払い済みなら「ふえました」', async () => {
@@ -188,10 +233,10 @@ describe('「つくる」の支払いまわり', () => {
     const made = await backend.checkout('10-300', 1, 1);
     backend.fakePay(made.session, 'paid');
     const session = createSession({ backend, library, onLibraryChanged: () => undefined });
-    render(<AppStudio session={session} library={library} dolls={[doll]} categoriesByDoll={{ girl: [] }} initialDollId="girl" onClose={() => undefined} payReturn={{ kind: 'done', session: made.session }} />);
+    render(ticketsEl(session, { kind: 'done', session: made.session }));
     await waitFor(() => expect(screen.getByTestId('pay-return').getAttribute('data-status')).toBe('paid'));
     expect(screen.getByTestId('pay-return').textContent).toContain('チケットが 10 枚 ふえました');
-    await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 15 枚'));
+    await waitFor(() => expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 15 枚'));
   });
 
   it('戻り done: 足されないまま 30 秒たつと「じかんが かかっています」。cancel は「やめました」', async () => {
@@ -200,7 +245,7 @@ describe('「つくる」の支払いまわり', () => {
     const made = await backend.checkout('10-300', 1, 1);
     backend.fakePay(made.session, 'paid');
     const session = createSession({ backend, library, onLibraryChanged: () => undefined });
-    render(<AppStudio session={session} library={library} dolls={[doll]} categoriesByDoll={{ girl: [] }} initialDollId="girl" onClose={() => undefined} payReturn={{ kind: 'done', session: made.session }} />);
+    render(ticketsEl(session, { kind: 'done', session: made.session }));
     await waitFor(() => expect(screen.getByTestId('pay-return').getAttribute('data-status')).toBe('checking'));
     expect(screen.getByTestId('pay-return').textContent).toContain('お支払いを たしかめています');
     await act(async () => {
@@ -223,12 +268,42 @@ describe('「つくる」の支払いまわり', () => {
     const backend = createFakeBackend({ planMs: 0 });
     const made = await backend.checkout('30-800', 1, 1);
     backend.fakePay(made.session, 'paid');
-    const session = createSession({ backend, library, onLibraryChanged: () => undefined });
-    render(<AppStudio session={session} library={library} dolls={[doll]} categoriesByDoll={{ girl: [] }} initialDollId="girl" onClose={() => undefined} />);
+    render(ticketsEl(createSession({ backend, library, onLibraryChanged: () => undefined })));
     await waitFor(() => expect(screen.getByTestId('pay-notice').textContent).toContain('チケットが 30 枚 ふえました'));
     cleanup();
-    render(<AppStudio session={createSession({ backend, library, onLibraryChanged: () => undefined })} library={library} dolls={[doll]} categoriesByDoll={{ girl: [] }} initialDollId="girl" onClose={() => undefined} />);
-    await waitFor(() => expect(buyLink()).toBeTruthy());
+    render(ticketsEl(createSession({ backend, library, onLibraryChanged: () => undefined })));
+    await waitFor(() => expect(screen.getByTestId('tickets-buy')).toBeTruthy());
     expect(screen.queryByTestId('pay-notice')).toBeNull();
+  });
+});
+
+describe('「つくる」の支払いまわり', () => {
+  it('チケットの残りは、ただの文（押せない）。買う入口・利用者コードは、ここには無い', async () => {
+    await openStudio();
+    await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toBe('🎫 のこり 5 枚'));
+    await act(async () => undefined);
+    expect(screen.getByTestId('studio-tickets').tagName).toBe('SPAN');
+    expect(screen.queryByTestId('studio-buy')).toBeNull();
+    expect(screen.queryByTestId('tickets-buy')).toBeNull();
+    expect(screen.queryByTestId('studio-user-code')).toBeNull();
+    fireEvent.click(screen.getByTestId('studio-tickets'));
+    expect(screen.queryByTestId('shop-login-guide')).toBeNull();
+    expect(screen.queryByTestId('adult-gate')).toBeNull();
+    expect(screen.queryByTestId('shop')).toBeNull();
+  });
+
+  it('買った分の期限が、残りの下に出る（2 つ以上なら、ほか）', async () => {
+    await openStudio({ tickets: 2, fakeLots: [{ count: 10, daysLeft: 100 }, { count: 30, daysLeft: 150 }] });
+    await waitFor(() => expect(screen.getByTestId('studio-lot').textContent).toContain('うち 10 枚は'));
+    expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 42 枚');
+    expect(screen.queryByTestId('studio-lots-list')).toBeNull();
+    fireEvent.click(screen.getByTestId('studio-lots-more'));
+    expect(screen.getByTestId('studio-lots-list').textContent).toContain('うち 30 枚は');
+  });
+
+  it('ようこそは、「つくる」を開く前のログインで届いていても、1 回だけ出る', async () => {
+    await openStudio({ welcome: 3 });
+    await waitFor(() => expect(screen.getByTestId('pay-notice').textContent).toContain('ようこそ！ チケットを 3 枚 プレゼント'));
+    expect(screen.getAllByTestId('pay-notice')).toHaveLength(1);
   });
 });

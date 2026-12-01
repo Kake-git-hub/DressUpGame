@@ -1,5 +1,5 @@
 /**
- * 「つくる」の、支払いまわりの準備と知らせ（買うボタンを出すか・支払いから戻ったときの確かめ・足されたことなどのお知らせ）
+ * 「チケット」の画面と「つくる」の、支払いまわりの準備と知らせ（買うボタンを出すか・支払いから戻ったときの確かめ・足されたことなどのお知らせ）
  *
  * - 開いたとき: お店の様子（shop）を聞く。まだ伝えていない「足された支払い」は、1 つずつ知らせて、伝えた印を付ける
  * - 支払いから戻ったとき（?pay=done）: 3 秒おきに purchase で聞く。30 秒たっても足されなければ、あとで見てもらう
@@ -146,7 +146,7 @@ export function usePay(session: CloudSession, payReturn: PayReturn | null) {
           else if (p.status !== 'open') forgetSession();
         }
       } catch (error) {
-        // 買えないだけ（古いサーバー・つながらない）。ボタンを出さないだけで、「つくる」は使える
+        // 買えないだけ（古いサーバー・つながらない）。ボタンを出さないだけ
         if (returnId && !cancelled && error instanceof BackendError && error.payRefusal === 'other') setReturned({ status: 'other', added: 0 });
         else if (returnId && !cancelled) setReturned({ status: 'slow', added: 0 });
       }

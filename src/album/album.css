@@ -371,10 +371,6 @@
   background: none;
   border: none;
 }
-.album-group-tickets.link {
-  text-decoration: underline;
-  cursor: pointer;
-}
 /* せまい画面（スマホの縦）では、入り口のボタンを、題の下の段に置く */
 @media (max-width: 480px) {
   .album-header {

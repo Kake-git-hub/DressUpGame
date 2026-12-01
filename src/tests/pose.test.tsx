@@ -249,13 +249,14 @@ describe('ポーズの画面', () => {
     await waitFor(() => expect(props.onSaveAsIs).toHaveBeenCalledTimes(1));
   });
 
-  it('チケット 0: 残りは「0 枚」で、作れない。残りを押すと「つくる」へ', async () => {
+  it('チケット 0: 残りは「0 枚」で、作れない。残りを押しても、どこへも移らない', async () => {
     const { props } = setup({ tickets: 0 });
     fireEvent.click(tile('random'));
     await waitFor(() => expect(screen.getByTestId('pose-tickets').textContent).toBe('🎫 のこり 0 枚'));
     expect(screen.getByTestId('pose-make')).toBeDisabled();
+    expect(screen.getByTestId('pose-tickets').tagName).toBe('SPAN');
     fireEvent.click(screen.getByTestId('pose-tickets'));
-    expect(props.onOpenStudio).toHaveBeenCalledTimes(1);
+    expect(props.onOpenStudio).not.toHaveBeenCalled();
   });
 
   it('断られたら: 演出は「うけられませんでした」（チケットは使っていない）と、サーバーの文。もどるで、ポーズの画面にもどり、画面は閉じない', async () => {

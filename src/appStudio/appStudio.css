@@ -561,15 +561,48 @@
   text-align: right;
   font-size: 13px;
 }
-/* チケットの残りが、買う入口のとき: リンクの見た目（下線）。ボタンの枠は付けない */
-.studio-panel button.studio-tickets-link {
-  min-height: 40px;
-  padding: 4px 6px;
-  border: none;
-  background: none;
-  color: #7a4fb0;
-  font-size: 13px;
+/* チケットの画面: 残りの枚数・買うボタン・利用者コード */
+.tickets-left {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.tickets-count {
+  margin: 0;
+  font-size: 20px;
   font-weight: bold;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+}
+.tickets-count b {
+  font-size: 40px;
+  color: #7a4fb0;
+}
+.tickets-lots {
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+.studio-panel button.tickets-buy {
+  min-width: 220px;
+  min-height: 52px;
+  font-size: 18px;
+}
+.tickets-code h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+/* 利用者コードは、長押し・ドラッグでも選べる（タップ 1 回で、ぜんぶ選ぶ） */
+.tickets-code-text {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #c9b8cf;
+  border-radius: 10px;
+  background: #faf5ff;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+  -webkit-user-select: all;
+  user-select: all;
+  -webkit-touch-callout: default;
 }

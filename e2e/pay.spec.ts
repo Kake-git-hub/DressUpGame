@@ -1,11 +1,11 @@
 /**
  * E2Eテスト: チケットを買う（裏側は、端末の中だけで動く偽物。にせの支払いページ）
  *
- * つくる → 保護者の確認 → パック → 最終確認（同意の印）→ にせの支払いページ → 戻って「ふえました」。
+ * ホームの「チケット」→ チケットを買う → 保護者の確認 → パック → 最終確認（同意の印）→ にせの支払いページ → 戻って「ふえました」。
  * 本物の Stripe には行かない。
  */
 import { test, expect, type Page } from '@playwright/test';
-import { fakeState, openHome, openStudio } from './helpers';
+import { fakeState, openHome, openStudio, openTickets } from './helpers';
 
 const KANJI: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 // 保護者の確認（漢数字の掛け算）を解く: 「十七 かける 三 は？」
@@ -17,10 +17,11 @@ async function passGate(page: Page) {
   await page.getByTestId('adult-18').check();
   await page.getByTestId('adult-open').click();
 }
-const tickets = (page: Page) => page.getByTestId('studio-tickets');
-// チケットの残り（リンク）を押す → 保護者の確認 → パック → 同意（支払いへ進む の前まで）
+const tickets = (page: Page) => page.getByTestId('tickets-count');
+const buy = (page: Page) => page.getByTestId('tickets-buy');
+// 「チケットを買う」を押す → 保護者の確認 → パック → 同意（支払いへ進む の前まで）
 async function toConfirm(page: Page, pack = '10-300') {
-  await tickets(page).click();
+  await buy(page).click();
   await passGate(page);
   await page.getByTestId(`shop-pack-${pack}`).click();
   await expect(page.getByTestId('shop-confirm')).toContainText('税込 300 円');
@@ -32,38 +33,64 @@ const loggedIn = (page: Page) =>
     if (!localStorage.getItem('dressup_fake_account')) localStorage.setItem('dressup_fake_account', JSON.stringify({ google: true }));
   });
 
-const tagOf = (page: Page) => tickets(page).evaluate((el) => el.tagName);
-
-test('売っていないときは、チケットの残りは、ただの文（押せない）。「チケットを買う」のボタンも無い', async ({ page }) => {
+test('売っていないときは、「チケットを買う」のボタンは無く、「買えません」と出る', async ({ page }) => {
   await openHome(page, { shop: { open: false } });
-  await openStudio(page);
-  await expect(tickets(page)).toContainText('のこり 5 枚');
-  await page.waitForTimeout(1000);
-  expect(await tagOf(page)).toBe('SPAN');
-  await expect(page.getByTestId('studio-buy')).toHaveCount(0);
+  await openTickets(page);
+  await expect(tickets(page)).toHaveText('のこり 5 枚');
+  await expect(page.getByTestId('tickets-closed')).toBeVisible();
+  await expect(buy(page)).toHaveCount(0);
 });
 
-test('売っているときは、チケットの残りが、下線つきのリンク。別の「チケットを買う」ボタンは無い', async ({ page }) => {
+test('売っているときは、ホームの「チケット」の画面に、残りと「チケットを買う」が出る', async ({ page }) => {
+  await openHome(page);
+  await openTickets(page);
+  await expect(tickets(page)).toHaveText('のこり 5 枚');
+  await expect(buy(page)).toBeVisible();
+  // ホームのボタンは、うしろに無い（ひとつの画面）。閉じると、ホーム
+  await expect(page.getByTestId('home-screen')).toHaveCount(0);
+  await page.getByTestId('tickets-close').click();
+  await expect(page.getByTestId('home-screen')).toBeVisible();
+});
+
+test('売っていなくても、管理者には、買う入口が出る', async ({ page }) => {
+  await openHome(page, { shop: { open: false }, admin: true });
+  await openTickets(page);
+  // 管理者にも、試しに買った結果（枚数）が見える
+  await expect(tickets(page)).toHaveText('のこり 5 枚');
+  await expect(page.getByTestId('tickets-screen')).toContainText('管理者（制限なし）');
+  await expect(buy(page)).toBeVisible();
+});
+
+test('「つくる」のチケットの残りは、ただの文。押しても、買う画面へは移らない。利用者コードも無い', async ({ page }) => {
   await openHome(page);
   await openStudio(page);
-  await expect(tickets(page)).toHaveText('🎫 のこり 5 枚');
-  await expect.poll(() => tagOf(page)).toBe('BUTTON');
-  expect(await tickets(page).evaluate((el) => getComputedStyle(el).textDecorationLine)).toBe('underline');
-  await expect(page.getByTestId('studio-buy')).toHaveCount(0);
+  const left = page.getByTestId('studio-tickets');
+  await expect(left).toHaveText('🎫 のこり 5 枚');
+  await page.waitForTimeout(1000);
+  expect(await left.evaluate((el) => el.tagName)).toBe('SPAN');
+  await left.click();
+  await expect(page.getByTestId('shop-login-guide')).toHaveCount(0);
+  await expect(page.getByTestId('adult-gate')).toHaveCount(0);
+  await expect(page.getByTestId('shop')).toHaveCount(0);
+  await expect(page.getByTestId('studio-user-code')).toHaveCount(0);
 });
 
-test('売っていなくても、管理者には、チケットの残りが、買う入口（リンク）になる', async ({ page }) => {
-  await openHome(page, { shop: { open: false }, admin: true });
-  await openStudio(page);
-  // 管理者にも、試しに買った結果（枚数）が見える
-  await expect(tickets(page)).toContainText('管理者（制限なし）・🎫 のこり 5 枚');
-  await expect.poll(() => tagOf(page)).toBe('BUTTON');
+test('利用者コード: 「コピー」でクリップボードに入る。文字は、選べる', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openHome(page);
+  await openTickets(page);
+  const code = page.getByTestId('tickets-user-code');
+  await expect(code).toHaveText(/^[A-Z0-9]{8}$/);
+  expect(await code.evaluate((el) => getComputedStyle(el).userSelect)).toBe('all');
+  await page.getByTestId('tickets-code-copy').click();
+  await expect(page.getByTestId('tickets-code-status')).toHaveText('コピーしました');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await code.textContent());
 });
 
 test('ログインしていないと、押してすぐ、ログインの案内が出る（保護者の確認の前）', async ({ page }) => {
   await openHome(page);
-  await openStudio(page);
-  await tickets(page).click();
+  await openTickets(page);
+  await buy(page).click();
   await expect(page.getByTestId('shop-login-message')).toContainText('Google で ログインすると かえます');
   await expect(page.getByTestId('adult-gate')).toHaveCount(0);
   await page.getByTestId('shop-login-go').click();
@@ -76,7 +103,7 @@ test('ログインしていないと、押してすぐ、ログインの案内�
 test('サーバーが「ログインが要る」と断ったときも、案内が出る（保険）', async ({ page }) => {
   await loggedIn(page);
   await openHome(page, { anonymous: true });
-  await openStudio(page);
+  await openTickets(page);
   await toConfirm(page);
   await page.getByTestId('shop-pay').click();
   await expect(page.getByTestId('shop-message')).toContainText('Google で ログインすると かえます');
@@ -89,7 +116,7 @@ test('「つくる」を隠した端末（?studio=0）に戻ったときは、�
   await page.goto('/DressUpGame/?content=e2e-content/&studio=0');
   await expect(page.getByTestId('home-play')).toBeVisible();
   await page.goto('/DressUpGame/?content=e2e-content/&pay=done&session=cs_test_1');
-  await expect(page.getByTestId('pay-notice-plain')).toContainText('ホーム画面の アプリで 「つくる」を ひらくと、チケットが ふえています');
+  await expect(page.getByTestId('pay-notice-plain')).toContainText('ホーム画面の アプリで 「チケット」を ひらくと、チケットが ふえています');
   await expect(page.getByTestId('app-studio')).toHaveCount(0);
   await expect(page.getByTestId('home-create')).toHaveCount(0);
   expect(page.url()).not.toMatch(/pay=|session=/);
@@ -102,9 +129,9 @@ test('「つくる」を隠した端末（?studio=0）に戻ったときは、�
 test('買う: 確認 → 同意 → にせの支払いページ → 払う → ふえました。残りが +10、期限が出る。戻りの URL は消える', async ({ page }) => {
   await loggedIn(page);
   await openHome(page);
-  await openStudio(page);
+  await openTickets(page);
   await expect(tickets(page)).toContainText('のこり 5 枚');
-  await tickets(page).click();
+  await buy(page).click();
   await passGate(page);
   await page.getByTestId('shop-pack-10-300').click();
   // 最終確認: 同意の印が無いと進めない
@@ -121,19 +148,20 @@ test('買う: 確認 → 同意 → にせの支払いページ → 払う → �
 
   await expect(page.getByTestId('pay-return')).toContainText('チケットが 10 枚 ふえました', { timeout: 30_000 });
   await expect(tickets(page)).toContainText('のこり 15 枚');
-  await expect(page.getByTestId('studio-lot')).toContainText(/うち 10 枚は 20\d\d年\d+月\d+日まで/);
+  await expect(page.getByTestId('tickets-lots')).toContainText(/うち 10 枚は 20\d\d年\d+月\d+日まで/);
   expect(page.url()).not.toMatch(/pay=|session=/);
   expect(page.url()).toContain('studio=fake');
   expect((await fakeState(page))!.user.tickets).toBe(15);
-  // 支払いから戻ったときも、「つくる」は、ひとつの画面（遊ぶ画面には入っていない）。閉じると、ホーム
+  // 支払いから戻ったときは、「チケット」の画面（「つくる」ではない）。ひとつの画面（遊ぶ画面には入っていない）。閉じると、ホーム
+  await expect(page.getByTestId('app-studio')).toHaveCount(0);
   await expect(page.locator('#avatar-canvas')).toHaveCount(0);
-  await page.getByTestId('studio-close').click();
+  await page.getByTestId('tickets-close').click();
   await expect(page.getByTestId('home-screen')).toBeVisible();
   await expect(page.locator('#avatar-canvas')).toHaveCount(0);
   // 読み込み直しても、もう知らせない
   await page.reload();
   await expect(page.getByTestId('home-screen')).toBeVisible({ timeout: 60_000 });
-  await openStudio(page);
+  await openTickets(page);
   await expect(tickets(page)).toContainText('のこり 15 枚');
   await expect(page.getByTestId('pay-notice')).toHaveCount(0);
 });
@@ -141,14 +169,14 @@ test('買う: 確認 → 同意 → にせの支払いページ → 払う → �
 test('にせの支払いページで「やめる」: ふえない', async ({ page }) => {
   await loggedIn(page);
   await openHome(page);
-  await openStudio(page);
+  await openTickets(page);
   await toConfirm(page);
   await page.getByTestId('shop-pay').click();
   await expect(page.getByTestId('fake-pay')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('fake-pay-cancel').click();
   await expect(page.getByTestId('pay-return')).toContainText('お支払いを やめました', { timeout: 30_000 });
   await expect(tickets(page)).toContainText('のこり 5 枚');
-  await expect(page.getByTestId('studio-lot')).toHaveCount(0);
+  await expect(page.getByTestId('tickets-lots')).toHaveCount(0);
   expect(page.url()).not.toMatch(/pay=/);
 });
 
@@ -157,7 +185,7 @@ test('なかなか足されない（slow）: 30 秒で「じかんが かかっ�
   await loggedIn(page);
   // 偽物は、払ってから 38 秒あとに足す（アプリは 30 秒で諦める。どちらにも 5 秒ほどの余裕）
   await openHome(page, { payResult: 'slow', paySlowMs: 38_000 });
-  await openStudio(page);
+  await openTickets(page);
   await toConfirm(page);
   await page.getByTestId('shop-pay').click();
   await expect(page.getByTestId('fake-pay')).toBeVisible({ timeout: 20_000 });
@@ -169,7 +197,7 @@ test('なかなか足されない（slow）: 30 秒で「じかんが かかっ�
   await page.waitForTimeout(Math.max(0, paidAt + 44_000 - Date.now()));
   await page.reload();
   await expect(page.getByTestId('home-screen')).toBeVisible({ timeout: 60_000 });
-  await openStudio(page);
+  await openTickets(page);
   await expect(page.getByTestId('pay-notice')).toContainText('チケットが 10 枚 ふえました', { timeout: 30_000 });
   await expect(tickets(page)).toContainText('のこり 15 枚');
 });
@@ -177,7 +205,7 @@ test('なかなか足されない（slow）: 30 秒で「じかんが かかっ�
 test('最終確認の 3 つのリンクが、開ける（200）', async ({ page }) => {
   await loggedIn(page);
   await openHome(page);
-  await openStudio(page);
+  await openTickets(page);
   await toConfirm(page);
   for (const id of ['tokushoho', 'terms', 'privacy']) {
     const href = await page.getByTestId(`shop-link-${id}`).evaluate((a) => (a as HTMLAnchorElement).href);
@@ -189,14 +217,14 @@ test('最終確認の 3 つのリンクが、開ける（200）', async ({ page 
 
 test('期限まで 14 日いないの分は、お知らせが 1 回だけ出る。ようこそも 1 回', async ({ page }) => {
   await openHome(page, { fakeLots: [{ count: 10, daysLeft: 5 }], welcome: 3 });
-  await openStudio(page);
+  await openTickets(page);
   const notices = page.getByTestId('pay-notice');
   await expect(notices.filter({ hasText: '10 枚の チケットが' })).toContainText('で つかえなくなります');
   await expect(notices.filter({ hasText: 'ようこそ！ チケットを 3 枚 プレゼント' })).toHaveCount(1);
-  await expect(page.getByTestId('studio-lot')).toContainText('うち 10 枚は');
+  await expect(page.getByTestId('tickets-lots')).toContainText('うち 10 枚は');
   await page.reload();
   await expect(page.getByTestId('home-screen')).toBeVisible({ timeout: 60_000 });
-  await openStudio(page);
-  await expect(page.getByTestId('studio-lot')).toBeVisible();
+  await openTickets(page);
+  await expect(page.getByTestId('tickets-lots')).toBeVisible();
   await expect(notices).toHaveCount(0);
 });
