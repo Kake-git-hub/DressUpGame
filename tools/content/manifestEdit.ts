@@ -258,6 +258,41 @@ export class ContentStore {
     });
   }
 
+  /**
+   * できあがっている服（アプリで利用者が作った服）を、そのまま写して足す。絵は作り直さない（位置・大きさは、もとのまま）。
+   * source = もとの一覧の項目、files = その中の絵の名前 → 中身。同じ絵の服が、もうあれば、それを返す（増やさない）
+   */
+  async importItem(dollId: string, source: ManifestItem, files: Record<string, Buffer>): Promise<ManifestItem> {
+    const name = checkPlainName(source.name, '名前');
+    return this.change(async (manifest) => {
+      const doll = ContentStore.doll(manifest, dollId);
+      if (!doll.categories.some((c) => c.id === source.category)) throw new ContentError(`カテゴリ「${source.category}」がありません`, 404);
+      const put = async (file: string): Promise<string> => {
+        const data = files[file];
+        const ext = /\.(webp|png|jpg)$/.exec(file)?.[1];
+        if (!data || !ext) throw new ContentError(`服の絵（${file}）がありません`, 422);
+        return this.writer.write(data, ext);
+      };
+      const image = async (x: ManifestImage): Promise<ManifestImage> => ({ file: await put(x.file), canvasW: x.canvasW, canvasH: x.canvasH, box: { ...x.box } });
+      const main = await image(source.image);
+      const have = doll.items.find((i) => i.image.file === main.file);
+      if (have) return have;
+      const item: ManifestItem = {
+        id: uniqueId(`${doll.id}/${source.category}/${name}`, new Set(doll.items.map((i) => i.id))),
+        name,
+        category: source.category,
+        image: main,
+        thumb: await put(source.thumb),
+        ...(source.hide ? { hide: await image(source.hide) } : {}),
+        ...(source.back ? { back: await image(source.back) } : {}),
+        ...(source.backThumb ? { backThumb: await put(source.backThumb) } : {}),
+        ...(source.under ? { under: await image(source.under) } : {}),
+      };
+      doll.items.push(item);
+      return item;
+    });
+  }
+
   // 改名・カテゴリ移動・重ね順などの変更。ID は変えない。layer / overlap に null を渡すと、カテゴリの値に戻す。
   // set: null で全部のセットから外す。セットの ID で、そのセットにも入れる（ほかのセットからは外さない）。
   // { name } で、新しいセットを作って入れる。leaveSet: そのセットだけから外す

@@ -155,7 +155,7 @@ export function Studio() {
           </div>
         )}
         {doll && activeTab === 'backgrounds' && <Backgrounds key={doll.id} doll={doll} manifest={manifest} onChanged={reload} />}
-        {activeTab === 'users' && <CloudPanel status={status} manifest={manifest} />}
+        {activeTab === 'users' && <CloudPanel status={status} manifest={manifest} onChanged={reload} />}
         {doll && activeTab === 'library' && <Library key={doll.id} doll={doll} onChanged={reload} />}
       </main>
       {publishing && <Publish status={status} onClose={() => { setPublishing(false); void reload(); }} />}

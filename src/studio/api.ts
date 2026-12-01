@@ -163,6 +163,8 @@ export const api = {
   // アプリのサーバーにいる利用者と、その人が作った服（読むだけ）
   cloudUsers: () => get<{ users: CloudUser[]; truncated: boolean }>('/cloud/users'),
   cloudItems: (code: string) => get<{ items: CloudItem[] }>(`/cloud/items?${q({ code })}`),
+  // 利用者の服 1 点を、素材フォルダに写す（配信する服・背景として、使い直せる）
+  cloudCopy: (code: string, id: string) => send<{ kind: 'clothes' | 'background'; id: string; name: string; dollId: string }>('POST', '/cloud/copy', { code, id }),
   cloudImageUrl: (code: string, id: string, size: 'thumb' | 'full' = 'thumb') => `${API_BASE}/cloud/image?${q({ code, id, size })}`,
   // 公開されている素材（ほかの PC やクラウドから公開された分）を取り込む
   sync: () => send<SyncResult>('POST', '/sync', {}),

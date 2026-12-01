@@ -12,7 +12,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Box } from '../../src/pipeline/alpha.ts';
 import type { Rgb } from '../../src/pipeline/keyColors.ts';
-import type { Manifest, ManifestDoll } from '../../src/content/manifest.ts';
+import type { Manifest, ManifestDoll, ManifestItem } from '../../src/content/manifest.ts';
 import { ContentError, ContentStore } from '../content/manifestEdit.ts';
 import { merge3, mergeManifest } from '../content/merge3.ts';
 import type { Json } from '../content/merge3.ts';
@@ -352,6 +352,24 @@ export class StudioApi {
     return value as string[];
   }
 
+  // 利用者の服 1 点を、素材フォルダに写す（服は、そのドールの服に。背景は、そのドールの背景に。写真は写せない）
+  private async copyFromCloud(code: string, id: string): Promise<{ kind: 'clothes' | 'background'; id: string; name: string; dollId: string }> {
+    const got = (await this.cloud({ op: 'copy', userCode: code, id })) as { dollId?: unknown; kind?: unknown; item?: unknown; files?: unknown };
+    if (typeof got.dollId !== 'string' || typeof got.item !== 'object' || got.item === null || typeof got.files !== 'object' || got.files === null) throw new HttpError(502, 'アプリのサーバーの返事が読めません');
+    if (got.kind !== 'clothes' && got.kind !== 'background') throw new HttpError(400, '写真は、スタジオにコピーできません');
+    const source = got.item as ManifestItem;
+    const files = Object.fromEntries(Object.entries(got.files as Record<string, unknown>).flatMap(([name, data]) => (typeof data === 'string' ? [[name, Buffer.from(data, 'base64')] as const] : [])));
+    if (typeof source.name !== 'string' || typeof source.image?.file !== 'string') throw new HttpError(502, 'アプリのサーバーの返事が読めません');
+    if (got.kind === 'background') {
+      const data = files[source.image.file];
+      if (!data) throw new HttpError(502, '背景の絵が届きませんでした');
+      const bg = await this.store.addBackground(got.dollId, { name: source.name, data });
+      return { kind: 'background', id: bg.id, name: bg.name, dollId: got.dollId };
+    }
+    const item = await this.store.importItem(got.dollId, source, files);
+    return { kind: 'clothes', id: item.id, name: item.name, dollId: got.dollId };
+  }
+
   // アプリのサーバー（関数 studioAdmin）を呼ぶ。合い鍵は、ここ（PC の中）から付ける。画面には渡さない
   private async cloud(body: Record<string, unknown>): Promise<unknown> {
     const cloud = this.options.cloud;
@@ -392,6 +410,11 @@ export class StudioApi {
         return json(await this.cloud({ op: 'users' }));
       case 'GET /api/cloud/items':
         return json(await this.cloud({ op: 'items', userCode: this.param(req, 'code') }));
+      case 'POST /api/cloud/copy': {
+        const b = this.body<{ code: string; id: string }>(req);
+        if (typeof b.code !== 'string' || typeof b.id !== 'string') throw new HttpError(400, 'code と id を指定してください');
+        return json(await this.copyFromCloud(b.code, b.id));
+      }
       case 'GET /api/cloud/image': {
         const image = (await this.cloud({ op: 'image', userCode: this.param(req, 'code'), id: this.param(req, 'id'), size: req.query.get('size') === 'full' ? 'full' : 'thumb' })) as { type?: unknown; data?: unknown };
         if (typeof image.data !== 'string') throw new HttpError(502, 'アプリのサーバーの返事が読めません');

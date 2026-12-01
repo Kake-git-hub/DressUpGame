@@ -77,6 +77,15 @@ describe('PC のスタジオからの呼び出し（読むだけ）', () => {
     await expect(handleAdmin(deps, { op: 'image', userCode: 'AAAA1111', id: 'my:2' })).rejects.toBeInstanceOf(CloudError);
   });
 
+  it('copy: 服 1 点をまるごと（一覧の項目・色・絵のファイル全部）', async () => {
+    const got = (await handleAdmin(deps, { op: 'copy', userCode: 'AAAA1111', id: 'my:1' })) as { dollId: string; kind: string; item: { name: string }; hue: number; files: Record<string, string> };
+    expect(got).toMatchObject({ dollId: 'アニメ', kind: 'clothes', item: { name: 'シャツ', category: 'トップス' }, hue: 0 });
+    expect(got.files).toEqual({ 'files/a.webp': Buffer.from('大').toString('base64'), 'files/a-thumb.png': Buffer.from('小').toString('base64') });
+    // 絵が欠けていれば、失敗（半分だけ写さない）
+    await expect(handleAdmin(deps, { op: 'copy', userCode: 'AAAA1111', id: 'my:2' })).rejects.toBeInstanceOf(CloudError);
+    await expect(handleAdmin(deps, { op: 'copy', userCode: 'BBBB2222', id: 'my:1' })).rejects.toBeInstanceOf(CloudError);
+  });
+
   it('知らない op は断る（書く操作は無い）', async () => {
     await expect(handleAdmin(deps, { op: 'giveTickets', userCode: 'AAAA1111', count: 5 })).rejects.toBeInstanceOf(CloudError);
     await expect(handleAdmin(deps, null)).rejects.toBeInstanceOf(CloudError);

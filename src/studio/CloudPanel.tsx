@@ -11,7 +11,7 @@ const day = (at: number | null) => (at ? new Date(at).toLocaleDateString('ja-JP'
 const who = (u: CloudUser) => (u.account.kind === 'google' ? u.account.email ?? u.account.name ?? 'Google' : u.account.kind === 'anonymous' ? 'ログインなし' : '—');
 const KIND_LABEL: Record<CloudItem['kind'], string> = { clothes: '服', background: '背景', photo: '写真' };
 
-export function CloudPanel({ status, manifest }: { status: Status; manifest: Manifest }) {
+export function CloudPanel({ status, manifest, onChanged }: { status: Status; manifest: Manifest; onChanged: () => void | Promise<void> }) {
   const [users, setUsers] = useState<CloudUser[] | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,6 +20,21 @@ export function CloudPanel({ status, manifest }: { status: Status; manifest: Man
   const [picked, setPicked] = useState<string | null>(null);
   const [items, setItems] = useState<{ code: string; list: CloudItem[] } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // スタジオにコピー: いまコピーしている服と、コピーし終えた服（服の ID → 知らせの文）
+  const [copying, setCopying] = useState<string | null>(null);
+  const [copied, setCopied] = useState<Record<string, string>>({});
+  const copy = async (code: string, item: CloudItem) => {
+    setCopying(item.id);
+    setError(null);
+    try {
+      const made = await api.cloudCopy(code, item.id);
+      setCopied((c) => ({ ...c, [item.id]: made.kind === 'background' ? 'コピーしました（「背景」に入りました）' : 'コピーしました（「一覧」に入りました）' }));
+      await onChanged();
+    } catch (e) {
+      setError(message(e));
+    }
+    setCopying(null);
+  };
 
   useEffect(() => {
     if (!status.cloud) return;
@@ -82,7 +97,7 @@ export function CloudPanel({ status, manifest }: { status: Status; manifest: Man
   return (
     <section data-testid="cloud-panel">
       <h2>利用者の服</h2>
-      <p className="hint">利用者がアプリで作って、いま持っている服・背景・写真です（見るだけ。消した服は出ません）。利用者コードは、「一覧」「背景」の「この人にだけ出す…」に使えます。</p>
+      <p className="hint">利用者がアプリで作って、いま持っている服・背景・写真です（消した服は出ません）。「スタジオにコピー」で、服・背景をスタジオの素材に写して、使い直せます（利用者の服は、そのまま残ります）。利用者コードは、「一覧」「背景」の「この人にだけ出す…」に使えます。</p>
       {error && (
         <p className="error" data-testid="cloud-error">
           {error} <button onClick={() => { setError(null); setAttempt((n) => n + 1); }}>もう一度</button>
@@ -143,6 +158,19 @@ export function CloudPanel({ status, manifest }: { status: Status; manifest: Man
                         {[dollName(item.dollId), categoryLabel(item), item.set ? `セット: ${item.set}` : ''].filter(Boolean).join('・')}
                       </span>
                       <span className="hint">{day(item.createdAt)}{item.notes.length > 0 ? '・注意あり' : ''}</span>
+                      {item.kind !== 'photo' &&
+                        (copied[item.id] ? (
+                          <span className="hint" data-testid="cloud-copied">{copied[item.id]}</span>
+                        ) : (
+                          <button
+                            disabled={copying !== null || !manifest.dolls.some((d) => d.id === item.dollId)}
+                            title={manifest.dolls.some((d) => d.id === item.dollId) ? 'この服を、スタジオの素材に写します（公開すると、みんなのゲームに出ます）' : 'この服のドールが、スタジオの素材にありません'}
+                            onClick={() => void copy(picked, item)}
+                            data-testid="cloud-copy"
+                          >
+                            {copying === item.id ? 'コピー中…' : 'スタジオにコピー'}
+                          </button>
+                        ))}
                     </figure>
                   ))}
                 </div>

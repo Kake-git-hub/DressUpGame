@@ -366,6 +366,51 @@ describe('服の追加', () => {
     fail = new Response('Not Found', { status: 404 });
     expect(String((await get('/api/cloud/users')).body)).toContain('載せ直し');
   });
+  it('利用者の服を、スタジオにコピーする: 服は絵をそのまま写して一覧に入る（2 回めは増えない）。背景は背景に。写真は断る', async () => {
+    // 利用者の服のもと: スタジオで 1 点作って、その絵を「サーバーにある服」として返す
+    const generated = await fakeImage.generate({ prompt: '', images: [(await call('GET', `/api/silhouette?doll=${dollId}`)).body as Buffer] });
+    const { png } = await ok<{ png: string }>('POST', `/api/process?doll=${dollId}`, generated);
+    type Saved = { id: string; image: { file: string; canvasW: number; canvasH: number; box: unknown }; thumb: string };
+    const made = await ok<Saved>('POST', '/api/items', { dollId, category: 'トップス', name: 'もと', png });
+    const read = (file: string) => fs.readFile(path.join(dir, 'content', file));
+    const imageData = await read(made.image.file);
+    const thumbData = await read(made.thumb);
+    await call('DELETE', `/api/items?id=${encodeURIComponent(made.id)}`);
+    const bgData = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#3080ff' } }).webp().toBuffer();
+    const cloudItem = (id: string) => {
+      const base = { dollId, hue: 0 };
+      if (id === 'my:bg') return { ...base, kind: 'background', item: { id, name: 'すなはま', category: '__background', image: { file: 'files/background.webp', canvasW: 64, canvasH: 64, box: { x: 0, y: 0, w: 64, h: 64 } }, thumb: 'files/background-thumb.webp' }, files: { 'files/background.webp': bgData.toString('base64'), 'files/background-thumb.webp': bgData.toString('base64') } };
+      if (id === 'my:photo') return { ...base, kind: 'photo', item: { id, name: 'ピース', category: '__pose', image: { file: 'files/p.webp' }, thumb: 'files/p-thumb.webp' }, files: {} };
+      if (id === 'my:broken') return { ...base, kind: 'clothes', item: { id, name: 'こわれ', category: 'トップス', image: { ...made.image, file: 'files/image.webp' }, thumb: 'files/thumb.webp' }, files: { 'files/thumb.webp': thumbData.toString('base64') } };
+      return { ...base, kind: 'clothes', item: { id, name: 'うみのシャツ', category: 'トップス', image: { ...made.image, file: 'files/image.webp' }, thumb: 'files/thumb.webp' }, files: { 'files/image.webp': imageData.toString('base64'), 'files/thumb.webp': thumbData.toString('base64') } };
+    };
+    const cloudFetch = (async (_url: string, init: RequestInit) => Response.json(cloudItem((JSON.parse(String(init.body)) as { id: string }).id))) as unknown as typeof fetch;
+    const withCloud = new StudioApi({ contentDir: path.join(dir, 'content'), ai: { text: null, image: null }, budget, cloud: { url: 'https://cloud.test/studioAdmin', key: 'k'.repeat(24), fetch: cloudFetch } });
+    const copy = async (id: string) => {
+      const r = await withCloud.handle({ method: 'POST', path: '/api/cloud/copy', query: new URLSearchParams(), host: 'localhost:5173', body: Buffer.from(JSON.stringify({ code: 'ABCD2345', id })) });
+      return { status: r.status, body: JSON.parse(String(r.body)) as { kind?: string; id?: string; name?: string; error?: string } };
+    };
+    type Content = { dolls: { items: (Saved & { name: string })[]; backgrounds: { name: string; file: string }[] }[] };
+    const first = await copy('my:1');
+    expect(first).toMatchObject({ status: 200, body: { kind: 'clothes', name: 'うみのシャツ', id: `${dollId}/トップス/うみのシャツ` } });
+    let content = await ok<Content>('GET', '/api/content');
+    const item = content.dolls[0].items.find((i) => i.id === first.body.id)!;
+    // 絵は、作り直さずに、そのまま（位置も同じ）
+    expect(item.image).toEqual(made.image);
+    expect((await read(item.image.file)).equals(imageData)).toBe(true);
+    expect((await read(item.thumb)).equals(thumbData)).toBe(true);
+    // もう 1 回コピーしても、増えない
+    expect((await copy('my:1')).body.id).toBe(first.body.id);
+    expect((await ok<Content>('GET', '/api/content')).dolls[0].items.filter((i) => i.name === 'うみのシャツ')).toHaveLength(1);
+    // 背景
+    expect(await copy('my:bg')).toMatchObject({ status: 200, body: { kind: 'background', name: 'すなはま' } });
+    content = await ok<Content>('GET', '/api/content');
+    expect(content.dolls[0].backgrounds.map((b) => b.name)).toContain('すなはま');
+    // 写真は断る。絵が欠けた服は、一覧に入れない
+    expect((await copy('my:photo')).status).toBe(400);
+    expect((await copy('my:broken')).status).toBe(422);
+    expect((await ok<Content>('GET', '/api/content')).dolls[0].items.some((i) => i.name === 'こわれ')).toBe(false);
+  }, 30_000);
   it('シルエットから作った服は、余白つきのキャンバスで処理され、ドールのキャンバスより上に描いた分も残る', async () => {
     const silhouette = (await call('GET', `/api/silhouette?doll=${dollId}`)).body as Buffer;
     const meta = await sharp(silhouette).metadata();

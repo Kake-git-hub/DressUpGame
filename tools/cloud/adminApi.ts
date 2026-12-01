@@ -1,7 +1,7 @@
 /**
  * PC のスタジオからの呼び出しの受け口（管理者の合い鍵で守る。関数 studioAdmin の中身）
  *
- * 読むだけ（何も書かない）。利用者の一覧と、利用者が作った服・背景・写真の一覧と絵を返す。
+ * 読むだけ（何も書かない）。利用者の一覧と、利用者が作った服・背景・写真の一覧と絵（copy は、服 1 点をまるごと）を返す。
  * 合い鍵の確かめは、関数の側（functions/src/index.ts）。ここは、確かめたあとに呼ばれる。
  */
 import type { WireStatsAccount } from '../../src/cloud/wire.ts';
@@ -106,6 +106,19 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
       const bytes = path ? await deps.files.get(path) : null;
       if (!bytes) throw new CloudError('unknown', 'この服の絵が見つかりません');
       return { type: IMAGE_TYPES[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'image/webp', data: bytes.toString('base64') };
+    }
+    case 'copy': {
+      // 服 1 点を、まるごと（一覧の項目と、絵のファイル全部）。PC のスタジオが、配信する素材に写すために使う
+      const uid = await uidOfCode(deps, d.userCode);
+      const item = await deps.store.getItem(uid, str(d.id, 100));
+      if (!item) throw refused('この服は見つかりません');
+      const files: Record<string, string> = {};
+      for (const [name, path] of Object.entries(item.paths)) {
+        const bytes = await deps.files.get(path);
+        if (!bytes) throw new CloudError('unknown', 'この服の絵が見つかりません');
+        files[name] = bytes.toString('base64');
+      }
+      return { dollId: item.dollId, kind: kindOfItem(item), item: item.item, hue: item.hue ?? 0, files };
     }
     default:
       throw refused();
