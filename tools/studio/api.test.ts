@@ -318,7 +318,54 @@ describe('服の追加', () => {
     expect((await ok<{ backgrounds: { hidden?: boolean }[] }>('GET', '/api/content')).backgrounds[0].hidden).toBe(true);
     expect((await call('PATCH', '/api/backgrounds', { id: bg.id, hidden: 1 })).status).toBe(400);
     expect((await call('PATCH', '/api/backgrounds', { id: 'ない', hidden: true })).status).toBe(404);
+    // 限定公開（この利用者コードの人にだけ出す）: hidden も付く。書き方はそろえる。重なりは 1 つに
+    await ok('PATCH', '/api/backgrounds', { id: bg.id, hidden: false });
+    expect(await ok('PATCH', '/api/items', { id: a.id, onlyFor: [' abcd-2345 ', 'WXYZ6789', 'ABCD2345'] })).toMatchObject({ id: a.id, hidden: true, onlyFor: ['ABCD2345', 'WXYZ6789'] });
+    expect(await ok('PATCH', '/api/backgrounds', { id: bg.id, onlyFor: ['ABCD2345'] })).toMatchObject({ id: bg.id, hidden: true, onlyFor: ['ABCD2345'] });
+    expect((await call('PATCH', '/api/items', { id: a.id, onlyFor: 'ABCD2345' })).status).toBe(400);
+    expect((await call('PATCH', '/api/items', { id: a.id, onlyFor: ['だめ'] })).status).toBe(400);
+    // 相手を空にすると、限定はやめるが、出さないまま（うっかり全員に出さない）
+    const cleared = await ok<{ hidden?: boolean; onlyFor?: string[] }>('PATCH', '/api/items', { id: a.id, onlyFor: [] });
+    expect(cleared.hidden).toBe(true);
+    expect('onlyFor' in cleared).toBe(false);
+    // 「ゲームに出さない」を外す（全員に出す）と、限定もやめる
+    const open = await ok<Record<string, unknown>>('PATCH', '/api/backgrounds', { id: bg.id, hidden: false });
+    expect('hidden' in open || 'onlyFor' in open).toBe(false);
   }, 30_000);
+  it('利用者の服: アプリのサーバーを、合い鍵つきで呼ぶ（設定が無ければ 503。サーバーの失敗は、理由を伝える）', async () => {
+    expect((await call('GET', '/api/cloud/users')).status).toBe(503);
+    expect((await ok<{ cloud: boolean }>('GET', '/api/status')).cloud).toBe(false);
+    const calls: { url: string; auth: string | null; body: unknown }[] = [];
+    let fail: Response | null = null;
+    const cloudFetch = (async (url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { op: string };
+      calls.push({ url, auth: new Headers(init.headers).get('authorization'), body });
+      if (fail) return fail;
+      if (body.op === 'users') return Response.json({ users: [{ userCode: 'ABCD2345', made: 2 }], truncated: false });
+      if (body.op === 'items') return Response.json({ items: [{ id: 'my:1', name: 'シャツ' }] });
+      return Response.json({ type: 'image/webp', data: Buffer.from('絵').toString('base64') });
+    }) as unknown as typeof fetch;
+    const withCloud = new StudioApi({ contentDir: path.join(dir, 'content'), ai: { text: null, image: null }, budget, cloud: { url: 'https://cloud.test/studioAdmin', key: 'k'.repeat(24), fetch: cloudFetch } });
+    const get = async (target: string) => {
+      const url = new URL(target, 'http://localhost');
+      return withCloud.handle({ method: 'GET', path: url.pathname, query: url.searchParams, host: 'localhost:5173', body: Buffer.alloc(0) });
+    };
+    expect(JSON.parse(String((await get('/api/status')).body)).cloud).toBe(true);
+    expect(JSON.parse(String((await get('/api/cloud/users')).body))).toEqual({ users: [{ userCode: 'ABCD2345', made: 2 }], truncated: false });
+    expect(JSON.parse(String((await get('/api/cloud/items?code=ABCD2345')).body)).items).toHaveLength(1);
+    const image = await get(`/api/cloud/image?code=ABCD2345&id=${encodeURIComponent('my:1')}&size=full`);
+    expect(image).toMatchObject({ status: 200, type: 'image/webp' });
+    expect((image.body as Buffer).toString()).toBe('絵');
+    expect(calls.map((c) => c.body)).toEqual([{ op: 'users' }, { op: 'items', userCode: 'ABCD2345' }, { op: 'image', userCode: 'ABCD2345', id: 'my:1', size: 'full' }]);
+    expect(calls.every((c) => c.url === 'https://cloud.test/studioAdmin' && c.auth === `Bearer ${'k'.repeat(24)}`)).toBe(true);
+    expect((await get('/api/cloud/items')).status).toBe(400);
+    fail = Response.json({ error: '合い鍵が違います' }, { status: 401 });
+    const refused = await get('/api/cloud/users');
+    expect(refused.status).toBe(502);
+    expect(String(refused.body)).toContain('合い鍵が違います');
+    fail = new Response('Not Found', { status: 404 });
+    expect(String((await get('/api/cloud/users')).body)).toContain('載せ直し');
+  });
   it('シルエットから作った服は、余白つきのキャンバスで処理され、ドールのキャンバスより上に描いた分も残る', async () => {
     const silhouette = (await call('GET', `/api/silhouette?doll=${dollId}`)).body as Buffer;
     const meta = await sharp(silhouette).metadata();

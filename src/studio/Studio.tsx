@@ -7,6 +7,7 @@ import type { Manifest } from '../content/manifest';
 import { ApiError, api } from './api';
 import type { Status, SyncResult } from './api';
 import { APP_VERSION } from '../version';
+import { CloudPanel } from './CloudPanel';
 import { AddItems, Backgrounds, DollPanel, Generate, Library } from './Panels';
 import { confirmDiscard, unsavedCount } from './unsaved';
 
@@ -16,6 +17,7 @@ const TABS = [
   ['library', '一覧'],
   ['backgrounds', '背景'],
   ['doll', 'ドールの範囲'],
+  ['users', '利用者の服'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -95,7 +97,7 @@ export function Studio() {
   }
   if (!status || !manifest) return <div className="studio">読み込み中…</div>;
   const doll = manifest.dolls.find((d) => d.id === dollId) ?? null;
-  const activeTab: Tab = doll ? tab : 'doll';
+  const activeTab: Tab = doll || tab === 'users' ? tab : 'doll';
 
   return (
     <div className="studio">
@@ -123,7 +125,7 @@ export function Studio() {
       </header>
       <nav>
         {TABS.map(([id, label]) => (
-          <button key={id} className={activeTab === id ? 'on' : ''} onClick={() => setTab(id)} disabled={!doll && id !== 'doll'} data-testid={`tab-${id}`}>
+          <button key={id} className={activeTab === id ? 'on' : ''} onClick={() => setTab(id)} disabled={!doll && id !== 'doll' && id !== 'users'} data-testid={`tab-${id}`}>
             {label}
           </button>
         ))}
@@ -153,6 +155,7 @@ export function Studio() {
           </div>
         )}
         {doll && activeTab === 'backgrounds' && <Backgrounds key={doll.id} doll={doll} manifest={manifest} onChanged={reload} />}
+        {activeTab === 'users' && <CloudPanel status={status} manifest={manifest} />}
         {doll && activeTab === 'library' && <Library key={doll.id} doll={doll} onChanged={reload} />}
       </main>
       {publishing && <Publish status={status} onClose={() => { setPublishing(false); void reload(); }} />}

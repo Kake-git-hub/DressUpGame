@@ -13,6 +13,7 @@ import { buildAuthUrl, clearReturn, hasReturn, randomToken, readReturn, savePend
 import type { LoginIntent, LoginStep } from './googleRedirect';
 import { redirectUriOf } from './googleRedirect';
 import type { Library } from './library';
+import { VIEWER_KEY } from '../content/viewer';
 import { ACKED_KEY, NEW_KEY } from './session';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -300,7 +301,8 @@ export async function forgetAccount(library: Library, userCode: string, local: S
       // 1 点が消せなくても、残りは外す（ログアウトの読み込み直しを止めない）
     }
   }
-  for (const key of [NEW_KEY, ACKED_KEY]) {
+  // 利用者コードの覚え（限定公開の服を出す相手）も消す。次につないだときに、新しい利用者のコードを覚える
+  for (const key of [NEW_KEY, ACKED_KEY, VIEWER_KEY]) {
     try {
       local?.removeItem(key);
     } catch {

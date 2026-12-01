@@ -5,6 +5,7 @@
  *   studioWork   生成を進める（時間がかかる。1 点で 30 秒〜1 分）。サーバーの列（Cloud Tasks）が呼ぶ。アプリからは呼べない。
  *                中身は tools/cloud/studioCore.ts の workJob。失敗したら、列が間をあけて呼び直す
  *   stripeHook   Stripe からの支払いの知らせ（HTTP）。署名を確かめて、チケットを足す・取り戻す。中身は tools/cloud/payment.ts の handlePayEvent
+ *   studioAdmin  PC のスタジオからの呼び出し（HTTP）。管理者の合い鍵（system/config の studioKey）を確かめて、利用者と、その人が作った服を返す（読むだけ）。中身は tools/cloud/adminApi.ts
  *   studioSweep  見回り（1 時間に 1 回）。止まった仕事を列に入れ直し、24 時間たっても終わらない仕事は払い戻す
  *
  * アプリは、匿名のログインをしてから、studio だけを呼ぶ。Firestore と Storage は、アプリからは読めない。
@@ -19,10 +20,11 @@
  *   packs        買えるパック。`10:300,30:800`（枚数:税込の円）の形の文字列。空なら買えない
  *   welcomeTickets Google で初めてログインした人に配る枚数（既定 0）
  *   payReturnUrl 支払いのあとに戻る先（`https://` で始まるときだけ使う）
+ *   studioKey    PC のスタジオの合い鍵（20 文字以上の、でたらめな文字列）。無ければ、PC のスタジオからは読めない。PC の .env.local の STUDIO_ADMIN_KEY に同じ値を書く
  * 秘密の値 STRIPE_SECRET_KEY・STRIPE_WEBHOOK_SECRET（firebase functions:secrets:set）。どちらかが空なら、買えない（pay:closed）。
  * 1 日の区切りは、世界標準時の 0 時（日本の朝 9 時）。
  */
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { applicationDefault, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -33,6 +35,7 @@ import { defineSecret } from 'firebase-functions/params';
 import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onTaskDispatched } from 'firebase-functions/v2/tasks';
+import { ADMIN_KEY_MIN, handleAdmin } from '../../tools/cloud/adminApi.ts';
 import { callerOfToken, handleCall } from '../../tools/cloud/api.ts';
 import type { Caller } from '../../tools/cloud/api.ts';
 import { createFakeGateway } from '../../tools/cloud/fakeGateway.ts';
@@ -91,6 +94,7 @@ interface Config {
   packs: string;
   welcomeTickets: number;
   payReturnUrl: string;
+  studioKey: string;
 }
 interface Services {
   store: CloudStore;
@@ -123,6 +127,7 @@ function getServices(): Services {
         packs?: unknown;
         welcomeTickets?: unknown;
         payReturnUrl?: unknown;
+        studioKey?: unknown;
       };
       // 文字列（カンマ・空白区切り）でも、配列でも受け付ける
       const listed = Array.isArray(data.adminCodes) ? data.adminCodes.filter((code): code is string => typeof code === 'string').join(',') : typeof data.adminCodes === 'string' ? data.adminCodes : '';
@@ -135,6 +140,7 @@ function getServices(): Services {
         packs: typeof data.packs === 'string' ? data.packs : '',
         welcomeTickets: count(data.welcomeTickets, 0),
         payReturnUrl: typeof data.payReturnUrl === 'string' && data.payReturnUrl.startsWith('https://') ? data.payReturnUrl : DEFAULT_PAY_RETURN_URL,
+        studioKey: typeof data.studioKey === 'string' ? data.studioKey.trim() : '',
       };
       cached = { at: Date.now(), value };
       return value;
@@ -309,6 +315,32 @@ export const studioWork = onTaskDispatched(
 export const studioSweep = onSchedule({ schedule: 'every 60 minutes', region: REGION, secrets: [GEMINI_API_KEY], timeoutSeconds: 300, memory: '512MiB' }, async () => {
   const seen = await sweep(await coreDeps({ ai: true, pay: false }));
   if (seen > 0) logger.info(`見回り: 終わっていない仕事 ${seen} 件を手当てしました`);
+});
+
+// PC のスタジオからの呼び出し。合い鍵（Authorization: Bearer …）が system/config の studioKey と同じときだけ答える。
+// 鍵が設定されていない・短い・違うときは 401（どれなのかは、答えない）。読むだけの口（何も書かない）
+const sameKey = (given: string, wanted: string) => timingSafeEqual(createHash('sha256').update(given).digest(), createHash('sha256').update(wanted).digest());
+export const studioAdmin = onRequest({ region: REGION, memory: '512MiB', timeoutSeconds: 120, maxInstances: 2 }, async (req, res) => {
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'POST only' });
+    return;
+  }
+  try {
+    const { studioKey } = await getServices().config();
+    const given = /^Bearer (.+)$/.exec(String(req.header('authorization') ?? ''))?.[1] ?? '';
+    if (studioKey.length < ADMIN_KEY_MIN || !sameKey(given, studioKey)) {
+      res.status(401).json({ error: '合い鍵が違います（サーバーの system/config の studioKey と、PC の STUDIO_ADMIN_KEY を確かめてください）' });
+      return;
+    }
+    res.status(200).json(await handleAdmin(await coreDeps({ ai: false, pay: false }), req.body));
+  } catch (error) {
+    if (error instanceof CloudError) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    logger.error('studioAdmin で失敗しました', error);
+    res.status(500).json({ error: 'サーバーで問題が起きました' });
+  }
 });
 
 // Stripe からの支払いの知らせ。署名が違えば 400、処理に失敗したら 500（Stripe が間をあけて送り直す）、それ以外は 200

@@ -14,6 +14,27 @@ export interface Status {
   budget: { usedToday: number; perDay: number | null; perRun: number; maxAttempts: number }; // perDay: null で上限なし
   // behind: 公開されている素材のほうが何件新しいか（ほかの PC やクラウドから公開された分）
   git: { isRepo: boolean; branch: string | null; changedFiles: number; unusedFiles: number; behind: number };
+  cloud?: boolean; // アプリのサーバーにつなぐ設定（合い鍵）がある
+}
+// アプリのサーバーにいる利用者（tools/cloud/adminApi.ts の AdminUser）
+export interface CloudUser {
+  userCode: string;
+  account: { kind: 'google' | 'anonymous' | 'other' | 'unknown'; email?: string; name?: string };
+  createdAt: number;
+  lastAt: number | null;
+  made: number;
+  movedTo?: string;
+}
+// 利用者が作った服・背景・写真（AdminItem）
+export interface CloudItem {
+  id: string;
+  dollId: string;
+  name: string;
+  kind: 'clothes' | 'background' | 'photo';
+  category: string;
+  createdAt: number;
+  set?: string;
+  notes: string[];
 }
 // state: updated = 取り込んだ / latest = もう最新 / blocked = 新しいものがあるが取り込めない / offline = 確かめられない / no-repo = git の作業フォルダでない
 export interface SyncResult {
@@ -99,7 +120,7 @@ export const api = {
   addItem: (input: { dollId: string; category: string; name: string; png: string; replaceId?: string; hide?: string; shape?: string; front?: string; under?: string; set?: SetRef }) => send<ManifestItem>('POST', '/items', input),
   // set: null で全部のセットから外す。セットの ID でそのセットにも入れる（ほかのセットはそのまま）。{ name } で新しいセットを作って入れる。
   // leaveSet: そのセットだけから外す。layer: null でカテゴリの重ね順に戻す
-  updateItem: (change: { id: string; name?: string; category?: string; layer?: number | null; set?: null | string | { name: string }; leaveSet?: string; hidden?: boolean }) => send<ManifestItem>('PATCH', '/items', change),
+  updateItem: (change: { id: string; name?: string; category?: string; layer?: number | null; set?: null | string | { name: string }; leaveSet?: string; hidden?: boolean; onlyFor?: string[] }) => send<ManifestItem>('PATCH', '/items', change),
   // カテゴリの中の服の並び（ids はそのカテゴリの服の全部を、新しい順に）
   reorderItems: (dollId: string, category: string, ids: string[]) => send<{ ok: true }>('POST', '/items/order', { dollId, category, ids }),
   // 服の位置と大きさ: 服の中心を軸に scale 倍してから (dx, dy) 動かす（キャンバスの px）
@@ -118,7 +139,7 @@ export const api = {
     (await (await request('POST', `/backgrounds?${q({ doll: dollId, name })}`, file)).json()) as ManifestBackground,
   // 背景を、ほかのドールにも置く（doll が null なら、全部のドールで使う背景）
   copyBackground: (id: string, doll: string | null) => send<ManifestBackground>('POST', '/backgrounds/copy', { id, doll }),
-  updateBackground: (id: string, change: { hidden?: boolean }) => send<ManifestBackground>('PATCH', '/backgrounds', { id, ...change }),
+  updateBackground: (id: string, change: { hidden?: boolean; onlyFor?: string[] }) => send<ManifestBackground>('PATCH', '/backgrounds', { id, ...change }),
   deleteBackground: (id: string) => request('DELETE', `/backgrounds?${q({ id })}`),
   addDoll: async (name: string, file: Blob) => (await (await request('POST', `/dolls?${q({ name })}`, file)).json()) as { doll: ManifestDoll; template: TemplateData },
   template: (dollId: string) => get<TemplateData>(`/template?${q({ doll: dollId })}`),
@@ -139,6 +160,10 @@ export const api = {
   // v = 何回目の生成か（作り直すと画像が変わるので、古い画像を使い回さない）
   jobImageUrl: (id: string, index: number, kind: 'png' | 'source' | 'shape' | 'hide' | 'front' | 'under' = 'png', v = 0) => `${API_BASE}/jobs/image?${q({ id, index, kind, v })}`,
   publish: (message: string) => send<{ log: string }>('POST', '/publish', { message }),
+  // アプリのサーバーにいる利用者と、その人が作った服（読むだけ）
+  cloudUsers: () => get<{ users: CloudUser[]; truncated: boolean }>('/cloud/users'),
+  cloudItems: (code: string) => get<{ items: CloudItem[] }>(`/cloud/items?${q({ code })}`),
+  cloudImageUrl: (code: string, id: string, size: 'thumb' | 'full' = 'thumb') => `${API_BASE}/cloud/image?${q({ code, id, size })}`,
   // 公開されている素材（ほかの PC やクラウドから公開された分）を取り込む
   sync: () => send<SyncResult>('POST', '/sync', {}),
 };

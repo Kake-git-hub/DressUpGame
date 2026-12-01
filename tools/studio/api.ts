@@ -52,7 +52,12 @@ export interface StudioOptions {
   allowedHosts?: string[]; // 既定は localhost と 127.0.0.1
   concurrency?: number;
   maxAttempts?: number; // 1 品目あたりの生成回数（作り直しを含む）。既定は MAX_ATTEMPTS
+  // アプリのサーバー（関数 studioAdmin）へのつなぎ。無ければ、「利用者の服」は使えない
+  cloud?: { url: string; key: string; fetch?: typeof fetch };
 }
+
+// アプリのサーバーを待つ上限
+const CLOUD_TIMEOUT_MS = 60_000;
 
 // 公開されている素材の取り込みの結果。
 // state: updated = 取り込んだ / latest = もう最新 / blocked = 新しいものがあるが取り込めない / offline = 確かめられない / no-repo = git の作業フォルダでない
@@ -340,6 +345,37 @@ export class StudioApi {
     for (const m of merges) await fs.writeFile(path.join(dir, m.file), JSON.stringify(m.merged, null, 1) + '\n');
   }
 
+  // 限定公開の相手（利用者コードの並び。空の並びで、限定をやめる）。無ければ undefined
+  private onlyFor(value: unknown): string[] | undefined {
+    if (value === undefined) return undefined;
+    if (!Array.isArray(value) || !value.every((code) => typeof code === 'string')) throw new HttpError(400, 'onlyFor は利用者コードの並びです');
+    return value as string[];
+  }
+
+  // アプリのサーバー（関数 studioAdmin）を呼ぶ。合い鍵は、ここ（PC の中）から付ける。画面には渡さない
+  private async cloud(body: Record<string, unknown>): Promise<unknown> {
+    const cloud = this.options.cloud;
+    if (!cloud) throw new HttpError(503, 'アプリのサーバーにつなぐ設定がありません（.env.local に STUDIO_ADMIN_KEY を書いて、スタジオを起動し直してください）');
+    let response: Response;
+    try {
+      response = await (cloud.fetch ?? fetch)(cloud.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${cloud.key}` },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw new HttpError(502, `アプリのサーバーにつながりません（${error instanceof Error ? error.message : String(error)}）`);
+    }
+    const answer = (await response.json().catch(() => null)) as { error?: unknown } | null;
+    if (!response.ok || answer === null) {
+      const detail = typeof answer?.error === 'string' ? answer.error : `HTTP ${response.status}`;
+      // 関数がまだ載っていないと、404 が返る
+      throw new HttpError(502, response.status === 404 ? 'アプリのサーバーに、スタジオ用の口（studioAdmin）がありません。サーバーを載せ直してください' : `アプリのサーバー: ${detail}`);
+    }
+    return answer;
+  }
+
   private async route(req: ApiRequest): Promise<ApiResponse> {
     const key = `${req.method} ${req.path}`;
     switch (key) {
@@ -349,7 +385,18 @@ export class StudioApi {
           ai: { text: !!this.options.ai.text, image: !!this.options.ai.image },
           budget: { usedToday: await this.options.budget.usedToday(), ...this.options.budget.limits, perDay: Number.isFinite(this.options.budget.limits.perDay) ? this.options.budget.limits.perDay : null, maxAttempts: this.maxAttempts },
           git: { ...(await this.gitStatus()), unusedFiles: await this.store.countUnusedFiles() },
+          cloud: !!this.options.cloud,
         });
+      // アプリのサーバーにある、利用者と、利用者が作った服（読むだけ）
+      case 'GET /api/cloud/users':
+        return json(await this.cloud({ op: 'users' }));
+      case 'GET /api/cloud/items':
+        return json(await this.cloud({ op: 'items', userCode: this.param(req, 'code') }));
+      case 'GET /api/cloud/image': {
+        const image = (await this.cloud({ op: 'image', userCode: this.param(req, 'code'), id: this.param(req, 'id'), size: req.query.get('size') === 'full' ? 'full' : 'thumb' })) as { type?: unknown; data?: unknown };
+        if (typeof image.data !== 'string') throw new HttpError(502, 'アプリのサーバーの返事が読めません');
+        return { status: 200, type: typeof image.type === 'string' && /^image\/(webp|png|jpeg)$/.test(image.type) ? image.type : 'image/webp', body: Buffer.from(image.data, 'base64') };
+      }
       case 'GET /api/content':
         return json(await this.store.read());
       case 'POST /api/sync':
@@ -415,13 +462,14 @@ export class StudioApi {
         return json(await this.store.addItem(doll.id, { category: item.category, name: item.name, ...layers, replaceId: item.id }));
       }
       case 'PATCH /api/items': {
-        const b = this.body<{ id: string; name?: string; category?: string; layer?: number | null; overlap?: boolean | null; set?: null | string | { name: string }; leaveSet?: string; hidden?: boolean }>(req);
+        const b = this.body<{ id: string; name?: string; category?: string; layer?: number | null; overlap?: boolean | null; set?: null | string | { name: string }; leaveSet?: string; hidden?: boolean; onlyFor?: string[] }>(req);
         if (b.hidden !== undefined && typeof b.hidden !== 'boolean') throw new HttpError(400, 'hidden は true か false です');
+        const onlyFor = this.onlyFor(b.onlyFor);
         if (b.leaveSet !== undefined && typeof b.leaveSet !== 'string') throw new HttpError(400, 'leaveSet はセットの ID です');
         if (b.layer !== undefined && b.layer !== null && (typeof b.layer !== 'number' || !Number.isFinite(b.layer))) throw new HttpError(400, 'layer は数値です');
         const set = b.set === null || typeof b.set === 'string' ? b.set : b.set !== undefined && typeof b.set === 'object' && typeof b.set.name === 'string' ? { name: b.set.name } : undefined;
         if (b.set !== undefined && set === undefined) throw new HttpError(400, 'set の形が正しくありません');
-        return json(await this.store.updateItem(b.id, { name: b.name, category: b.category, layer: b.layer, overlap: b.overlap, ...(set !== undefined ? { set } : {}), ...(b.leaveSet !== undefined ? { leaveSet: b.leaveSet } : {}), ...(b.hidden !== undefined ? { hidden: b.hidden } : {}) }));
+        return json(await this.store.updateItem(b.id, { name: b.name, category: b.category, layer: b.layer, overlap: b.overlap, ...(set !== undefined ? { set } : {}), ...(b.leaveSet !== undefined ? { leaveSet: b.leaveSet } : {}), ...(b.hidden !== undefined ? { hidden: b.hidden } : {}), ...(onlyFor ? { onlyFor } : {}) }));
       }
       case 'POST /api/items/order': {
         // カテゴリの中の服の並び（メニューでの順番）
@@ -496,10 +544,11 @@ export class StudioApi {
       }
       case 'PATCH /api/backgrounds': {
         // 背景を、ゲームに出すかどうか
-        const b = this.body<{ id: string; hidden?: boolean }>(req);
+        const b = this.body<{ id: string; hidden?: boolean; onlyFor?: string[] }>(req);
         if (typeof b.id !== 'string') throw new HttpError(400, 'id を指定してください');
         if (b.hidden !== undefined && typeof b.hidden !== 'boolean') throw new HttpError(400, 'hidden は true か false です');
-        return json(await this.store.updateBackground(b.id, { hidden: b.hidden }));
+        const onlyFor = this.onlyFor(b.onlyFor);
+        return json(await this.store.updateBackground(b.id, { hidden: b.hidden, ...(onlyFor ? { onlyFor } : {}) }));
       }
       case 'DELETE /api/backgrounds':
         await this.store.deleteBackground(this.param(req, 'id'));

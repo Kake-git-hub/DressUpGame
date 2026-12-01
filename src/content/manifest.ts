@@ -45,6 +45,22 @@ export interface ManifestItem {
   // 1 つのセットなら文字列、いくつものセットに入っていれば ID の並び（読み書きは itemSetIds / setItemSets で）
   set?: string | string[];
   hidden?: true; // ゲームに出さない（スタジオには出る。無ければ出す）
+  // この利用者コードの人にだけ出す（限定公開）。あれば hidden も付ける（この項目を知らない前の版のアプリには、出さないため）
+  onlyFor?: string[];
+}
+
+// 利用者コードの書き方をそろえる（src/cloud/backend.ts の normalizeUserCode と同じ）
+export const normalizeCode = (code: string): string => code.trim().toUpperCase().replace(/[\s-]/g, '');
+// 一覧ファイルの onlyFor を読む（文字列の並び。そろえて、重なりと空を除く）。形が違えば、だれにも限定しない（空）
+export function readOnlyFor(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((x): x is string => typeof x === 'string').map(normalizeCode).filter(Boolean))];
+}
+// ゲームで、この人（viewer = 利用者コード。分からなければ null）に出すか。
+// 限定公開（onlyFor）は、その人にだけ。ほかは、hidden でなければ出す
+export function visibleTo(entry: { hidden?: true; onlyFor?: string[] }, viewer: string | null): boolean {
+  if (entry.onlyFor && entry.onlyFor.length > 0) return viewer !== null && entry.onlyFor.includes(normalizeCode(viewer));
+  return !entry.hidden;
 }
 
 // 服が入っているセットの ID（無ければ空）
@@ -72,6 +88,7 @@ export interface ManifestBackground {
   file: string;
   thumb: string;
   hidden?: true; // ゲームに出さない（スタジオには出る。無ければ出す）
+  onlyFor?: string[]; // この利用者コードの人にだけ出す（服と同じ）
 }
 
 export interface ManifestDoll {
@@ -148,6 +165,7 @@ function background(v: unknown, path: string): ManifestBackground {
     file: str(o.file, `${path}.file`),
     thumb: str(o.thumb, `${path}.thumb`),
     ...(o.hidden === true ? { hidden: true as const } : {}),
+    ...(readOnlyFor(o.onlyFor).length > 0 ? { onlyFor: readOnlyFor(o.onlyFor) } : {}),
   };
 }
 
@@ -202,6 +220,7 @@ function doll(v: unknown, path: string): ManifestDoll {
     if (r.backThumb !== undefined) item.backThumb = str(r.backThumb, `${p}.backThumb`);
     if (r.under !== undefined) item.under = image(r.under, `${p}.under`);
     if (r.hidden === true) item.hidden = true;
+    if (readOnlyFor(r.onlyFor).length > 0) item.onlyFor = readOnlyFor(r.onlyFor);
     // セットの印（文字列か、文字列の並び）。一覧に無いセットを指していたら（形が違っていても）、その印を捨てる（服はそのまま使える）
     const marks = typeof r.set === 'string' ? [r.set] : Array.isArray(r.set) ? r.set.filter((x): x is string => typeof x === 'string') : [];
     setItemSets(item, marks.filter((x) => setIds.has(x)));

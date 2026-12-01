@@ -8,12 +8,15 @@ import fs from 'node:fs';
 import type { IncomingMessage } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
+import { FUNCTIONS_REGION, firebaseConfig } from '../../src/cloud/firebaseConfig.ts';
 import { createAiFromEnv } from './ai.ts';
 import { StudioApi } from './api.ts';
 import { Budget } from './budget.ts';
 import { MAX_ATTEMPTS } from './generate.ts';
 
 const MAX_BODY = 30 * 1024 * 1024;
+// アプリのサーバーの、スタジオ用の口（関数 studioAdmin）
+const DEFAULT_ADMIN_URL = `https://${FUNCTIONS_REGION}-${firebaseConfig.projectId}.cloudfunctions.net/studioAdmin`;
 
 function readBody(req: IncomingMessage): Promise<Buffer | null> {
   return new Promise((resolve, reject) => {
@@ -49,6 +52,8 @@ export function studioPlugin(env: NodeJS.ProcessEnv = process.env): Plugin {
           perRun: positive(env.STUDIO_RUN_IMAGE_LIMIT, 30),
         }),
         maxAttempts: positive(env.STUDIO_MAX_ATTEMPTS, MAX_ATTEMPTS),
+        // 合い鍵があるときだけ、アプリのサーバーにつなぐ（「利用者の服」）
+        ...(env.STUDIO_ADMIN_KEY?.trim() ? { cloud: { url: env.STUDIO_ADMIN_URL?.trim() || DEFAULT_ADMIN_URL, key: env.STUDIO_ADMIN_KEY.trim() } } : {}),
       });
       if (!fs.existsSync(path.join(contentDir, 'manifest.json'))) {
         if (env.STUDIO_CREATE === '1') {

@@ -9,7 +9,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
-import { itemSetIds, parseManifest, setItemSets } from '../../src/content/manifest.ts';
+import { itemSetIds, parseManifest, readOnlyFor, setItemSets } from '../../src/content/manifest.ts';
 import type { Manifest, ManifestBackground, ManifestCategory, ManifestDoll, ManifestImage, ManifestItem, ManifestSet } from '../../src/content/manifest.ts';
 import type { Pixels } from '../../src/pipeline/alpha.ts';
 import { FileWriter, MAX_SIZE, encodeBackground, encodeCutout, encodeLayer, encodeMask, encodeThumb, uniqueId } from './encode.ts';
@@ -115,6 +115,25 @@ function pruneSets(manifest: Manifest): void {
       delete doll.setsOrder; // メニューの「セット」が無くなったので、位置も捨てる（次に作ったセットは先頭から）
     }
   }
+}
+
+export const ONLY_FOR_MAX = 50;
+/**
+ * 限定公開（この利用者コードの人にだけ出す）を書く。
+ * 相手がいれば、hidden も付ける（onlyFor を知らない前の版のアプリには、出さないため）。
+ * 相手を空にしたら、onlyFor だけ消す（hidden は残る = だれにも出ない。全員に出すのは、「ゲームに出さない」を外したとき）。
+ * hidden: false（全員に出す）は、限定公開もやめる
+ */
+function applyOnlyFor(entry: { hidden?: true; onlyFor?: string[] }, change: { hidden?: boolean; onlyFor?: string[] }): void {
+  if (change.onlyFor !== undefined) {
+    const codes = readOnlyFor(change.onlyFor);
+    if (codes.length > ONLY_FOR_MAX) throw new ContentError(`限定公開の相手は ${ONLY_FOR_MAX} 人までです`, 400);
+    if (codes.some((code) => !/^[A-Z0-9]{4,40}$/.test(code))) throw new ContentError('利用者コードは、英字と数字で書いてください', 400);
+    if (codes.length > 0) {
+      entry.onlyFor = codes;
+      entry.hidden = true;
+    } else delete entry.onlyFor;
+  } else if (change.hidden === false) delete entry.onlyFor;
 }
 
 export class ContentStore {
@@ -242,7 +261,7 @@ export class ContentStore {
   // 改名・カテゴリ移動・重ね順などの変更。ID は変えない。layer / overlap に null を渡すと、カテゴリの値に戻す。
   // set: null で全部のセットから外す。セットの ID で、そのセットにも入れる（ほかのセットからは外さない）。
   // { name } で、新しいセットを作って入れる。leaveSet: そのセットだけから外す
-  updateItem(itemId: string, change: { name?: string; category?: string; layer?: number | null; overlap?: boolean | null; set?: null | string | { name: string }; leaveSet?: string; hidden?: boolean }): Promise<ManifestItem> {
+  updateItem(itemId: string, change: { name?: string; category?: string; layer?: number | null; overlap?: boolean | null; set?: null | string | { name: string }; leaveSet?: string; hidden?: boolean; onlyFor?: string[] }): Promise<ManifestItem> {
     return this.change((manifest) => {
       const { doll, item } = ContentStore.findItem(manifest, itemId);
       if (change.name !== undefined) item.name = checkPlainName(change.name, '名前');
@@ -268,6 +287,7 @@ export class ContentStore {
       // ゲームに出すかどうか（hidden: false で項目ごと消す）
       if (change.hidden === true) item.hidden = true;
       else if (change.hidden === false) delete item.hidden;
+      applyOnlyFor(item, change);
       return item;
     });
   }
@@ -500,18 +520,20 @@ export class ContentStore {
       const all = new Set([...manifest.backgrounds, ...manifest.dolls.flatMap((d) => d.backgrounds)].map((b) => b.id));
       const copy: ManifestBackground = { ...source, id: uniqueId(target === null ? `bg/${source.name}` : `${target}/bg/${source.name}`, all) };
       delete copy.hidden; // コピーした先では、ゲームに出す
+      delete copy.onlyFor;
       list.push(copy);
       return { ...copy };
     });
   }
 
   // 背景の、ゲームに出すかどうか（ドール専用・共通のどちらも。hidden: false で項目ごと消す）
-  updateBackground(id: string, change: { hidden?: boolean }): Promise<ManifestBackground> {
+  updateBackground(id: string, change: { hidden?: boolean; onlyFor?: string[] }): Promise<ManifestBackground> {
     return this.change((manifest) => {
       const background = [...manifest.backgrounds, ...manifest.dolls.flatMap((d) => d.backgrounds)].find((b) => b.id === id);
       if (!background) throw new ContentError(`背景「${id}」がありません`, 404);
       if (change.hidden === true) background.hidden = true;
       else if (change.hidden === false) delete background.hidden;
+      applyOnlyFor(background, change);
       return { ...background };
     });
   }

@@ -712,5 +712,46 @@ test.describe('スタジオ', () => {
       await page.locator(`[data-item-id="${itemId}"]`).getByTestId('item-hidden').uncheck();
       await expect.poll(() => anime().items.find((i) => i.id === itemId)?.hidden).toBeUndefined();
     });
+    test('服と背景を、決めた利用者にだけ出す（限定公開）。相手を空にすると、出さないまま残る', async ({ page }) => {
+      type Limited = { id: string; hidden?: boolean; onlyFor?: string[] };
+      const m = () => manifestNow() as unknown as { backgrounds: Limited[]; dolls: { id: string; items: Limited[]; backgrounds: Limited[] }[] };
+      const anime = () => m().dolls.find((d) => d.id === 'アニメ')!;
+      await page.getByTestId('doll-select').selectOption('アニメ');
+      await page.getByTestId('tab-library').click();
+      const itemId = (await page.getByTestId('library-item').first().getAttribute('data-item-id'))!;
+      const card = page.locator(`[data-item-id="${itemId}"]`);
+      // 利用者コードは、書き方をそろえて入る（小文字・ハイフン・重なり）
+      page.once('dialog', (d) => void d.accept('abcd-2345, WXYZ6789、ABCD2345'));
+      await card.getByTestId('item-only-for').click();
+      await expect.poll(() => anime().items.find((i) => i.id === itemId)?.onlyFor).toEqual(['ABCD2345', 'WXYZ6789']);
+      expect(anime().items.find((i) => i.id === itemId)?.hidden).toBe(true);
+      await expect(card).toHaveClass(/limited/);
+      await expect(card.getByTestId('item-only-for-codes')).toContainText('ABCD2345、WXYZ6789');
+      await expect(card.getByTestId('item-hidden')).toBeDisabled();
+      // 相手を空にすると、限定はやめるが、ゲームには出さないまま
+      page.once('dialog', (d) => void d.accept(''));
+      await card.getByTestId('item-only-for').click();
+      await expect.poll(() => anime().items.find((i) => i.id === itemId)?.onlyFor).toBeUndefined();
+      expect(anime().items.find((i) => i.id === itemId)?.hidden).toBe(true);
+      await expect(card).toHaveClass(/off/);
+      await card.getByTestId('item-hidden').uncheck();
+      await expect.poll(() => anime().items.find((i) => i.id === itemId)?.hidden).toBeUndefined();
+      // 背景
+      await page.getByTestId('tab-backgrounds').click();
+      const own = anime().backgrounds[0].id;
+      page.once('dialog', (d) => void d.accept('ABCD2345'));
+      await page.getByTestId('bg-item').first().getByTestId('bg-only-for').click();
+      await expect.poll(() => anime().backgrounds.find((b) => b.id === own)?.onlyFor).toEqual(['ABCD2345']);
+      await expect(page.getByTestId('bg-item').first()).toHaveClass(/limited/);
+      // 使えない文字のコードは、断って、理由を出す
+      page.once('dialog', (d) => void d.accept('だめ'));
+      await page.getByTestId('bg-item').first().getByTestId('bg-only-for').click();
+      await expect(page.locator('.error')).toContainText('利用者コード');
+      expect(anime().backgrounds.find((b) => b.id === own)?.onlyFor).toEqual(['ABCD2345']);
+    });
+    test('「利用者の服」: 合い鍵の設定が無いときは、設定のしかたを出す', async ({ page }) => {
+      await page.getByTestId('tab-users').click();
+      await expect(page.getByTestId('cloud-setup')).toContainText('STUDIO_ADMIN_KEY');
+    });
   });
 });

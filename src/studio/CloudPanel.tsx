@@ -1,0 +1,156 @@
+/**
+ * 「利用者の服」のタブ: アプリのサーバーにいる利用者と、その人がアプリで作った服・背景・写真（見るだけ）
+ */
+import { useEffect, useMemo, useState } from 'react';
+import type { Manifest } from '../content/manifest';
+import { ApiError, api } from './api';
+import type { CloudItem, CloudUser, Status } from './api';
+
+const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
+const day = (at: number | null) => (at ? new Date(at).toLocaleDateString('ja-JP') : '—');
+const who = (u: CloudUser) => (u.account.kind === 'google' ? u.account.email ?? u.account.name ?? 'Google' : u.account.kind === 'anonymous' ? 'ログインなし' : '—');
+const KIND_LABEL: Record<CloudItem['kind'], string> = { clothes: '服', background: '背景', photo: '写真' };
+
+export function CloudPanel({ status, manifest }: { status: Status; manifest: Manifest }) {
+  const [users, setUsers] = useState<CloudUser[] | null>(null);
+  const [truncated, setTruncated] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState('');
+  const [onlyMakers, setOnlyMakers] = useState(true);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [items, setItems] = useState<{ code: string; list: CloudItem[] } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!status.cloud) return;
+    let alive = true;
+    api.cloudUsers().then(
+      (r) => {
+        if (!alive) return;
+        setUsers(r.users);
+        setTruncated(r.truncated);
+        setError(null);
+      },
+      (e) => alive && setError(message(e)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [status.cloud, attempt]);
+
+  useEffect(() => {
+    if (!picked) return;
+    let alive = true;
+    api.cloudItems(picked).then(
+      (r) => {
+        if (!alive) return;
+        setItems({ code: picked, list: r.items });
+        setError(null);
+      },
+      (e) => alive && setError(message(e)),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [picked]);
+
+  const shown = useMemo(() => {
+    const word = filter.trim().toLowerCase();
+    return (users ?? []).filter((u) => (!onlyMakers || u.made > 0) && (!word || [u.userCode, u.account.email ?? '', u.account.name ?? ''].some((x) => x.toLowerCase().includes(word))));
+  }, [users, filter, onlyMakers]);
+
+  if (!status.cloud) {
+    return (
+      <section data-testid="cloud-setup">
+        <h2>利用者の服</h2>
+        <p>利用者がアプリで作った服を見るには、アプリのサーバーにつなぐ合い鍵の設定が要ります。</p>
+        <ol>
+          <li>20 文字以上の、でたらめな文字列を決める（合い鍵）。</li>
+          <li>Firebase の管理画面 → Firestore → <code>system/config</code> に、文字列の項目 <code>studioKey</code> として書く。</li>
+          <li>この PC の <code>.env.local</code> に <code>STUDIO_ADMIN_KEY=（同じ値）</code> を書く。</li>
+          <li>サーバーを載せ直して（<code>npm run firebase:deploy</code>）、スタジオを起動し直す。</li>
+        </ol>
+        <p className="hint">くわしい手順は docs/firebase-setup.md の 2-25。</p>
+      </section>
+    );
+  }
+
+  const dollName = (id: string) => manifest.dolls.find((d) => d.id === id)?.name ?? id;
+  const categoryLabel = (item: CloudItem) => (item.kind === 'clothes' ? manifest.dolls.find((d) => d.id === item.dollId)?.categories.find((c) => c.id === item.category)?.label ?? '' : KIND_LABEL[item.kind]);
+  const list = items && items.code === picked ? items.list : null;
+
+  return (
+    <section data-testid="cloud-panel">
+      <h2>利用者の服</h2>
+      <p className="hint">利用者がアプリで作って、いま持っている服・背景・写真です（見るだけ。消した服は出ません）。利用者コードは、「一覧」「背景」の「この人にだけ出す…」に使えます。</p>
+      {error && (
+        <p className="error" data-testid="cloud-error">
+          {error} <button onClick={() => { setError(null); setAttempt((n) => n + 1); }}>もう一度</button>
+        </p>
+      )}
+      <div className="row">
+        <label>
+          さがす
+          <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="利用者コード・メール" data-testid="cloud-filter" />
+        </label>
+        <label>
+          <input type="checkbox" checked={onlyMakers} onChange={(e) => setOnlyMakers(e.target.checked)} data-testid="cloud-only-makers" /> 作ったことのある人だけ
+        </label>
+        {users && <span className="hint">{shown.length} 人（全部で {users.length} 人{truncated ? '。多すぎるので、途中まで' : ''}）</span>}
+      </div>
+      {!users && !error && <p>読み込み中…</p>}
+      {users && (
+        <div className="cloud-users">
+          <div className="cloud-list">
+            <table>
+              <thead>
+                <tr>
+                  <th>利用者コード</th>
+                  <th>アカウント</th>
+                  <th>作った数</th>
+                  <th>最後に作った日</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((u) => (
+                  <tr key={u.userCode} className={u.userCode === picked ? 'on' : undefined} onClick={() => setPicked(u.userCode)} data-testid="cloud-user">
+                    <td><code>{u.userCode}</code></td>
+                    <td>{who(u)}{u.movedTo ? `（→ ${u.movedTo} へ移した）` : ''}</td>
+                    <td>{u.made}</td>
+                    <td>{day(u.lastAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="cloud-items">
+            {!picked && <p className="hint">利用者をえらぶと、その人の服が出ます。</p>}
+            {picked && !list && !error && <p>読み込み中…</p>}
+            {picked && list && (
+              <>
+                <h3 data-testid="cloud-items-title">
+                  <code>{picked}</code> の服（{list.length} 点）
+                </h3>
+                {list.length === 0 && <p className="hint">いま持っている服は、ありません。</p>}
+                <div className="thumbs" data-testid="cloud-items">
+                  {list.map((item) => (
+                    <figure key={item.id} data-testid="cloud-item" title={item.notes.join('\n') || undefined}>
+                      <a href={api.cloudImageUrl(picked, item.id, 'full')} target="_blank" rel="noreferrer">
+                        <img src={api.cloudImageUrl(picked, item.id)} alt={item.name} loading="lazy" />
+                      </a>
+                      <figcaption>{item.name}</figcaption>
+                      <span className="hint">
+                        {[dollName(item.dollId), categoryLabel(item), item.set ? `セット: ${item.set}` : ''].filter(Boolean).join('・')}
+                      </span>
+                      <span className="hint">{day(item.createdAt)}{item.notes.length > 0 ? '・注意あり' : ''}</span>
+                    </figure>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

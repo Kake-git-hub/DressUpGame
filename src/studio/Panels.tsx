@@ -4,7 +4,7 @@
 import { isBackHairCategory, isHairCategory } from '../pipeline/hairSplit';
 import { useEffect, useRef, useState } from 'react';
 import type { Box, Manifest, ManifestDoll } from '../content/manifest';
-import { itemSetIds } from '../content/manifest';
+import { itemSetIds, normalizeCode } from '../content/manifest';
 import { ApiError, api, contentUrl } from './api';
 import type { Job, PlannedItem, SetRef, Status, TemplateData } from './api';
 import { ItemCard } from './ItemCard';
@@ -18,6 +18,30 @@ import type { CardSource, ItemCardHandle } from './ItemCard';
 
 const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
 const stem = (file: string) => file.replace(/\.[^.]+$/, '').replace(/[\\/]/g, '').slice(0, 40);
+
+// 限定公開: この利用者コードの人にだけ、ゲームに出す（相手は、利用者コードを書いて決める。空にすると、限定をやめる）
+function OnlyFor({ name, codes, disabled, onChange, testid }: { name: string; codes: string[]; disabled?: boolean; onChange: (codes: string[]) => void; testid: string }) {
+  const edit = () => {
+    const text = prompt(`「${name}」を出す相手の利用者コード（何人かいれば「,」で区切る）。\n空にすると、限定をやめて「ゲームに出さない」になります。`, codes.join(', '));
+    if (text === null) return;
+    onChange([...new Set(text.split(/[\s,、，]+/).map(normalizeCode).filter(Boolean))]);
+  };
+  return (
+    <span className="only-for">
+      {codes.length > 0 && <span className="only-for-codes" data-testid={`${testid}-codes`}>🔒 {codes.join('、')} にだけ出す</span>}
+      <button disabled={disabled} onClick={edit} title="書いた利用者コードの人のゲームにだけ出します（ほかの人には出ません。公開すると届きます）" data-testid={testid}>
+        {codes.length > 0 ? '相手を変える' : 'この人にだけ出す…'}
+      </button>
+    </span>
+  );
+}
+const isLimited = (x: { onlyFor?: string[] }) => (x.onlyFor?.length ?? 0) > 0;
+const LIMITED_TITLE = '限定公開のあいだは、ほかの人には出ません。全員に出すときは、相手を空にしてから、このチェックを外します';
+const dropDraft = (id: string) => (d: Record<string, boolean>) => {
+  const rest = { ...d };
+  delete rest[id];
+  return rest;
+};
 
 interface Common {
   doll: ManifestDoll;
@@ -477,7 +501,7 @@ export function Backgrounds({ doll, manifest, onChanged }: Common & { manifest: 
   const list = [...doll.backgrounds.map((b) => ({ ...b, own: true })), ...manifest.backgrounds.map((b) => ({ ...b, own: false }))];
   // 「ゲームに出さない」は、押したらすぐ変える（失敗したら戻す）
   const [hiddenDraft, setHiddenDraft] = useState<Record<string, boolean>>({});
-  const isHidden = (b: { id: string; hidden?: true }) => hiddenDraft[b.id] ?? !!b.hidden;
+  const isHidden = (b: { id: string; hidden?: true; onlyFor?: string[] }) => isLimited(b) || (hiddenDraft[b.id] ?? !!b.hidden);
   const setHidden = (id: string, value: boolean) => {
     setHiddenDraft((d) => ({ ...d, [id]: value }));
     setError(null);
@@ -548,15 +572,25 @@ export function Backgrounds({ doll, manifest, onChanged }: Common & { manifest: 
       </div>
       <div className="thumbs" data-testid="bg-list">
         {list.map((b) => (
-          <figure key={b.id} data-testid="bg-item" className={isHidden(b) ? 'off' : undefined}>
+          <figure key={b.id} data-testid="bg-item" className={isLimited(b) ? 'limited' : isHidden(b) ? 'off' : undefined}>
             <label>
               <input type="checkbox" checked={picked.includes(b.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.id] : p.filter((x) => x !== b.id)))} data-testid="bg-pick" />
               <img src={contentUrl(b.thumb)} alt={b.name} loading="lazy" />
             </label>
             <figcaption>{b.name}{b.own ? '' : '（共通）'}</figcaption>
-            <label className="hide-toggle" title="入れると、ゲームの背景の一覧に出なくなります（スタジオには残ります。公開すると届きます）">
-              <input type="checkbox" disabled={busy} checked={isHidden(b)} onChange={(e) => setHidden(b.id, e.target.checked)} data-testid="bg-hidden" /> ゲームに出さない
+            <label className="hide-toggle" title={isLimited(b) ? LIMITED_TITLE : '入れると、ゲームの背景の一覧に出なくなります（スタジオには残ります。公開すると届きます）'}>
+              <input type="checkbox" disabled={busy || isLimited(b)} checked={isHidden(b)} onChange={(e) => setHidden(b.id, e.target.checked)} data-testid="bg-hidden" /> ゲームに出さない
             </label>
+            <OnlyFor
+              name={b.name}
+              codes={b.onlyFor ?? []}
+              disabled={busy}
+              testid="bg-only-for"
+              onChange={(codes) => {
+                setHiddenDraft(dropDraft(b.id));
+                void guard(() => api.updateBackground(b.id, { onlyFor: codes }));
+              }}
+            />
             <button disabled={busy} onClick={() => confirm(`背景「${b.name}」を消しますか？`) && void guard(() => api.deleteBackground(b.id))}>消す</button>
           </figure>
         ))}
@@ -615,7 +649,7 @@ export function Library({ doll, onChanged }: Common) {
   const placingItem = doll.items.find((i) => i.id === placing) ?? null;
   // 「ゲームに出さない」は、押したらすぐ変える（保存が終わって読み直すまで待たない。失敗したら戻す）
   const [hiddenDraft, setHiddenDraft] = useState<Record<string, boolean>>({});
-  const isHidden = (item: { id: string; hidden?: true }) => hiddenDraft[item.id] ?? !!item.hidden;
+  const isHidden = (item: { id: string; hidden?: true; onlyFor?: string[] }) => isLimited(item) || (hiddenDraft[item.id] ?? !!item.hidden);
   const setHidden = (id: string, value: boolean) => {
     setHiddenDraft((d) => ({ ...d, [id]: value }));
     void api.updateItem({ id, hidden: value }).then(
@@ -765,7 +799,7 @@ export function Library({ doll, onChanged }: Common) {
                   key={item.id}
                   data-testid="library-item"
                   data-item-id={item.id}
-                  className={[dragged?.id === item.id ? 'dragging' : '', focus === item.id ? 'flash' : '', isHidden(item) ? 'off' : ''].filter(Boolean).join(' ') || undefined}
+                  className={[dragged?.id === item.id ? 'dragging' : '', focus === item.id ? 'flash' : '', isLimited(item) ? 'limited' : isHidden(item) ? 'off' : ''].filter(Boolean).join(' ') || undefined}
                   onDragOver={(e) => dragged?.category === c.id && e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
@@ -835,9 +869,18 @@ export function Library({ doll, onChanged }: Common) {
                       ))}
                     <option value={NEW_SET}>＋ 新しいセット</option>
                   </select>
-                  <label className="hide-toggle" title="入れると、ゲームのメニューに出なくなります（スタジオには残ります。公開すると届きます）">
-                    <input type="checkbox" checked={isHidden(item)} onChange={(e) => setHidden(item.id, e.target.checked)} data-testid="item-hidden" /> ゲームに出さない
+                  <label className="hide-toggle" title={isLimited(item) ? LIMITED_TITLE : '入れると、ゲームのメニューに出なくなります（スタジオには残ります。公開すると届きます）'}>
+                    <input type="checkbox" disabled={isLimited(item)} checked={isHidden(item)} onChange={(e) => setHidden(item.id, e.target.checked)} data-testid="item-hidden" /> ゲームに出さない
                   </label>
+                  <OnlyFor
+                    name={item.name}
+                    codes={item.onlyFor ?? []}
+                    testid="item-only-for"
+                    onChange={(codes) => {
+                      setHiddenDraft(dropDraft(item.id));
+                      void guard(() => api.updateItem({ id: item.id, onlyFor: codes }));
+                    }}
+                  />
                   <button onClick={() => confirm(`「${item.name}」を消しますか？`) && void guard(() => api.deleteItem(item.id))}>消す</button>
                 </figure>
               ))}

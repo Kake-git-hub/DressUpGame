@@ -2,8 +2,8 @@
  * 配信された素材（一覧ファイル）を取得して、アプリの型に変換する
  */
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
-import { itemSetIds, parseManifest } from './manifest';
-import type { ManifestBackground, ManifestCategory, ManifestDoll, ManifestItem } from './manifest';
+import { itemSetIds, parseManifest, visibleTo } from './manifest';
+import type { Manifest, ManifestBackground, ManifestCategory, ManifestDoll, ManifestItem } from './manifest';
 
 export const DEFAULT_CONTENT_URL = 'https://kake-git-hub.github.io/DressUpGame-content/';
 
@@ -107,8 +107,20 @@ export function itemToClothing(
 // 応答を待つ上限。つながらない回線で「よみこみちゅう」のまま止まらないようにする
 const FETCH_TIMEOUT_MS = 15_000;
 
+// 読み込んだ一覧。forViewer で、その人（利用者コード。分からなければ null）に出す素材にする。
+// limited = 限定公開（onlyFor）の服・背景がある（利用者コードが分かったら、作り直す意味がある）
+export interface ContentSource {
+  limited: boolean;
+  forViewer(viewer: string | null): LoadedContent;
+}
+
+// 取得・検証に失敗したら Error。viewer = この端末の利用者コード（限定公開の服を出す相手か、を決める）
+export async function loadContent(baseUrl: string, fetchImpl: typeof fetch = fetch, viewer: string | null = null): Promise<LoadedContent> {
+  return (await loadContentSource(baseUrl, fetchImpl)).forViewer(viewer);
+}
+
 // 取得・検証に失敗したら Error
-export async function loadContent(baseUrl: string, fetchImpl: typeof fetch = fetch): Promise<LoadedContent> {
+export async function loadContentSource(baseUrl: string, fetchImpl: typeof fetch = fetch): Promise<ContentSource> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   let body: unknown;
@@ -122,6 +134,11 @@ export async function loadContent(baseUrl: string, fetchImpl: typeof fetch = fet
   const manifest = parseManifest(body);
   // ドールが無いと何も表示できないので、読み込み失敗として扱う
   if (manifest.dolls.length === 0) throw new Error('一覧ファイルにドールがありません');
+  const limited = [...manifest.backgrounds, ...manifest.dolls.flatMap((d) => [...d.items, ...d.backgrounds])].some((x) => (x.onlyFor?.length ?? 0) > 0);
+  return { limited, forViewer: (viewer) => buildContent(manifest, baseUrl, viewer) };
+}
+
+function buildContent(manifest: Manifest, baseUrl: string, viewer: string | null): LoadedContent {
   const url = (file: string) => new URL(file, baseUrl).href;
 
   const toBackground = (bg: ManifestBackground, dollId?: string): BackgroundData => ({
@@ -138,8 +155,8 @@ export async function loadContent(baseUrl: string, fetchImpl: typeof fetch = fet
   const categoriesByDoll: Record<string, ManifestCategory[]> = {};
   // 服が 1 点も無いドール（スタジオで作りかけ・服を全部ゲームに出さない）と、非表示にしたドールは、遊ぶ側には出さない。
   // 出せるドールが 1 体も無くなるときは、服のあるドールを（それも無ければ全部を）そのまま出す
-  // 「ゲームに出さない」にした服・背景は、遊ぶ側には無いものとして扱う
-  const visibleItems = (d: ManifestDoll) => d.items.filter((i) => !i.hidden);
+  // 「ゲームに出さない」にした服・背景は、遊ぶ側には無いものとして扱う。限定公開の服・背景は、その利用者にだけ出す
+  const visibleItems = (d: ManifestDoll) => d.items.filter((i) => visibleTo(i, viewer));
   const playable = (d: ManifestDoll) => visibleItems(d).length > 0 && !d.hidden;
   const shown = manifest.dolls.some(playable)
     ? manifest.dolls.filter(playable)
@@ -170,8 +187,8 @@ export async function loadContent(baseUrl: string, fetchImpl: typeof fetch = fet
       });
       clothing.push(...itemToClothing(doll.id, category, item, url, sets));
     }
-    for (const bg of doll.backgrounds) if (!bg.hidden) backgrounds.push(toBackground(bg, doll.id));
+    for (const bg of doll.backgrounds) if (visibleTo(bg, viewer)) backgrounds.push(toBackground(bg, doll.id));
   }
-  for (const bg of manifest.backgrounds) if (!bg.hidden) backgrounds.push(toBackground(bg));
+  for (const bg of manifest.backgrounds) if (visibleTo(bg, viewer)) backgrounds.push(toBackground(bg));
   return { dolls, clothing, backgrounds, categories: categoriesByDoll };
 }

@@ -2,7 +2,7 @@
  * 配信された一覧ファイルを、アプリの型に変換するテスト
  */
 import { describe, it, expect, vi } from 'vitest';
-import { loadContent, resolveContentUrl, DEFAULT_CONTENT_URL, backItemId, BACK_HAIR_TYPE } from '../content/loadContent';
+import { loadContent, loadContentSource, resolveContentUrl, DEFAULT_CONTENT_URL, backItemId, BACK_HAIR_TYPE } from '../content/loadContent';
 import type { Manifest } from '../content/manifest';
 
 const BASE = 'https://example.test/content/';
@@ -195,6 +195,44 @@ describe('loadContent', () => {
     expect(content.clothing.some((c) => c.id === hiddenItem)).toBe(false);
     expect(content.clothing.length).toBeGreaterThan(0);
     expect(content.backgrounds).toEqual([]);
+  });
+
+  it('限定公開（onlyFor）の服と背景は、その利用者コードの人にだけ出す（ほかの人・コードが分からない端末には出さない）', async () => {
+    const m: Manifest = structuredClone(manifest);
+    const id = m.dolls[0].items[0].id;
+    // スタジオは、限定公開に hidden も付ける（onlyFor を知らない前の版のアプリには、出さないため）
+    m.dolls[0].items[0].hidden = true;
+    m.dolls[0].items[0].onlyFor = ['ABCD2345'];
+    m.backgrounds[0].hidden = true;
+    m.backgrounds[0].onlyFor = ['ABCD2345', 'WXYZ6789'];
+    const source = await loadContentSource(BASE, okFetch(m));
+    expect(source.limited).toBe(true);
+    const has = (viewer: string | null) => {
+      const content = source.forViewer(viewer);
+      return [content.clothing.some((c) => c.id === id), content.backgrounds.some((b) => b.id === m.backgrounds[0].id)];
+    };
+    expect(has(null)).toEqual([false, false]);
+    expect(has('ZZZZ9999')).toEqual([false, false]);
+    expect(has('ABCD2345')).toEqual([true, true]);
+    expect(has(' abcd-2345 ')).toEqual([true, true]); // 書き方がちがっても、同じコード
+    expect(has('WXYZ6789')).toEqual([false, true]);
+    // loadContent の 3 つめで、相手を渡せる
+    expect((await loadContent(BASE, okFetch(m), 'ABCD2345')).clothing.some((c) => c.id === id)).toBe(true);
+    expect((await loadContent(BASE, okFetch(m))).clothing.some((c) => c.id === id)).toBe(false);
+    // 限定公開が無い一覧
+    expect((await loadContentSource(BASE, okFetch(manifest))).limited).toBe(false);
+  });
+
+  it('限定公開の服しか無いドールは、その利用者にだけ出す', async () => {
+    const m: Manifest = structuredClone(manifest);
+    const other = structuredClone(m.dolls[0]);
+    other.id = 'リアル';
+    other.name = 'リアル';
+    other.items = other.items.map((i) => ({ ...i, id: `リアル/${i.id}`, hidden: true as const, onlyFor: ['ABCD2345'] }));
+    m.dolls.push(other);
+    const source = await loadContentSource(BASE, okFetch(m));
+    expect(source.forViewer(null).dolls.map((d) => d.id)).toEqual(['アニメ']);
+    expect(source.forViewer('ABCD2345').dolls.map((d) => d.id)).toEqual(['アニメ', 'リアル']);
   });
 
   it('服を全部「ゲームに出さない」にしたドールは、ほかに出せるドールがあれば出さない', async () => {

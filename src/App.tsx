@@ -35,9 +35,10 @@ import { clearReturn, hasReturn } from './cloud/googleRedirect';
 import type { CloudSession, SessionState } from './cloud/session';
 import { startsOnHome } from './home/homeMode';
 import { isStandalone as standaloneOf } from './home/installHint';
-import type { LoadedContent } from './content/loadContent';
+import type { ContentSource, LoadedContent } from './content/loadContent';
 import type { ManifestCategory } from './content/manifest';
-import { loadContent, resolveContentUrl } from './content/loadContent';
+import { loadContentSource, resolveContentUrl } from './content/loadContent';
+import { readViewerCode, saveViewerCode } from './content/viewer';
 import { cleanupLegacyData, deleteLegacyDatabase } from './content/legacyCleanup';
 import { resolveStartState } from './content/startState';
 import { contentUrlsForDoll, prefetchUrls, waitForServiceWorkerControl } from './content/prefetch';
@@ -367,6 +368,9 @@ function App() {
 
   // 公開の素材（自分の服を重ねる前）と、ドールごとのカテゴリ
   const publicContentRef = useRef<LoadedContent | null>(null);
+  // 読み込んだ一覧（限定公開の服は、利用者コードが分かったときに、ここから出し直す）と、いま出している相手
+  const contentSourceRef = useRef<ContentSource | null>(null);
+  const viewerRef = useRef<string | null>(null);
   const [categoriesByDoll, setCategoriesByDoll] = useState<Record<string, ManifestCategory[]>>({});
   // 自分の服が増えた・減ったとき: 公開の素材に重ね直す
   const refreshMyItems = useCallback(async () => {
@@ -477,12 +481,17 @@ function App() {
     let cancelled = false;
     // 端末の中の自分の服は、素材の取得と並べて読み始める（読めない・返事が無いときは、空として進む）
     const mine = library.all().catch(() => []);
-    loadContent(CONTENT_URL)
-      .then(async (publicContent) => {
+    loadContentSource(CONTENT_URL)
+      .then(async (source) => {
+        // 限定公開の服は、この端末の利用者コード（前につないだときの覚え）の人に出す
+        const viewer = viewerRef.current ?? readViewerCode();
+        const publicContent = source.forViewer(viewer);
         // 自分の服を、公開の素材に重ねる（重ねられなければ、公開の素材だけで進む）
         const content = await mine.then((items) => mergeMyItems(publicContent, items)).catch(() => publicContent);
         void mine.then((items) => !cancelled && setPoseIds(new Set(items.filter(isPoseItem).map((item) => item.id))));
         if (cancelled) return;
+        contentSourceRef.current = source;
+        viewerRef.current = viewer;
         publicContentRef.current = publicContent;
         setCategoriesByDoll(publicContent.categories ?? {});
         setAllDolls(content.dolls);
@@ -514,6 +523,21 @@ function App() {
       cancelled = true;
     };
   }, [loadAttempt, restoreEquipped]);
+
+  // つないで、利用者コードが分かった（変わった）とき: 覚えておき、限定公開の服・背景があれば、その人の分を出し直す
+  const viewerCode = cloud?.user?.userCode ?? null;
+  useEffect(() => {
+    if (!viewerCode || loadState !== 'ready' || viewerCode === viewerRef.current) return;
+    viewerRef.current = viewerCode;
+    saveViewerCode(viewerCode);
+    const source = contentSourceRef.current;
+    if (!source?.limited) return;
+    const next = source.forViewer(viewerCode);
+    publicContentRef.current = next;
+    setCategoriesByDoll(next.categories ?? {});
+    setAllDolls(next.dolls);
+    void refreshMyItems();
+  }, [viewerCode, loadState, refreshMyItems]);
 
   const handleRetryLoad = useCallback(() => {
     setLoadState('loading');

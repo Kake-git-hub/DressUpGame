@@ -74,6 +74,19 @@ details.form > summary { cursor: pointer; font-weight: bold; width: 100%; }
 .thumbs figure.off img { opacity: 0.35; }
 .thumbs figure label.hide-toggle { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .thumbs figure label.hide-toggle input { margin: 0; }
+/* 限定公開（決めた利用者にだけ出す）の服・背景 */
+.thumbs figure.limited { background: #fff6dc; outline: 2px solid #e2b33c; }
+.only-for { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.only-for-codes { font-size: 12px; color: #8a5a00; word-break: break-all; }
+/* 利用者の服（サーバーにある、利用者が作った服） */
+.cloud-users { display: flex; gap: 16px; align-items: flex-start; }
+.cloud-users table { border-collapse: collapse; background: #fff; border-radius: 8px; font-size: 13px; }
+.cloud-users th, .cloud-users td { padding: 4px 8px; border-bottom: 1px solid #eee; text-align: left; white-space: nowrap; }
+.cloud-users tr.on td { background: #e8e4ff; }
+.cloud-users tbody tr { cursor: pointer; }
+.cloud-list { max-height: 78vh; overflow: auto; flex: none; }
+.cloud-items { flex: 1; min-width: 0; }
+.cloud-items figure img { background: #f4f3f8; }
 .thumbs img[draggable='true'] { cursor: grab; }
 .order-buttons { justify-content: space-between; margin: 0; }
 .order-buttons button { padding: 1px 8px; font-size: 12px; }
