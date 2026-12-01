@@ -80,11 +80,15 @@ async function toCanvas(rgba: Uint8ClampedArray, size: number, crop: FaceCrop, c
  */
 // お面の肌の色を、ドールの肌に合わせる（AI は肌を少し濃く・赤く塗り直すことが多く、そのままだと首から下と色が合わない）。
 // お面の中の色の中央値（肌の画素がいちばん多い）どうしを比べ、その比で全体の色を直す
+// 肌とみなす色の近さ（ドールの肌との、色ごとの差の上限）
+const SKIN_NEAR = 56;
 export function matchSkin(rgba: Uint8ClampedArray, doll: Uint8ClampedArray, mask: Uint8Array): void {
   const mine: number[][] = [[], [], []];
   const theirs: number[][] = [[], [], []];
   for (let p = 0; p < mask.length; p++) {
     if (mask[p] < 200) continue;
+    // 肌のまま残った画素だけで比べる（仮面・フェイスペイントのように、顔を広くおおう物の色を、肌の色とまちがえない）
+    if (Math.max(Math.abs(rgba[p * 4] - doll[p * 4]), Math.abs(rgba[p * 4 + 1] - doll[p * 4 + 1]), Math.abs(rgba[p * 4 + 2] - doll[p * 4 + 2])) > SKIN_NEAR) continue;
     for (let c = 0; c < 3; c++) {
       mine[c].push(rgba[p * 4 + c]);
       theirs[c].push(doll[p * 4 + c]);
