@@ -746,7 +746,7 @@ test.describe('スタジオ', () => {
       // 使えない文字のコードは、断って、理由を出す
       page.once('dialog', (d) => void d.accept('だめ'));
       await page.getByTestId('bg-item').first().getByTestId('bg-only-for').click();
-      await expect(page.locator('.error')).toContainText('利用者コード');
+      await expect(page.getByText('利用者コードは、英字と数字で書いてください')).toBeVisible();
       expect(anime().backgrounds.find((b) => b.id === own)?.onlyFor).toEqual(['ABCD2345']);
     });
     test('「利用者の服」: 合い鍵の設定が無いときは、設定のしかたを出す', async ({ page }) => {
