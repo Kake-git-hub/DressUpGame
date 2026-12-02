@@ -13,7 +13,7 @@ import type { CoreDeps } from './studioCore.ts';
 export const ADMIN_USERS_MAX = 3000;
 export const ADMIN_JOBS_MAX = 5000;
 // 合い鍵の短さの下限（短い鍵は、設定してあっても使わない）
-export const ADMIN_KEY_MIN = 20;
+export const ADMIN_KEY_MIN = 10;
 
 export interface AdminUser {
   userCode: string;

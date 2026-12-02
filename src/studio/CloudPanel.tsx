@@ -80,7 +80,7 @@ export function CloudPanel({ status, manifest, onChanged }: { status: Status; ma
         <h2>利用者の服</h2>
         <p>利用者がアプリで作った服を見るには、アプリのサーバーにつなぐ合い鍵の設定が要ります。</p>
         <ol>
-          <li>20 文字以上の、でたらめな文字列を決める（合い鍵）。</li>
+          <li>10 文字以上の、でたらめな文字列を決める（合い鍵）。</li>
           <li>Firebase の管理画面 → Firestore → <code>system/config</code> に、文字列の項目 <code>studioKey</code> として書く。</li>
           <li>この PC の <code>.env.local</code> に <code>STUDIO_ADMIN_KEY=（同じ値）</code> を書く。</li>
           <li>サーバーを載せ直して（<code>npm run firebase:deploy</code>）、スタジオを起動し直す。</li>

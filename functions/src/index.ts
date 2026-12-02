@@ -20,7 +20,7 @@
  *   packs        買えるパック。`10:300,30:800`（枚数:税込の円）の形の文字列。空なら買えない
  *   welcomeTickets Google で初めてログインした人に配る枚数（既定 0）
  *   payReturnUrl 支払いのあとに戻る先（`https://` で始まるときだけ使う）
- *   studioKey    PC のスタジオの合い鍵（20 文字以上の、でたらめな文字列）。無ければ、PC のスタジオからは読めない。PC の .env.local の STUDIO_ADMIN_KEY に同じ値を書く
+ *   studioKey    PC のスタジオの合い鍵（10 文字以上の、でたらめな文字列）。無ければ、PC のスタジオからは読めない。PC の .env.local の STUDIO_ADMIN_KEY に同じ値を書く
  * 秘密の値 STRIPE_SECRET_KEY・STRIPE_WEBHOOK_SECRET（firebase functions:secrets:set）。どちらかが空なら、買えない（pay:closed）。
  * 1 日の区切りは、世界標準時の 0 時（日本の朝 9 時）。
  */
