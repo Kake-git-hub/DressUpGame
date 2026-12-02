@@ -453,7 +453,7 @@ describe('api: ポーズの頼み', () => {
     expect(job.candidates[0]).toMatchObject({ categoryId: '__pose', name: 'じゆうに', status: 'kept' });
     const { files: got } = (await handleCall(deps, 'u1', { op: 'itemFiles', id: job.candidates[0].itemId })) as { files: Record<string, string> };
     expect(Object.keys(got).sort()).toEqual(['files/pose-thumb.webp', 'files/pose.webp']);
-    expect(((await handleCall(deps, 'u1', { op: 'signIn' })) as { api: number }).api).toBe(14);
+    expect(((await handleCall(deps, 'u1', { op: 'signIn' })) as { api: number }).api).toBe(15);
   });
   it('api: 形がおかしければ断る（引かない）', async () => {
     await userWith('u1', 1);

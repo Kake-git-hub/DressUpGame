@@ -43,7 +43,7 @@ export const cleanTheme = (value: unknown): string => (typeof value === 'string'
 const KANA = /^[ぁ-ゖァ-ヺー ]+$/;
 const kana = (value: unknown): string | null => {
   if (typeof value !== 'string') return null;
-  const text = value.replace(/[\s　]+/g, ' ').trim();
+  const text = value.replace(/[\s\u3000]+/g, ' ').trim();
   return text.length >= 1 && text.length <= HUNT_TITLE_MAX && KANA.test(text) ? text : null;
 };
 export const cleanName = (value: unknown, fallback: string): string => kana(value) ?? fallback;

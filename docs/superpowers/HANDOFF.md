@@ -9,6 +9,15 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
+## 0-O. さがしものゲームの「えを つくる」（v0.63.0、2026-12-02。いちばん新しい）
+
+- 作者の頼み:「探し物ゲームもドレスアップゲームのように、チケット制で絵を生成してそれに見合ったお題を10個自動生成してあそべるようにして」。チケットは、きせかえと共通（作者が決めた）。絵がかたよらないように、絵柄などをくじで（作者の頼み）。
+- 設計と計画は、さがしものゲームのリポジトリ（`Kake-git-hub/SagashimonoGame` の `docs/さがしものをつくる計画.md`・`docs/さがしものをつくる実装計画.md`）。こちらの要約は `specs/2026-12-02-hunt-design.md`。
+- **サーバーを変えた（`SERVER_API` 15・`HUNT_API` 15）。きせかえの画面は変えていない**（ぶんせきに「さがしもの」が増えるだけ）。載せ直しは `docs/firebase-setup.md` の 2-27。
+- 作り: `tools/cloud/hunt.ts`（`generateHunt`・`cleanTargets`）、`tools/cloud/huntLots.ts`（くじの表と `drawHuntLots`）、`studioCore.ts` の `startHuntJob`・`saveHunt`・`runJob` の枝（ドールの無い仕事）、`api.ts` の `huntItems` と、`items`・`jobs` の「見せない」決まり。品目は、服と同じ `ItemDoc`（カテゴリ `__hunt`、`dollId` は空、`hunt.targets` にお題）。
+- **これから `items`・`jobs`・交換・アルバムに手を入れるときは、`__hunt` の品目と `hunt` の仕事を、きせかえの側に漏らさない**（テスト: `tools/cloud/huntJob.test.ts`）。
+- 本物でのためし（2026-12-02、画像 4 枚）: 水彩ふう（くじを入れる前）・ねんど・ドット絵・切り絵。4 枚とも、お題 10 個の四角が正しい場所に付いた。写真は、さがしものゲームのリポジトリの `docs/images/`。
+
 ## 0-N. 次の 8 つの計画（2026-11-26 から。いちばん新しい）
 
 - 計画書: `plans/2026-11-26-next-features-plan.md`（操作ガイド・スマホ縦のコントローラー・タップで着せる・クローゼットの初期位置・マントの前後分け・生成の幅・ポーズ・掲示板）。作者が順番を了承（1・3・2 → 4 → 5 → 6 → 7 → 8）。**詳しいことは、カードで聞きながら進める**（作者の指示）。
