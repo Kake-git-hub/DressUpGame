@@ -1,0 +1,621 @@
+{
+ "usage": {
+  "measure:default": {
+   "calls": 24,
+   "input": 6012,
+   "output": 759,
+   "thought": 4884,
+   "ms": 895258
+  },
+  "measure:low": {
+   "calls": 16,
+   "input": 4008,
+   "output": 562,
+   "thought": 771,
+   "ms": 710138
+  },
+  "plan:default": {
+   "calls": 16,
+   "input": 9202,
+   "output": 1792,
+   "thought": 9350,
+   "ms": 615119
+  },
+  "plan:low": {
+   "calls": 16,
+   "input": 9202,
+   "output": 1996,
+   "thought": 0,
+   "ms": 753972
+  }
+ },
+ "record": [
+  {
+   "theme": "はる",
+   "categoryId": "ドレス",
+   "measures": {
+    "default": [
+     null,
+     null
+    ],
+    "low": [
+     null,
+     null
+    ]
+   },
+   "width": "wide",
+   "hints": [
+    "オーガンジー",
+    "むらさき"
+   ],
+   "plans": {
+    "default": [
+     {
+      "category": "ドレス",
+      "name": "すみれのドレス",
+      "description": "A charming spring dress made of crisp lilac organdy layered over a soft lavender skirt, featuring puffed sleeves and dainty violet flower appliques along the scalloped hem. A delicate pastel yellow satin ribbon with a neat bow cinches the waist.",
+      "colors": [
+       "#c5a3ff",
+       "#7e57c2",
+       "#fff59d",
+       "#f3e5f5"
+      ]
+     },
+     {
+      "category": "ドレス",
+      "name": "すみれいろドレス",
+      "description": "A knee-length flared spring dress made of crisp lilac-purple organdy with petal-shaped tiered frills. It features puffy short sleeves, delicate white lace around the neckline, and pastel pink flower appliques along the hem.",
+      "colors": [
+       "#d1b3ff",
+       "#9966cc",
+       "#ffffff",
+       "#ffcce6"
+      ]
+     }
+    ],
+    "low": [
+     {
+      "category": "ドレス",
+      "name": "すみれのはるドレス",
+      "description": "A spring-themed knee-length party dress made of crisp organdy in soft violet and lavender, featuring puffed short sleeves and a layered ruffled skirt. The bodice is decorated with gentle pastel yellow floral appliqués and a matching sheer ribbon belt at the waist.",
+      "colors": [
+       "#c8a2c8",
+       "#7b5294",
+       "#fdfd96",
+       "#ffffff"
+      ]
+     },
+     {
+      "category": "ドレス",
+      "name": "すみれドレス",
+      "description": "A springtime knee-length party dress made of crisp lilac organdy, featuring puffed short sleeves and a layered skirt resembling flower petals. A pastel yellow sash is tied into a neat bow at the waist, adorned with tiny embroidered cherry blossom motifs along the hem.",
+      "colors": [
+       "#c8a2c8",
+       "#e6c2ec",
+       "#fffdd0",
+       "#ffb7c5"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "theme": "うみのおひめさま",
+   "categoryId": "ドレス",
+   "measures": {
+    "default": [
+     {
+      "fixed": [],
+      "topics": [
+       "うみ",
+       "おひめさま"
+      ],
+      "level": "normal"
+     },
+     null
+    ],
+    "low": [
+     null,
+     null
+    ]
+   },
+   "width": "normal",
+   "hints": [
+    "ロングたけ",
+    "おおきなリボン"
+   ],
+   "plans": {
+    "default": [
+     {
+      "category": "ドレス",
+      "name": "うみのおひめさまどれす",
+      "description": "An ankle-length ocean princess dress made of shimmering aqua and lavender organza, layered with wave-like scalloped ruffles at the hem. A single big pastel-blue ribbon bow with a lustrous pearl centerpiece is attached neatly to the front of the waist.",
+      "colors": [
+       "#7be4f0",
+       "#d2b7ff",
+       "#e8faff",
+       "#ffffff"
+      ]
+     },
+     {
+      "category": "ドレス",
+      "name": "うみのおひめさまドレス",
+      "description": "An ankle-length ballgown made of layered aqua-blue satin and sheer seafoam-green ruffled chiffon designed to resemble gentle ocean waves, finished with pearl trims along the scalloped hem. A large iridescent pastel-pink ribbon bow with a shiny pearl brooch is tied beautifully at the front of the waist.",
+      "colors": [
+       "#4dc9e6",
+       "#a3f5db",
+       "#ffb8d1",
+       "#ffffff"
+      ]
+     }
+    ],
+    "low": [
+     {
+      "category": "ドレス",
+      "name": "しんじゅのドレス",
+      "description": "An ankle-length princess gown made of pastel aqua and pearlescent pink satin, featuring wavy scalloped sea-foam frills around the hem. The waistline is accented with one big ribbon bow made of sheer lilac organza with a small pearl brooch at its center.",
+      "colors": [
+       "#7fe5d9",
+       "#ffd1dc",
+       "#c8b6ff",
+       "#ffffff"
+      ]
+     },
+     {
+      "category": "ドレス",
+      "name": "しんじゅのドレス",
+      "description": "An ankle-length princess gown made of shimmering aqua blue satin, adorned with a large coral-pink ribbon bow at the waist. The skirt has layered translucent seafoam ruffles resembling ocean waves, accented with small pearl bead trims along the neckline and hem.",
+      "colors": [
+       "#48cae4",
+       "#f7a072",
+       "#e0fbfc",
+       "#ffd1dc"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "theme": "あかい リボンの ついた しろい ワンピース",
+   "categoryId": "ドレス",
+   "measures": {
+    "default": [
+     null,
+     null
+    ],
+    "low": [
+     null,
+     null
+    ]
+   },
+   "width": "tight",
+   "hints": [],
+   "plans": {
+    "default": [
+     {
+      "category": "ドレス",
+      "name": "あかリボンワンピース",
+      "description": "A clean white knee-length A-line dress made of smooth cotton, featuring short puffed sleeves and a neat round collar. A bright red ribbon is tied neatly into a bow at the center of the waistline.",
+      "colors": [
+       "#ffffff",
+       "#eef2f5",
+       "#e5223b",
+       "#a80f24"
+      ]
+     },
+     {
+      "category": "ドレス",
+      "name": "あかリボンワンピ",
+      "description": "A clean, bright white cotton A-line dress featuring a rounded collar and short puff sleeves. A vibrant crimson red satin ribbon belt is tied into a neat bow at the center of the waist, accentuating the flared knee-length skirt.",
+      "colors": [
+       "#ffffff",
+       "#e8edf5",
+       "#e60033",
+       "#a80024"
+      ]
+     }
+    ],
+    "low": [
+     {
+      "category": "ドレス",
+      "name": "しろワンピース",
+      "description": "A crisp white short-sleeved A-line dress with a round collar and a knee-length flared skirt. A bright red ribbon is neatly tied at the center of the chest.",
+      "colors": [
+       "#ffffff",
+       "#e5e9f0",
+       "#e60026",
+       "#a8001a"
+      ]
+     },
+     {
+      "category": "ドレス",
+      "name": "しろのワンピース",
+      "description": "A pure white sleeveless A-line one-piece dress with a neat round neckline. A bright red ribbon bow is tied neatly at the center of the waist.",
+      "colors": [
+       "#ffffff",
+       "#e5e9f0",
+       "#e60033",
+       "#a80024"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "theme": "まほうつかい",
+   "categoryId": "トップス",
+   "measures": {
+    "default": [
+     {
+      "fixed": [],
+      "topics": [
+       "まほうつかい"
+      ],
+      "level": "wide"
+     },
+     null
+    ],
+    "low": [
+     {
+      "fixed": [],
+      "topics": [
+       "まほうつかい"
+      ],
+      "level": "wide"
+     },
+     null
+    ]
+   },
+   "width": "normal",
+   "hints": [],
+   "plans": {
+    "default": [
+     {
+      "category": "トップス",
+      "name": "まほうのブラウス",
+      "description": "A deep midnight-blue magician blouse featuring flared sleeves and a matching shoulder capelet edged in metallic gold trim. The high collar is detailed with soft cream ruffles and a shining star-shaped golden gemstone brooch at the center.",
+      "colors": [
+       "#242352",
+       "#ffd043",
+       "#f7f5ff",
+       "#141336"
+      ]
+     },
+     {
+      "category": "トップス",
+      "name": "まほうのケープ",
+      "description": "A deep violet collared blouse featuring a layered scalloped capelet trimmed with shimmering gold ribbon and a glowing star brooch at the neck. The long billowy sleeves end in ruffled cuffs decorated with tiny gold celestial embroidery.",
+      "colors": [
+       "#2d1b4e",
+       "#5c3d8d",
+       "#ffd700",
+       "#e6d7ff"
+      ]
+     }
+    ],
+    "low": [
+     {
+      "category": "トップス",
+      "name": "まほうのケープ",
+      "description": "A deep violet wizard capelet with wide bell sleeves, trimmed with shiny golden star embroidery and yellow satin lining along the hems. A shiny golden crescent moon brooch fastens the high ruffled collar neatly in front.",
+      "colors": [
+       "#4b2e83",
+       "#ffd700",
+       "#7b52ab",
+       "#241744"
+      ]
+     },
+     {
+      "category": "トップス",
+      "name": "まほうのケープ",
+      "description": "A deep violet wizard capelet with wide bell sleeves, fastened at the high collar with a golden star-shaped gem brooch and trimmed along the hem with shining golden embroidery.",
+      "colors": [
+       "#4a237a",
+       "#7d4cb8",
+       "#ffd700",
+       "#fff176"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "theme": "きょうりゅう",
+   "categoryId": "ぼうし",
+   "measures": {
+    "default": [
+     null,
+     null
+    ],
+    "low": [
+     null,
+     {
+      "fixed": [],
+      "topics": [
+       "きょうりゅう"
+      ],
+      "level": "wide"
+     }
+    ]
+   },
+   "width": "normal",
+   "hints": [],
+   "plans": {
+    "default": [
+     {
+      "category": "ぼうし",
+      "name": "きょうりゅうキャップ",
+      "description": "A cute green dinosaur-themed baseball cap featuring soft felt dorsal spikes running along the top and two friendly embroidered eyes on the front crown. The yellow brim resembles a rounded snout with a row of tiny white felt teeth lined along the underside.",
+      "colors": [
+       "#5DBB63",
+       "#FFD93D",
+       "#FFFFFF",
+       "#2E7D32"
+      ]
+     },
+     {
+      "category": "ぼうし",
+      "name": "きょうりゅうキャップ",
+      "description": "A playful bright green cap styled like a friendly dinosaur, featuring rounded yellow felt spikes running along the top seam. The curved front visor has cute embroidered round eyes and tiny white triangular felt teeth along the bottom edge.",
+      "colors": [
+       "#58c44b",
+       "#ffe043",
+       "#ffffff",
+       "#2b7e28"
+      ]
+     }
+    ],
+    "low": [
+     {
+      "category": "ぼうし",
+      "name": "きょうりゅうキャップ",
+      "description": "A playful green baseball cap styled like a dinosaur, featuring cute plush white felt teeth along the brim and soft yellow triangular spikes running along the top. Two round black cartoon eye buttons are sewn on the front crown.",
+      "colors": [
+       "#48c774",
+       "#ffdd57",
+       "#ffffff",
+       "#2f855a"
+      ]
+     },
+     {
+      "category": "ぼうし",
+      "name": "きょうりゅうキャップ",
+      "description": "A playful lime-green dinosaur cap with three soft yellow triangular spines running along the top from front to back. The curved front visor features felt white zigzag teeth underneath, giving the hat a cute dinosaur mouth shape.",
+      "colors": [
+       "#78c850",
+       "#ffdc46",
+       "#ffffff",
+       "#4b8b28"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "theme": "ゆきの ひの あったかい くつ",
+   "categoryId": "くつ",
+   "measures": {
+    "default": [
+     null,
+     null
+    ],
+    "low": [
+     null,
+     null
+    ]
+   },
+   "width": "normal",
+   "hints": [],
+   "plans": {
+    "default": [
+     {
+      "category": "くつ",
+      "name": "もこもこスノーブーツ",
+      "description": "Chunky warm snow boots made of bright sky blue quilted waterproof fabric with fluffy white fleece trim around the collars. They are decorated with soft pastel pink criss-cross laces tipped with mini pom-poms and have sturdy grey non-slip soles.",
+      "colors": [
+       "#4ba3e3",
+       "#ffffff",
+       "#ff9eaa",
+       "#7d8b99"
+      ]
+     },
+     {
+      "category": "くつ",
+      "name": "もこもこスノーブーツ",
+      "description": "A pair of warm bright red winter boots with fluffy white fleece cuffs at the tops. They feature small dangling white pom-poms on the sides and durable dark grey rubber soles.",
+      "colors": [
+       "#e83648",
+       "#ffffff",
+       "#9c1c28",
+       "#3b4252"
+      ]
+     }
+    ],
+    "low": [
+     {
+      "category": "くつ",
+      "name": "もこもこスノーブーツ",
+      "description": "Thick pastel blue winter snow boots trimmed with fluffy white sherpa fleece around the tops and cute pink pom-pom laces. The sturdy soles are soft periwinkle with small snowflake patterns embossed along the sides.",
+      "colors": [
+       "#7ec8e3",
+       "#ffffff",
+       "#ff8da1",
+       "#5a96cc"
+      ]
+     },
+     {
+      "category": "くつ",
+      "name": "もこもこブーツ",
+      "description": "Chunky winter snow boots in warm pastel pink suede with fluffy white fleece cuffs around the top. Decorated with matching pink laces tied in a bow and soft pom-poms hanging on the sides.",
+      "colors": [
+       "#ff8da1",
+       "#ffffff",
+       "#d95f76",
+       "#e8eff5"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "theme": "ねこ",
+   "categoryId": "ヘアスタイル",
+   "measures": {
+    "default": [
+     {
+      "fixed": [],
+      "topics": [
+       "ねこ"
+      ],
+      "level": "wide"
+     },
+     {
+      "fixed": [],
+      "topics": [
+       "ねこ"
+      ],
+      "level": "wide"
+     }
+    ],
+    "low": [
+     null,
+     null
+    ]
+   },
+   "width": "normal",
+   "hints": [],
+   "plans": {
+    "default": [
+     {
+      "category": "ヘアスタイル",
+      "name": "ねこみみボブ",
+      "description": "A fluffy pastel pink bob hairstyle with straight bangs and two top buns shaped into cute triangular cat ears. The ends curl gently inward with smooth anime-style highlights and subtle darker pink shading.",
+      "colors": [
+       "#ffb6c1"
+      ]
+     },
+     {
+      "category": "ヘアスタイル",
+      "name": "ねこみみヘア",
+      "description": "A fluffy light-brown bob hairstyle featuring neat straight bangs and two pointed hair buns sculpted into the shape of cute cat ears on top. Soft cream-colored ribbon bows are tied beneath each ear bun for decoration.",
+      "colors": [
+       "#8c5e3d",
+       "#d4a373",
+       "#fff3e3"
+      ]
+     }
+    ],
+    "low": [
+     {
+      "category": "ヘアスタイル",
+      "name": "ねこみみボブ",
+      "description": "Soft shoulder-length creamy brown bob hair styled with two pointed cat-ear-shaped tufts on top and straight neat bangs. Cute pastel pink paw-print hairclips are pinned gently to one side.",
+      "colors": [
+       "#8d5b4c",
+       "#c49a88",
+       "#ffb6c1"
+      ]
+     },
+     {
+      "category": "ヘアスタイル",
+      "name": "ねこみみツイン",
+      "description": "Soft caramel-brown shoulder-length twin tails styled with pointed cat-ear-shaped hair buns on top, paired with straight bangs and small pink ribbon clips.",
+      "colors": [
+       "#b5734c",
+       "#e8a576",
+       "#ff8da1"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "theme": "アイドル",
+   "categoryId": "かお",
+   "measures": {
+    "default": [
+     null,
+     {
+      "fixed": [],
+      "topics": [
+       "アイドル"
+      ],
+      "level": "wide"
+     }
+    ],
+    "low": [
+     {
+      "fixed": [],
+      "topics": [
+       "アイドル"
+      ],
+      "level": "wide"
+     },
+     {
+      "fixed": [],
+      "topics": [
+       "アイドル"
+      ],
+      "level": "wide"
+     }
+    ]
+   },
+   "width": "wide",
+   "hints": [
+    "まるい め",
+    "ハートの ほっぺ",
+    "はにかみ"
+   ],
+   "plans": {
+    "default": [
+     {
+      "category": "かお",
+      "name": "あいどるスマイル",
+      "description": "Big round sparkling violet anime eyes with star-shaped highlights, paired with thin soft brown eyebrows, a tiny nose, a shy little smiling mouth, and sweet pink heart-shaped blush on both cheeks.",
+      "colors": [
+       "#8b4cb8",
+       "#ff7b9c",
+       "#ffd166",
+       "#4a2810"
+      ]
+     },
+     {
+      "category": "かお",
+      "name": "あいどるすまいる",
+      "description": "Sparkling big round eyes with magenta irises and tiny star highlights, paired with delicate dark eyelashes and soft arched eyebrows. A tiny nose, a sweet shy little closed-lip smile, and pastel pink heart-shaped blush stamped on the cheeks complete the look.",
+      "colors": [
+       "#e03b8b",
+       "#ff85a2",
+       "#ffe0f0",
+       "#381630"
+      ]
+     }
+    ],
+    "low": [
+     {
+      "category": "かお",
+      "name": "あいどるふぇいす",
+      "description": "Sparkling big round anime eyes in vivid magenta-pink with star-shaped white highlights, neat thin eyebrows, a tiny dot nose, a gentle shy little smile, and soft heart-shaped blush on both cheeks.",
+      "colors": [
+       "#ff3388",
+       "#ff99bb",
+       "#4a154b",
+       "#ffffff"
+      ]
+     },
+     {
+      "category": "かお",
+      "name": "あいどるふぇいす",
+      "description": "Sparkling big round anime eyes in vivid magenta and purple with star-shaped white highlights, a tiny cute nose, soft heart-shaped pink blush stickers on the cheeks, and a shy little smiling mouth.",
+      "colors": [
+       "#e91e63",
+       "#9c27b0",
+       "#ff80ab",
+       "#ffffff"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
