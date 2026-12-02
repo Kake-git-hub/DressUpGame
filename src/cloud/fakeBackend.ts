@@ -1022,7 +1022,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
 // ── ぶんせきの偽物: この端末の利用者（本当の数）と、見本の利用者 3 人（決まった数）──
 const statsDay = (at: number) => new Date(at).toISOString().slice(0, 10);
 const statsKind = (job: StudioJob): StatsKind => ((job as FakeJob).group ? 'group' : job.candidates.some((c) => c.categoryId === POSE_CATEGORY) ? 'pose' : job.candidates.some((c) => c.categoryId === BACKGROUND_CATEGORY) ? 'background' : job.set ? 'set' : 'clothes');
-const noKinds = (): Record<StatsKind, number> => ({ clothes: 0, set: 0, face: 0, background: 0, pose: 0, group: 0 });
+const noKinds = (): Record<StatsKind, number> => ({ clothes: 0, set: 0, face: 0, background: 0, pose: 0, group: 0, hunt: 0 });
 function fakeStats(state: State, now: number): WireStats {
   const today = statsDay(now);
   const me: WireStatsUser = {
@@ -1049,8 +1049,8 @@ function fakeStats(state: State, now: number): WireStats {
   const sample = (i: number, over: Partial<WireStatsUser>): WireStatsUser => ({ ...me, userCode: `SAMPLE${i}AB`, account: { kind: 'google', email: `sample${i}@example.com` }, admin: false, createdAt: now - (10 + i) * DAY_MS, lastAt: now - i * 3_600_000, kinds: noKinds(), purchases: 0, paid: 0, ...over });
   const users = [
     me,
-    sample(1, { tickets: 4, free: 1, bought: 3, jobs: 12, parts: 15, kept: 13, failed: 2, ticketsUsed: 13, images: 21, imagesToday: 4, kinds: { clothes: 8, set: 1, face: 0, background: 2, pose: 1, group: 1 }, purchases: 1, paid: 300 }),
-    sample(2, { tickets: 0, free: 0, bought: 0, jobs: 5, parts: 5, kept: 4, failed: 1, ticketsUsed: 4, images: 7, imagesToday: 0, kinds: { clothes: 3, set: 0, face: 1, background: 0, pose: 1, group: 0 } }),
+    sample(1, { tickets: 4, free: 1, bought: 3, jobs: 12, parts: 15, kept: 13, failed: 2, ticketsUsed: 13, images: 21, imagesToday: 4, kinds: { clothes: 8, set: 1, face: 0, background: 2, pose: 1, group: 1, hunt: 0 }, purchases: 1, paid: 300 }),
+    sample(2, { tickets: 0, free: 0, bought: 0, jobs: 5, parts: 5, kept: 4, failed: 1, ticketsUsed: 4, images: 7, imagesToday: 0, kinds: { clothes: 3, set: 0, face: 1, background: 0, pose: 1, group: 0, hunt: 0 } }),
     sample(3, { account: { kind: 'anonymous' }, tickets: 3, free: 3, bought: 0, jobs: 0, parts: 0, kept: 0, failed: 0, ticketsUsed: 0, images: 0, imagesToday: 0, lastAt: null }),
   ].sort((a, b) => b.images - a.images || b.jobs - a.jobs);
   const days = Array.from({ length: 14 }, (_, k) => {
@@ -1097,7 +1097,7 @@ function fakeStats(state: State, now: number): WireStats {
     // 見本の数（決まった値）
     ai: {
       from: statsDay(now - 2 * DAY_MS),
-      pieces: { clothes: 10, set: 0, face: 0, background: 0, pose: 4, group: 2 },
+      pieces: { clothes: 10, set: 0, face: 0, background: 0, pose: 4, group: 2, hunt: 0 },
       rows: [
         { kind: 'clothes', step: 'plan', calls: 20, failed: 0, input: 9000, output: 3000, image: 0, thought: 6000, usd: 0.0405 },
         { kind: 'clothes', step: 'draw', calls: 13, failed: 1, input: 15600, output: 13440, image: 13440, thought: 3600, usd: 0.4536 },
