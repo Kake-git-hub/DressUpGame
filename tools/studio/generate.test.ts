@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ManifestDoll } from '../../src/content/manifest.ts';
 import type { TextAi } from './ai.ts';
-import { categoryKind, categoryRules, facePrompt, hairPrompt, isLongHair, planItems, planSet } from './generate.ts';
+import { categoryKind, categoryRules, facePrompt, hairPrompt, isLongHair, itemPrompt, planItems, planSet } from './generate.ts';
 import { matchSkin } from './processFace.ts';
 
 describe('categoryKind / categoryRules', () => {
@@ -32,6 +32,19 @@ describe('hairPrompt', () => {
     const prompt = hairPrompt({ category: 'ヘア', name: 'ボブ', description: 'A black bob.', colors: [] }, 'ヘアスタイル', '', [0, 255, 0], null);
     expect(prompt).toMatch(/casts no shadow/);
     expect(prompt).toMatch(/face stays completely blank/);
+  });
+});
+
+describe('itemPrompt', () => {
+  // 本物の生成で、シルエットはまっすぐなのに、かぶと・パーカー・マントだけが「ななめ前から見た絵」になった（2026-12-02）
+  it('シルエットに描く品目は、正面から・まっすぐ・中心を体の中心に合わせて描くように頼む（全身の図でも、上半身の図でも）', () => {
+    const item = { category: 'ぼうし', name: 'かぶと', description: 'A black helmet.', colors: [] };
+    for (const upper of [false, true]) {
+      const prompt = itemPrompt(item, 'ぼうし', '', [0, 255, 0], [255, 0, 255], null, upper);
+      expect(prompt).toMatch(/strict, flat front view/);
+      expect(prompt).toMatch(/no three-quarter view/);
+      expect(prompt).toMatch(/vertical centre line of the mannequin/);
+    }
   });
 });
 
