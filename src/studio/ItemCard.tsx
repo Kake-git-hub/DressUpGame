@@ -14,6 +14,10 @@ import { defaultLimbs, hideMask, limbZones } from '../pipeline/limbZones';
 import type { Limb } from '../pipeline/limbZones';
 import { ApiError, api, blobToBase64, contentUrl } from './api';
 import type { SetRef, Warning } from './api';
+import { NO_NUDGE, applyMatrix, normalizeAngle, nudgeMatrix, relativeMatrix, rotateAbout, scaleAbout } from './nudge';
+import type { Nudge } from './nudge';
+import { PaintButtons } from './PaintButtons';
+import type { PaintFormat, PaintSession } from './api';
 import { loadParts } from './partsCache';
 
 
@@ -101,10 +105,15 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
   const splitRef = useRef<{ front: HTMLCanvasElement; back: HTMLCanvasElement } | null>(null);
   const [limbs, setLimbs] = useState<Limb[]>(() => defaultLimbs(labelOf(source.category || doll.categories[0]?.id || '')));
   const [hasHide, setHasHide] = useState(false);
-  const [nudge, setNudge] = useState({ scale: 1, dx: 0, dy: 0 });
-  const [itemBox, setItemBox] = useState<Box | null>(null); // 動かす前の服の外接矩形（服のキャンバス上）
+  const [nudge, setNudge] = useState<Nudge>(NO_NUDGE);
+  // 切り抜きの絵（images.current.cut）が、どの微調整のときの絵か。ふつうは「なし」。
+  // ペイントソフトで直した絵は、書き出したときの微調整が入った絵なので、そのときの値を持つ
+  const [base, setBase] = useState<Nudge>(NO_NUDGE);
+  const paintBase = useRef(new Map<string, Nudge>()); // 手直しの ID → 書き出したときの微調整
+  const [cutEpoch, setCutEpoch] = useState(0); // 切り抜きの絵を入れ替えた回数
+  const [itemBox, setItemBox] = useState<Box | null>(null); // 切り抜きの絵の中の、服の外接矩形
   // 枠をつかんで動かしている最中か（重い処理＝髪の前後の分け直しは、指を離してから行う）
-  const dragRef = useRef<{ kind: 'move' | 'scale'; x: number; y: number; nudge: { scale: number; dx: number; dy: number }; cx: number; cy: number; distance: number } | null>(null);
+  const dragRef = useRef<{ kind: 'move' | 'scale' | 'rotate'; x: number; y: number; nudge: Nudge; cx: number; cy: number; distance: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [tool, setTool] = useState<Tool>('move');
   const [brush, setBrush] = useState(BRUSHES[1]);
@@ -115,15 +124,23 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
   const [conflict, setConflict] = useState(false);
   const problems = [...source.warnings.map((w) => w.message), ...source.notes];
 
-  // 微調整（倍率はキャンバスの中心が基準）を反映した画像を描く
+  // 微調整（位置・大きさ・回転。キャンバスの中心が基準）を反映した画像を描く
   const drawNudged = useCallback(
     (ctx: CanvasRenderingContext2D, img: HTMLImageElement) => {
-      const { scale, dx, dy } = nudge;
-      ctx.setTransform(scale, 0, 0, scale, dx + ((1 - scale) * canvasW) / 2, dy + ((1 - scale) * canvasH) / 2);
+      ctx.setTransform(...nudgeMatrix(nudge, canvasW, canvasH));
       ctx.drawImage(img, 0, 0, canvasW, canvasH);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     },
     [nudge, canvasW, canvasH],
+  );
+  // 切り抜きの絵を描く（絵にもう入っている微調整の分は、差し引く）
+  const drawCut = useCallback(
+    (ctx: CanvasRenderingContext2D, img: HTMLImageElement) => {
+      ctx.setTransform(...relativeMatrix(nudge, base, canvasW, canvasH));
+      ctx.drawImage(img, 0, 0, canvasW, canvasH);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+    },
+    [nudge, base, canvasW, canvasH],
   );
 
   const paint = useCallback(() => {
@@ -315,10 +332,10 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
     if (!ready || !cut || !images.current) return;
     const ctx = cut.getContext('2d')!;
     ctx.clearRect(0, 0, canvasW, canvasH);
-    drawNudged(ctx, images.current.cut);
+    drawCut(ctx, images.current.cut);
     setTouched(false);
     setCutVersion((v) => v + 1);
-  }, [ready, drawNudged, canvasW, canvasH]);
+  }, [ready, drawCut, cutEpoch, canvasW, canvasH]);
 
   // 切り抜きを作り直したとき・カテゴリを変えたときに、髪の前後を分け直す（手直しは消さない）
   useEffect(() => {
@@ -330,7 +347,18 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
 
   useEffect(paint, [paint, ready, nudge, hasHide, limbs]);
 
-  const move = (dx: number, dy: number, factor = 1) => setNudge((n) => ({ scale: Math.round(n.scale * factor * 1000) / 1000, dx: n.dx + dx, dy: n.dy + dy }));
+  const move = (dx: number, dy: number, factor = 1) => setNudge((n) => ({ ...n, scale: Math.round(n.scale * factor * 1000) / 1000, dx: n.dx + dx, dy: n.dy + dy }));
+  // 微調整 n のときの、服の中心（服のキャンバス上）。回すときの軸
+  const centerAt = (n: Nudge) => {
+    const b = itemBox ?? { x: 0, y: 0, w: canvasW, h: canvasH };
+    return applyMatrix(relativeMatrix(n, base, canvasW, canvasH), b.x + b.w / 2, b.y + b.h / 2);
+  };
+  // 服の中心を軸に、degrees 度まわす（時計まわりが正）
+  const turn = (degrees: number) =>
+    setNudge((n) => {
+      const c = centerAt(n);
+      return rotateAbout(n, degrees, c.x, c.y, canvasW, canvasH);
+    });
   const onKeyDown = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'SELECT') return;
     const step = e.shiftKey ? 10 : 1;
@@ -342,6 +370,10 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
       '+': () => move(0, 0, 1.005),
       ';': () => move(0, 0, 1.005),
       '-': () => move(0, 0, 1 / 1.005),
+      '[': () => turn(-0.5),
+      ']': () => turn(0.5),
+      '{': () => turn(-5),
+      '}': () => turn(5),
     };
     if (keys[e.key]) {
       e.preventDefault();
@@ -354,16 +386,14 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
     const rect = el.getBoundingClientRect();
     return { x: ((e.clientX - rect.left) / rect.width) * canvasW, y: ((e.clientY - rect.top) / rect.height) * canvasH };
   };
-  // 微調整後の、服の外接矩形（服のキャンバス上）
-  const framed = itemBox
-    ? {
-        x: nudge.scale * (itemBox.x - canvasW / 2) + canvasW / 2 + nudge.dx,
-        y: nudge.scale * (itemBox.y - canvasH / 2) + canvasH / 2 + nudge.dy,
-        w: nudge.scale * itemBox.w,
-        h: nudge.scale * itemBox.h,
-      }
-    : null;
-  const startDrag = (e: React.PointerEvent, kind: 'move' | 'scale') => {
+  // 微調整後の、服の枠（服のキャンバス上）。x・y・w・h は回す前の四角で、中心を軸に angle 度まわして見せる
+  const framed = (() => {
+    if (!itemBox) return null;
+    const c = centerAt(nudge);
+    const k = nudge.scale / base.scale;
+    return { x: c.x - (k * itemBox.w) / 2, y: c.y - (k * itemBox.h) / 2, w: k * itemBox.w, h: k * itemBox.h, angle: normalizeAngle(nudge.angle - base.angle) };
+  })();
+  const startDrag = (e: React.PointerEvent, kind: 'move' | 'scale' | 'rotate') => {
     const stage = viewRef.current;
     if (!stage || tool !== 'move' || !framed) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -379,17 +409,20 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
     if (!d || !stage) return;
     const p = toCanvasPoint(e, stage);
     if (d.kind === 'move') {
-      setNudge({ scale: d.nudge.scale, dx: Math.round(d.nudge.dx + p.x - d.x), dy: Math.round(d.nudge.dy + p.y - d.y) });
+      setNudge({ ...d.nudge, dx: Math.round(d.nudge.dx + p.x - d.x), dy: Math.round(d.nudge.dy + p.y - d.y) });
       return;
     }
-    // 服の中心 (cx, cy) を軸に f 倍する: 新しい倍率 = f × 元の倍率、ずれ = f × (C + d - c) + c - C（C はキャンバスの中心）
+    if (d.kind === 'rotate') {
+      // つまみを、服の中心のまわりで回した角度の分だけ回す。Shift を押している間は、15 度きざみ
+      const deg = (r: number) => (r * 180) / Math.PI;
+      let delta = deg(Math.atan2(p.y - d.cy, p.x - d.cx)) - deg(Math.atan2(d.y - d.cy, d.x - d.cx));
+      if (e.shiftKey) delta = Math.round((d.nudge.angle + delta) / 15) * 15 - d.nudge.angle;
+      setNudge(rotateAbout(d.nudge, delta, d.cx, d.cy, canvasW, canvasH));
+      return;
+    }
+    // 服の中心 (cx, cy) を軸に f 倍する
     const scale = Math.max(0.2, Math.min(4, Math.round(((d.nudge.scale * Math.hypot(p.x - d.cx, p.y - d.cy)) / d.distance) * 1000) / 1000));
-    const f = scale / d.nudge.scale;
-    setNudge({
-      scale,
-      dx: Math.round(f * (canvasW / 2 + d.nudge.dx - d.cx) + d.cx - canvasW / 2),
-      dy: Math.round(f * (canvasH / 2 + d.nudge.dy - d.cy) + d.cy - canvasH / 2),
-    });
+    setNudge({ ...scaleAbout(d.nudge, scale / d.nudge.scale, d.cx, d.cy, canvasW, canvasH), scale });
   };
   const endDrag = () => {
     if (!dragRef.current) return;
@@ -416,6 +449,55 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
     splitRef.current = null; // 直している最中は分けない。指を離したら作り直す
     setTouched(true);
     paint();
+  };
+
+  // ペイントソフトで直す: いま見えている服（微調整・手直しこみ）を書き出す。見本に、ドールと元の画像も付ける
+  const openPaint = async (format: PaintFormat): Promise<PaintSession> => {
+    const cut = cutRef.current;
+    const loaded = images.current;
+    if (!cut || !loaded) throw new Error('まだ読み込み中です');
+    const toPng = async (draw: (ctx: CanvasRenderingContext2D) => void) => {
+      const c = document.createElement('canvas');
+      c.width = canvasW;
+      c.height = canvasH;
+      draw(c.getContext('2d')!);
+      const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('画像を作れませんでした');
+      return blobToBase64(blob);
+    };
+    const exported = nudge;
+    const session = await api.paintOpen({
+      name: name.trim() || source.name,
+      format,
+      item: await toPng((ctx) => ctx.drawImage(cut, 0, 0)),
+      doll: await toPng((ctx) => ctx.drawImage(loaded.doll, box.x, box.y, box.w, box.h)),
+      source: await toPng((ctx) => drawNudged(ctx, loaded.source)),
+      dollOnTop: isBackHair,
+    });
+    paintBase.current.set(session.id, exported);
+    return session;
+  };
+  // ソフトで上書き保存された絵を、切り抜きとして読み直す
+  const applyPaint = async (session: PaintSession) => {
+    const loaded = images.current;
+    if (!loaded) return;
+    const url = URL.createObjectURL(await api.paintImage(session.id));
+    try {
+      const img = await loadImage(url);
+      const probe = document.createElement('canvas');
+      probe.width = canvasW;
+      probe.height = canvasH;
+      const pctx = probe.getContext('2d', { willReadFrequently: true })!;
+      pctx.drawImage(img, 0, 0, canvasW, canvasH);
+      const found = alphaBBox(pctx.getImageData(0, 0, canvasW, canvasH).data, canvasW, canvasH);
+      if (!found) throw new Error('服のレイヤーが全部透明です');
+      loaded.cut = img;
+      setItemBox(found);
+      setBase(paintBase.current.get(session.id) ?? NO_NUDGE);
+      setCutEpoch((n) => n + 1);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   };
 
   const sameName = doll.items.find((i) => i.name === name.trim() && i.category === category);
@@ -511,16 +593,31 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
             }}
             onPointerCancel={endDrag}
           />
-          {/* 調整の枠: 絵をつかんで動かす。右下のつまみで大きさ、右上で元に戻す */}
+          {/* 調整の枠: 絵をつかんで動かす。右下のつまみで大きさ、上のつまみで回す、右上で元に戻す */}
           {tool === 'move' && view !== 'source' && framed && (
             <div
               className="card-frame"
               data-testid="card-frame"
-              style={{ left: `${(framed.x / canvasW) * 100}%`, top: `${(framed.y / canvasH) * 100}%`, width: `${(framed.w / canvasW) * 100}%`, height: `${(framed.h / canvasH) * 100}%` }}
+              style={{ left: `${(framed.x / canvasW) * 100}%`, top: `${(framed.y / canvasH) * 100}%`, width: `${(framed.w / canvasW) * 100}%`, height: `${(framed.h / canvasH) * 100}%`, transform: `rotate(${framed.angle}deg)` }}
             >
-              <button className="card-frame-handle reset" title="位置と大きさをもどす" aria-label="位置と大きさをもどす" onClick={() => setNudge({ scale: 1, dx: 0, dy: 0 })} data-testid="card-frame-reset">
+              <button className="card-frame-handle reset" title="位置・大きさ・回転をもどす" aria-label="位置・大きさ・回転をもどす" onClick={() => setNudge(base)} data-testid="card-frame-reset">
                 ↺
               </button>
+              <div
+                className="card-frame-handle rotate"
+                title="ひっぱって回す（Shift で 15° きざみ）"
+                aria-label="回転"
+                data-testid="card-frame-rotate"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  startDrag(e, 'rotate');
+                }}
+                onPointerMove={moveDrag}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+              >
+                ⟳
+              </div>
               <div
                 className="card-frame-handle scale"
                 title="ひっぱって大きさを変える"
@@ -581,7 +678,7 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
           <input value={name} onChange={(e) => { setName(e.target.value); setConflict(false); }} data-testid="card-name" />
         </label>
         <div className="group">
-          <span>位置と大きさ（絵をつかんで動かす。枠の右下のつまみで大きさ。矢印キーでも動く。Shift で 10px）</span>
+          <span>位置・大きさ・回転（絵をつかんで動かす。枠の右下のつまみで大きさ、上のつまみで回す。矢印キーでも動く。Shift で 10px。[ ] キーで回る）</span>
           <div className="row small">
             <button onClick={() => move(-1, 0)}>←</button>
             <button onClick={() => move(1, 0)}>→</button>
@@ -589,10 +686,14 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
             <button onClick={() => move(0, 1)}>↓</button>
             <button onClick={() => move(0, 0, 1.005)}>大きく</button>
             <button onClick={() => move(0, 0, 1 / 1.005)}>小さく</button>
-            <button onClick={() => setNudge({ scale: 1, dx: 0, dy: 0 })}>戻す</button>
+            <button onClick={() => turn(-0.5)} title="左へ 0.5° 回す" data-testid="card-turn-left">↶ 左へ</button>
+            <button onClick={() => turn(0.5)} title="右へ 0.5° 回す" data-testid="card-turn-right">右へ ↷</button>
+            <button onClick={() => turn(-90)} title="左へ 90° 回す">↶ 90°</button>
+            <button onClick={() => turn(90)} title="右へ 90° 回す" data-testid="card-turn-90">90° ↷</button>
+            <button onClick={() => setNudge(base)}>戻す</button>
           </div>
           <span className="hint" data-testid="card-nudge">
-            ずれ ({nudge.dx}, {nudge.dy})・倍率 {(nudge.scale * 100).toFixed(1)}%
+            ずれ ({nudge.dx - base.dx}, {nudge.dy - base.dy})・倍率 {((nudge.scale / base.scale) * 100).toFixed(1)}%・回転 {normalizeAngle(nudge.angle - base.angle).toFixed(1)}°
           </span>
         </div>
         {source.hideUrl && (
@@ -631,7 +732,8 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
               <button key={b} className={brush === b ? 'on' : ''} onClick={() => setBrush(b)}>{['細', '中', '太'][i]}</button>
             ))}
           </div>
-          {touched && <span className="hint">位置や倍率を変えると、手直しは消えます</span>}
+          {touched && <span className="hint">位置・倍率・回転を変えると、消しゴムと復元の手直しは消えます（ペイントソフトで直した分は残ります）</span>}
+          <PaintButtons open={openPaint} apply={applyPaint} disabled={!ready || saving} />
         </div>
         {error && <p className="error">{error}</p>}
         {conflict && sameName ? (

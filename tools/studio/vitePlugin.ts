@@ -13,6 +13,7 @@ import { createAiFromEnv } from './ai.ts';
 import { StudioApi } from './api.ts';
 import { Budget } from './budget.ts';
 import { MAX_ATTEMPTS } from './generate.ts';
+import { defaultOpener } from './paint.ts';
 
 const MAX_BODY = 30 * 1024 * 1024;
 // アプリのサーバーの、スタジオ用の口（関数 studioAdmin）
@@ -53,6 +54,8 @@ export function studioPlugin(env: NodeJS.ProcessEnv = process.env): Plugin {
         }),
         maxAttempts: positive(env.STUDIO_MAX_ATTEMPTS, MAX_ATTEMPTS),
         // 合い鍵があるときだけ、アプリのサーバーにつなぐ（「利用者の服」）
+        // ペイントソフトでの手直し: PAINT_APP（ソフトの場所）があればそれ、無ければ Krita を探す
+        paint: { dir: path.resolve('.studio/paint'), open: defaultOpener(env) },
         ...(env.STUDIO_ADMIN_KEY?.trim() ? { cloud: { url: env.STUDIO_ADMIN_URL?.trim() || DEFAULT_ADMIN_URL, key: env.STUDIO_ADMIN_KEY.trim() } } : {}),
       });
       if (!fs.existsSync(path.join(contentDir, 'manifest.json'))) {

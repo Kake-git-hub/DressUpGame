@@ -754,4 +754,118 @@ test.describe('スタジオ', () => {
       await expect(page.getByTestId('cloud-setup')).toContainText('STUDIO_ADMIN_KEY');
     });
   });
+
+  test.describe('回転と、ペイントソフトでの手直し', () => {
+    type Boxed = Item & { image: Item['image'] & { canvasW: number } };
+    const all = () => items() as Boxed[];
+    const named = (name: string) => all().find((i) => i.name === name)!;
+
+    test('候補: ボタンと枠のつまみで回せて、回した向きで保存される。↺ で元に戻る', async ({ page }) => {
+      await upload(page, 'sample-green-set.webp');
+      const nudge = page.getByTestId('card-nudge');
+      await expect(nudge).toContainText('回転 0.0°');
+      const frame = page.getByTestId('card-frame');
+      const before = (await frame.boundingBox())!;
+      // 0.5° ずつ
+      await page.getByTestId('card-turn-right').click();
+      await page.getByTestId('card-turn-right').click();
+      await expect(nudge).toContainText('回転 1.0°');
+      await page.getByTestId('card-turn-left').click();
+      await page.getByTestId('card-turn-left').click();
+      await expect(nudge).toContainText('回転 0.0°');
+      // 枠の上のつまみを、服の中心のまわりで右へ 90 度ぶん引っぱる（Shift で 15° きざみ）
+      const handle = (await page.getByTestId('card-frame-rotate').boundingBox())!;
+      const cx = before.x + before.width / 2;
+      const cy = before.y + before.height / 2;
+      const reach = cy - (handle.y + handle.height / 2);
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+      await page.mouse.down();
+      await page.keyboard.down('Shift');
+      await page.mouse.move(cx + reach * 0.7, cy - reach * 0.7, { steps: 4 });
+      await page.mouse.move(cx + reach, cy + 3, { steps: 4 });
+      await page.mouse.up();
+      await page.keyboard.up('Shift');
+      await expect(nudge).toContainText('回転 90.0°');
+      // 枠も回る（外接する四角の、幅と高さが入れ替わる）。中心は動かない
+      const turned = (await frame.boundingBox())!;
+      expect(Math.abs(turned.width - before.height)).toBeLessThan(3);
+      expect(Math.abs(turned.height - before.width)).toBeLessThan(3);
+      expect(Math.abs(turned.x + turned.width / 2 - cx)).toBeLessThan(3);
+      // ↺ で元に戻り、ボタンでもう一度 90°
+      await page.getByTestId('card-frame-reset').click();
+      await expect(nudge).toContainText('(0, 0)・倍率 100.0%・回転 0.0°');
+      await page.getByTestId('card-turn-90').click();
+      await expect(nudge).toContainText('回転 90.0°');
+      await page.getByTestId('card-category').selectOption('トップス');
+      await page.getByTestId('card-name').fill('まわした');
+      await page.getByTestId('card-save').click();
+      await expect(page.getByTestId('item-card')).toHaveCount(0);
+      // 90° 回したので、回す前の枠と、縦横の比が逆になっている
+      const saved = named('まわした').image.box;
+      expect(saved.w / saved.h).toBeGreaterThan((before.height / before.width) * 0.97);
+      expect(saved.w / saved.h).toBeLessThan((before.height / before.width) * 1.03);
+    });
+
+    test('候補: ペイントソフトで開いて上書き保存すると、直した絵がカードに入り、そのまま保存できる', async ({ page }) => {
+      await upload(page, 'sample-green-set.webp');
+      await page.getByTestId('card-category').selectOption('トップス');
+      await page.getByTestId('card-name').fill('なおした');
+      const frame = page.getByTestId('card-frame');
+      const before = (await frame.boundingBox())!;
+      // にせのソフトは、服の左半分を消して、すぐ上書きする
+      await page.getByTestId('paint-open').click();
+      await expect(page.getByTestId('paint-session')).toContainText('上書き保存');
+      await expect(page.getByTestId('paint-file')).toContainText('なおした.ora');
+      await expect(page.getByTestId('paint-applied')).toBeVisible({ timeout: 15_000 });
+      // 枠が、残った右半分に合う
+      await expect.poll(async () => (await frame.boundingBox())!.width).toBeLessThan(before.width * 0.6);
+      // 直したあとに動かしても、直した絵のまま動く
+      await page.getByTestId('item-card').focus();
+      await page.keyboard.press('Shift+ArrowRight');
+      await expect(page.getByTestId('card-nudge')).toContainText('(10, 0)');
+      await page.getByTestId('paint-stop').click();
+      await expect(page.getByTestId('paint-open')).toBeVisible();
+      // 同じ絵を 90° 回して保存した服（前のテスト）から、元の大きさが分かる
+      const original = { w: named('まわした').image.box.h, h: named('まわした').image.box.w };
+      await page.getByTestId('card-save').click();
+      await expect(page.getByTestId('item-card')).toHaveCount(0);
+      const saved = named('なおした').image.box;
+      expect(Math.abs(saved.w - original.w / 2)).toBeLessThan(4);
+      expect(Math.abs(saved.h - original.h)).toBeLessThan(4);
+      // PNG 1 枚でも同じ
+      await upload(page, 'sample-green-set.webp');
+      await page.getByTestId('paint-open-png').click();
+      await expect(page.getByTestId('paint-file')).toContainText('.png');
+      await expect(page.getByTestId('paint-applied')).toBeVisible({ timeout: 15_000 });
+      await expect.poll(async () => (await frame.boundingBox())!.width).toBeLessThan(before.width * 0.6);
+      await page.getByRole('button', { name: '捨てる' }).click();
+    });
+
+    test('保存済みの服: 一覧から回せて、ペイントソフトで直すと、同じ服の絵が入れ替わる', async ({ page }) => {
+      const target = named('なおした');
+      await page.getByTestId('tab-library').click();
+      const figure = page.locator(`[data-testid="library-item"][data-item-id="${target.id}"]`);
+      // 回す: 右へ 1° を 2 回して保存
+      await figure.getByTestId('item-place').click();
+      await page.getByTestId('placer-turn-right').click();
+      await page.getByTestId('placer-turn-right').click();
+      await expect(page.getByTestId('placer-values')).toContainText('回転 2.0°');
+      // 変えている間は、ペイントソフトでは開けない
+      await expect(page.getByTestId('paint-open')).toBeDisabled();
+      await page.getByTestId('placer-save').click();
+      await expect(page.getByTestId('placer')).toHaveCount(0);
+      // 少し回したので、外接する四角が少し大きくなる
+      await expect.poll(() => named('なおした').image.box.w).toBeGreaterThan(target.image.box.w);
+      const turned = named('なおした');
+      expect(turned.id).toBe(target.id);
+      // ペイントソフトで直す（左半分が消える）
+      await figure.getByTestId('item-place').click();
+      await page.getByTestId('paint-open').click();
+      await expect(page.getByTestId('paint-applied')).toBeVisible({ timeout: 15_000 });
+      await expect.poll(() => named('なおした').image.box.w).toBeLessThan(turned.image.box.w * 0.6);
+      expect(named('なおした').id).toBe(target.id);
+      expect(all().filter((i) => i.name === 'なおした')).toHaveLength(1);
+      await page.getByRole('button', { name: 'やめる' }).click();
+    });
+  });
 });

@@ -835,7 +835,7 @@ export function Library({ doll, onChanged, focusId }: Common & { focusId?: strin
                     <span className="hint">{index + 1}</span>
                     <button onClick={() => reorder(index, index + 1)} disabled={index === items.length - 1} aria-label="後ろへ" title="メニューで後ろへ" data-testid="item-later">▶</button>
                   </div>
-                  <button onClick={() => setPlacing(item.id)} data-testid="item-place">位置・大きさ</button>
+                  <button onClick={() => setPlacing(item.id)} title="位置・大きさ・回転を変える。ペイントソフト（Krita など）で絵を直す" data-testid="item-place">位置・回転・手直し</button>
                   <input defaultValue={item.name} aria-label="なまえ" onBlur={(e) => e.target.value.trim() && e.target.value !== item.name && void guard(() => api.updateItem({ id: item.id, name: e.target.value.trim() }))} />
                   <select value={item.category} aria-label="カテゴリ" onChange={(e) => void guard(() => api.updateItem({ id: item.id, category: e.target.value }))}>
                     {doll.categories.map((x) => (

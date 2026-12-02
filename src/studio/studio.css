@@ -36,6 +36,11 @@ nav button { border-radius: 6px 6px 0 0; border-bottom: none; }
 .card-frame { position: absolute; box-sizing: border-box; border: 2px dashed #ff69b4; border-radius: 4px; pointer-events: none; }
 .card-frame-handle { position: absolute; width: 26px; height: 26px; padding: 0; border: 2px solid #fff; border-radius: 50%; color: #fff; font-size: 14px; line-height: 22px; text-align: center; pointer-events: auto; touch-action: none; user-select: none; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); }
 .card-frame-handle.scale { right: -13px; bottom: -13px; background: #ff69b4; cursor: nwse-resize; }
+.card-frame-handle.rotate { left: calc(50% - 13px); top: -40px; background: #4a90d9; cursor: grab; }
+.card-frame-handle.rotate::after { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 12px; margin-left: -1px; background: #4a90d9; }
+/* ペイントソフトで直している間の知らせ */
+.paint { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; background: #eef5ff; border: 1px solid #a9c8ee; border-radius: 8px; }
+.paint code { font-size: 11px; word-break: break-all; user-select: all; }
 .card-frame-handle.reset { right: -13px; top: -13px; background: #9370db; cursor: pointer; }
 .card-side { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 260px; }
 .card-side label { justify-content: space-between; max-width: 360px; }

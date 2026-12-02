@@ -90,6 +90,16 @@ export interface Job {
   set?: SetRef; // セットとして作っているとき
 }
 
+// ペイントソフト（Krita など）での手直し。ora = レイヤー付き（Krita・GIMP）、png = 服だけの PNG 1 枚
+export type PaintFormat = 'ora' | 'png';
+export interface PaintSession {
+  id: string;
+  file: string; // PC の上の、書き出したファイルの場所
+  version: string; // ファイルが変わると、変わる値
+  app: string | null; // 開いたソフト（起動できなければ null）
+  note: string | null; // 起動できなかったときの知らせ
+}
+
 export class ApiError extends Error {}
 
 async function request(method: string, path: string, body?: BodyInit, json = false): Promise<Response> {
@@ -123,8 +133,8 @@ export const api = {
   updateItem: (change: { id: string; name?: string; category?: string; layer?: number | null; set?: null | string | { name: string }; leaveSet?: string; hidden?: boolean; onlyFor?: string[] }) => send<ManifestItem>('PATCH', '/items', change),
   // カテゴリの中の服の並び（ids はそのカテゴリの服の全部を、新しい順に）
   reorderItems: (dollId: string, category: string, ids: string[]) => send<{ ok: true }>('POST', '/items/order', { dollId, category, ids }),
-  // 服の位置と大きさ: 服の中心を軸に scale 倍してから (dx, dy) 動かす（キャンバスの px）
-  transformItem: (id: string, t: { scale: number; dx: number; dy: number }) => send<ManifestItem>('POST', '/items/transform', { id, ...t }),
+  // 服の位置・大きさ・向き: 服の中心を軸に scale 倍して angle 度まわしてから（時計まわりが正）、(dx, dy) 動かす（キャンバスの px）
+  transformItem: (id: string, t: { scale: number; dx: number; dy: number; angle?: number }) => send<ManifestItem>('POST', '/items/transform', { id, ...t }),
   updateDoll: (id: string, change: { name?: string; hidden?: boolean }) => send<ManifestDoll>('PATCH', '/dolls', { id, ...change }),
   splitHair: (id: string) => send<ManifestItem>('POST', '/items/split-hair', { id }),
   deleteItem: (id: string) => request('DELETE', `/items?${q({ id })}`),
@@ -159,6 +169,16 @@ export const api = {
   job: (id: string) => get<Job>(`/jobs?${q({ id })}`),
   // v = 何回目の生成か（作り直すと画像が変わるので、古い画像を使い回さない）
   jobImageUrl: (id: string, index: number, kind: 'png' | 'source' | 'shape' | 'hide' | 'front' | 'under' = 'png', v = 0) => `${API_BASE}/jobs/image?${q({ id, index, kind, v })}`,
+  // ペイントソフトで直す: 候補の絵（どれも同じ大きさの PNG、base64）を書き出して、ソフトで開く
+  paintOpen: (input: { name: string; format: PaintFormat; item: string; doll: string; source?: string; dollOnTop?: boolean }) => send<PaintSession>('POST', '/paint/open', input),
+  // 保存済みの服を書き出して、ソフトで開く
+  paintOpenItem: (id: string, format: PaintFormat) => send<PaintSession>('POST', '/paint/open-item', { id, format }),
+  paintReopen: (id: string) => send<{ app: string | null; note: string | null }>('POST', '/paint/reopen', { id }),
+  paintVersion: (id: string) => get<{ version: string }>(`/paint?${q({ id })}`),
+  // 上書き保存されたファイルの、服の絵（PNG）
+  paintImage: async (id: string) => (await request('GET', `/paint/image?${q({ id })}`)).blob(),
+  // 上書き保存された絵を、保存済みの服に入れる
+  paintApplyItem: (id: string) => send<ManifestItem>('POST', '/paint/apply-item', { id }),
   publish: (message: string) => send<{ log: string }>('POST', '/publish', { message }),
   // アプリのサーバーにいる利用者と、その人が作った服（読むだけ）
   cloudUsers: () => get<{ users: CloudUser[]; truncated: boolean }>('/cloud/users'),

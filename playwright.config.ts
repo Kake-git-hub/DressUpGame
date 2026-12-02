@@ -2,6 +2,7 @@
  * Playwright E2Eテスト設定
  * 本番ビルドを vite preview で配信して、Chromium（ソフトウェアWebGL）で確認する
  */
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
@@ -53,7 +54,8 @@ export default defineConfig({
       command: 'rm -rf node_modules/.tmp/studio-e2e && npx vite --config vite.studio.config.ts --port 4174 --strictPort --open false',
       url: 'http://127.0.0.1:4174/api/status',
       reuseExistingServer: false,
-      env: { CONTENT_DIR: 'node_modules/.tmp/studio-e2e', STUDIO_CREATE: '1', ANTHROPIC_API_KEY: '', GEMINI_API_KEY: '' },
+      // PAINT_APP: 「ペイントソフトで直す」で開くソフトを、にせもの（服の左半分を消して上書きする）にする
+      env: { CONTENT_DIR: 'node_modules/.tmp/studio-e2e', STUDIO_CREATE: '1', ANTHROPIC_API_KEY: '', GEMINI_API_KEY: '', PAINT_APP: path.resolve('e2e/fakePaint.ts') },
     },
   ],
 });

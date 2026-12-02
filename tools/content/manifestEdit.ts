@@ -353,11 +353,44 @@ export class ContentStore {
     });
   }
 
-  // 服の位置と大きさを変える（ゲームで最初に着せたときの位置）。服の中心を軸に scale 倍してから、(dx, dy) だけ動かす（キャンバスの px）。
-  // 後ろ髪・肌・隠す所も一緒に動かす。キャンバスの外に出た分は切れる。サムネイルは変えない
-  async transformItem(itemId: string, t: { scale: number; dx: number; dy: number }): Promise<ManifestItem> {
+  /**
+   * 保存済みの服の絵を、直した絵に差し替える（ペイントソフトでの手直し）。名前・カテゴリ・セット・隠す所・肌などは、そのまま。
+   * rgba は、いまの絵のキャンバス（image.canvasW × canvasH）と同じ大きさ。back は、後ろに描く分を持つ服（髪）のときだけ渡す
+   */
+  async repaintItem(itemId: string, input: { rgba: Pixels; width: number; height: number; back?: Pixels | null; thumbFrom?: Pixels; backThumbFrom?: Pixels }): Promise<ManifestItem> {
+    return this.change(async (manifest) => {
+      const { item } = ContentStore.findItem(manifest, itemId);
+      const { width, height } = input;
+      if (width !== item.image.canvasW || height !== item.image.canvasH || input.rgba.length !== width * height * 4) {
+        throw new ContentError(`画像の大きさ（${width}×${height}）が、服のキャンバス（${item.image.canvasW}×${item.image.canvasH}）と違います`);
+      }
+      const encoded = await encodeCutout(input.rgba, width, height, this.writer, input.thumbFrom);
+      if (!encoded) throw new ContentError('画像が全部透明です');
+      if (item.back && input.back !== undefined) {
+        if (input.back && input.back.length !== width * height * 4) throw new ContentError('後ろに描く画像の大きさが違います');
+        const back = input.back ? await encodeLayer(input.back, width, height, this.writer) : null;
+        if (back) {
+          item.back = back;
+          const backThumb = input.backThumbFrom ? await encodeThumb(input.backThumbFrom, width, height, this.writer) : null;
+          if (backThumb) item.backThumb = backThumb;
+        } else {
+          // 後ろの分を全部消した
+          delete item.back;
+          delete item.backThumb;
+        }
+      }
+      item.image = encoded.image;
+      item.thumb = encoded.thumb;
+      return item;
+    });
+  }
+
+  // 服の位置・大きさ・向きを変える（ゲームで最初に着せたときの位置）。服の中心を軸に scale 倍して angle 度まわしてから（時計まわりが正）、
+  // (dx, dy) だけ動かす（キャンバスの px）。後ろ髪・肌・隠す所も一緒に動かす。キャンバスの外に出た分は切れる。サムネイルは変えない
+  async transformItem(itemId: string, t: { scale: number; dx: number; dy: number; angle?: number }): Promise<ManifestItem> {
     const ok = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
-    if (!ok(t.scale, 0.2, 5) || !ok(t.dx, -4096, 4096) || !ok(t.dy, -4096, 4096)) throw new ContentError('位置と大きさの値が正しくありません');
+    if (!ok(t.scale, 0.2, 5) || !ok(t.dx, -4096, 4096) || !ok(t.dy, -4096, 4096) || (t.angle !== undefined && !ok(t.angle, -180, 180))) throw new ContentError('位置と大きさの値が正しくありません');
+    const angle = t.angle ?? 0;
     return this.change(async (manifest) => {
       const { item } = ContentStore.findItem(manifest, itemId);
       // 軸: 服の中心（キャンバスの中心からの位置。キャンバスの大きさが違う絵でも同じ点になる）
@@ -367,11 +400,28 @@ export class ContentStore {
       };
       const move = async (image: ManifestImage, mask: boolean): Promise<ManifestImage | null> => {
         const { canvasW: width, canvasH: height, box } = image;
-        const left = Math.round(t.scale * (box.x - width / 2 - pivot.x) + pivot.x + t.dx + width / 2);
-        const top = Math.round(t.scale * (box.y - height / 2 - pivot.y) + pivot.y + t.dy + height / 2);
-        const w = Math.max(1, Math.round(box.w * t.scale));
-        const h = Math.max(1, Math.round(box.h * t.scale));
-        const { data } = await sharp(path.join(this.dir, image.file)).ensureAlpha().resize(w, h, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
+        let left = Math.round(t.scale * (box.x - width / 2 - pivot.x) + pivot.x + t.dx + width / 2);
+        let top = Math.round(t.scale * (box.y - height / 2 - pivot.y) + pivot.y + t.dy + height / 2);
+        let w = Math.max(1, Math.round(box.w * t.scale));
+        let h = Math.max(1, Math.round(box.h * t.scale));
+        let { data } = await sharp(path.join(this.dir, image.file)).ensureAlpha().resize(w, h, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
+        if (angle !== 0) {
+          // 絵を、その中心のまわりで回す（絵は、回した分だけ大きくなる）。絵の中心は、服の中心（動かしたあと）のまわりで回す
+          const turned = await sharp(data, { raw: { width: w, height: h, channels: 4 } })
+            .rotate(angle, { background: { r: 0, g: 0, b: 0, alpha: 0 } })
+            .raw()
+            .toBuffer({ resolveWithObject: true });
+          const r = (angle * Math.PI) / 180;
+          const px = pivot.x + t.dx + width / 2;
+          const py = pivot.y + t.dy + height / 2;
+          const cx = left + w / 2 - px;
+          const cy = top + h / 2 - py;
+          data = turned.data;
+          w = turned.info.width;
+          h = turned.info.height;
+          left = Math.round(px + Math.cos(r) * cx - Math.sin(r) * cy - w / 2);
+          top = Math.round(py + Math.sin(r) * cx + Math.cos(r) * cy - h / 2);
+        }
         const out = new Uint8ClampedArray(width * height * 4);
         const x0 = Math.max(0, left);
         const x1 = Math.min(width, left + w);

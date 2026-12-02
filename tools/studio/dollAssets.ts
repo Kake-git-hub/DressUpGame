@@ -27,7 +27,7 @@ type Image = { rgba: Uint8ClampedArray; width: number; height: number };
 export type HairLayers = Image & { back?: Uint8ClampedArray; thumbFrom?: Uint8ClampedArray; backThumbFrom?: Uint8ClampedArray };
 
 // くつのサムネイル用: 靴の絵の下に、靴の中の肌を重ねた絵
-function withUnder(rgba: Uint8ClampedArray, under: Uint8ClampedArray): Uint8ClampedArray {
+export function withUnder(rgba: Uint8ClampedArray, under: Uint8ClampedArray): Uint8ClampedArray {
   const out = new Uint8ClampedArray(under);
   for (let i = 0; i < out.length; i += 4) {
     const a = rgba[i + 3] / 255;

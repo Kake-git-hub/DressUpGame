@@ -12,7 +12,9 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type { Box } from '../../src/pipeline/alpha.ts';
 import type { Rgb } from '../../src/pipeline/keyColors.ts';
-import type { Manifest, ManifestDoll, ManifestItem } from '../../src/content/manifest.ts';
+import type { Manifest, ManifestDoll, ManifestImage, ManifestItem } from '../../src/content/manifest.ts';
+import { hairThumbs } from '../../src/pipeline/hairLayers.ts';
+import { isBackHairCategory } from '../../src/pipeline/hairSplit.ts';
 import { ContentError, ContentStore } from '../content/manifestEdit.ts';
 import { merge3, mergeManifest } from '../content/merge3.ts';
 import type { Json } from '../content/merge3.ts';
@@ -23,10 +25,12 @@ import { BudgetError } from './budget.ts';
 import type { Budget } from './budget.ts';
 import { MAX_ATTEMPTS, generateBackground, generateCandidate, planBackgrounds, planItems, planSet } from './generate.ts';
 import type { BackgroundCandidate, Candidate, PlannedItem, TemplateData } from './generate.ts';
-import { DollAssets } from './dollAssets.ts';
+import { DollAssets, withUnder } from './dollAssets.ts';
+import { PaintError, PaintSessions, defaultOpener } from './paint.ts';
+import type { PaintFormat, PaintOpener } from './paint.ts';
 import { dollTemplateFromImage, processGenerated } from './processGenerated.ts';
 import type { DollTemplate } from './processGenerated.ts';
-import { alphaToPng, renderSilhouette, rgbaToPng } from './silhouette.ts';
+import { alphaToPng, pngToRgba, renderSilhouette, rgbaToPng } from './silhouette.ts';
 import { findStyle } from '../../src/studio/stylePresets.ts';
 
 const run = promisify(execFile);
@@ -54,6 +58,8 @@ export interface StudioOptions {
   maxAttempts?: number; // 1 品目あたりの生成回数（作り直しを含む）。既定は MAX_ATTEMPTS
   // アプリのサーバー（関数 studioAdmin）へのつなぎ。無ければ、「利用者の服」は使えない
   cloud?: { url: string; key: string; fetch?: typeof fetch };
+  // ペイントソフトでの手直し: ファイルを書き出すフォルダと、ソフトの開き方。無ければ .studio/paint と、PC の Krita（paint.ts の defaultOpener）
+  paint?: { dir?: string; open?: PaintOpener };
 }
 
 // アプリのサーバーを待つ上限
@@ -112,10 +118,13 @@ export class StudioApi {
   private readonly assets: DollAssets;
   private readonly jobs = new Map<string, Job>();
   private syncing: Promise<SyncResult> | null = null; // 走っている取り込み
+  private readonly paint: PaintSessions;
+  private readonly paintItems = new Map<string, string>(); // 手直しの ID → 保存済みの服の ID
 
   constructor(options: StudioOptions) {
     this.options = options;
     this.store = new ContentStore(options.contentDir);
+    this.paint = new PaintSessions(options.paint?.dir ?? path.resolve('.studio/paint'), options.paint?.open ?? defaultOpener());
     this.assets = new DollAssets({
       readFile: (file) => fs.readFile(path.join(this.store.dir, file)).catch(() => null),
       readTemplates: () => this.store.readStudioData<Record<string, TemplateData>>('templates', {}),
@@ -140,7 +149,7 @@ export class StudioApi {
       if (req.path.startsWith('/content/')) return await this.serveContent(req.path.slice('/content/'.length));
       return await this.route(req);
     } catch (error) {
-      if (error instanceof HttpError || error instanceof ContentError || error instanceof AiError || error instanceof BudgetError) {
+      if (error instanceof HttpError || error instanceof ContentError || error instanceof PaintError || error instanceof AiError || error instanceof BudgetError) {
         return json({ error: error.message }, error.status);
       }
       if (error instanceof Error && /^manifest: /.test(error.message)) return json({ error: `入力が正しくありません（${error.message}）` }, 400);
@@ -503,8 +512,8 @@ export class StudioApi {
       }
       case 'POST /api/items/transform': {
         // 服の位置と大きさ（ゲームで最初に着せたときの位置）
-        const b = this.body<{ id: string; scale: number; dx: number; dy: number }>(req);
-        return json(await this.store.transformItem(b.id, { scale: b.scale, dx: b.dx, dy: b.dy }));
+        const b = this.body<{ id: string; scale: number; dx: number; dy: number; angle?: number }>(req);
+        return json(await this.store.transformItem(b.id, { scale: b.scale, dx: b.dx, dy: b.dy, ...(b.angle !== undefined ? { angle: b.angle } : {}) }));
       }
       case 'PATCH /api/dolls': {
         // ドールの改名と、ゲームに出すかどうか
@@ -718,6 +727,76 @@ export class StudioApi {
         return png(data);
       }
 
+      // ---- ペイントソフト（Krita など）での手直し ----
+      case 'POST /api/paint/open': {
+        // 候補カードの絵を書き出して、ソフトで開く
+        const b = this.body<{ name?: string; format?: PaintFormat; item?: string; doll?: string; source?: string; dollOnTop?: boolean }>(req);
+        if (typeof b.item !== 'string' || typeof b.doll !== 'string') throw new HttpError(400, 'item と doll を指定してください');
+        return json(
+          await this.paint.open({
+            name: typeof b.name === 'string' ? b.name : '',
+            format: b.format as PaintFormat,
+            item: Buffer.from(b.item, 'base64'),
+            doll: Buffer.from(b.doll, 'base64'),
+            source: typeof b.source === 'string' && b.source ? Buffer.from(b.source, 'base64') : null,
+            dollOnTop: b.dollOnTop === true,
+          }),
+        );
+      }
+      case 'POST /api/paint/open-item': {
+        // 保存済みの服を書き出して、ソフトで開く
+        const b = this.body<{ id?: string; format?: PaintFormat }>(req);
+        if (typeof b.id !== 'string') throw new HttpError(400, 'id を指定してください');
+        const { doll, item } = this.findItem(await this.store.read(), b.id);
+        const { canvasW: width, canvasH: height } = item.image;
+        if (item.back && (item.back.canvasW !== width || item.back.canvasH !== height)) throw new HttpError(422, 'この髪は、前と後ろの絵の大きさが違うので、開けません');
+        const label = doll.categories.find((c) => c.id === item.category)?.label ?? item.category;
+        const opened = await this.paint.open({
+          name: item.name,
+          format: b.format as PaintFormat,
+          item: await rgbaToPng(await this.onCanvas(item.image), width, height),
+          doll: await rgbaToPng(await this.dollOn(doll, width, height), width, height),
+          back: item.back ? await rgbaToPng(await this.onCanvas(item.back), width, height) : null,
+          dollOnTop: !item.back && isBackHairCategory(label),
+        });
+        this.paintItems.set(opened.id, item.id);
+        return json(opened);
+      }
+      case 'POST /api/paint/reopen': {
+        const b = this.body<{ id?: string }>(req);
+        if (typeof b.id !== 'string') throw new HttpError(400, 'id を指定してください');
+        return json(await this.paint.reopen(b.id));
+      }
+      case 'GET /api/paint':
+        return json({ version: await this.paint.version(this.param(req, 'id')) });
+      case 'GET /api/paint/image':
+        return png(await this.paint.image(this.param(req, 'id')));
+      case 'POST /api/paint/apply-item': {
+        // ソフトで上書き保存された絵を、保存済みの服に入れる
+        const b = this.body<{ id?: string }>(req);
+        const itemId = typeof b.id === 'string' ? this.paintItems.get(b.id) : undefined;
+        if (!b.id || !itemId) throw new HttpError(404, 'この手直しは見つかりません（スタジオを起動し直すと消えます）。もう一度「ペイントソフトで直す」を押してください');
+        const { doll, item } = this.findItem(await this.store.read(), itemId);
+        const front = await pngToRgba(await this.paint.image(b.id));
+        const { width, height } = front;
+        let back: Uint8ClampedArray | undefined;
+        let thumbFrom: Uint8ClampedArray | undefined;
+        let backThumbFrom: Uint8ClampedArray | undefined;
+        if (item.back) {
+          back = (await pngToRgba(await this.paint.image(b.id, 'back'))).rgba;
+          // 髪のサムネイルは、保存のときと同じ作り（後ろ髪 → 体の形 → 前髪）
+          const dollRgba = await this.dollOn(doll, width, height);
+          const alpha = new Uint8Array(width * height);
+          for (let p = 0; p < alpha.length; p++) alpha[p] = dollRgba[p * 4 + 3];
+          const thumbs = hairThumbs(front.rgba, back, alpha, width, height);
+          thumbFrom = thumbs.hair;
+          backThumbFrom = thumbs.back;
+        } else if (item.under && item.under.canvasW === width && item.under.canvasH === height) {
+          thumbFrom = withUnder(front.rgba, await this.onCanvas(item.under));
+        }
+        return json(await this.store.repaintItem(itemId, { rgba: front.rgba, width, height, ...(back ? { back } : {}), thumbFrom, backThumbFrom }));
+      }
+
       case 'POST /api/publish': {
         const b = this.body<{ message?: string }>(req);
         const status = await this.gitStatus();
@@ -749,6 +828,33 @@ export class StudioApi {
       default:
         throw new HttpError(404, `${key} はありません`);
     }
+  }
+
+  // 保存済みの絵（切り抜いて持っている）を、その絵のキャンバスの大きさの RGBA にする
+  private async onCanvas(image: ManifestImage): Promise<Uint8ClampedArray> {
+    return (await dollTemplateFromImage(await fs.readFile(path.join(this.store.dir, image.file)), image)).rgba;
+  }
+
+  // ドールを、width × height のキャンバス（ドールのキャンバスと中心が同じ）に置いた RGBA
+  private async dollOn(doll: ManifestDoll, width: number, height: number): Promise<Uint8ClampedArray> {
+    const template = await this.dollTemplate(doll);
+    const padX = (width - template.canvasW) / 2;
+    const padY = (height - template.canvasH) / 2;
+    if (padX === 0 && padY === 0) return template.rgba;
+    if (padX < 0 || padY < 0 || !Number.isInteger(padX) || !Number.isInteger(padY)) throw new HttpError(422, 'この服のキャンバスの大きさが、ドールと合いません');
+    const out = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < template.canvasH; y++) {
+      out.set(template.rgba.subarray(y * template.canvasW * 4, (y + 1) * template.canvasW * 4), ((y + padY) * width + padX) * 4);
+    }
+    return out;
+  }
+
+  private findItem(manifest: Manifest, id: string): { doll: ManifestDoll; item: ManifestItem } {
+    for (const doll of manifest.dolls) {
+      const item = doll.items.find((i) => i.id === id);
+      if (item) return { doll, item };
+    }
+    throw new HttpError(404, `アイテム「${id}」がありません`);
   }
 
   private get maxAttempts(): number {

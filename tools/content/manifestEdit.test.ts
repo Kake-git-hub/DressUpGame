@@ -151,6 +151,19 @@ describe('ContentStore', () => {
     expect([meta.width, meta.height]).toEqual([400, 200]);
     expect((await store.read()).dolls[0].items[0].image.box).toEqual(scaled.image.box);
   });
+  it('服を回す: 服の中心を軸に回る（時計まわりが正）。後ろ髪も、同じ軸のまわりで回る', async () => {
+    const added = await store.addItem(dollId, item('ふく', { back: canvas([300, 200, 400, 600]) }));
+    // 服は (400, 300) から 200×100 = 中心 (500, 350)。後ろ髪の中心は (500, 500) = 軸の 150 下
+    const turned = await store.transformItem(added.id, { scale: 1, dx: 0, dy: 0, angle: 90 });
+    expect(turned.image.box).toEqual({ x: 450, y: 250, w: 100, h: 200 });
+    // 軸の 150 下にあった中心は、90 度まわって、軸の 150 左へ
+    expect(turned.back!.box).toEqual({ x: 50, y: 150, w: 600, h: 400 });
+    // 逆に回すと、元の位置にもどる
+    const back = await store.transformItem(added.id, { scale: 1, dx: 0, dy: 0, angle: -90 });
+    expect(back.image.box).toEqual({ x: 400, y: 300, w: 200, h: 100 });
+    expect(back.back!.box).toEqual({ x: 300, y: 200, w: 400, h: 600 });
+    await expect(store.transformItem(added.id, { scale: 1, dx: 0, dy: 0, angle: 999 })).rejects.toThrow();
+  });
   it('服の位置の変更: キャンバスの外に出た分は切れる。全部出たり、倍率がおかしかったりすれば Error で、何も変わらない', async () => {
     const added = await store.addItem(dollId, item('ふく'));
     const cut = await store.transformItem(added.id, { scale: 1, dx: 500, dy: 0 });
