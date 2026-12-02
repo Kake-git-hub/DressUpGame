@@ -332,7 +332,17 @@ const WARNING_FIX: Record<WarningCode, string> = {
   repainted: 'Parts of the picture that should not change were repainted. Leave everything except the item itself exactly as it is in the given image.',
 };
 
-function itemPrompt(item: PlannedItem, categoryLabel: string, style: string, silhouette: Rgb, background: Rgb, feedback: string | null, upper: boolean): string {
+// 正面から、まっすぐに描かせる決まり。
+// シルエットは動かさないのに、品目だけを「ななめ前から見た絵」（かぶとの面や、パーカーのポケットが体の中心からずれる）に描くことがある。
+// 位置合わせでは直せない（シルエットは合っている）ので、描く前に頼み、見た目の検品でも見る
+export const FRONT_VIEW_RULES = [
+  '- Draw the item in a strict, flat front view, exactly like the mannequin, which faces the viewer straight on: no three-quarter view, no side view, no perspective, and do not turn, tilt or rotate the item.',
+  "- The item's own centre line (for example a zipper, button row, collar opening, brooch, belt buckle, front pocket, a helmet's visor or crest, the point of a crown or hat) lies on the vertical centre line of the mannequin's head and body, and its left and right sides are equally wide, like a mirror image, unless the description asks for an asymmetric design.",
+];
+const FRONT_VIEW_CHECK =
+  '- it is not drawn straight from the front like the doll: it is turned to one side (three-quarter view), tilted or rotated, so that its centre line (zipper, buttons, collar opening, brooch, front pocket, visor, crest) is clearly off the centre line of the doll\'s head and body, or one side is clearly wider than the other although the description does not ask for an asymmetric design;';
+
+export function itemPrompt(item: PlannedItem, categoryLabel: string, style: string, silhouette: Rgb, background: Rgb, feedback: string | null, upper: boolean): string {
   return [
     upper
       ? `The image is a mannequin template: the upper half (head to hips) of a doll as a flat ${colorName(silhouette)} silhouette on a flat ${colorName(background)} background. The body continues below the bottom edge of the image.`
@@ -347,6 +357,7 @@ function itemPrompt(item: PlannedItem, categoryLabel: string, style: string, sil
     `- The item itself must not contain ${colorName(silhouette)} or ${colorName(background)} or colours close to them.`,
     '- Do not draw an outline, border or shadow around the mannequin itself, and do not draw body details on it (no chin or jaw line, no neck line, no collarbone, no fingers).',
     '- Draw only this one item, worn naturally on the mannequin, fully visible and not cut off by the image edge.',
+    ...FRONT_VIEW_RULES,
     upper ? '- The whole item must end above the bottom edge of the image, with a clear margin.' : '',
     ...categoryRules(categoryLabel),
     '- Square image, same framing as the template.',
@@ -673,6 +684,7 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
             'Look at the picture carefully and set ok to false if any of these is true:',
             '- the item does not match the description;',
             '- it is misplaced: shifted sideways or up/down from the body part it belongs to, so that it does not sit naturally on the doll (for hair and hats: not centred on the head, or the bald head sticks out on one side);',
+            ...(frame === 'feet' || frame === 'hands' || isFaceCategory(label) || kind === 'hair' ? [] : [FRONT_VIEW_CHECK]),
             '- its size is unnatural for this doll: clearly too large or too small for the body part that wears it (for example a tiara or hat much wider than the head);',
             '- parts of it are missing, cut off in a straight line, or have holes that look like cut-out errors;',
             '- leftover patches of flat key colour or background, stray specks or a rectangular block remain;',

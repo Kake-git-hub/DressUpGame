@@ -21,13 +21,16 @@ export interface StageLayer {
   box: Box;
   behind?: boolean; // ドールの後ろに描く（うしろがみ）
   hue?: number; // 色（色スライダーの角度）。0・無ければ、もとの色
+  keepSkin?: boolean; // 顔（かお）の絵: 色を変えても、肌の色は変えない
+  dollId?: string; // 顔の絵の、ドールの ID（ドールの肌の色を手がかりにする）
 }
 
 // Blob の絵（端末の控え）を表示する
-export function BlobImage({ blob, alt, hue = 0 }: { blob: Blob | undefined; alt: string; hue?: number }) {
+// keepSkin: 顔（かお）の絵。色を変えても、肌の色は変えない
+export function BlobImage({ blob, alt, hue = 0, keepSkin, dollId }: { blob: Blob | undefined; alt: string; hue?: number; keepSkin?: boolean; dollId?: string }) {
   const url = useBlobUrl(blob);
   if (!url) return null;
-  return hue !== 0 ? <HueCanvas src={url} hue={hue} style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <img src={url} alt={alt} draggable={false} />;
+  return hue !== 0 ? <HueCanvas src={url} hue={hue} keepSkin={keepSkin} dollId={dollId} style={{ width: '100%', height: '100%', objectFit: 'contain' }} /> : <img src={url} alt={alt} draggable={false} />;
 }
 
 // Blob を、表示できる URL（data:）にする
@@ -66,7 +69,7 @@ export function Stage({ doll, layers = [], size, testId, fit }: StageProps) {
     return { position: 'absolute', left: (layer.box.x - padX) * k, top: (layer.box.y - padY) * k, width: layer.box.w * k, height: layer.box.h * k };
   };
   const draw = (layer: StageLayer) =>
-    layer.hue ? <HueCanvas key={layer.key} src={layer.url} hue={layer.hue} style={place(layer)} /> : <img key={layer.key} src={layer.url} alt="" draggable={false} data-preview="" style={place(layer)} />;
+    layer.hue ? <HueCanvas key={layer.key} src={layer.url} hue={layer.hue} keepSkin={layer.keepSkin} dollId={layer.dollId} style={place(layer)} /> : <img key={layer.key} src={layer.url} alt="" draggable={false} data-preview="" style={place(layer)} />;
   // はじめの位置: 服の絵を、まとめて動かす・大きくする・回す（ドールは動かさない）
   const pivotLayer = layers.find((layer) => !layer.behind) ?? layers[0];
   const moved = (children: React.ReactNode[]) => {

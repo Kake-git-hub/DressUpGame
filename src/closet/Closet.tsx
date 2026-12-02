@@ -13,6 +13,7 @@ import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
 import type { ManifestCategory } from '../content/manifest';
 import type { ClothingItemData, DollData } from '../types';
+import { isFaceLabel } from '../pipeline/recolor';
 import { ClosetItem } from './ClosetItem';
 import { mergeInfo } from './mergeInfo';
 import { FitEditor } from '../components/FitEditor';
@@ -166,7 +167,7 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
                 {group.items.map((item) => (
                   <button key={item.id} type="button" className="closet-item" onClick={() => show(item)} data-testid="closet-item" data-new={state.newItemIds.includes(item.id) ? 'true' : undefined} data-hue={item.hue}>
                     <span className="closet-thumb">
-                      <BlobImage blob={item.files[item.item.thumb]} alt="" hue={item.hue} />
+                      <BlobImage blob={item.files[item.item.thumb]} alt="" hue={item.hue} keepSkin={isFaceLabel(group.label)} dollId={item.dollId} />
                     </span>
                     {state.newItemIds.includes(item.id) && (
                       <span className="closet-new" data-testid="closet-new">
@@ -194,6 +195,7 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           item={open}
           doll={dolls.find((doll) => doll.id === open.dollId) ?? null}
           group={openGroup}
+          face={isFaceLabel(categoriesByDoll[open.dollId]?.find((category) => category.id === open.item.category)?.label)}
           online={online}
           backend={session.backend}
           library={library}

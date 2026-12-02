@@ -17,8 +17,9 @@ function readDataUrl(blob: Blob): Promise<string> {
 /**
  * 自分の服を、重ねる絵の並びにする（うしろがみ → くつの中の肌 → 服）。hues: 服の ID → 色（無ければ、その服の既定の色）。
  * items の順に重ねる（あとの服ほど手前）。絵が欠けている服は、飛ばす。
+ * keepSkin: 顔（かお）の服か。顔は、色を変えても、肌の色を変えない
  */
-export function useItemLayers(items: MyItem[], hues: Record<string, number> = {}): StageLayer[] {
+export function useItemLayers(items: MyItem[], hues: Record<string, number> = {}, keepSkin = false): StageLayer[] {
   const [urls, setUrls] = useState<Record<string, string>>({});
   // 絵そのものが替わったときだけ、読み直す
   const wanted = useMemo(() => items.flatMap((item) => [item.item.image, item.item.back, item.item.under].flatMap((image) => (image && item.files[image.file] instanceof Blob ? [{ key: `${item.id}\n${image.file}`, blob: item.files[image.file] }] : []))), [items]);
@@ -43,8 +44,8 @@ export function useItemLayers(items: MyItem[], hues: Record<string, number> = {}
       };
       add(item.item.back, 'back', { behind: true, hue });
       add(item.item.under, 'under', {}); // くつの中の肌は、色を変えない
-      add(item.item.image, 'image', { hue });
+      add(item.item.image, 'image', { hue, keepSkin, dollId: item.dollId });
     }
     return layers;
-  }, [items, hues, urls]);
+  }, [items, hues, urls, keepSkin]);
 }

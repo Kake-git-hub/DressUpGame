@@ -15,6 +15,9 @@ import { DEFAULT_DOLL_TRANSFORM } from '../types';
 import type { ItemAdjustment } from '../hooks/useDressUp';
 import { activeHides, hidesFor } from '../engine/hides';
 import { RAINBOW_TRACK, hueTrack, trackCss } from '../pipeline/hueTrack';
+import { isFaceLabel, skinTone } from '../pipeline/recolor';
+import type { Rgb } from '../pipeline/recolor';
+import { dollSkin } from '../engine/dollSkin';
 import { drawOrder, isBehindDoll, reorderShown, sortByLayer } from '../engine/layers';
 import type { LayerChange, Sheet } from '../engine/layers';
 import { adjustBaseId, isPairedBack, partnerOf } from '../engine/pairs';
@@ -307,7 +310,19 @@ export function ItemAdjustPanel({
   // 黒っぽい絵かどうかは、服の表示と同じ判定。画素を読めるまで・読めないときは、決まった虹色
   const [itemPixels, setItemPixels] = useState<Uint8ClampedArray | null>(null);
   const trackDark = pairDark ?? (item ? darkById[item.id] : undefined) ?? false;
-  const trackStops = useMemo(() => (itemPixels ? hueTrack(itemPixels, trackDark) : null), [itemPixels, trackDark]);
+  // 顔（かお）は、肌の色が変わらないので、帯には、肌でない所（目・くち・仮面）の色を出す
+  const trackFace = isFaceLabel(item?.type);
+  const [trackHint, setTrackHint] = useState<{ dollId: string | undefined; skin: Rgb | null } | null>(null);
+  const trackDollId = trackFace ? item?.dollId : undefined;
+  useEffect(() => {
+    let alive = true;
+    void dollSkin(trackDollId).then((skin) => alive && setTrackHint({ dollId: trackDollId, skin }));
+    return () => {
+      alive = false;
+    };
+  }, [trackDollId]);
+  const trackSkinHint = trackHint && trackHint.dollId === trackDollId ? trackHint.skin : null;
+  const trackStops = useMemo(() => (itemPixels ? hueTrack(itemPixels, trackDark, trackFace ? skinTone(itemPixels, trackSkinHint) : null) : null), [itemPixels, trackDark, trackFace, trackSkinHint]);
   // つまみの半分（縦は 44px の半分、横は 32px の半分）だけ、色を内側に置く
   const hueTrackStyle = { background: orientation === 'portrait' ? trackCss(trackStops ?? RAINBOW_TRACK, 'right', 22) : trackCss(trackStops ?? RAINBOW_TRACK, 'top', 16) };
 

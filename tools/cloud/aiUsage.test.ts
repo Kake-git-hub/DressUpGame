@@ -73,7 +73,7 @@ describe('summarizeAi', () => {
       { day: '2026-12-01', counts: { 'clothes:pieces': 2, 'clothes:plan:calls': 4, 'clothes:plan:input': 1000, 'group:draw:calls': 1, 'group:draw:image': 1120, 'group:draw:output': 1120, junk: 5 } },
     ]);
     expect(s.from).toBe('2026-12-01');
-    expect(s.pieces).toEqual({ clothes: 2, set: 0, face: 0, background: 0, pose: 0, group: 1 });
+    expect(s.pieces).toEqual({ clothes: 2, set: 0, face: 0, background: 0, pose: 0, group: 1, hunt: 0 });
     expect(s.rows.map((r) => `${r.kind}:${r.step}`)).toEqual(['clothes:plan', 'group:draw']);
     expect(s.rows[1]).toMatchObject({ calls: 3, failed: 1, input: 4000, output: 2240, image: 2240, thought: 0 });
     expect(s.usd).toBeCloseTo(s.rows[0].usd + s.rows[1].usd, 9);

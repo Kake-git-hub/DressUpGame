@@ -13,7 +13,7 @@ import type { ItemFit } from '../../src/engine/fit.ts';
 import { findStyle } from '../../src/studio/stylePresets.ts';
 import { MemoryWriter } from '../content/encode.ts';
 import { encodeItemImages } from '../content/manifestEdit.ts';
-import type { AiClients, TextAi } from '../studio/ai.ts';
+import type { AiClients, ImageAi, TextAi } from '../studio/ai.ts';
 import type { DollAssets } from '../studio/dollAssets.ts';
 import { generateBackground, generateCandidate, planBackgrounds, planItems, planSet } from '../studio/generate.ts';
 import { axesFor, dollLines, drawHints, levelOf, measureTheme, MEASURE_TIMEOUT_MS, widthKind, widthLines } from '../studio/themeWidth.ts';
@@ -24,6 +24,10 @@ import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
 import { ALBUM_FULL, ALBUM_MAX, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
 import type { PoseId } from '../../src/cloud/wire.ts';
+import { HUNT_CATEGORY, HUNT_FILE, HUNT_MAX, HUNT_THUMB } from '../../src/cloud/wire.ts';
+import type { HuntTarget } from '../../src/cloud/wire.ts';
+import { cleanTheme, generateHunt, HUNT_NAME } from './hunt.ts';
+import { drawHuntLots, pickHuntTheme } from './huntLots.ts';
 import { AiTally, kindOf } from './aiUsage.ts';
 import { customGroupPose, customGroupTheme, generateGroup, groupOmakaseLine, GROUP_POSE_PROMPTS, GROUP_THEME_PROMPTS, pickGroupVariant, recentGroupVariants } from './group.ts';
 import type { GroupStyle } from './group.ts';
@@ -67,11 +71,20 @@ export interface UserView {
   admin: boolean;
 }
 // background = そのドール用の背景を 1 枚（チケット 1 枚）／ pose = いまの姿を、ポーズの絵に 1 枚（チケット 1 枚）／ group = 自分のポーズの絵 2〜4 枚から、集合写真を 1 枚（チケット 1 枚）
-export type Target = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId } | { kind: 'group'; itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string };
+export type Target = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId } | { kind: 'hunt' } | { kind: 'group'; itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string };
 // 自分の背景か（服と同じ置き場に、背景のカテゴリで入っている）
 export const isBackground = (item: Pick<ItemDoc, 'item'>): boolean => item.item.category === BACKGROUND_CATEGORY;
 // ポーズの絵か
 export const isPose = (item: Pick<ItemDoc, 'item'>): boolean => item.item.category === POSE_CATEGORY;
+// さがしものの絵か（さがしものゲームの品目。きせかえのアプリには見せない）
+export const isHunt = (item: Pick<ItemDoc, 'item'>): boolean => item.item.category === HUNT_CATEGORY;
+// さがしものの絵の仕事か
+export const isHuntJob = (job: Pick<JobDoc, 'hunt'>): boolean => !!job.hunt;
+// さがしものの絵の大きさ（長い辺）と、サムネイル。くじで、直前のこの枚数の絵柄を避ける
+const HUNT_SIZE = 1600;
+const HUNT_THUMB_SIZE = 256;
+const HUNT_RECENT_STYLES = 3;
+const HUNT_FULL = `さがしものの えが いっぱいです（${HUNT_MAX} まい）。いらない えを けしてから、もういちど ためしてください`;
 // 背景の絵の大きさ（長い辺）と、サムネイル
 const BACKGROUND_SIZE = 1024;
 const BACKGROUND_THUMB = 192;
@@ -206,6 +219,7 @@ export async function startJob(
   input: { dollId: string; theme: string; styleId: string; target: Target; photo?: Buffer | null; picture?: Buffer | null; poseText?: string },
 ): Promise<{ jobId: string; cost: number }> {
   const user = await signIn(deps, uid);
+  if (input.target?.kind === 'hunt') return startHuntJob(deps, uid, user, input);
   if (input.target?.kind === 'group') return startGroupJob(deps, uid, user, input as typeof input & { target: Extract<Target, { kind: 'group' }> });
   if (input.target?.kind === 'pose') return startPoseJob(deps, uid, user, input as typeof input & { target: { kind: 'pose'; poseId: PoseId } });
   // ポーズの絵は、ポーズの頼みでしか使わない
@@ -357,6 +371,47 @@ async function startPoseJob(
     candidates: [{ index: 0, name: POSE_NAMES[poseId], categoryId: POSE_CATEGORY, description: '', colors: [], status: 'waiting', notes: [] }],
   };
   await chargeAndQueue(deps, uid, user.admin, job, need, photoFile);
+  return { jobId, cost: need };
+}
+
+// さがしものの絵を始める: 上限とチケットを確かめ、くじを引き、チケットを 1 枚引いて、順番待ちの仕事を作る（AI は、まだ呼ばない）。ドールは使わない
+async function startHuntJob(deps: CoreDeps, uid: string, user: UserView, input: { theme: string; photo?: Buffer | null; picture?: Buffer | null; poseText?: string }): Promise<{ jobId: string; cost: number }> {
+  if (input.photo || input.picture || input.poseText !== undefined) throw new CloudError('refused', '呼び出しの形が正しくありません');
+  if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
+  const jobs = await deps.store.listJobs(uid).catch(() => [] as JobDoc[]);
+  const made = (await deps.store.listItems(uid)).filter(isHunt).length;
+  const coming = jobs.filter((job) => !job.done && isHuntJob(job)).reduce((n, job) => n + job.candidates.filter(undecided).length, 0);
+  if (made + coming >= HUNT_MAX) throw new CloudError('refused', HUNT_FULL);
+  const need = 1;
+  if (!user.admin && user.tickets < need) throw new CloudError('no-tickets', `チケットが足りません（のこり ${user.tickets} 枚、必要 ${need} 枚）`);
+  const random = deps.random ?? Math.random;
+  // 空なら、おまかせ
+  const theme = cleanTheme(input.theme) || pickHuntTheme(random);
+  // 絵柄は、この人の直前の絵と重ならないように（新しい順）
+  const recent = jobs
+    .filter(isHuntJob)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, HUNT_RECENT_STYLES)
+    .map((job) => job.hunt!.lots.style);
+  const lots = drawHuntLots(random, recent);
+  const jobId = deps.newId();
+  const now = deps.now();
+  const job: JobDoc = {
+    id: jobId,
+    dollId: '',
+    theme,
+    styleId: '',
+    done: false,
+    tickets: need,
+    createdAt: now,
+    heartbeat: now,
+    v: 2,
+    queuedAt: now,
+    ...(user.admin ? { free: true } : {}),
+    hunt: { theme, lots },
+    candidates: [{ index: 0, name: HUNT_NAME, categoryId: HUNT_CATEGORY, description: '', colors: [], status: 'waiting', notes: [] }],
+  };
+  await chargeAndQueue(deps, uid, user.admin, job, need, null);
   return { jobId, cost: need };
 }
 
@@ -524,6 +579,23 @@ async function saveItem(
   }
   const now = deps.now();
   const doc: ItemDoc = { id: itemId, dollId: doll.id, item, paths, ...(job.set ? { set: job.set as SetRef } : {}), createdAt: now, hue: 0, order: now, updatedAt: now, ...(notes.length > 0 ? { notes } : {}) };
+  await deps.store.putItem(uid, doc);
+  return doc;
+}
+
+// できたさがしものの絵を、品目として保存する（置き場は、服と同じ。カテゴリが、さがしものの印。ドールは無い）。
+// 絵は、長い辺 1600 までの WebP と、小さいサムネイル。お題（hunt.targets）は、品目に書く
+async function saveHunt(deps: CoreDeps, uid: string, itemId: string, source: { name: string; png: Buffer; targets: HuntTarget[] }): Promise<ItemDoc> {
+  const base = sharp(source.png).flatten({ background: '#ffffff' });
+  const main = await base.clone().resize({ width: HUNT_SIZE, height: HUNT_SIZE, fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer({ resolveWithObject: true });
+  const thumb = await base.clone().resize({ width: HUNT_THUMB_SIZE, height: HUNT_THUMB_SIZE, fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+  const { width, height } = main.info;
+  const item: ManifestItem = { id: itemId, name: plainName(source.name, HUNT_NAME), category: HUNT_CATEGORY, image: { file: HUNT_FILE, canvasW: width, canvasH: height, box: { x: 0, y: 0, w: width, h: height } }, thumb: HUNT_THUMB };
+  const paths: Record<string, string> = { [HUNT_FILE]: `${itemPrefix(uid, itemId)}hunt.webp`, [HUNT_THUMB]: `${itemPrefix(uid, itemId)}hunt-thumb.webp` };
+  await deps.files.put(paths[HUNT_FILE], main.data, 'image/webp');
+  await deps.files.put(paths[HUNT_THUMB], thumb, 'image/webp');
+  const now = deps.now();
+  const doc: ItemDoc = { id: itemId, dollId: '', item, paths, createdAt: now, hue: 0, order: now, updatedAt: now, hunt: { targets: source.targets } };
   await deps.store.putItem(uid, doc);
   return doc;
 }
@@ -788,12 +860,19 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
         // 前の回が、服を保存したまま止まっていたら（落ちた・結果を書けなかった）、その服を片付ける
         await reap(c.index, (c.tries ?? 1) - 1);
         try {
-          if (!doll) throw new CloudError('refused', 'このドールは、いまは使えません');
+          if (!doll && !first.hunt) throw new CloudError('refused', 'このドールは、いまは使えません');
           if (!text || !image) throw new CloudError('unknown', 'サーバーの準備ができていません');
           tally.piece(kindOf(first));
           // できた絵と、その保存のしかた（背景と服で違う。あとの段取り = 追い越しの確かめ・結果を書く・払い戻しは、同じ）
           let made: { notes: string[]; save: (itemId: string) => Promise<unknown> };
-          if (c.categoryId === POSE_CATEGORY && first.group) {
+          if (first.hunt) {
+            // 絵は、PNG にそろえてから、文の AI に見せる（AI が JPEG を返しても、同じ道を通る）
+            const png: ImageAi = { generate: async (input) => sharp(await image.generate(input)).png().toBuffer() };
+            const hunt = await generateHunt({ text, image: png, budget: { spend } }, first.hunt);
+            made = { notes: [], save: (itemId) => saveHunt(deps, uid, itemId, hunt) };
+          } else if (!doll) {
+            throw new CloudError('refused', 'このドールは、いまは使えません');
+          } else if (c.categoryId === POSE_CATEGORY && first.group) {
             const png = await generateGroup({ text, image, budget: { spend } }, { pictures: await groupPictures(deps, uid, first.group.itemIds), style: groupStyleLines(first.group) });
             made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png, group: true }) };
           } else if (c.categoryId === POSE_CATEGORY) {
@@ -1210,6 +1289,8 @@ async function offerable(deps: CoreDeps, uid: string, itemId: string): Promise<I
   if (!item) throw refuseTrade('unknown');
   // ポーズの絵は、そのドール・そのときの服の姿。交換には出せない
   if (isPose(item)) throw refuseTrade('not-movable');
+  // さがしものの絵は、きせかえの服ではない。交換には出せない
+  if (isHunt(item)) throw refuseTrade('not-movable');
   if (!(await movable(deps, uid, item))) throw refuseTrade('not-movable');
   return item;
 }

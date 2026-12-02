@@ -12,6 +12,7 @@ import { readStudioMode } from '../appStudio/unlock';
 import type { ManifestCategory } from '../content/manifest';
 import { closetDolls, closetGroups } from '../closet/closetView';
 import { diag } from '../services/diag';
+import { isFaceLabel } from '../pipeline/recolor';
 import type { DollData } from '../types';
 import { QrScan } from './QrScan';
 import { QrShow } from './QrShow';
@@ -44,6 +45,8 @@ function errorText(error: unknown): string {
 
 export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLibraryChanged }: TradeProps) {
   const backend = session.backend;
+  // 顔（かお）の服か。顔は、色を変えても、肌の色を変えない
+  const faceOf = (item: TradeItem | undefined) => !!item && isFaceLabel(categoriesByDoll[item.dollId]?.find((category) => category.id === item.categoryId)?.label);
   const [supported, setSupported] = useState<boolean | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -369,7 +372,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
             <p className="trade-big" data-testid="trade-partner-choosing">
               あいてが ふくを えらんでいるよ
             </p>
-            <Card item={trade?.mine} />
+            <Card item={trade?.mine} face={faceOf(trade?.mine)} />
             {cancelButton}
           </>
         );
@@ -387,11 +390,11 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
         body = trade && (
           <>
             <div className="trade-swap">
-              <Card item={trade.mine} />
+              <Card item={trade.mine} face={faceOf(trade.mine)} />
               <span className="trade-arrow" aria-hidden="true">
                 ⇄
               </span>
-              <Card item={trade.theirs} />
+              <Card item={trade.theirs} face={faceOf(trade.theirs)} />
             </div>
             <p className="trade-big" data-testid="trade-confirm">
               {trade.mine?.name ?? ''} と {trade.theirs?.name ?? ''}を こうかんする？
@@ -419,7 +422,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
           <div data-testid="trade-done">
             <p className="trade-big">こうかん できたよ！</p>
             <div className="trade-received">
-              <Card item={trade?.theirs} isNew />
+              <Card item={trade?.theirs} face={faceOf(trade?.theirs)} isNew />
             </div>
             <button type="button" className="trade-btn" onClick={onClose} data-testid="trade-to-closet">
               クローゼットで みる
@@ -461,12 +464,12 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
   );
 }
 
-function Card({ item, isNew = false }: { item: TradeItem | undefined; isNew?: boolean }) {
+function Card({ item, isNew = false, face = false }: { item: TradeItem | undefined; isNew?: boolean; face?: boolean }) {
   if (!item) return null;
   return (
     <div className="trade-card">
       <span className="trade-thumb">
-        <BlobImage blob={item.thumb} alt="" hue={item.hue} />
+        <BlobImage blob={item.thumb} alt="" hue={item.hue} keepSkin={face} dollId={item.dollId} />
       </span>
       {isNew && <span className="trade-new">NEW</span>}
       <span className="trade-name">{item.name}</span>
@@ -507,7 +510,7 @@ function Picker({ items, dolls, categoriesByDoll, onPick, hasMaking, disabled }:
             {group.items.map((item) => (
               <button key={item.id} type="button" className="trade-item" onClick={() => onPick(item)} disabled={disabled} data-testid="trade-pick-item">
                 <span className="trade-thumb">
-                  <BlobImage blob={item.files[item.item.thumb]} alt="" hue={item.hue} />
+                  <BlobImage blob={item.files[item.item.thumb]} alt="" hue={item.hue} keepSkin={isFaceLabel(group.label)} dollId={item.dollId} />
                 </span>
                 <span className="trade-name">{item.item.name}</span>
               </button>

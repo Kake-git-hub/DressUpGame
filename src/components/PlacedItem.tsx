@@ -8,12 +8,13 @@ import { HueCanvas } from './HueCanvas';
 import type { Box, DollData, DollTransform, EquippedItem } from '../types';
 import { eraseHides } from '../engine/hides';
 import type { Hide } from '../engine/hides';
+import { isFaceLabel } from '../pipeline/recolor';
 import { itemOrigin, itemPivotOnCanvas } from './placement';
 import type { CanvasGeometry, ItemLook } from './placement';
 
 // 切り抜き画像を、元キャンバスの中での位置に置いて表示する。
 // 外枠が元キャンバス全体の大きさなので、外枠の中心＝元キャンバスの中心（PixiEngine の原点と同じ）。
-export function PlacedImage({ src, alt, canvasW, canvasH, box, unit, hue, dark, onDark, onPixels, clip, testId }: {
+export function PlacedImage({ src, alt, canvasW, canvasH, box, unit, hue, dark, onDark, keepSkin, dollId, onPixels, clip, testId }: {
   src: string;
   alt: string;
   canvasW: number;
@@ -23,6 +24,8 @@ export function PlacedImage({ src, alt, canvasW, canvasH, box, unit, hue, dark, 
   hue?: number; // 指定すると、色相を変えた状態で表示する
   dark?: boolean; // 黒っぽい絵として色を付けるか（HueCanvas と同じ）
   onDark?: (dark: boolean) => void;
+  keepSkin?: boolean; // 顔の絵: 肌は色を変えない（HueCanvas と同じ）
+  dollId?: string; // 顔の絵の、ドールの ID（HueCanvas と同じ）
   onPixels?: (pixels: Uint8ClampedArray | null) => void; // 元の絵の画素（HueCanvas と同じ）
   clip?: Hide[]; // ほかの服が隠す所（この絵のキャンバス上の位置）。色相を変えていないときだけ効く
   testId?: string;
@@ -42,7 +45,7 @@ export function PlacedImage({ src, alt, canvasW, canvasH, box, unit, hue, dark, 
       ) : hue === undefined ? (
         <img src={src} alt={alt} draggable={false} style={placed} />
       ) : (
-        <HueCanvas src={src} hue={hue} dark={dark} onDark={onDark} onPixels={onPixels} style={placed} testId={testId} />
+        <HueCanvas src={src} hue={hue} dark={dark} onDark={onDark} keepSkin={keepSkin} dollId={dollId} onPixels={onPixels} style={placed} testId={testId} />
       )}
     </div>
   );
@@ -131,6 +134,8 @@ export function PlacedItem({ item, look, geometry, dollTransform, zIndex, classN
         hue={alwaysHue || look.hue !== 0 ? look.hue : undefined}
         dark={dark}
         onDark={onDark}
+        keepSkin={isFaceLabel(item.type)}
+        dollId={item.dollId}
         onPixels={onPixels}
         clip={clip}
         canvasW={canvasW}

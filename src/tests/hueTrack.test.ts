@@ -102,3 +102,25 @@ describe('色の帯（その服が、実際になる色）', () => {
     expect(trackCss(RAINBOW_TRACK, 'top').startsWith('linear-gradient(to top, ')).toBe(true);
   });
 });
+
+describe('色の帯: 顔（かお）は、肌でない所の色', () => {
+  const SKIN = { color: [240, 200, 180] as [number, number, number], blush: true };
+  const face = (extra: number[][]) => new Uint8ClampedArray([...Array.from({ length: 30 }, () => [...SKIN.color, 255]), ...extra].flat());
+  it('肌を渡すと、代表の色は、目の色（肌は数えない）。帯は、目がなる色', () => {
+    const picture = face(Array.from({ length: 4 }, () => [60, 120, 220, 255]));
+    expect(mainColor(picture, false, SKIN)).toEqual([60, 120, 220]);
+    const stops = hueTrack(picture, false, SKIN)!;
+    expect(stops).toHaveLength(13);
+    expect(stops[6]).toBe('rgb(60, 120, 220)');
+    expect(stops[3]).not.toBe(stops[6]);
+  });
+  it('こい肌（色味のはっきりした肌）: 肌を渡さなければ肌が代表になり、渡すと目の色になる', () => {
+    const dark: [number, number, number] = [150, 90, 60];
+    const picture = new Uint8ClampedArray([...Array.from({ length: 30 }, () => [...dark, 255]), ...Array.from({ length: 4 }, () => [40, 150, 90, 255])].flat());
+    expect(mainColor(picture, false)).toEqual(dark);
+    expect(mainColor(picture, false, { color: dark, blush: false })).toEqual([40, 150, 90]);
+  });
+  it('肌しか無い絵: null（決まった虹色の帯になる）', () => {
+    expect(hueTrack(face([]), false, SKIN)).toBeNull();
+  });
+});

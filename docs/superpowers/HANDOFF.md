@@ -9,9 +9,26 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
+## 0-O. v0.63.1: 服がななめ向きに描かれる件（2026-12-02）
+
+- 作者の報告: 軸がそろっていない、ゆがんだ品目が一定数できる（かぶと・マント・パーカーの画面写真）。
+- 原因（本物の AI で 8 点作って確かめた）: シルエットは動いていない。**品目だけを「ななめ前から見た絵」に描く**（かぶとの面・パーカーのポケット・マントの留め具が、体の中心からずれる）。輪郭はほぼ左右対称のままなので、位置合わせや回転では直せない。8 点中 3 点。
+- 対策: `tools/studio/generate.ts` の `FRONT_VIEW_RULES`（`itemPrompt` に足す = 全身のシルエットと、ぼうしの上半身の図）と、見た目の検品の 1 行（`FRONT_VIEW_CHECK`。髪・顔・くつ・てぶくろには付けない）。同じ 8 点を作り直して、8 点とも正面向き。
+- 画像生成は 16 枚（前 8・後 8）。見た目の検品（文章の AI）のほうは、本物では試していない（`tryItems.ts` は検品をとばす）。
+- **サーバーの載せ直しが要る**（指示文はサーバーの中。`SERVER_API` は変えていない）。載せ直す前は、アプリの「つくる」は前のまま。
+## 0-O. さがしものゲームの「えを つくる」（v0.63.0、2026-12-02。いちばん新しい）
+
+- 作者の頼み:「探し物ゲームもドレスアップゲームのように、チケット制で絵を生成してそれに見合ったお題を10個自動生成してあそべるようにして」。チケットは、きせかえと共通（作者が決めた）。絵がかたよらないように、絵柄などをくじで（作者の頼み）。
+- 設計と計画は、さがしものゲームのリポジトリ（`Kake-git-hub/SagashimonoGame` の `docs/さがしものをつくる計画.md`・`docs/さがしものをつくる実装計画.md`）。こちらの要約は `specs/2026-12-02-hunt-design.md`。
+- **サーバーを変えた（`SERVER_API` 15・`HUNT_API` 15）。きせかえの画面は変えていない**（ぶんせきに「さがしもの」が増えるだけ）。載せ直しは `docs/firebase-setup.md` の 2-27。
+- 作り: `tools/cloud/hunt.ts`（`generateHunt`・`cleanTargets`）、`tools/cloud/huntLots.ts`（くじの表と `drawHuntLots`）、`studioCore.ts` の `startHuntJob`・`saveHunt`・`runJob` の枝（ドールの無い仕事）、`api.ts` の `huntItems` と、`items`・`jobs` の「見せない」決まり。品目は、服と同じ `ItemDoc`（カテゴリ `__hunt`、`dollId` は空、`hunt.targets` にお題）。
+- **これから `items`・`jobs`・交換・アルバムに手を入れるときは、`__hunt` の品目と `hunt` の仕事を、きせかえの側に漏らさない**（テスト: `tools/cloud/huntJob.test.ts`）。
+- 本物でのためし（2026-12-02、画像 4 枚）: 水彩ふう（くじを入れる前）・ねんど・ドット絵・切り絵。4 枚とも、お題 10 個の四角が正しい場所に付いた。写真は、さがしものゲームのリポジトリの `docs/images/`。
+
 ## 0-N. 次の 8 つの計画（2026-11-26 から。いちばん新しい）
 
 - 計画書: `plans/2026-11-26-next-features-plan.md`（操作ガイド・スマホ縦のコントローラー・タップで着せる・クローゼットの初期位置・マントの前後分け・生成の幅・ポーズ・掲示板）。作者が順番を了承（1・3・2 → 4 → 5 → 6 → 7 → 8）。**詳しいことは、カードで聞きながら進める**（作者の指示）。
+- **v0.63.2（かお の色スライダーは、肌の色を変えない。2026-12-02、作者の頼み）**: 記録 `specs/2026-12-02-v0.63.2-face-skin/README.md`（作り・実物の顔での見本・残っていること）。作り: `src/pipeline/recolor.ts` の `skinTone`・`skinWeight`・`recolor(..., skin)`、`src/engine/dollSkin.ts`（ドールの肌の色）。顔かどうかは、カテゴリの名前（`isFaceLabel`）。サーバーは変えていない。画像生成 0 枚。E2E `e2e/faceHue.spec.ts`。
 - **v0.44.0（1・2・3）**: 作業ブランチ `claude/doll-generation-improvements-vuz5oc`。設計 `specs/2026-11-26-v0.44.0-design.md`（作者が決めたことは 1 章。写真 `specs/2026-11-26-v0.44.0/`）。サーバーは変えない。画像生成 0 枚。**公開済み**（2026-11-26、作者がカードで「すぐ公開する」。別の目のレビューは、作者の判断でとばした）。単体テスト 1385/1386（落ちた 1 件は `tools/studio/processSwap.test.ts` の 5 秒の時間切れ。変えていない所で、変更前から同じ）・E2E 174 全部通過。
   - 作り: タップで着る（`DressUpMenu.tsx` の `onTap`）。つまみは右上 = 回す・右下 = 大きさ（`adjustMath.ts`）。リセット 1 つ（`adjust-reset`）。虫めがね（`ItemAdjustPanel.tsx` の `loupe`。スマホ縦だけ、高さ 160px 以上のとき）。ガイド `src/guide/`（覚えは `dressup_guide_seen`。E2E は `playwright.config.ts` の `storageState` で「見た」にしてある。ガイドのテストは `e2e/guide.spec.ts`）。
   - この作業環境では、E2E を `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium` を付けて走らせる（入っている Playwright の版が違うため）。
@@ -116,7 +133,7 @@
   - 「利用者の服」の作り: **サーバーを変えた（関数 `studioAdmin` を足した。`SERVER_API` は 14 のまま）。作者の PC での載せ直しと、合い鍵の設定が要る**（`docs/firebase-setup.md` の 2-26。合い鍵 = Firestore の `system/config` の `studioKey` と、PC の `.env.local` の `STUDIO_ADMIN_KEY`。長さは 10 文字以上（`ADMIN_KEY_MIN`。はじめは 20 だったが、2026-12-02 に作者の言葉「10文字にして」で 10 に。**サーバーの載せ直しが、もう 1 回要る**。載せ直すまでは、20 文字より短い鍵は断られる）。秘密の値（secrets）にしなかったのは、無いと載せ直しが失敗するため）。中身 `tools/cloud/adminApi.ts` の `handleAdmin`（`users`・`items`・`image`。読むだけ）。PC の側は `tools/studio/api.ts` の `cloud()` と `GET /api/cloud/users`・`/items`・`/image`（合い鍵は PC の中で付ける。画面には渡さない）、画面 `src/studio/CloudPanel.tsx`（タブ `tab-users`）。
   - **スタジオにコピー**（作者の言葉「利用者の服をスタジオにコピーして再利用できるようにしたい」）: `handleAdmin` の `copy`（一覧の項目と、絵のファイル全部）→ `POST /api/cloud/copy` → `ContentStore.importItem`（絵は作り直さず、ハッシュの名前で写す。同じ絵の服がもうあれば増やさない。セット・色 hue・はじめの位置 fit は写さない）。背景は `addBackground`（JPEG に作り直す）。写真は断る。画面は `cloud-copy`・`cloud-copied`。**v0.62.1**（2026-12-02、作者の言葉「スタジオにコピーしたらどこにでてくる？　出てこない」）: 入る先は、その服のドールの「一覧」のカテゴリの最後（背景はそのドールの「背景」）で、見つけにくかった。カードに入った先を出し、「入った所を見る」（`cloud-open-copied` → `Studio.tsx` の `openCopied` → `Library`・`Backgrounds` の `focusId`）で飛ぶ。失敗の理由は、そのカードに（`cloud-copy-error`）。`CloudPanel` は、1 回開いたら隠すだけ（選んだ利用者を残す）。作者の「背景をおとこのこに切り替えても対応した画像が出てない固まっている」は、こちらでは再現できていない（2 体のドールで、背景のタブの切り替えは動いた）。作者に、どの画面のことかを聞いている。
   - 確かめ: 型・リント（エラー 0）・単体テスト（下の「確かめ」）。**本物のサーバーでは試していない**（`studioAdmin` は、エミュレーターでも走らせていない。合い鍵の確かめ・`onRequest` の所は、作者の載せ直しのあとに初めて動く）。**実機では試していない**。
-- **v0.63.0（PC のスタジオ: 服の回転と、ペイントソフトでの手直し。2026-12-02、作者の言葉「PCのスタジオで、生成されたアイテムの回転ができるようにして。また微調整ができるよう消しゴムの性能を高めて一つ前に戻るなどの機能拡張して。」→「やっぱりスタジオに組み込むのではなく、すでにPCに入っているKritaなどのほかのペイントソフトで容易に修正できるようにして。」→「回転はスタジオの機能に入れて」→「対象は両方」（保存前の候補と、保存済みの服の両方））**: 作業ブランチ `claude/zen-noether-bxh9lc`。**まだ公開していない**（main に入れていない。作者に聞く）。設計 `specs/2026-12-02-v0.63.0-rotate-and-paint-design.md`。ゲームとサーバーは変えていない。画像生成 0 枚。**スタジオの消しゴムの強化・「一つ前に戻る」は、作らない**（作者が、ペイントソフトに任せると決めた）。
+- **v0.63.3（PC のスタジオ: 服の回転と、ペイントソフトでの手直し。2026-12-02、作者の言葉「PCのスタジオで、生成されたアイテムの回転ができるようにして。また微調整ができるよう消しゴムの性能を高めて一つ前に戻るなどの機能拡張して。」→「やっぱりスタジオに組み込むのではなく、すでにPCに入っているKritaなどのほかのペイントソフトで容易に修正できるようにして。」→「回転はスタジオの機能に入れて」→「対象は両方」（保存前の候補と、保存済みの服の両方））**: 作業ブランチ `claude/zen-noether-bxh9lc`。**公開済み**（2026-12-02、作者の言葉「公開して」。main に入れた。版は、同じ日に別の作業が v0.63.0〜v0.63.2 を使ったので、v0.63.3 にした。作者は、本物の Krita では、まだ試していない）。設計 `specs/2026-12-02-v0.63.3-rotate-and-paint-design.md`。ゲームとサーバーは変えていない。画像生成 0 枚。**スタジオの消しゴムの強化・「一つ前に戻る」は、作らない**（作者が、ペイントソフトに任せると決めた）。
   - 回転: `src/studio/nudge.ts`（微調整 = 位置・倍率・角度。行列の計算。角度は度・時計まわりが正・キャンバスの中心が基準）。`ItemCard.tsx` の `drawNudged`（元の画像・形・前髪の範囲・隠す所・肌に、同じ行列をかける）と `drawCut`。枠は CSS の `rotate`。つまみ `card-frame-rotate`、ボタン `card-turn-left`・`card-turn-right`・`card-turn-90`。保存済みの服は `ItemPlacer.tsx`（`placer-turn-left`・`placer-angle`）→ `ContentStore.transformItem` の `angle`（sharp で回す。どの絵も、服の中心のまわりで回る）。
   - ペイントソフト: `tools/studio/ora.ts`（OpenRaster の読み書き。ZIP は自前 = 新しい依存なし）、`tools/studio/paint.ts`（`PaintSessions` = 書き出す・開く・読み直す。`defaultOpener` = `PAINT_APP` → Krita を探す → OS の既定）。API は `/api/paint/open`（候補）・`open-item`（保存済み）・`reopen`・`GET /api/paint`（変わったかの値）・`image`・`apply-item`（→ `ContentStore.repaintItem` = ID・名前・セット・隠す所・肌はそのまま、絵とサムネイルだけ入れ替える）。書き出す先は `.studio/paint/`（git に入らない）。画面は `src/studio/PaintButtons.tsx`（1 秒ごとに見る。`paint-open`・`paint-open-png`・`paint-session`・`paint-applied`）。読み直すのは、名前に「服」が入ったレイヤーだけ（後ろ髪は「服のうしろ」）。
   - 候補のカードで、ペイントソフトで直した絵は「書き出したときの微調整が入った絵」なので、そのときの微調整（`base`）を覚えて、あとの移動・回転は差し引いて描く（`relativeMatrix`）。だから、直したあとに動かしても、直した分は消えない（スタジオの消しゴム・復元の分は、いままでどおり動かすと消える）。

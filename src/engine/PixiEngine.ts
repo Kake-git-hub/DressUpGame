@@ -9,7 +9,9 @@ import { isBehindDoll } from './layers';
 import { eraseHides } from './hides';
 import type { Hide } from './hides';
 import { partnerOf } from './pairs';
-import { isDarkImage, recolor } from '../pipeline/recolor';
+import { isDarkImage, isFaceLabel, recolor, skinTone } from '../pipeline/recolor';
+import type { Skin } from '../pipeline/recolor';
+import { dollSkin } from './dollSkin';
 import type { Box, ClothingItemData, DollConfig, EquippedItem, DollTransform, Position } from '../types';
 
 // ドール・服の表示高さ（画面の高さに対する割合）
@@ -110,6 +112,7 @@ export class PixiEngine {
   private hiddenDollTexture: Texture | null = null;
   private clippedTextures: Texture[] = []; // 隠す所を消した服・色を付けた黒っぽい服（次の描き直しで捨てる）
   private darkImages = new Map<string, boolean>(); // 絵の URL → 黒っぽい絵か
+  private faceSkins = new Map<string, Skin | null>(); // 顔の絵の URL → 肌（描き直すたびに、探し直さない）
 
   // 初期化
   async init(canvas: HTMLCanvasElement, width: number, height: number): Promise<void> {
@@ -599,10 +602,19 @@ export class PixiEngine {
           // 黒っぽい絵（黒髪など）は、色相を回しても色が変わらないので、絵そのものに色を付ける
           let recolored = false;
           const hue = (item as EquippedItem).colorHue ?? 0;
-          if (hue !== 0 && !hidden?.has(item.id) && (await this.isDark(item, items))) {
+          // 顔（かお）は、肌の色を変えないので、これも絵そのものに色を付ける（肌の見つからない顔は、ふつうの色変え）
+          const face = isFaceLabel(item.type);
+          const dark = hue !== 0 && !hidden?.has(item.id) && (await this.isDark(item, items));
+          if (hue !== 0 && !hidden?.has(item.id) && (dark || face)) {
             const pixels = pixelsOf(texture.source.resource as CanvasImageSource & { width: number; height: number });
-            if (pixels) {
-              recolor(pixels.image.data, pixels.image.data, hue, true);
+            let skin: Skin | null = null;
+            if (pixels && face) {
+              const known = this.faceSkins.get(item.imageUrl);
+              skin = known !== undefined ? known : skinTone(pixels.image.data, await dollSkin(item.dollId));
+              this.faceSkins.set(item.imageUrl, skin);
+            }
+            if (pixels && (dark || skin)) {
+              recolor(pixels.image.data, pixels.image.data, hue, dark, skin);
               pixels.ctx.putImageData(pixels.image, 0, 0);
               texture = Texture.from(pixels.canvas);
               madeTextures.push(texture);

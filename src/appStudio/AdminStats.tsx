@@ -10,8 +10,8 @@ import type { CloudSession } from '../cloud/session';
 import type { StatsKind, WireStats, WireStatsAi, WireStatsAiStep, WireStatsDay, WireStatsUser } from '../cloud/wire';
 import './adminStats.css';
 
-const KIND_LABEL: Record<StatsKind, string> = { clothes: 'ふく', set: 'セット', face: 'かお（写真）', background: 'はいけい', pose: 'ポーズ', group: 'しゅうごう' };
-const KINDS: StatsKind[] = ['clothes', 'set', 'face', 'background', 'pose', 'group'];
+const KIND_LABEL: Record<StatsKind, string> = { clothes: 'ふく', set: 'セット', face: 'かお（写真）', background: 'はいけい', pose: 'ポーズ', group: 'しゅうごう', hunt: 'さがしもの' };
+const KINDS: StatsKind[] = ['clothes', 'set', 'face', 'background', 'pose', 'group', 'hunt'];
 const STEP_LABEL: Record<WireStatsAiStep, string> = { plan: '企画（文）', draw: '描く（絵）', check: '点検（文）' };
 const usd = (v: number) => `$${v.toFixed(v >= 10 ? 2 : 4)}`;
 type SortKey = 'images' | 'jobs' | 'tickets' | 'lastAt' | 'createdAt' | 'paid';
