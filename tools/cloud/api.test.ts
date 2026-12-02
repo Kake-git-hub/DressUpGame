@@ -196,7 +196,7 @@ describe('引き継ぎ（③-b）: offer・adopt', () => {
     expect((await callAs<{ api: number }>('a1', { op: 'signIn' }, anon)).api).toBe(15);
     expect((await store.getUser('a1'))!.named).toBeUndefined();
     const answer = await callAs<{ user: UserView; api: number }>('g1', { op: 'signIn' }, named);
-    expect(answer).toMatchObject({ api: 14, user: { tickets: 0, admin: false } });
+    expect(answer).toMatchObject({ api: 15, user: { tickets: 0, admin: false } });
     expect((await store.getUser('g1'))!.named).toBe(true);
   });
 
