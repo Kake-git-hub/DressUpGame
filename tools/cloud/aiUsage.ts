@@ -14,6 +14,7 @@ const PHOTO_THEME = '写真の顔';
 
 // 頼んだものの種類
 export function kindOf(job: JobDoc): StatsKind {
+  if (job.hunt) return 'hunt';
   if (job.group) return 'group';
   if (job.pose) return 'pose';
   if (job.candidates.some((c) => c.categoryId === BACKGROUND_CATEGORY)) return 'background';
@@ -22,7 +23,7 @@ export function kindOf(job: JobDoc): StatsKind {
   return 'clothes';
 }
 
-export const AI_KINDS: StatsKind[] = ['clothes', 'set', 'face', 'background', 'pose', 'group'];
+export const AI_KINDS: StatsKind[] = ['clothes', 'set', 'face', 'background', 'pose', 'group', 'hunt'];
 export const AI_STEPS: WireStatsAiStep[] = ['plan', 'draw', 'check'];
 const FIELDS = ['calls', 'failed', 'input', 'output', 'image', 'thought'] as const;
 type Field = (typeof FIELDS)[number];

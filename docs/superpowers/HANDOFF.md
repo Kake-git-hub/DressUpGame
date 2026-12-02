@@ -9,10 +9,26 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
+## 0-O. v0.63.1: 服がななめ向きに描かれる件（2026-12-02）
+
+- 作者の報告: 軸がそろっていない、ゆがんだ品目が一定数できる（かぶと・マント・パーカーの画面写真）。
+- 原因（本物の AI で 8 点作って確かめた）: シルエットは動いていない。**品目だけを「ななめ前から見た絵」に描く**（かぶとの面・パーカーのポケット・マントの留め具が、体の中心からずれる）。輪郭はほぼ左右対称のままなので、位置合わせや回転では直せない。8 点中 3 点。
+- 対策: `tools/studio/generate.ts` の `FRONT_VIEW_RULES`（`itemPrompt` に足す = 全身のシルエットと、ぼうしの上半身の図）と、見た目の検品の 1 行（`FRONT_VIEW_CHECK`。髪・顔・くつ・てぶくろには付けない）。同じ 8 点を作り直して、8 点とも正面向き。
+- 画像生成は 16 枚（前 8・後 8）。見た目の検品（文章の AI）のほうは、本物では試していない（`tryItems.ts` は検品をとばす）。
+- **サーバーの載せ直しが要る**（指示文はサーバーの中。`SERVER_API` は変えていない）。載せ直す前は、アプリの「つくる」は前のまま。
+## 0-O. さがしものゲームの「えを つくる」（v0.63.0、2026-12-02。いちばん新しい）
+
+- 作者の頼み:「探し物ゲームもドレスアップゲームのように、チケット制で絵を生成してそれに見合ったお題を10個自動生成してあそべるようにして」。チケットは、きせかえと共通（作者が決めた）。絵がかたよらないように、絵柄などをくじで（作者の頼み）。
+- 設計と計画は、さがしものゲームのリポジトリ（`Kake-git-hub/SagashimonoGame` の `docs/さがしものをつくる計画.md`・`docs/さがしものをつくる実装計画.md`）。こちらの要約は `specs/2026-12-02-hunt-design.md`。
+- **サーバーを変えた（`SERVER_API` 15・`HUNT_API` 15）。きせかえの画面は変えていない**（ぶんせきに「さがしもの」が増えるだけ）。載せ直しは `docs/firebase-setup.md` の 2-27。
+- 作り: `tools/cloud/hunt.ts`（`generateHunt`・`cleanTargets`）、`tools/cloud/huntLots.ts`（くじの表と `drawHuntLots`）、`studioCore.ts` の `startHuntJob`・`saveHunt`・`runJob` の枝（ドールの無い仕事）、`api.ts` の `huntItems` と、`items`・`jobs` の「見せない」決まり。品目は、服と同じ `ItemDoc`（カテゴリ `__hunt`、`dollId` は空、`hunt.targets` にお題）。
+- **これから `items`・`jobs`・交換・アルバムに手を入れるときは、`__hunt` の品目と `hunt` の仕事を、きせかえの側に漏らさない**（テスト: `tools/cloud/huntJob.test.ts`）。
+- 本物でのためし（2026-12-02、画像 4 枚）: 水彩ふう（くじを入れる前）・ねんど・ドット絵・切り絵。4 枚とも、お題 10 個の四角が正しい場所に付いた。写真は、さがしものゲームのリポジトリの `docs/images/`。
+
 ## 0-N. 次の 8 つの計画（2026-11-26 から。いちばん新しい）
 
 - 計画書: `plans/2026-11-26-next-features-plan.md`（操作ガイド・スマホ縦のコントローラー・タップで着せる・クローゼットの初期位置・マントの前後分け・生成の幅・ポーズ・掲示板）。作者が順番を了承（1・3・2 → 4 → 5 → 6 → 7 → 8）。**詳しいことは、カードで聞きながら進める**（作者の指示）。
-- **v0.63.0（かお の色スライダーは、肌の色を変えない。2026-12-02、作者の頼み）**: 記録 `specs/2026-12-02-v0.63.0-face-skin/README.md`（作り・実物の顔での見本・残っていること）。作り: `src/pipeline/recolor.ts` の `skinTone`・`skinWeight`・`recolor(..., skin)`、`src/engine/dollSkin.ts`（ドールの肌の色）。顔かどうかは、カテゴリの名前（`isFaceLabel`）。サーバーは変えていない。画像生成 0 枚。E2E `e2e/faceHue.spec.ts`。
+- **v0.63.2（かお の色スライダーは、肌の色を変えない。2026-12-02、作者の頼み）**: 記録 `specs/2026-12-02-v0.63.2-face-skin/README.md`（作り・実物の顔での見本・残っていること）。作り: `src/pipeline/recolor.ts` の `skinTone`・`skinWeight`・`recolor(..., skin)`、`src/engine/dollSkin.ts`（ドールの肌の色）。顔かどうかは、カテゴリの名前（`isFaceLabel`）。サーバーは変えていない。画像生成 0 枚。E2E `e2e/faceHue.spec.ts`。
 - **v0.44.0（1・2・3）**: 作業ブランチ `claude/doll-generation-improvements-vuz5oc`。設計 `specs/2026-11-26-v0.44.0-design.md`（作者が決めたことは 1 章。写真 `specs/2026-11-26-v0.44.0/`）。サーバーは変えない。画像生成 0 枚。**公開済み**（2026-11-26、作者がカードで「すぐ公開する」。別の目のレビューは、作者の判断でとばした）。単体テスト 1385/1386（落ちた 1 件は `tools/studio/processSwap.test.ts` の 5 秒の時間切れ。変えていない所で、変更前から同じ）・E2E 174 全部通過。
   - 作り: タップで着る（`DressUpMenu.tsx` の `onTap`）。つまみは右上 = 回す・右下 = 大きさ（`adjustMath.ts`）。リセット 1 つ（`adjust-reset`）。虫めがね（`ItemAdjustPanel.tsx` の `loupe`。スマホ縦だけ、高さ 160px 以上のとき）。ガイド `src/guide/`（覚えは `dressup_guide_seen`。E2E は `playwright.config.ts` の `storageState` で「見た」にしてある。ガイドのテストは `e2e/guide.spec.ts`）。
   - この作業環境では、E2E を `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium` を付けて走らせる（入っている Playwright の版が違うため）。

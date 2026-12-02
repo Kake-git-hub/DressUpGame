@@ -21,7 +21,7 @@ const DAY_MS = 86_400_000;
 
 export { kindOf };
 
-const emptyKinds = (): Record<StatsKind, number> => ({ clothes: 0, set: 0, face: 0, background: 0, pose: 0, group: 0 });
+const emptyKinds = (): Record<StatsKind, number> => ({ clothes: 0, set: 0, face: 0, background: 0, pose: 0, group: 0, hunt: 0 });
 
 export async function adminStats(deps: CoreDeps, uid: string): Promise<WireStats> {
   const me = await signIn(deps, uid);

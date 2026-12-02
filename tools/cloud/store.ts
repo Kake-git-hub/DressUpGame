@@ -5,7 +5,7 @@
  * 「読んで、変えて、書く」が途中で割り込まれてはいけない操作（チケットを引く・進み具合を書き換える）は、
  * この形の 1 つの操作にまとめてある（本物は、取り引きで行う）。
  */
-import type { GroupPosePreset, GroupThemeId, PoseId } from '../../src/cloud/wire.ts';
+import type { GroupPosePreset, GroupThemeId, HuntTarget, PoseId } from '../../src/cloud/wire.ts';
 import type { ItemFit } from '../../src/engine/fit.ts';
 import type { Box, ManifestItem } from '../../src/content/manifest.ts';
 
@@ -92,6 +92,14 @@ export interface CandidateDoc {
   itemId?: string; // できた服（自分の服）の ID
   refunded?: boolean; // できなかった分のチケットを、戻し終えた
 }
+// さがしものの絵のくじ（どれも、huntLots.ts の表の id）
+export interface HuntLots {
+  style: string;
+  view: string;
+  twist: string;
+  palette: string;
+  extras: string[];
+}
 export interface SetRef {
   id: string;
   name: string;
@@ -113,6 +121,8 @@ export interface JobDoc {
   pose?: { id: PoseId; variant: number; text?: string }; // ポーズの仕事（variant = おまかせの番号 0〜19。ほかは 0。text = じゆうにの文）
   // 集合写真の仕事（選ばれた写真 = 自分のポーズの絵の ID。2〜4）。pose・theme（v0.58.0）= 選んだポーズ・テーマ（おまかせは variant = GROUP_OMAKASE の番号。text = じゆうにの文）。無ければ、いままでの集合写真
   group?: { itemIds: string[]; pose?: { id: GroupPosePreset | 'custom' | 'random'; text?: string; variant?: number }; theme?: { id: GroupThemeId; text?: string } };
+  // さがしものの絵の仕事（theme = 絵の頼みに使うテーマ。lots = 引いたくじ。調べもの用で、利用者には見せない）
+  hunt?: { theme: string; lots: HuntLots };
   v?: 2; // 列で進める版の仕事（できた服は、自動で自分の服になる）
   seen?: boolean; // 利用者が、結果（できた・できなかった）を見た
   queuedAt?: number; // 最後に列に入れた（入れようとした）時刻（入れ直しすぎないため）
@@ -136,6 +146,7 @@ export interface ItemDoc {
   updatedAt?: number; // 名前・色・並び順を最後に変えた時刻（無ければ createdAt）
   notes?: string[]; // 検品で気づいたこと（注意あり）
   fit?: ItemFit; // はじめの位置（クローゼットで決める。無ければ、もとの位置）
+  hunt?: { targets: HuntTarget[] }; // さがしものの絵（item.category が HUNT_CATEGORY）のお題
 }
 
 // 交換（trades/{id}）。a = 出した人、b = 読み取った人。code = 読み取りの印、codeAt = 印を出した時刻

@@ -11,7 +11,7 @@ import { SERVER_API } from '../../src/cloud/wire.ts';
 import { normalizeFit } from '../../src/engine/fit.ts';
 import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
-import { ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets } from './studioCore.ts';
+import { isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 
 
@@ -52,6 +52,7 @@ const itemView = (item: ItemDoc): ItemView => ({
   updatedAt: item.updatedAt ?? item.createdAt,
   notes: item.notes ?? [],
   ...(item.fit ? { fit: item.fit } : {}),
+  ...(item.hunt ? { hunt: item.hunt } : {}),
 });
 
 const refused = (message = '呼び出しの形が正しくありません') => new CloudError('refused', message);
@@ -68,6 +69,8 @@ function target(value: unknown): Target {
   if (typeof v !== 'object' || v === null) throw refused();
   if (v.kind === 'category') return { kind: 'category', categoryId: str(v.categoryId) };
   if (v.kind === 'background') return { kind: 'background' };
+  // さがしものの絵（頼むのは、さがしものゲーム。テーマの確かめは startJob）
+  if (v.kind === 'hunt') return { kind: 'hunt' };
   // 中身（ポーズの ID）の確かめは startJob
   if (v.kind === 'pose') return { kind: 'pose', poseId: str((v as { poseId?: unknown }).poseId, 40) as PoseId };
   // 中身（自分の写真か・数）の確かめは startJob
@@ -162,7 +165,7 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       if (d.poseText !== undefined && (typeof d.poseText !== 'string' || d.poseText.length > 200)) throw refused();
       const wanted = target(d.target);
       // 集合写真は、ドールを選ばない（写真のドールを使う）。dollId は、空でもよい
-      const dollId = wanted.kind === 'group' ? (typeof d.dollId === 'string' && d.dollId.length <= 200 ? d.dollId : '') : str(d.dollId);
+      const dollId = wanted.kind === 'group' || wanted.kind === 'hunt' ? (typeof d.dollId === 'string' && d.dollId.length <= 200 ? d.dollId : '') : str(d.dollId);
       const started = await startJob(deps, uid, { dollId, theme: typeof d.theme === 'string' ? d.theme : '', styleId: typeof d.styleId === 'string' ? d.styleId : '', target: wanted, photo, picture, ...(d.poseText !== undefined ? { poseText: d.poseText } : {}) });
       return { ...started, user: await user() };
     }
@@ -179,12 +182,16 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return { job: jobView(await tendJob(deps, uid, job)), user: await user() };
     }
     case 'jobs':
-      return { jobs: (await openJobs(deps, uid)).map(jobView), user: await user() };
+      // さがしものの絵の仕事は、さがしものゲーム（hunt: true を付けて聞く）にだけ返す。きせかえのアプリには、きせかえの仕事だけ
+      return { jobs: (await openJobs(deps, uid)).filter((job) => isHuntJob(job) === (d.hunt === true)).map(jobView), user: await user() };
     case 'ack':
       await ackJob(deps, uid, str(d.jobId, 100));
       return { ok: true };
     case 'items':
-      return { items: (await listItems(deps, uid)).map(itemView) };
+      // さがしものの絵は、きせかえのアプリには見せない（クローゼットやアルバムに出さない）
+      return { items: (await listItems(deps, uid)).filter((item) => !isHunt(item)).map(itemView) };
+    case 'huntItems':
+      return { items: (await listItems(deps, uid)).filter(isHunt).map(itemView) };
     case 'itemFiles': {
       const item = await deps.store.getItem(uid, str(d.id, 100));
       if (!item) throw refused('この服は見つかりません');

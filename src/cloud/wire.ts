@@ -22,7 +22,9 @@ import type { SetRef, StudioUser } from './backend';
 //   12 = 集合写真（op: 'startJob' の target { kind: 'group', itemIds }。アルバムの写真 2〜4 枚から、みんなが写った 1 枚。できた絵は、ポーズと同じ POSE_CATEGORY で届き、絵の名前が GROUP_FILE）
 //   13 = 「そのまま」の写真をアルバムへ（op: 'savePhoto'。AI を使わず、チケットも引かない）と、アルバムの上限（ALBUM_MAX 枚。そのまま・ポーズ・集合写真を合わせて）
 //   14 = 集合写真のポーズとテーマ（target { kind: 'group', itemIds, pose?, poseText?, theme?, themeText? }。どちらも無ければ、13 までと同じ絵）
-export const SERVER_API = 14;
+//   15 = さがしものの絵（op: 'startJob' の target { kind: 'hunt' } と theme。さがしものゲーム（別のアプリ）が頼む。できた絵は、カテゴリが HUNT_CATEGORY の品目で、
+//        お題（hunt.targets）が付く。op: 'huntItems' と { op: 'jobs', hunt: true } でだけ届き、きせかえのアプリには見せない）
+export const SERVER_API = 15;
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）
@@ -39,6 +41,29 @@ export const FIT_API = 7;
 export const BG_API = 9;
 // 背景の印: 仕事の品目（categoryId）と、できた背景（item.category）は、このカテゴリ ID を持つ。ドールのカテゴリには無い ID
 export const BACKGROUND_CATEGORY = '__background';
+
+// さがしものの絵（v0.63.0。頼むのは、さがしものゲーム）に要るサーバーの版
+export const HUNT_API = 15;
+// さがしものの絵の印: 仕事の品目（categoryId）と、できた絵（item.category）は、このカテゴリ ID を持つ
+export const HUNT_CATEGORY = '__hunt';
+// 1 人が持てる、さがしものの絵の数
+export const HUNT_MAX = 30;
+// 1 枚の絵のお題の数
+export const HUNT_TARGETS = 10;
+export const HUNT_FILE = 'files/hunt.webp';
+export const HUNT_THUMB = 'files/hunt-thumb.webp';
+// お題の場所（絵の左上が 0,0、右下が 1000,1000）
+export interface HuntBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+// お題 1 つ（題は、ひらがな・カタカナ。boxes = 当てはまる所の全部。1〜3 個）
+export interface HuntTarget {
+  title: string;
+  boxes: HuntBox[];
+}
 
 // ポーズ（v0.51.0）に要るサーバーの版
 export const POSE_API = 10;
@@ -160,6 +185,7 @@ export interface WireItem {
   updatedAt: number; // 名前・色・並び順を最後に変えた時刻
   notes: string[]; // 検品で気づいたこと
   fit?: ItemFit; // はじめの位置（無ければ、もとの位置。版 7 から）
+  hunt?: { targets: HuntTarget[] }; // さがしものの絵のお題（版 15 から。op: 'huntItems' の品目だけ）
 }
 
 // 絵の名前（item の中の file・thumb など）→ base64
@@ -207,7 +233,7 @@ export interface WirePurchase {
 
 // ── ぶんせき（管理者だけ。op: 'adminStats'）──
 // 日付は、1 日の画像の上限と同じ数え方（UTC の日付）
-export type StatsKind = 'clothes' | 'set' | 'face' | 'background' | 'pose' | 'group';
+export type StatsKind = 'clothes' | 'set' | 'face' | 'background' | 'pose' | 'group' | 'hunt';
 export interface WireStatsAccount {
   // google = Google でログイン、anonymous = 匿名（ログインしていない）、other = ほかの方法、unknown = 調べられなかった
   kind: 'google' | 'anonymous' | 'other' | 'unknown';
