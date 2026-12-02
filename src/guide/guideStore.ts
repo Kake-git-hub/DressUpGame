@@ -2,8 +2,8 @@
  * 操作ガイドを見たかどうか（端末に覚える）。場面ごとに 1 回だけ出す。
  * 端末の保存が読めない・書けないときは「見た」として扱う（毎回出ると、じゃまになるので）。
  */
-export type GuideName = 'play' | 'worn' | 'adjust' | 'studio';
-export const GUIDE_NAMES: GuideName[] = ['play', 'worn', 'adjust', 'studio'];
+export type GuideName = 'play' | 'adjust' | 'studio';
+export const GUIDE_NAMES: GuideName[] = ['play', 'adjust', 'studio'];
 export const GUIDE_KEY = 'dressup_guide_seen';
 
 function read(): GuideName[] | null {

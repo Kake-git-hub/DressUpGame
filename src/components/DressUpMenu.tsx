@@ -363,6 +363,7 @@ export function DressUpMenu({
                     ...(hasEquipped ? styles.categoryButtonEquipped : {}),
                   }}
                   onClick={() => setSelectedCategoryLandscape(category)}
+                  data-guide="category"
                 >
                   {/* サムネイル（先頭アイテム） */}
                   <div style={styles.categoryThumbnail}>

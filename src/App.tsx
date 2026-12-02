@@ -16,7 +16,7 @@ import { adjustBaseId, adjustTargetId, partnerOf } from './engine/pairs';
 import { stageUnit, toDollOffsets, toCanvasItem } from './engine/units';
 import { computeLayout } from './components/layout';
 import { Guide } from './guide/Guide';
-import type { GuideStep } from './guide/Guide';
+import type { GuideHint } from './guide/Guide';
 import { resetGuides, shouldShowGuide } from './guide/guideStore';
 import type { GuideName } from './guide/guideStore';
 import { mergeMyItems, openLibrary } from './cloud/library';
@@ -1115,7 +1115,7 @@ function App() {
   );
   // 「つくる」の操作ガイド（はじめて開いたとき、1 回だけ。画面が出てから）
   const studioGuide = studioOpen && STUDIO_MODE && session && currentDoll && shouldShowGuide('studio') && (
-    <Guide key="studio" name="studio" steps={guideSteps('studio', false)} onDone={() => setGuideTick((t) => t + 1)} />
+    <Guide key="studio" name="studio" hints={guideHints('studio')} onDone={() => setGuideTick((t) => t + 1)} />
   );
 
   // ホーム画面（読み込みは裏で続ける）
@@ -1210,15 +1210,10 @@ function App() {
 
   // 操作ガイド（その場面になったとき、1 回だけ。いちどに 1 つ）
   // （「つくる」のガイドは、ホームの側で出す）
-  const guideName: GuideName | null = isAdjustingItem
-    ? adjustingItem && shouldShowGuide('adjust') ? 'adjust' : null
-    : shouldShowGuide('play')
-      ? 'play'
-      : equippedItems.length > 0 && shouldShowGuide('worn')
-        ? 'worn'
-        : null;
+  const guideName: GuideName | null = isAdjustingItem ? (adjustingItem && shouldShowGuide('adjust') ? 'adjust' : null) : shouldShowGuide('play') ? 'play' : null;
   const guideLayer = guideName && (
-    <Guide key={guideName} name={guideName} steps={guideSteps(guideName, portrait)} onDone={() => setGuideTick((t) => t + 1)} />
+    // あそぶ: 服を 1 つ着たら、終わり
+    <Guide key={guideName} name={guideName} hints={guideHints(guideName)} done={guideName === 'play' && equippedItems.length > 0} onDone={() => setGuideTick((t) => t + 1)} />
   );
 
   return (
@@ -1353,30 +1348,21 @@ function App() {
   );
 }
 
-// 操作ガイドの中身（場面ごと）。target は、いくつか書けば最初に見つかったもの（text も同じ順）
-function guideSteps(name: GuideName, portrait: boolean): GuideStep[] {
+// 操作ガイドの中身（場面ごとに、代表的な操作を 1 つ）。上から順に、いま画面に出ている部品のものを見せる
+function guideHints(name: GuideName): GuideHint[] {
   switch (name) {
     case 'play':
       return [
-        { target: portrait ? '[data-testid="portrait-categories"]' : '.palette-section', text: 'ここから ふくを えらぼう' },
-        { target: portrait ? '[data-testid="portrait-categories"]' : '.palette-section', text: 'ふくを タップするか、ドールまで ひっぱると きられるよ' },
+        // 服を、ドールまでひっぱる
+        { kind: 'drag', from: { target: '.palette-section [data-draggable]' }, to: { target: '#avatar-canvas', at: [0.5, 0.45] } },
+        // 横: まず、カテゴリをおす
+        { kind: 'tap', at: { target: '[data-guide="category"]' } },
       ];
-    case 'worn':
-      return [{ target: '[data-testid="adjust-button"]', text: 'ここを おすと、いちや おおきさを かえられるよ' }];
     case 'adjust':
-      return [
-        { target: ['[data-testid="adjust-loupe"]', '[data-testid="sticker-frame"]'], text: ['この なかを なぞると、ふくが うごくよ', 'ふくを なぞって うごかそう'] },
-        { target: ['[data-testid="loupe-sticker-rotate"]', '[data-testid="sticker-rotate"]'], text: 'ひっぱって まわそう' },
-        { target: ['[data-testid="loupe-sticker-scale"]', '[data-testid="sticker-scale"]'], text: 'ひっぱって おおきさを かえよう' },
-        { target: '[data-testid="adjust-picker"]', text: 'かさなりの じゅんばん。▲で まえへ、▼で うしろへ' },
-        { target: '[data-testid="adjust-reset"]', text: 'ぜんぶ もとに もどすよ' },
-        { target: '.item-adjust-done-btn-small', text: 'おわったら ここを おしてね' },
-      ];
+      // 服をなぞって、うごかす（縦: 虫めがねの中。横: 服の枠）
+      return [{ kind: 'drag', from: { target: ['[data-testid="adjust-loupe"]', '[data-testid="sticker-frame"]'], at: [0.3, 0.55] }, to: { target: ['[data-testid="adjust-loupe"]', '[data-testid="sticker-frame"]'], at: [0.72, 0.4] }, ends: true }];
     case 'studio':
-      return [
-        { target: '[data-testid="studio-step"]', text: 'えを タップして すすもう' },
-        { target: '[data-testid="studio-tickets"]', text: 'ふく 1てんで、チケット 1まい つかうよ' },
-      ];
+      return [{ kind: 'tap', at: { target: '[data-testid="studio-step"] .studio-tile' }, ends: true }];
   }
 }
 

@@ -188,7 +188,7 @@ test('アルバム: 2 枚あると、ボタン・キー・マウスのスライ�
 });
 
 test('アルバム: スマホで、指でなぞって次の絵へ（タッチ）。見ている途中は、絵が指に付いて動く', async ({ browser }) => {
-  const seen = [{ name: 'dressup_guide_seen', value: '["play","worn","adjust","studio"]' }, { name: 'dressup_install_hint', value: '{"closed":0,"done":true}' }];
+  const seen = [{ name: 'dressup_guide_seen', value: '["play","adjust","studio"]' }, { name: 'dressup_install_hint', value: '{"closed":0,"done":true}' }];
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2, baseURL: 'http://localhost:4173', storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: seen }] } });
   const page = await context.newPage();
   await openHome(page, { tickets: 3 });

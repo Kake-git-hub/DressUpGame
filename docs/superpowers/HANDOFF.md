@@ -130,7 +130,7 @@
 3. GitHub の Issue に、作者の報告（題が `[きろく] …`）が来ていないかを見る（`docs/reports/README.md`）。v0.44.0 の操作ガイド・虫めがね、v0.45.0 の「いちを きめる」は、**実機ではまだ試していない**ので、困ったという報告が来るかもしれない。
 4. 作者がサーバーを載せ直したか（2-14・2-15）は、こちらからは見えない。「いちを きめる」が押せないという話が来たら、2-15 の載せ直しを案内する。
 5. 6 の進め方（計画書どおり）: **詳しいことは、カードで聞きながら**決める（例: 画面に「おまかせど」を置くか。計画書では「最初は置かない」をすすめている）。まず **文だけで比べる（画像 0 枚）**: テーマ 6 つ × いまの方法と新しい方法 × 各 5 回の説明を並べて見せる。よければ、画像で 12〜18 枚作って比べる。**画像生成は作者の費用なので、使う前に枚数を言って、カードで了承をもらう。** 生成の中身（`tools/studio/generate.ts` の `planItems`・`planSet`）を変えるので、**サーバーの載せ直しが要る**。
-6. この作業環境のこと: E2E は `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium npx playwright test --trace off`（入っている Playwright の版が違う）。本物の素材で画面の写真を撮るときは、`npx vite build` のあと `ln -sfn ../DressUpGame-content dist/real`（または絶対パス）して `?content=real/` で開く（`vite preview` を 4173 で）。操作ガイドが写真に入らないように、`localStorage` の `dressup_guide_seen` に `["play","worn","adjust","studio"]` を入れておく。
+6. この作業環境のこと: E2E は `PW_CHROMIUM_PATH=/opt/pw-browsers/chromium npx playwright test --trace off`（入っている Playwright の版が違う）。本物の素材で画面の写真を撮るときは、`npx vite build` のあと `ln -sfn ../DressUpGame-content dist/real`（または絶対パス）して `?content=real/` で開く（`vite preview` を 4173 で）。操作ガイドが写真に入らないように、`localStorage` の `dressup_guide_seen` に `["play","adjust","studio"]` を入れておく。
 
 ## 0. いまの状態（2026-11-25、v0.43.0）
 

@@ -200,8 +200,7 @@ test.describe('ホーム画面に追加の案内（まだアプリとして開�
     await page.getByTestId('install-hint-later').click();
     await expect(page.getByTestId('install-hint')).toHaveCount(0);
     await page.getByTestId('home-play').click();
-    // はじめての端末なので、操作ガイドが出る。とばして、ホームへ
-    await page.getByTestId('guide-skip').click();
+    // はじめての端末なので、操作ガイド（指の動き）が出る。画面には触れるので、そのままホームへ
     await gameReady(page);
     await page.getByTestId('home-back-button').click();
     await expect(page.getByTestId('home-screen')).toBeVisible();
