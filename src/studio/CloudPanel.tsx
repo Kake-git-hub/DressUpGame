@@ -11,7 +11,9 @@ const day = (at: number | null) => (at ? new Date(at).toLocaleDateString('ja-JP'
 const who = (u: CloudUser) => (u.account.kind === 'google' ? u.account.email ?? u.account.name ?? 'Google' : u.account.kind === 'anonymous' ? 'ログインなし' : '—');
 const KIND_LABEL: Record<CloudItem['kind'], string> = { clothes: '服', background: '背景', photo: '写真' };
 
-export function CloudPanel({ status, manifest, onChanged }: { status: Status; manifest: Manifest; onChanged: () => void | Promise<void> }) {
+type Copied = { kind: 'clothes' | 'background'; id: string; name: string; dollId: string };
+
+export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: Status; manifest: Manifest; onChanged: () => void | Promise<void>; onOpen: (to: Copied) => void }) {
   const [users, setUsers] = useState<CloudUser[] | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,18 +22,20 @@ export function CloudPanel({ status, manifest, onChanged }: { status: Status; ma
   const [picked, setPicked] = useState<string | null>(null);
   const [items, setItems] = useState<{ code: string; list: CloudItem[] } | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // スタジオにコピー: いまコピーしている服と、コピーし終えた服（服の ID → 知らせの文）
+  // スタジオにコピー: いまコピーしている服、コピーし終えた服（服の ID → 入った先）、できなかった服（服の ID → 理由）
   const [copying, setCopying] = useState<string | null>(null);
-  const [copied, setCopied] = useState<Record<string, string>>({});
+  const [copied, setCopied] = useState<Record<string, Copied>>({});
+  const [copyFailed, setCopyFailed] = useState<Record<string, string>>({});
   const copy = async (code: string, item: CloudItem) => {
     setCopying(item.id);
-    setError(null);
+    setCopyFailed((f) => ({ ...f, [item.id]: '' }));
     try {
       const made = await api.cloudCopy(code, item.id);
-      setCopied((c) => ({ ...c, [item.id]: made.kind === 'background' ? 'コピーしました（「背景」に入りました）' : 'コピーしました（「一覧」に入りました）' }));
+      setCopied((c) => ({ ...c, [item.id]: made }));
       await onChanged();
     } catch (e) {
-      setError(message(e));
+      // 理由は、その服のカードに出す（一覧が長いと、上の知らせは見えない）
+      setCopyFailed((f) => ({ ...f, [item.id]: message(e) }));
     }
     setCopying(null);
   };
@@ -97,7 +101,7 @@ export function CloudPanel({ status, manifest, onChanged }: { status: Status; ma
   return (
     <section data-testid="cloud-panel">
       <h2>利用者の服</h2>
-      <p className="hint">利用者がアプリで作って、いま持っている服・背景・写真です（消した服は出ません）。「スタジオにコピー」で、服・背景をスタジオの素材に写して、使い直せます（利用者の服は、そのまま残ります）。利用者コードは、「一覧」「背景」の「この人にだけ出す…」に使えます。</p>
+      <p className="hint">利用者がアプリで作って、いま持っている服・背景・写真です（消した服は出ません）。「スタジオにコピー」で、服・背景をスタジオの素材に写して、使い直せます（利用者の服は、そのまま残ります）。コピーした服は、その服のドールの「一覧」（背景は「背景」）に入ります。上の「ドール」の切り替えは、このタブの中身には関わりません。利用者コードは、「一覧」「背景」の「この人にだけ出す…」に使えます。</p>
       {error && (
         <p className="error" data-testid="cloud-error">
           {error} <button onClick={() => { setError(null); setAttempt((n) => n + 1); }}>もう一度</button>
@@ -160,7 +164,12 @@ export function CloudPanel({ status, manifest, onChanged }: { status: Status; ma
                       <span className="hint">{day(item.createdAt)}{item.notes.length > 0 ? '・注意あり' : ''}</span>
                       {item.kind !== 'photo' &&
                         (copied[item.id] ? (
-                          <span className="hint" data-testid="cloud-copied">{copied[item.id]}</span>
+                          <>
+                            <span className="hint" data-testid="cloud-copied">
+                              「{dollName(copied[item.id].dollId)}」の{copied[item.id].kind === 'background' ? '「背景」' : `「一覧」（${categoryLabel(item)}のいちばん後ろ）`}に入りました
+                            </span>
+                            <button onClick={() => onOpen(copied[item.id])} data-testid="cloud-open-copied">入った所を見る</button>
+                          </>
                         ) : (
                           <button
                             disabled={copying !== null || !manifest.dolls.some((d) => d.id === item.dollId)}
@@ -171,6 +180,7 @@ export function CloudPanel({ status, manifest, onChanged }: { status: Status; ma
                             {copying === item.id ? 'コピー中…' : 'スタジオにコピー'}
                           </button>
                         ))}
+                      {copyFailed[item.id] && <span className="error" data-testid="cloud-copy-error">コピーできませんでした: {copyFailed[item.id]}</span>}
                     </figure>
                   ))}
                 </div>

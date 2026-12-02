@@ -44,7 +44,20 @@ export function Studio() {
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dollId, setDollId] = useState('');
-  const [tab, setTab] = useState<Tab>('generate');
+  const [tab, setTabState] = useState<Tab>('generate');
+  // 「利用者の服」でコピーした服・背景を見に行くとき、その ID（開いた先で、枠で知らせる。タブを変えたら忘れる）
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [usersOpened, setUsersOpened] = useState(false);
+  const setTab = (next: Tab) => {
+    setFocusId(null);
+    if (next === 'users') setUsersOpened(true);
+    setTabState(next);
+  };
+  const openCopied = (to: { kind: 'clothes' | 'background'; id: string; dollId: string }) => {
+    setDollId(to.dollId);
+    setTabState(to.kind === 'background' ? 'backgrounds' : 'library');
+    setFocusId(to.id);
+  };
   const [publishing, setPublishing] = useState(false);
   const [synced, setSynced] = useState<SyncResult | null>(null);
 
@@ -154,9 +167,14 @@ export function Studio() {
             <Generate key={doll.id} doll={doll} status={status} onChanged={reload} />
           </div>
         )}
-        {doll && activeTab === 'backgrounds' && <Backgrounds key={doll.id} doll={doll} manifest={manifest} onChanged={reload} />}
-        {activeTab === 'users' && <CloudPanel status={status} manifest={manifest} onChanged={reload} />}
-        {doll && activeTab === 'library' && <Library key={doll.id} doll={doll} onChanged={reload} />}
+        {doll && activeTab === 'backgrounds' && <Backgrounds key={doll.id} doll={doll} manifest={manifest} onChanged={reload} focusId={focusId} />}
+        {/* 1 回開いたら、ほかのタブへ行っても、選んだ利用者とコピーの知らせを残す（開くまでは、サーバーに聞かない） */}
+        {usersOpened && (
+          <div hidden={activeTab !== 'users'}>
+            <CloudPanel status={status} manifest={manifest} onChanged={reload} onOpen={openCopied} />
+          </div>
+        )}
+        {doll && activeTab === 'library' && <Library key={doll.id} doll={doll} onChanged={reload} focusId={focusId} />}
       </main>
       {publishing && <Publish status={status} onClose={() => { setPublishing(false); void reload(); }} />}
     </div>

@@ -482,11 +482,16 @@ function BackgroundJob({ id, owner, onChanged }: { id: string; owner: string | n
 
 const SHARED = '__shared'; // コピー先: 全部のドール
 
-export function Backgrounds({ doll, manifest, onChanged }: Common & { manifest: Manifest }) {
+// focusId: 開いたときに、その背景を枠で知らせる（「利用者の服」でコピーした背景を見に来たとき）
+export function Backgrounds({ doll, manifest, onChanged, focusId }: Common & { manifest: Manifest; focusId?: string | null }) {
   const [shared, setShared] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const owner = shared ? null : doll.id;
+  // 開いたときに 1 回だけ、見に来た背景の所まで動かす
+  useEffect(() => {
+    if (focusId) document.querySelector(`[data-bg-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'center' });
+  }, [focusId]);
   const guard = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
@@ -572,7 +577,7 @@ export function Backgrounds({ doll, manifest, onChanged }: Common & { manifest: 
       </div>
       <div className="thumbs" data-testid="bg-list">
         {list.map((b) => (
-          <figure key={b.id} data-testid="bg-item" className={isLimited(b) ? 'limited' : isHidden(b) ? 'off' : undefined}>
+          <figure key={b.id} data-testid="bg-item" data-bg-id={b.id} className={[b.id === focusId ? 'flash' : '', isLimited(b) ? 'limited' : isHidden(b) ? 'off' : ''].filter(Boolean).join(' ') || undefined}>
             <label>
               <input type="checkbox" checked={picked.includes(b.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, b.id] : p.filter((x) => x !== b.id)))} data-testid="bg-pick" />
               <img src={contentUrl(b.thumb)} alt={b.name} loading="lazy" />
@@ -621,9 +626,10 @@ function saveView(view: LibraryView) {
   }
 }
 
-export function Library({ doll, onChanged }: Common) {
-  const [view, setViewState] = useState<LibraryView>(readView);
-  const [focus, setFocus] = useState<string | null>(null); // ならべかえで押した服（くわしくで、その服へ）
+// focusId: 開いたときに、その服の所まで動かして、枠で知らせる（「利用者の服」でコピーした服を見に来たとき）
+export function Library({ doll, onChanged, focusId }: Common & { focusId?: string | null }) {
+  const [view, setViewState] = useState<LibraryView>(() => (focusId ? 'detail' : readView()));
+  const [focus, setFocus] = useState<string | null>(focusId ?? null); // ならべかえで押した服（くわしくで、その服へ）
   const setView = (next: LibraryView) => {
     setViewState(next);
     saveView(next);
