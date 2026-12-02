@@ -18,6 +18,7 @@ interface Props {
   item: MyItem;
   doll: DollData | null; // null = ドールが、いまは使えない（服の絵だけを出す）
   group: MyItem[]; // 同じドール・同じカテゴリの服（並びを変えるため）
+  face?: boolean; // 顔（かお）の服: 色を変えても、肌の色は変えない
   online: boolean; // サーバーにつながっている
   backend: StudioBackend;
   library: Library;
@@ -34,7 +35,7 @@ const HUE_SAVE_MS = 400;
 const stageSize = () => Math.max(140, Math.min(260, Math.floor(Math.min(window.innerWidth * 0.5, window.innerHeight * 0.36))));
 
 
-export function ClosetItem({ item, doll, group, online, backend, library, onChanged, onGone, onClose, fitReady = null, onEditFit }: Props) {
+export function ClosetItem({ item, doll, group, face = false, online, backend, library, onChanged, onGone, onClose, fitReady = null, onEditFit }: Props) {
   const [name, setName] = useState(item.item.name);
   const [hue, setHue] = useState(item.hue);
   const [busy, setBusy] = useState(false);
@@ -42,7 +43,7 @@ export function ClosetItem({ item, doll, group, online, backend, library, onChan
   const [confirming, setConfirming] = useState(false);
   const hues = useMemo(() => ({ [item.id]: hue }), [item.id, hue]);
   const one = useMemo(() => [item], [item]);
-  const layers = useItemLayers(one, hues);
+  const layers = useItemLayers(one, hues, face);
   const [size] = useState(stageSize);
   // 背景: 絵だけを見せる（ドールに着せない）。色・ならび・はじめの位置は、無い
   const background = isBackgroundItem(item);
@@ -256,7 +257,7 @@ export function ClosetItem({ item, doll, group, online, backend, library, onChan
         {confirming && (
           <div className="closet-confirm" data-testid="closet-confirm">
             <div className="closet-confirm-thumb">
-              <BlobImage blob={item.files[item.item.thumb]} alt="" hue={hue} />
+              <BlobImage blob={item.files[item.item.thumb]} alt="" hue={hue} keepSkin={face} dollId={item.dollId} />
             </div>
             <p>
               「{item.item.name}」を けしますか？

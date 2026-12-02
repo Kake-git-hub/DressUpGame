@@ -5,7 +5,8 @@
  * つまみの下の色が、服の色になる（決まった虹色の帯だと、帯のピンクへ動かしても服がピンクにならない）。
  * 色は、服の「代表の色」を、服の表示と同じ式（recolor.ts）に通して出す。
  */
-import { recolor } from './recolor';
+import { recolor, skinWeigher } from './recolor';
+import type { Skin } from './recolor';
 
 type Pixels = Uint8ClampedArray | Uint8Array;
 
@@ -32,19 +33,22 @@ function hueBin(r: number, g: number, b: number): number {
  * 代表の色。不透明で色味のはっきりした画素のうち、いちばん多い色あい（30° の区切り）の画素の平均。
  * 色味のはっきりした画素が少なすぎれば、不透明な画素ぜんぶの平均。不透明な画素が無ければ null。
  * dark（黒っぽい絵として色を付ける）のときは、色味のはっきりしない画素（黒・灰・白 = 色を付ける所）の平均:
- * 黒髪のヘアピンなど、色のはっきりした飾りを代表にしない
+ * 黒髪のヘアピンなど、色のはっきりした飾りを代表にしない。
+ * skin（顔の絵の肌の色）を渡すと、肌の画素は数えない（肌は色が変わらないので、代表にしない）
  */
-export function mainColor(rgba: Pixels, dark = false): [number, number, number] | null {
+export function mainColor(rgba: Pixels, dark = false, skin: Skin | null = null): [number, number, number] | null {
   let opaque = 0;
   let vivid = 0;
   const all = [0, 0, 0];
   const plain = [0, 0, 0];
+  const skinOf = skin ? skinWeigher(skin) : null;
   const bins = Array.from({ length: HUE_BINS }, () => [0, 0, 0, 0]); // r, g, b の合計と、数
   for (let p = 0; p + 3 < rgba.length; p += 4) {
     if (rgba[p + 3] < 128) continue;
     const r = rgba[p];
     const g = rgba[p + 1];
     const b = rgba[p + 2];
+    if (skinOf && skinOf(r, g, b) > 0.5) continue;
     opaque++;
     all[0] += r;
     all[1] += g;
@@ -72,10 +76,11 @@ export function mainColor(rgba: Pixels, dark = false): [number, number, number] 
 
 /**
  * 帯の色（−180° から +180° まで 30° きざみ、13 個の "rgb(r, g, b)"）。
- * dark: 黒っぽい絵として色を付けるか（服の表示と同じ判定を渡す）。絵が透明・空なら null
+ * dark: 黒っぽい絵として色を付けるか（服の表示と同じ判定を渡す）。絵が透明・空なら null。
+ * skin: 顔の絵の肌の色。渡すと、肌でない所（目・くち・仮面）の色の帯になる。肌しか無い絵なら null
  */
-export function hueTrack(rgba: Pixels, dark: boolean): string[] | null {
-  const main = mainColor(rgba, dark);
+export function hueTrack(rgba: Pixels, dark: boolean, skin: Skin | null = null): string[] | null {
+  const main = mainColor(rgba, dark, skin);
   if (!main) return null;
   const source = new Uint8ClampedArray([main[0], main[1], main[2], 255]);
   const out = new Uint8ClampedArray(4);

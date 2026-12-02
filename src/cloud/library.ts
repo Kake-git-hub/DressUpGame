@@ -10,7 +10,8 @@ import { isPlainFit } from '../engine/fit';
 import { itemToClothing } from '../content/loadContent';
 import type { LoadedContent } from '../content/loadContent';
 import type { ManifestImage } from '../content/manifest';
-import { isDarkImage, recolor } from '../pipeline/recolor';
+import { isDarkImage, isFaceLabel, recolor, skinTone } from '../pipeline/recolor';
+import { dollSkin } from '../engine/dollSkin';
 import type { BackgroundData, ClothingItemData } from '../types';
 import { byClosetOrder, isBackgroundItem, isPoseItem } from './backend';
 import type { MyItem } from './backend';
@@ -102,8 +103,9 @@ function toDataUrl(source: Blob): Promise<string> {
 // data: に直した絵の覚え（服の ID・絵の名前・大きさ → URL）。服が増えた・減ったときに重ね直しても、同じ絵を読み直さない
 const dataUrls = new Map<string, string>();
 
-// 既定の色を付けたサムネイルを作る。thumb: サムネイル（data: の URL）、pictures: その服の絵（前髪とうしろがみなど。黒っぽい絵かどうかを見る）
-export type TintThumb = (input: { thumb: string; hue: number; pictures: string[] }) => Promise<string>;
+// 既定の色を付けたサムネイルを作る。thumb: サムネイル（data: の URL）、pictures: その服の絵（前髪とうしろがみなど。黒っぽい絵かどうかを見る）、
+// keepSkin: 顔（かお）の服（肌の色は変えない）、dollId: その服のドール（顔の肌を見つける手がかり）
+export type TintThumb = (input: { thumb: string; hue: number; pictures: string[]; keepSkin?: boolean; dollId?: string }) => Promise<string>;
 
 function loadPixels(url: string, maxSide = 256): Promise<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; data: ImageData }> {
   return new Promise((resolve, reject) => {
@@ -128,14 +130,14 @@ function loadPixels(url: string, maxSide = 256): Promise<{ canvas: HTMLCanvasEle
 }
 // ゲームの色変え（pipeline/recolor.ts）と同じ色にする。黒っぽい絵（黒髪など）は、色相を回す代わりに、黒い所に色を付ける。
 // 前髪とうしろがみは、どちらかが黒っぽければ、両方とも黒っぽい絵として扱う（ゲームと同じ）
-const tintWithCanvas: TintThumb = async ({ thumb, hue, pictures }) => {
+const tintWithCanvas: TintThumb = async ({ thumb, hue, pictures, keepSkin, dollId }) => {
   let dark = false;
   for (const picture of pictures) {
     if ((dark = isDarkImage((await loadPixels(picture)).data.data))) break;
   }
   const { canvas, ctx, data } = await loadPixels(thumb, 512);
   const output = ctx.createImageData(data.width, data.height);
-  recolor(data.data, output.data, hue, dark);
+  recolor(data.data, output.data, hue, dark, keepSkin ? skinTone(data.data, await dollSkin(dollId)) : null);
   ctx.putImageData(output, 0, 0);
   return canvas.toDataURL('image/png');
 };
@@ -216,7 +218,7 @@ export async function mergeMyItems(content: LoadedContent, items: MyItem[], tint
         if (tinted === null) {
           try {
             const pictures = [mine.item.image.file, ...(mine.item.back ? [mine.item.back.file] : [])].map((file) => urls.get(file) ?? '');
-            tinted = await tint({ thumb: urls.get(mine.item.thumb) ?? '', hue, pictures });
+            tinted = await tint({ thumb: urls.get(mine.item.thumb) ?? '', hue, pictures, keepSkin: isFaceLabel(category.label), dollId: mine.dollId });
           } catch (error) {
             console.error('色を付けたサムネイルを作れませんでした:', error);
           }

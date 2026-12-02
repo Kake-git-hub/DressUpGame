@@ -3,6 +3,7 @@
  */
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
 import { itemSetIds, parseManifest, visibleTo } from './manifest';
+import { registerDolls } from '../engine/dollSkin';
 import type { Manifest, ManifestBackground, ManifestCategory, ManifestDoll, ManifestItem } from './manifest';
 
 export const DEFAULT_CONTENT_URL = 'https://kake-git-hub.github.io/DressUpGame-content/';
@@ -190,5 +191,6 @@ function buildContent(manifest: Manifest, baseUrl: string, viewer: string | null
     for (const bg of doll.backgrounds) if (visibleTo(bg, viewer)) backgrounds.push(toBackground(bg, doll.id));
   }
   for (const bg of manifest.backgrounds) if (visibleTo(bg, viewer)) backgrounds.push(toBackground(bg));
+  registerDolls(dolls); // 顔の色変えで、ドールの肌の色を読めるように
   return { dolls, clothing, backgrounds, categories: categoriesByDoll };
 }
