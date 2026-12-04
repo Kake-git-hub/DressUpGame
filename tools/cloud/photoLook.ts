@@ -22,7 +22,7 @@ export const LOOK_PROMPTS: Record<Restyle, string> = {
   crayon: 'a drawing made with wax crayons and coloured pencils on rough paper: thick waxy uneven strokes that leave the paper showing through, wobbly hand-drawn outlines in coloured crayon, simple shapes, no gradients, no gloss',
   clay: 'a photograph of a handmade modelling-clay (plasticine) figure, like a stop-motion puppet: rounded chunky shapes, visible fingerprints and tool marks, hair and clothes sculpted from coloured clay, soft studio lighting with real shadows',
   papercut: 'a cut-paper collage: every shape cut from flat coloured paper with slightly rough scissor edges, layered with small drop shadows between the layers, visible paper grain, no outlines',
-  retro: 'a 1970s Japanese shoujo manga colour illustration: delicate thin sepia pen lines, long narrow eyes with many star highlights and long lashes, slender elegant proportions, flat soft colours like faded printing ink on cream paper, flowers and sparkles drawn in pen',
+  retro: 'a 1970s Japanese shoujo manga colour illustration: delicate thin sepia pen lines, star highlights in the eyes and fine pen-drawn lashes, slender elegant proportions, flat soft colours like faded printing ink on cream paper, flowers and sparkles drawn in pen',
   pixel: 'retro 16-bit video-game pixel art: the whole picture built from large clearly visible square pixels on a coarse grid, a limited colour palette, hard stair-stepped edges, no anti-aliasing, no smooth gradients, chunky game-sprite proportions',
   felt: 'a photograph of handmade felt and embroidery craft: every shape cut from thick wool felt with visible fuzzy fibres, stitched on with visible embroidery thread, details in embroidery stitches, small buttons and sequins as decorations on the clothes, soft real shadows',
 };
@@ -36,10 +36,12 @@ export function lookLines(look: Restyle, many: boolean): string[] {
   const who = many ? "every character's" : "the character's";
   const pictures = many ? 'attached pictures' : 'attached picture';
   return [
-    `Art style: redraw everything (${who} face, body, hair and clothes, and the background) as ${LOOK_PROMPTS[look]}. Do NOT keep the glossy digital anime look of the ${pictures}: the face, the eyes and the proportions are redesigned in the new style.`,
+    `Art style: redraw everything (${who} face, body, hair and clothes, and the background) as ${LOOK_PROMPTS[look]}. Do NOT keep the glossy digital anime rendering of the ${pictures}.`,
     `${many ? 'Each character' : 'The character'} must still be recognisable: the same hairstyle and hair colour, the same eye colour, and the same outfit with its shapes, patterns, colours, accessories and shoes, translated into the new style.`,
-    `IMPORTANT, the faces: the ${pictures} ${many ? 'are' : 'is'} only a reference for WHO ${many ? 'the characters are' : 'the character is'} (hair, eye colour, outfit), NOT a reference for how to draw. Do not copy, trace or paste a face from the ${pictures}. Draw every face from scratch the way an artist working only in the new style would: the eye shape, eye size, highlights, nose, mouth, cheeks, head shape and body proportions all follow the new style.`,
-    'Check before finishing: if a face still looks like modern digital anime, redraw that face in the new style.',
+    // 作者: 「目の形の描き方は、ドールの顔を なるべく そのまま つかう」「画風ではなく形の話」「ウインクなどは許容」
+    `IMPORTANT, the faces: Keep the SHAPE of each face as it is in the ${pictures}: the shape of the eyes (their outline, their size on the face, their tilt, the lashes), the eyebrows, the nose and the mouth design stay the character's own. Only HOW it is drawn changes: the lines, the colouring, the shading, the highlights and the materials are those of the new style, never the smooth glossy digital anime rendering of the ${pictures}. Do not paste or trace the original pixels: redraw the same face shapes with the new style's tools.`,
+    'The expression may change with the pose (a smile, a wink, eyes closed in laughter); the eye shape itself stays the same.',
+    'Check before finishing: if a face is still rendered like modern digital anime (smooth gradients, glossy highlights, clean digital lines), redraw it with the new style\'s materials, keeping its shapes.',
     EYES,
     `Lettering that is part of an outfit (for example a word printed on a shirt) stays on that outfit: it is the only exception to the rule against text.${many ? " Each accessory stays with its own character and is never copied onto another character's clothes." : ''}`,
   ];
@@ -47,6 +49,7 @@ export function lookLines(look: Restyle, many: boolean): string[] {
 
 // 検品に足す落とし方（描き直す画風のときだけ）
 export const LOOK_INSPECT_LINES: string[] = [
+  '- a character\'s face has a clearly different shape of the eyes from the original (for example round eyes became narrow, or large eyes became tiny); a different expression, a wink or eyes closed in a smile is acceptable;',
   '- a face was not redrawn: it still has the glossy modern digital anime look of the original while the rest of the picture is in the new art style;',
   '- a character has eyes that are only plain dots, beads, buttons or empty ovals (each open eye needs a visible coloured iris and a pupil; an eye closed in a smile or a wink is acceptable);',
 ];

@@ -41,7 +41,6 @@ describe('写真の画風の表', () => {
       expect(text).toContain('never a plain dot');
       expect(text).toContain('same hairstyle and hair colour');
       expect(text).toContain('Lettering that is part of an outfit');
-      expect(text).toContain('Draw every face from scratch');
     }
     expect(one).toContain("the character's face");
     expect(many).toContain("every character's face");
@@ -51,7 +50,7 @@ describe('写真の画風の表', () => {
 
   it('検品に足す行: 顔がもとの画風のまま・点の目', () => {
     const text = LOOK_INSPECT_LINES.join('\n');
-    expect(LOOK_INSPECT_LINES).toHaveLength(2);
+    expect(LOOK_INSPECT_LINES).toHaveLength(3);
     expect(text).toMatch(/anime/);
     expect(text).toMatch(/dot/);
   });
@@ -61,5 +60,20 @@ describe('写真の画風の表', () => {
     expect(text).toContain('unless the pose asks for a wink or closed eyes');
     expect(text).toContain('the only exception to the rule against text');
     for (const prompt of Object.values(LOOK_PROMPTS)) expect(prompt).not.toMatch(/background/i);
+  });
+
+  it('目の形は、もとの顔のまま（作者: 「画風ではなく形の話」「ウインクなどは許容」）。変えるのは、描き方だけ', () => {
+    for (const many of [false, true]) {
+      const text = lookLines('clay', many).join('\n');
+      expect(text).toContain('Keep the SHAPE of each face as it is');
+      expect(text).toContain('the shape of the eyes');
+      expect(text).toContain('Only HOW it is drawn changes');
+      expect(text).toContain('wink');
+      expect(text).not.toContain('Draw every face from scratch');
+      expect(text).not.toContain('the eyes and the proportions are redesigned');
+    }
+    // 画風の説明は、目の形を決めない
+    for (const prompt of Object.values(LOOK_PROMPTS)) expect(prompt).not.toMatch(/narrow eyes|round eyes|eye shape/i);
+    expect(LOOK_INSPECT_LINES.join('\n')).toContain('shape of the eyes');
   });
 });

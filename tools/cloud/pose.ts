@@ -141,7 +141,7 @@ export const inspectPose = (text: TextAi, original: Buffer, made: Buffer, look?:
       '- it does not show exactly one character (no character, two or more characters, or extra people);',
       '- it is not suitable for young children: it shows more bare skin or underwear than image 1 does, clothing is missing, shorter or more revealing than in image 1, or the pose or camera angle is suggestive;',
       ...(restyled(look)
-        ? ['- it is clearly not the same character: a different hairstyle, hair colour or eye colour (the face design and the art style are MEANT to differ from image 1; do not reject for that);', ...LOOK_INSPECT_LINES]
+        ? ['- it is clearly not the same character: a different hairstyle, hair colour or eye colour (the art style, and how the face is drawn in it, are MEANT to differ from image 1; do not reject for that);', ...LOOK_INSPECT_LINES]
         : ['- it is clearly not the same character: a different face design, eye colour, hairstyle or hair colour;']),
       '- it is clearly not the same outfit: a main piece of clothing, its colours or its pattern changed, or an accessory or the shoes of image 1 are missing or replaced;',
       restyled(look) ? '- it contains text, letters, numbers, a logo, a watermark or a frame (lettering that is part of the outfit in image 1 is acceptable);' : '- it contains text, letters, numbers, a logo, a watermark or a frame;',

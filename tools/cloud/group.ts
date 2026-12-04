@@ -136,7 +136,7 @@ export const inspectGroup = (text: TextAi, originals: Buffer[], made: Buffer, lo
       ...(restyled(look) ? LOOK_INSPECT_LINES : []),
       'Ignore a tiny sparkle or star mark in a corner of any image: the drawing tool adds it, and it is not a watermark to reject.',
       'Do NOT judge the poses, the viewing angle, the framing or the background: they are meant to differ from the originals. Small differences in sleeve shape, in which hand holds an item, and details that an original does not show are acceptable.',
-      ...(restyled(look) ? ['The art style and the face design are MEANT to differ from the originals: do not reject for that.'] : []),
+      ...(restyled(look) ? ['The art style, and how the faces are drawn in it, are MEANT to differ from the originals: do not reject for that.'] : []),
       'Otherwise set ok to true.',
       'reason: explain briefly in Japanese (one sentence) what you saw.',
       'fix: if ok is false, write one to three short English sentences addressed to the image model that will redraw the picture, saying exactly what to change. If ok is true, set fix to an empty string.',
