@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { TextAi } from './ai.ts';
-import { axesFor, dollLines, drawHints, levelOf, measureTheme, widthKind, widthLines } from './themeWidth.ts';
+import { axesFor, dollLines, drawAlways, drawHints, levelOf, measureTheme, widthKind, widthLines } from './themeWidth.ts';
 import type { WidthKind } from './themeWidth.ts';
 
 const seq = (...values: number[]) => { let i = 0; return () => values[i++ % values.length]; };
@@ -17,12 +17,13 @@ describe('カテゴリの種類', () => {
     expect(widthKind('ぼうし')).toBe('hat');
     expect(widthKind('ヘアスタイル')).toBe('hair');
     expect(widthKind('かお')).toBe('face');
-    for (const label of ['アクセサリー', 'てぶくろ', 'ソックス', 'インナー', 'つばさ']) expect(widthKind(label)).toBe('other');
+    for (const label of ['アクセサリー', 'てぶくろ', 'インナー', 'つばさ']) expect(widthKind(label)).toBe('other');
+    for (const label of ['ソックス', 'くつした', '靴下', 'socks']) expect(widthKind(label)).toBe('socks');
   });
 });
 
 describe('くじの表', () => {
-  const kinds: WidthKind[] = ['dress', 'tops', 'bottoms', 'shoes', 'hat', 'hair', 'face', 'other', 'set'];
+  const kinds: WidthKind[] = ['dress', 'tops', 'bottoms', 'shoes', 'hat', 'hair', 'face', 'socks', 'other', 'set'];
   it('どの種類にも、くじを引ける軸が 3 つ以上ある。軸の id は種類の中で重ならない', () => {
     for (const kind of kinds) {
       const axes = axesFor(kind, 'おんなのこ');
@@ -180,5 +181,45 @@ describe('レビューで見つかったこと（v0.47.0）', () => {
     expect(widthKind('キャップ')).toBe('hat');
     expect(widthKind('ヘッドドレス')).toBe('other');
     expect(widthKind('ドレス')).toBe('dress');
+  });
+});
+
+describe('必ず引く軸（ソックスの丈）', () => {
+  // 丈を AI に任せると、ほぼ毎回ハイソックスになった（本物で、女の子のドール 10 回中 7 回。2026-12-04）
+  const socks = axesFor('socks', 'おんなのこ');
+  const lengths = socks.find((a) => a.id === 'length')!.options.map((o) => o.en);
+  it('ソックスの丈は、短いものから長いものまである', () => {
+    expect(lengths.some((l) => /low-cut|ankle/.test(l))).toBe(true);
+    expect(lengths.some((l) => /crew/.test(l))).toBe(true);
+    expect(lengths.some((l) => /knee-high/.test(l))).toBe(true);
+  });
+  it('テーマが丈を言っていなければ、細かさに関わらず（きっちり でも）丈を 1 つ引く', () => {
+    for (const level of ['tight', 'normal', 'wide'] as const) {
+      for (const r of [0, 0.3, 0.7, 0.99]) {
+        const hints = drawHints(level, [], socks, () => r);
+        expect(hints.filter((h) => h.axis === 'length')).toHaveLength(1);
+        if (level === 'tight') expect(hints).toHaveLength(1);
+      }
+    }
+  });
+  it('乱数で、ちがう丈が出る', () => {
+    const seen = new Set([0, 0.2, 0.4, 0.6, 0.8, 0.99].map((r) => drawHints('tight', [], socks, () => r)[0].en));
+    expect(seen.size).toBeGreaterThanOrEqual(5);
+  });
+  it('テーマが丈を言っていれば、引かない', () => {
+    for (const level of ['tight', 'normal', 'wide'] as const) expect(drawHints(level, ['length'], socks, () => 0.5).some((h) => h.axis === 'length')).toBe(false);
+    expect(drawAlways(socks, ['length'], () => 0.5)).toEqual([]);
+  });
+  it('ほかの種類には、必ず引く軸は無い（きっちり のときは、いままでどおり 0 個）', () => {
+    for (const kind of ['dress', 'tops', 'bottoms', 'shoes', 'hat', 'hair', 'face', 'other', 'set'] as const) expect(drawHints('tight', [], axesFor(kind, 'おんなのこ'), () => 0.5)).toEqual([]);
+  });
+  it('セットの中の品目として引くときは、どの品目のことかを書く', () => {
+    expect(drawAlways(socks, [], () => 0, 'ソックス')[0].axis).toBe('length of the ソックス item');
+  });
+  it('きっちり のテーマでも、引いた丈は頼みに書く（テーマが言っていれば、テーマが勝つ）', () => {
+    const lines = widthLines('tight', [{ axis: 'length', en: 'crew socks that end at the middle of the shin', ja: 'ふくらはぎたけ' }], []);
+    expect(lines.join('\n')).toMatch(/- length: crew socks/);
+    expect(lines.join('\n')).toMatch(/The theme always wins/);
+    expect(widthLines('tight', [], [])).toHaveLength(1);
   });
 });

@@ -16,7 +16,7 @@ import { encodeItemImages } from '../content/manifestEdit.ts';
 import type { AiClients, ImageAi, TextAi } from '../studio/ai.ts';
 import type { DollAssets } from '../studio/dollAssets.ts';
 import { generateBackground, generateCandidate, planBackgrounds, planItems, planSet } from '../studio/generate.ts';
-import { axesFor, dollLines, drawHints, levelOf, measureTheme, MEASURE_TIMEOUT_MS, widthKind, widthLines } from '../studio/themeWidth.ts';
+import { axesFor, drawAlways, dollLines, drawHints, levelOf, measureTheme, MEASURE_TIMEOUT_MS, widthKind, widthLines } from '../studio/themeWidth.ts';
 import type { BackgroundCandidate, Candidate, PlannedItem } from '../studio/generate.ts';
 import { isFaceCategory } from '../studio/processFace.ts';
 import { CloudError } from './store.ts';
@@ -194,20 +194,28 @@ export function recentDescriptions(jobs: JobDoc[], dollId: string, target: Targe
  * 測れなかったら、何も足さない（いままでどおりに企画する）。ここでは、決して失敗しない。
  */
 async function planWidth(deps: CoreDeps, text: TextAi, uid: string, doll: ManifestDoll, theme: string, target: Target, wanted: string[]): Promise<{ extra: string[]; width: NonNullable<JobDoc['width']> }> {
-  // 測れなかったとき: くじも最近の服も添えない（いままでどおり）。ドールのことだけは伝える（AI を呼ばない、決まった 1 行）
-  const none = { extra: dollLines(doll.name), width: { level: 'none' as const, hints: [] } };
+  const labels = wanted.map((id) => doll.categories.find((c) => c.id === id)?.label ?? id);
+  const random = deps.random ?? Math.random;
+  // 必ず引く軸（ソックスの丈）。セットでは、その品目の分として引く。fixed = テーマが言っている軸
+  const always = (fixed: string[]) =>
+    target.kind === 'set' ? labels.flatMap((label) => drawAlways(axesFor(widthKind(label), doll.name), fixed, random, label)) : drawAlways(axesFor(widthKind(labels[0]), doll.name), fixed, random);
+  // 測れなかったとき: ふつうのくじも最近の服も添えない。必ず引く軸だけは引く（テーマが言っていれば、テーマが勝つ、と書き添える）
+  const fallback = () => {
+    const hints = always([]);
+    return { extra: [...(hints.length ? widthLines('normal', hints, []) : []), ...dollLines(doll.name)], width: { level: 'none' as const, hints: hints.map((h) => h.ja) } };
+  };
   try {
-    const labels = wanted.map((id) => doll.categories.find((c) => c.id === id)?.label ?? id);
     const axes = axesFor(target.kind === 'set' ? 'set' : widthKind(labels[0]), doll.name);
     const measure = await measureTheme(text, { theme, categoryLabels: labels, axes }, deps.measureTimeoutMs ?? MEASURE_TIMEOUT_MS);
-    if (!measure) return none;
+    if (!measure) return fallback();
     const level = levelOf(measure.fixed, measure.topics);
-    const hints = drawHints(level, measure.fixed, axes, deps.random ?? Math.random);
+    // セットの表には、必ず引く軸は無い（品目ごとなので）。品目の分を、あとから足す
+    const hints = [...drawHints(level, measure.fixed, axes, random), ...(target.kind === 'set' ? always(measure.fixed) : [])];
     // 最近の服を読めなくても、作れる
     const recent = level === 'tight' ? [] : recentDescriptions(await deps.store.listJobs(uid).catch(() => []), doll.id, target);
     return { extra: [...widthLines(level, hints, recent), ...dollLines(doll.name)], width: { level, hints: hints.map((h) => h.ja) } };
   } catch {
-    return none;
+    return fallback();
   }
 }
 

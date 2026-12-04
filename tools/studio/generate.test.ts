@@ -77,6 +77,21 @@ describe('アクセサリー', () => {
   });
 });
 
+describe('ソックスの丈', () => {
+  it('企画への頼みで、ソックスには「丈を説明に書く・ハイソックスに決めつけない」と伝える（1 点でも、セットでも）', async () => {
+    const doll = { id: 'd', name: 'おんなのこ', categories: [{ id: 'ソックス', label: 'ソックス' }, { id: 'ドレス', label: 'ドレス' }] } as unknown as ManifestDoll;
+    const prompts: string[] = [];
+    const text: TextAi = { json: async <T>(input: { prompt: string }) => { prompts.push(input.prompt); return { name: 'せっと', items: [{ category: 'ソックス', name: 'そっくす', description: 'Ankle socks.', colors: [] }, { category: 'ドレス', name: 'どれす', description: 'A dress.', colors: [] }] } as T; } };
+    await planItems(text, doll, { theme: 'うみ', count: 1, categories: ['ソックス'], style: '' });
+    await planSet(text, doll, { theme: 'うみ', categories: ['ソックス', 'ドレス'], style: '' });
+    for (const prompt of prompts) {
+      expect(prompt).toMatch(/- ソックス \(always state the length of the socks/);
+      expect(prompt).toMatch(/do not default to knee-high/);
+      expect(prompt).not.toMatch(/- ドレス \(always state the length/);
+    }
+  });
+});
+
 describe('ロングヘア', () => {
   it('説明に "knee-length" などがあれば、ひざまでのロングヘア', () => {
     expect(isLongHair('Knee-length wavy pink hair with a ribbon.')).toBe(true);

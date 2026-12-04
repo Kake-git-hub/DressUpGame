@@ -47,7 +47,8 @@ function makeApi(contentDir: string, outDir: string): StudioApi {
       : null;
   return new StudioApi({
     contentDir,
-    ai: { text: noInspection, image },
+    // STUDIO_TRY_INSPECT=1: 見た目の検品を、本物の文章の AI にさせる（検品そのものを確かめるとき）
+    ai: { text: process.env.STUDIO_TRY_INSPECT ? (createAiFromEnv().text ?? noInspection) : noInspection, image },
     budget: new Budget(path.join(outDir, 'usage.json'), { perDay: Number(process.env.STUDIO_DAILY_IMAGE_LIMIT ?? 40), perRun: 30 }),
     maxAttempts: 1,
     concurrency: 4,

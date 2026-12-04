@@ -13,7 +13,7 @@
 import type { TextAi } from './ai.ts';
 import { categoryKind } from './generate.ts';
 
-export type WidthKind = 'dress' | 'tops' | 'bottoms' | 'shoes' | 'hat' | 'hair' | 'face' | 'other' | 'set';
+export type WidthKind = 'dress' | 'tops' | 'bottoms' | 'shoes' | 'hat' | 'hair' | 'face' | 'socks' | 'other' | 'set';
 export type WidthLevel = 'tight' | 'normal' | 'wide';
 
 // くじの候補。en = AI に渡す句、ja = 記録に残す名前、frilly = 女の子向けに寄った候補（おとこのこ には出さない）
@@ -22,12 +22,14 @@ export interface WidthOption {
   ja: string;
   frilly?: true;
 }
-// デザインの軸。ask = 測る頼みに書く説明。options が空の軸は、測るだけで、くじは引かない
+// デザインの軸。ask = 測る頼みに書く説明。options が空の軸は、測るだけで、くじは引かない。
+// always = テーマが言っていなければ、細かさに関わらず、必ず引く軸（AI に任せると、毎回おなじになる所。ソックスの丈）
 export interface WidthAxis {
   id: string;
   ja: string;
   ask: string;
   options: WidthOption[];
+  always?: true;
 }
 export interface WidthHint {
   axis: string;
@@ -115,7 +117,7 @@ const ASK = {
   decoration: 'a named decoration or trim (bow, frills, buttons, pockets and so on)',
   material: 'a named fabric or material',
   shape: 'a named silhouette or a specific garment type within the category',
-  length: 'a sleeve, skirt, trouser or hair length',
+  length: 'a sleeve, skirt, trouser, sock or hair length (for example short, long, ankle, knee-high)',
   taste: 'a named style or occasion (sporty, party, casual and so on)',
   style: 'a named hairstyle (ponytail, bob, curls and so on)',
   bangs: 'how the bangs are cut',
@@ -327,6 +329,27 @@ const AXES: Record<WidthKind, WidthAxis[]> = {
     ]),
     axis('cheeks', 'ほっぺ', [o('round blush on the cheeks', 'まるい ほっぺ'), o('freckles', 'そばかす'), f('heart-shaped blush', 'ハートの ほっぺ'), o('no blush', 'ほっぺなし')]),
   ],
+  // ソックス: 丈は、テーマが言っていなければ、必ずくじで決める。
+  // AI に任せると、ほぼ毎回「ひざ下のハイソックス」になった（本物で 10 回中 7 回。残りは、ふくらはぎ丈。2026-12-04）
+  socks: [
+    axis('colour', '色', COLOURS),
+    axis('pattern', '柄', PATTERNS),
+    axis('decoration', '飾り', SMALL_DECORATIONS),
+    {
+      ...axis('length', '丈', [
+        o('low-cut sneaker socks that end below the ankle bone', 'スニーカーたけ'),
+        o('short ankle socks that end just above the ankle', 'くるぶしたけ'),
+        o('short ankle socks with a folded cuff', 'おりかえしの みじかいたけ'),
+        o('crew socks that end at the middle of the shin', 'ふくらはぎたけ'),
+        o('knee-high socks', 'ハイソックス'),
+        o('over-the-knee socks', 'ニーハイ'),
+      ]),
+      always: true,
+    },
+    axis('material', '素材', []),
+    axis('shape', '形', []),
+    axis('taste', 'ふんいき', TASTES),
+  ],
   other: [axis('colour', '色', COLOURS), axis('pattern', '柄', PATTERNS), axis('decoration', '飾り', SMALL_DECORATIONS), axis('material', '素材', []), axis('shape', '形', []), axis('taste', 'ふんいき', TASTES)],
   set: [
     axis('colour', '色の合わせ方', [
@@ -360,6 +383,7 @@ export function widthKind(categoryLabel: string): WidthKind {
   if (/(?<!ヘッド)ドレス|ワンピ|(?<!head)dress/i.test(categoryLabel)) return 'dress';
   if (/トップス|シャツ|ブラウス|上着|うわぎ|tops?\b/i.test(categoryLabel)) return 'tops';
   if (/ボトムス|スカート|パンツ|ズボン|bottoms?\b/i.test(categoryLabel)) return 'bottoms';
+  if (/くつした|靴下|ソックス|socks?\b/i.test(categoryLabel)) return 'socks';
   return 'other';
 }
 
@@ -387,26 +411,43 @@ export function levelOf(fixed: string[], topics: string[]): WidthLevel {
 /**
  * くじ: きっちり = 0 個、ふつう = 1〜2 個、ひろく = 2〜3 個。
  * テーマが言っていない軸から選び、1 つの軸からは 1 つだけ。引ける軸が足りなければ、引けた分だけ。
+ * 必ず引く軸（always）は、テーマが言っていなければ、その数とは別に、きっちり のときも引く。
  */
 export function drawHints(level: WidthLevel, fixed: string[], axes: WidthAxis[], random: () => number): WidthHint[] {
-  if (level === 'tight') return [];
   const pick = (n: number) => Math.min(n - 1, Math.max(0, Math.floor(random() * n)));
+  const draw = (a: WidthAxis): WidthHint => {
+    const option = a.options[pick(a.options.length)];
+    return { axis: a.id, en: option.en, ja: option.ja };
+  };
+  const must = axes.filter((a) => a.always && a.options.length > 0 && !fixed.includes(a.id));
+  if (level === 'tight') return must.map(draw);
   const count = (level === 'normal' ? 1 : 2) + (random() < 0.5 ? 0 : 1);
-  const open = axes.filter((a) => a.options.length > 0 && !fixed.includes(a.id));
+  const open = axes.filter((a) => !a.always && a.options.length > 0 && !fixed.includes(a.id));
   for (let i = open.length - 1; i > 0; i--) {
     const j = pick(i + 1);
     [open[i], open[j]] = [open[j], open[i]];
   }
-  return open.slice(0, count).map((a) => {
-    const option = a.options[pick(a.options.length)];
-    return { axis: a.id, en: option.en, ja: option.ja };
-  });
+  return [...open.slice(0, count), ...must].map(draw);
+}
+
+// 必ず引く軸だけを引く（テーマを測れなかったとき・セットの中の 1 品目）。label = どの品目のことか（セットのとき）
+export function drawAlways(axes: WidthAxis[], fixed: string[], random: () => number, label?: string): WidthHint[] {
+  return drawHints('tight', fixed, axes, random).map((h) => (label ? { ...h, axis: `${h.axis} of the ${label} item` } : h));
 }
 
 // 品目を考える AI への頼みの、最後に足す行（planItems・planSet の extra）
 export function widthLines(level: WidthLevel, hints: WidthHint[], recent: string[]): string[] {
   if (level === 'tight') {
-    return ['The theme is specific. Follow it exactly and keep everything it does not mention simple and consistent with it. Do not add extra patterns, decorations or colours that the theme does not ask for.'];
+    return [
+      'The theme is specific. Follow it exactly and keep everything it does not mention simple and consistent with it. Do not add extra patterns, decorations or colours that the theme does not ask for.',
+      ...(hints.length > 0
+        ? [
+            'For the following, which the theme does not state, use this (drawn at random so that it is not the same every time). The theme always wins: if the theme does state it after all, follow the theme instead.',
+            ...hints.map((h) => `- ${h.axis}: ${h.en}`),
+            'Write it explicitly in the description.',
+          ]
+        : []),
+    ];
   }
   const lines: string[] = [];
   if (hints.length > 0) {

@@ -135,6 +135,11 @@ const THEME_WINS =
 const ACCESSORY_NOTE =
   ' (one single object drawn on its own, which the child then moves onto the doll: for example a bag, a necklace, glasses, a wand, wings, a ribbon, a held toy or tool. Describe only the object itself, seen from the front; do not describe how or where it is worn or carried.)';
 
+// ソックスの丈は、説明に必ず書かせる（書かないと、描く AI が決める）。テーマもヒントも丈を言っていないとき、毎回ハイソックスにしない
+const SOCKS_LABEL = /くつした|靴下|ソックス|socks?\b/i;
+const SOCKS_NOTE =
+  ' (always state the length of the socks explicitly in the description: low-cut, ankle, crew (mid-shin), knee-high or over-the-knee. Use the length that the theme or a design hint names. If neither names one, choose a length yourself that suits the theme, and do not default to knee-high: short ankle socks and crew socks are just as common.)';
+
 // テーマから品目の一覧を作る
 // 写真（実在の人の顔）から顔の品目を作るときの、企画への指示
 const PHOTO_PLAN_RULES = [
@@ -175,7 +180,9 @@ export async function planItems(
                 ? ' (shoes must not be skin-coloured: no beige, nude or peach shoes.)'
                 : isAccessoryCategory(c.label)
                   ? ACCESSORY_NOTE
-                  : '';
+                  : SOCKS_LABEL.test(c.label)
+                    ? SOCKS_NOTE
+                    : '';
         return `- ${c.id}${note}`;
       }),
       '',
@@ -248,7 +255,9 @@ export async function planSet(
                 ? ' (shoes must not be skin-coloured: no beige, nude or peach shoes.)'
                 : isAccessoryCategory(c.label)
                   ? ACCESSORY_NOTE
-                  : '';
+                  : SOCKS_LABEL.test(c.label)
+                    ? SOCKS_NOTE
+                    : '';
         return `- ${c.id}${note}`;
       }),
       '',
