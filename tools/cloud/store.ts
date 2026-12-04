@@ -129,6 +129,8 @@ export interface JobDoc {
   queueFailed?: boolean; // 列に入れられなかった、と分かっている（早めに入れ直す）
   // テーマの細かさと、引いたくじ（日本語の名前）。none = 測れなかった（いままでどおりに企画した）。写真から作る仕事には無い。調べもの用で、利用者には見せない
   width?: { level: 'tight' | 'normal' | 'wide' | 'none'; hints: string[] };
+  // 企画（品目の名前・説明・色、セットの名前）が、まだ（v0.65.0）。runJob が、絵の前に作って、この印を消す。それまで、品目の名前はカテゴリの名前・説明は空
+  planning?: true;
   candidates: CandidateDoc[];
 }
 // 自分の服。item の中の絵の名前（files/…）は、paths で置き場のパスに引ける。
