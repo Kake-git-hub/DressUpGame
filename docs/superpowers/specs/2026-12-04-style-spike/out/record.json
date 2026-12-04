@@ -18,5 +18,16 @@
     ],
     "ok": true,
     "seconds": 26
+  },
+  {
+    "name": "group2-papercut",
+    "styleId": "papercut",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "ok": true,
+    "seconds": 20
   }
 ]

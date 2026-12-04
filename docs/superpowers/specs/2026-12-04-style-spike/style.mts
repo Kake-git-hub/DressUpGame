@@ -35,6 +35,13 @@ const posePrompt = (style: string) =>
     'The picture is for young children: cute, cheerful and modest.',
   ].join('\n');
 
+// v2: 集合写真で顔がもとのアニメ調に戻るのを止める行（1 回目の試しの結果から）
+const FACE_V2 = [
+  'IMPORTANT, the faces: the attached pictures are only a reference for WHO the characters are (hair, eye colour, outfit). They are NOT a reference for how to draw. Do not copy, trace or paste the faces from the attached pictures. Draw every face from scratch the way an artist working only in the new style would: the eye shape, eye size, highlights, nose, mouth, cheeks, head shape and body proportions all follow the new style. Large glossy anime eyes with gradient irises are wrong unless the new style itself has them.',
+  'Check before finishing: if any face still looks like modern digital anime, redraw that face in the new style.',
+  'Lettering that is part of an outfit (for example a word printed on a shirt) stays on that outfit. Each accessory stays with its own character and is never copied onto another character\'s clothes.',
+];
+const strong = process.argv[5] === 'v2';
 const groupPrompt = (count: number, style: string) =>
   [
     `The ${count} attached pictures each show one dress-up doll character in a stiff, neutral front-facing pose.`,
@@ -44,6 +51,7 @@ const groupPrompt = (count: number, style: string) =>
     `Exactly ${count} characters, all in the one consistent new style, at a consistent scale, whole bodies inside the frame.`,
     'Background: a simple sunny park, in the new style.',
     'No text, no letters, no frame. The picture is for young children: cute, cheerful and modest.',
+    ...(strong ? FACE_V2 : []),
   ].join('\n');
 
 const HERE = import.meta.dirname;
