@@ -6,7 +6,7 @@
 import { CloseX } from '../components/CloseX';
 import { useMemo, useState } from 'react';
 import { copyText, qrSvg, shareUrl } from './share';
-import { InstallHint } from './InstallHint';
+import { InstallHint } from './InstallHintView';
 import { installPrompts, installStorage } from './installBoot';
 import { isStandalone } from './installHint';
 import './home.css';
