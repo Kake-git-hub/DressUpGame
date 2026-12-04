@@ -23,7 +23,7 @@ import { CloudError } from './store.ts';
 import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
 import { ALBUM_FULL, ALBUM_MAX, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
-import type { PoseId } from '../../src/cloud/wire.ts';
+import type { PhotoLookId, PoseId } from '../../src/cloud/wire.ts';
 import { HUNT_CATEGORY, HUNT_FILE, HUNT_MAX, HUNT_THUMB } from '../../src/cloud/wire.ts';
 import type { HuntTarget } from '../../src/cloud/wire.ts';
 import { cleanTheme, generateHunt, HUNT_NAME } from './hunt.ts';
@@ -31,6 +31,7 @@ import { drawHuntLots, pickHuntTheme } from './huntLots.ts';
 import { AiTally, kindOf } from './aiUsage.ts';
 import { customGroupPose, customGroupTheme, generateGroup, groupOmakaseLine, GROUP_POSE_PROMPTS, GROUP_THEME_PROMPTS, pickGroupVariant, recentGroupVariants } from './group.ts';
 import type { GroupStyle } from './group.ts';
+import { cleanLook, restyled } from './photoLook.ts';
 import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
 import type { WireStatsAccount, WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
 import type { CandidateDoc, CloudFiles, CloudStore, ItemDoc, JobDoc, LayerKind, SetRef, TradeDoc, TradeEndReason } from './store.ts';
@@ -71,7 +72,7 @@ export interface UserView {
   admin: boolean;
 }
 // background = そのドール用の背景を 1 枚（チケット 1 枚）／ pose = いまの姿を、ポーズの絵に 1 枚（チケット 1 枚）／ group = 自分のポーズの絵 2〜4 枚から、集合写真を 1 枚（チケット 1 枚）
-export type Target = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId } | { kind: 'hunt' } | { kind: 'group'; itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string };
+export type Target = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId; look?: string } | { kind: 'hunt' } | { kind: 'group'; itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string };
 // 自分の背景か（服と同じ置き場に、背景のカテゴリで入っている）
 export const isBackground = (item: Pick<ItemDoc, 'item'>): boolean => item.item.category === BACKGROUND_CATEGORY;
 // ポーズの絵か
@@ -221,7 +222,7 @@ export async function startJob(
   const user = await signIn(deps, uid);
   if (input.target?.kind === 'hunt') return startHuntJob(deps, uid, user, input);
   if (input.target?.kind === 'group') return startGroupJob(deps, uid, user, input as typeof input & { target: Extract<Target, { kind: 'group' }> });
-  if (input.target?.kind === 'pose') return startPoseJob(deps, uid, user, input as typeof input & { target: { kind: 'pose'; poseId: PoseId } });
+  if (input.target?.kind === 'pose') return startPoseJob(deps, uid, user, input as typeof input & { target: { kind: 'pose'; poseId: PoseId; look?: string } });
   // ポーズの絵は、ポーズの頼みでしか使わない
   if (input.picture) throw new CloudError('refused', '呼び出しの形が正しくありません');
   const typed = typeof input.theme === 'string' ? input.theme.trim() : '';
@@ -330,7 +331,7 @@ async function startPoseJob(
   deps: CoreDeps,
   uid: string,
   user: UserView,
-  input: { dollId: string; target: { kind: 'pose'; poseId: PoseId }; photo?: Buffer | null; picture?: Buffer | null; poseText?: string },
+  input: { dollId: string; target: { kind: 'pose'; poseId: PoseId; look?: string }; photo?: Buffer | null; picture?: Buffer | null; poseText?: string },
 ): Promise<{ jobId: string; cost: number }> {
   const poseId = input.target.poseId;
   if (!isPoseId(poseId)) throw new CloudError('refused', '作るものを選び直してください');
@@ -367,7 +368,7 @@ async function startPoseJob(
     queuedAt: now,
     ...(user.admin ? { free: true } : {}),
     photo: photoFile,
-    pose: { id: poseId, variant, ...(custom ? { text } : {}) },
+    pose: { id: poseId, variant, ...(custom ? { text } : {}), ...lookOf(input.target.look) },
     candidates: [{ index: 0, name: POSE_NAMES[poseId], categoryId: POSE_CATEGORY, description: '', colors: [], status: 'waiting', notes: [] }],
   };
   await chargeAndQueue(deps, uid, user.admin, job, need, photoFile);
@@ -451,7 +452,12 @@ export async function savePhoto(deps: CoreDeps, uid: string, input: { dollId: st
 
 // 集合写真のポーズ・テーマ（v0.58.0）を確かめる。無ければ（古いアプリ）、いままでの集合写真（pose・theme を付けない）。
 // friends・first は、いままでと同じ絵なので、付けない。おまかせは、ここでくじを引いて（recent = 最近のおまかせの番号。新しい順。避ける）、番号で覚える
-export function groupStyle(target: { pose?: string; poseText?: string; theme?: string; themeText?: string }, random: () => number, recent: number[] = []): Pick<NonNullable<JobDoc['group']>, 'pose' | 'theme'> {
+// 写真の画風（v0.64.0）: 知らない id・そのまま・無しは、付けない（いままでの写真）
+const lookOf = (value: unknown): { look?: Exclude<PhotoLookId, 'same'> } => {
+  const look = cleanLook(value);
+  return restyled(look) ? { look } : {};
+};
+export function groupStyle(target: { pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string }, random: () => number, recent: number[] = []): Pick<NonNullable<JobDoc['group']>, 'pose' | 'theme' | 'look'> {
   const poseId = target.pose ?? 'friends';
   const themeId = target.theme ?? 'first';
   if (!isGroupPoseId(poseId) || !isGroupThemeId(themeId)) throw new CloudError('refused', '作るものを選び直してください');
@@ -463,12 +469,13 @@ export function groupStyle(target: { pose?: string; poseText?: string; theme?: s
   if (themeId !== 'custom' && target.themeText !== undefined && target.themeText !== '') throw new CloudError('refused', '呼び出しの形が正しくありません');
   const pose = poseId === 'custom' ? { id: 'custom' as const, text: poseText } : poseId === 'random' ? { id: 'random' as const, variant: pickGroupVariant(recent, random) } : poseId === 'friends' ? null : { id: poseId };
   const theme = themeId === 'custom' ? { id: 'custom' as const, text: themeText } : themeId === 'first' ? null : { id: themeId };
-  return { ...(pose ? { pose } : {}), ...(theme ? { theme } : {}) };
+  return { ...(pose ? { pose } : {}), ...(theme ? { theme } : {}), ...lookOf(target.look) };
 }
 // 覚えたポーズ・テーマを、絵の AI への頼みの文にする
 export function groupStyleLines(group: NonNullable<JobDoc['group']>): GroupStyle {
-  const { pose, theme } = group;
+  const { pose, theme, look } = group;
   return {
+    ...(look ? { look } : {}),
     ...(pose?.id === 'custom' ? { free: true } : {}),
     ...(pose ? { pose: pose.id === 'custom' ? customGroupPose(pose.text ?? '') : pose.id === 'random' ? groupOmakaseLine(pose.variant ?? 0) : GROUP_POSE_PROMPTS[pose.id] } : {}),
     ...(theme && theme.id !== 'first' ? { scene: theme.id === 'custom' ? customGroupTheme(theme.text ?? '') : GROUP_THEME_PROMPTS[theme.id] } : {}),
@@ -877,7 +884,7 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
             made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png, group: true }) };
           } else if (c.categoryId === POSE_CATEGORY) {
             if (!photo || !first.pose) throw new Error('もとの絵が見つかりません');
-            const png = await generatePose({ text, image, budget: { spend } }, { picture: photo, pose: poseLine(first.pose), ...(first.pose.id === 'custom' ? { free: true } : {}) });
+            const png = await generatePose({ text, image, budget: { spend } }, { picture: photo, pose: poseLine(first.pose), ...(first.pose.id === 'custom' ? { free: true } : {}), ...(first.pose.look ? { look: first.pose.look } : {}) });
             made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png }) };
           } else if (c.categoryId === BACKGROUND_CATEGORY) {
             const scene: BackgroundCandidate = { item: { name: c.name, description: c.description }, status: 'waiting', attempts: 0, notes: [] };

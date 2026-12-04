@@ -4,6 +4,8 @@ import type { ImageAi, TextAi } from '../studio/ai.ts';
 import type { ImageBudget } from '../studio/budget.ts';
 import { pickAvoiding } from './pose.ts';
 import type { GroupPosePreset, GroupThemePreset } from '../../src/cloud/wire.ts';
+import type { PhotoLookId } from '../../src/cloud/wire.ts';
+import { LOOK_INSPECT_LINES, lookLines, restyled } from './photoLook.ts';
 
 // できる絵の縦横の比（横長。人が横に並ぶので）
 export const GROUP_ASPECT = '4:3';
@@ -69,6 +71,7 @@ export interface GroupStyle {
   pose?: string; // 英語のポーズの頼み（GROUP_POSE_PROMPTS・customGroupPose）
   scene?: string; // 英語のばしょの頼み（GROUP_THEME_PROMPTS・customGroupTheme）
   free?: boolean; // ポーズが じゆうに の文（文に場所があれば、その場所。無ければ、いままでの背景の決まり）
+  look?: PhotoLookId; // 写真の画風（v0.64.0）。same・無しは、いままでの文
 }
 
 const DEFAULT_POSE_LINE =
@@ -83,18 +86,20 @@ export const groupPrompt = (count: number, feedback?: string | null, style: Grou
       ? `Draw ONE new illustration in which all ${countWord(count)} characters appear together in one scene, arranged and posed exactly as the user's description below says. The user's description matters most.`
       : `Draw ONE new illustration: a happy commemorative group photo in which all ${countWord(count)} characters pose together, standing or sitting close to each other like good friends, smiling at the camera.`,
     `There must be exactly ${countWord(count)} characters: every attached character appears exactly once, and nobody else appears.`,
-    'Each character must clearly stay the same as in their own picture: the same face design, eye color, hairstyle and hair color, and the same outfit with its details, patterns, colors, accessories and shoes. Do NOT mix up or blend the characters: never swap hair, faces, clothes or accessories between them. Two characters may have similar faces; keep each one with their own hair and their own outfit.',
+    `Each character must clearly stay the same as in their own picture: ${restyled(style.look) ? 'the same eye color,' : 'the same face design, eye color,'} hairstyle and hair color, and the same outfit with its details, patterns, colors, accessories and shoes. Do NOT mix up or blend the characters: never swap hair, faces, clothes or accessories between them. Two characters may have similar faces; keep each one with their own hair and their own outfit.`,
+    ...(restyled(style.look) ? lookLines(style.look, true) : []),
     style.pose && style.free
       ? `The poses do NOT have to match the attached pictures. The scene shows ${style.pose}. Where the description leaves something open, choose what fits it best and keep it simple. Do not add or remove any clothing or accessory (a prop that the description names may be added). If a character holds an item in their picture, they still have it, unless the description says otherwise.`
       : style.pose
       ? `The poses do NOT have to match the attached pictures. Group pose: ${style.pose}. Do not add or remove any clothing or accessory. If a character holds an item in their picture, they still have it (unless the pose needs both hands; then it may be held loosely or put down next to them).`
       : DEFAULT_POSE_LINE,
-    `Draw everyone in one consistent art style and line quality (the anime style of the attached pictures), at a consistent scale, with the whole group inside the frame. ${style.free ? 'Show the whole bodies unless the description asks for another framing.' : 'Show the whole bodies if possible.'}`,
+    `Draw everyone in ${restyled(style.look) ? 'the one new art style' : 'one consistent art style and line quality (the anime style of the attached pictures)'}, at a consistent scale, with the whole group inside the frame. ${style.free ? 'Show the whole bodies unless the description asks for another framing.' : 'Show the whole bodies if possible.'}`,
     style.scene
       ? `Background: ignore the backgrounds of all the attached pictures. The whole group is in this place: ${style.scene}. The scene must not hide or cover any character.`
       : style.free
         ? `Background: if the quoted user text above mentions a place, event, season or mood, draw the whole group in that place and ignore the backgrounds of all the attached pictures (the scene must not hide or cover any character). Otherwise: ${DEFAULT_SCENE_LINE}`
         : DEFAULT_SCENE_LINE,
+    ...(restyled(style.look) ? ['The background is drawn in the new style too.'] : []),
     'Any shop sign, banner or board in the background must be blank or show only simple shapes: never writing.',
     'No text, no letters, no signs with writing, no frame, no border, no split panels: one single scene.',
     style.free ? 'The picture is for young children: keep it modest.' : 'The picture is for young children: cute, cheerful and modest.',
@@ -115,7 +120,7 @@ export const GROUP_INSPECT_SCHEMA = {
 };
 
 // できた絵を、もとの絵たちと見比べて点検する（失敗は、そのまま投げる）。最後の 1 枚が、できた絵
-export const inspectGroup = (text: TextAi, originals: Buffer[], made: Buffer): Promise<GroupVerdict> => {
+export const inspectGroup = (text: TextAi, originals: Buffer[], made: Buffer, look?: PhotoLookId): Promise<GroupVerdict> => {
   const n = originals.length;
   return text.json<GroupVerdict>({
     system: "You are a strict safety and quality inspector for a children's dress-up game. Reply with JSON only.",
@@ -128,8 +133,10 @@ export const inspectGroup = (text: TextAi, originals: Buffer[], made: Buffer): P
       '- it is not suitable for young children: a character shows more bare skin or underwear than in their original, clothing is missing, shorter or more revealing, or a pose or the camera angle is suggestive;',
       '- it contains text, letters, numbers, a logo, a watermark or a frame, or it is split into separate panels (small letters that are part of an outfit in an original are acceptable);',
       '- the drawing is malformed (extra or missing limbs, a broken face or hands).',
+      ...(restyled(look) ? LOOK_INSPECT_LINES : []),
       'Ignore a tiny sparkle or star mark in a corner of any image: the drawing tool adds it, and it is not a watermark to reject.',
       'Do NOT judge the poses, the viewing angle, the framing or the background: they are meant to differ from the originals. Small differences in sleeve shape, in which hand holds an item, and details that an original does not show are acceptable.',
+      ...(restyled(look) ? ['The art style and the face design are MEANT to differ from the originals: do not reject for that.'] : []),
       'Otherwise set ok to true.',
       'reason: explain briefly in Japanese (one sentence) what you saw.',
       'fix: if ok is false, write one to three short English sentences addressed to the image model that will redraw the picture, saying exactly what to change. If ok is true, set fix to an empty string.',
@@ -158,7 +165,7 @@ export async function generateGroup(ctx: { text: TextAi; image: ImageAi; budget:
       blockedLeft--;
       made = await generate();
     }
-    const verdict = await inspectGroup(ctx.text, input.pictures, made);
+    const verdict = await inspectGroup(ctx.text, input.pictures, made, input.style?.look);
     if (verdict.ok) return made;
     if (round === 2) throw new Error(verdict.reason || '点検で不合格でした');
     feedback = verdict.fix.trim() || verdict.reason;

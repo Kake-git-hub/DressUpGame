@@ -14,6 +14,7 @@ import type { ImageAi, TextAi } from '../studio/ai.ts';
 import { DollAssets } from '../studio/dollAssets.ts';
 import { kindOf } from './analytics.ts';
 import { handleCall } from './api.ts';
+import { LOOK_INSPECT_LINES, lookLines } from './photoLook.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
 import { deleteItem, groupStyle, groupStyleLines, isGroup, PHOTO_MAX_BYTES, runJob, savePhoto, signIn, startJob, tradeOpen } from './studioCore.ts';
@@ -454,5 +455,60 @@ describe('集合写真のポーズ・テーマ（v0.58.0）', () => {
     expect(code(await call({ kind: 'group', itemIds: ids, pose: 5 }).catch((e) => e))).toBe('refused');
     const { jobId } = (await call({ kind: 'group', itemIds: ids, pose: 'custom', poseText: 'ねこの まね', theme: 'space' })) as { jobId: string };
     expect((await store.getJob('u1', jobId))!.group).toEqual({ itemIds: ids, pose: { id: 'custom', text: 'ねこの まね' }, theme: { id: 'space' } });
+  });
+
+  it('写真の画風（v0.64.0）: そのまま・無しは、いままでの頼みの文と 1 字も変わらない', () => {
+    for (const lines of [{}, { free: true, pose: 'x' }, { pose: 'y', scene: 'z' }]) {
+      expect(groupPrompt(3, 'fb', { ...lines, look: 'same' })).toBe(groupPrompt(3, 'fb', lines));
+      expect(groupPrompt(3, null, lines)).toContain('the anime style of the attached pictures');
+      expect(groupPrompt(3, null, lines)).not.toContain('new style');
+    }
+  });
+  it('写真の画風: えらぶと、画風・顔・目の行が入り、「アニメ調で」「同じ顔のデザイン」が消える。まざりの決まりは残る', () => {
+    for (const lines of [{}, { free: true, pose: 'x' }, { pose: 'y', scene: 'z' }]) {
+      const p = groupPrompt(3, 'fb', { ...lines, look: 'felt' });
+      for (const line of lookLines('felt', true)) expect(p).toContain(line);
+      expect(p).toContain('Draw everyone in the one new art style, at a consistent scale');
+      expect(p).toContain('The background is drawn in the new style too.');
+      expect(p).not.toContain('anime style of the attached');
+      expect(p).not.toContain('the same face design');
+      expect(p).toContain('Do NOT mix up or blend the characters');
+      expect(p).toContain('exactly three characters');
+      expect(p).toContain('The previous attempt was rejected. Fix this:\nfb');
+    }
+  });
+  it('写真の画風: 始める → look を仕事に覚える（そのまま・知らない id は覚えない）。作るときの頼みの文と検品に入り、作り直しにも入る', async () => {
+    const ids = await ready('u1', 2, 5);
+    const start = async (look?: unknown) => (await startJob(deps, 'u1', { dollId: '', theme: '', styleId: '', target: { kind: 'group', itemIds: ids, pose: 'heart', ...(look === undefined ? {} : { look }) } as never })).jobId;
+    for (const none of [undefined, 'same', 'toString', '__proto__']) expect((await store.getJob('u1', await start(none)))!.group).toEqual({ itemIds: ids, pose: { id: 'heart' } });
+    const jobId = await start('papercut');
+    expect((await store.getJob('u1', jobId))!.group).toEqual({ itemIds: ids, pose: { id: 'heart' }, look: 'papercut' });
+    expect(groupStyleLines((await store.getJob('u1', jobId))!.group!)).toEqual({ pose: GROUP_POSE_PROMPTS.heart, look: 'papercut' });
+    imagePrompts = [];
+    textInputs = [];
+    verdicts = [{ ok: false, fix: 'Redraw the faces.' }, { ok: true }];
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    const lines = { pose: GROUP_POSE_PROMPTS.heart, look: 'papercut' as const };
+    expect(imagePrompts).toEqual([groupPrompt(2, null, lines), groupPrompt(2, 'Redraw the faces.', lines)]);
+    for (const input of textInputs as { prompt: string }[]) {
+      expect(input.prompt).toContain('MEANT to differ');
+      for (const line of LOOK_INSPECT_LINES) expect(input.prompt).toContain(line);
+    }
+  });
+  it('写真の画風: そのまま の検品は、いままでの文', async () => {
+    const ids = await ready('u1', 2, 2);
+    const { jobId } = await startJob(deps, 'u1', group(ids));
+    textInputs = [];
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    const prompt = (textInputs[0] as { prompt: string }).prompt;
+    expect(prompt).not.toContain('MEANT to differ');
+    for (const line of LOOK_INSPECT_LINES) expect(prompt).not.toContain(line);
+  });
+  it('写真の画風: 関数の入口（handleCall）。look が文字でなければ断る', async () => {
+    const ids = await ready('u1', 2, 2);
+    const call = (target: unknown) => handleCall(deps, 'u1', { op: 'startJob', dollId: '', theme: '', styleId: '', target });
+    expect(code(await call({ kind: 'group', itemIds: ids, look: 5 }).catch((e) => e))).toBe('refused');
+    const { jobId } = (await call({ kind: 'group', itemIds: ids, look: 'crayon' })) as { jobId: string };
+    expect((await store.getJob('u1', jobId))!.group).toEqual({ itemIds: ids, look: 'crayon' });
   });
 });

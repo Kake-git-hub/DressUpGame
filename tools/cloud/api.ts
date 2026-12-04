@@ -72,15 +72,19 @@ function target(value: unknown): Target {
   // さがしものの絵（頼むのは、さがしものゲーム。テーマの確かめは startJob）
   if (v.kind === 'hunt') return { kind: 'hunt' };
   // 中身（ポーズの ID）の確かめは startJob
-  if (v.kind === 'pose') return { kind: 'pose', poseId: str((v as { poseId?: unknown }).poseId, 40) as PoseId };
+  if (v.kind === 'pose') {
+    // look = 写真の画風（v0.64.0）。無ければ、いままでの写真。知らない id の丸めは startJob
+    const look = (v as { look?: unknown }).look;
+    return { kind: 'pose', poseId: str((v as { poseId?: unknown }).poseId, 40) as PoseId, ...(look === undefined ? {} : { look: str(look, 40) }) };
+  }
   // 中身（自分の写真か・数）の確かめは startJob
   if (v.kind === 'group') {
     const ids = (v as { itemIds?: unknown }).itemIds;
     if (!Array.isArray(ids) || ids.length > 20) throw refused();
     // ポーズ・テーマ（v0.58.0）。中身の確かめは startJob。無ければ、いままでの集合写真
-    const g = v as { pose?: unknown; poseText?: unknown; theme?: unknown; themeText?: unknown };
+    const g = v as { pose?: unknown; poseText?: unknown; theme?: unknown; themeText?: unknown; look?: unknown };
     const opt = (x: unknown, max: number) => (x === undefined ? undefined : str(x, max));
-    const style = { pose: opt(g.pose, 40), poseText: opt(g.poseText, 200), theme: opt(g.theme, 40), themeText: opt(g.themeText, 200) };
+    const style = { pose: opt(g.pose, 40), poseText: opt(g.poseText, 200), theme: opt(g.theme, 40), themeText: opt(g.themeText, 200), look: opt(g.look, 40) };
     return { kind: 'group', itemIds: ids.map((id) => str(id)), ...Object.fromEntries(Object.entries(style).filter(([, x]) => x !== undefined)) } as Target;
   }
   if (v.kind === 'set' && Array.isArray(v.categoryIds) && v.categoryIds.length <= 20) return { kind: 'set', categoryIds: v.categoryIds.map((id) => str(id)) };

@@ -13,6 +13,7 @@ import { AiError } from '../studio/ai.ts';
 import type { ImageAi, TextAi } from '../studio/ai.ts';
 import { DollAssets } from '../studio/dollAssets.ts';
 import { handleCall } from './api.ts';
+import { LOOK_INSPECT_LINES, lookLines } from './photoLook.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
 import { adoptUser, deleteItem, EXPIRE_MS, listItems, offerHandoff, PHOTO_MAX_BYTES, runJob, signIn, startJob, tendJob, tradeClaim, tradeJoin, tradeOpen, updateItem, workJob } from './studioCore.ts';
@@ -171,7 +172,7 @@ async function userWith(uid: string, tickets: number) {
   if (tickets > 0) await store.addTickets(uid, tickets, 'test', clock);
 }
 const tickets = async (uid: string) => (await signIn(deps, uid)).tickets;
-const pose = async (poseId = 'peace', more: Record<string, unknown> = {}) => ({ dollId, theme: '', styleId: '', target: { kind: 'pose' as const, poseId: poseId as PoseId }, picture: await png(600, 600), ...more });
+const pose = async (poseId = 'peace', more: Record<string, unknown> = {}, look?: unknown) => ({ dollId, theme: '', styleId: '', target: { kind: 'pose' as const, poseId: poseId as PoseId, ...(look === undefined ? {} : { look }) } as { kind: 'pose'; poseId: PoseId }, picture: await png(600, 600), ...more });
 const refusedAll = async (inputs: unknown[]) => { for (const input of inputs) expect(code(await startJob(deps, 'u1', input as never).catch((e) => e))).toBe('refused'); };
 
 describe('ポーズを始める（startJob）', () => {
@@ -461,5 +462,68 @@ describe('api: ポーズの頼み', () => {
     for (const bad of [{ ...base, target: { kind: 'pose' } }, { ...base, target: { kind: 'pose', poseId: 5 } }, { ...base, picture: 5 }, { ...base, picture: '' }, { ...base, picture: undefined }, { ...base, poseText: 5 }, { ...base, picture: 'A'.repeat(Math.ceil((PHOTO_MAX_BYTES * 4) / 3) + 5) }])
       expect(code(await handleCall(deps, 'u1', bad).catch((e) => e))).toBe('refused');
     expect(await tickets('u1')).toBe(1);
+  });
+});
+
+describe('写真の画風（v0.64.0）: ポーズ写真', () => {
+  const P = POSE_PROMPTS.peace;
+  it('そのまま・無しは、いままでの頼みの文と 1 字も変わらない', () => {
+    for (const free of [false, true]) {
+      expect(posePrompt(P, null, free, 'same')).toBe(posePrompt(P, null, free));
+      expect(posePrompt(P, 'fb', free, 'same')).toBe(posePrompt(P, 'fb', free));
+      expect(posePrompt(P, null, free)).toContain('in the same art style and line quality');
+      expect(posePrompt(P, null, free)).not.toContain('new style');
+    }
+  });
+  it('えらぶと、画風・顔・目の行が入り、「同じ画風で」「同じ顔のデザイン」が消える（じゆうに でも）', () => {
+    for (const free of [false, true]) {
+      const p = posePrompt(free ? customPose('ねこの まね') : P, 'fb', free, 'clay');
+      for (const line of lookLines('clay', false)) expect(p).toContain(line);
+      expect(p).toContain('The background is drawn in the new style too.');
+      expect(p).toContain('never a plain dot');
+      expect(p).not.toContain('same art style and line quality');
+      expect(p).not.toContain('the same face design');
+      expect(p).toContain('drawn consistently with the design');
+      expect(p).toContain('Do not add or remove any clothing or accessory');
+      expect(p).toContain('The previous attempt was rejected. Fix this:\nfb');
+      if (free) expect(p).toContain('«ねこの まね»');
+    }
+  });
+  it('始める: look を仕事に覚える。そのまま・知らない id・無しは、覚えない（いままでの写真）', async () => {
+    await userWith('u1', 9);
+    const lookOf = async (look?: unknown) => (await store.getJob('u1', (await startJob(deps, 'u1', await pose('peace', {}, look))).jobId))!.pose;
+    expect(await lookOf('clay')).toEqual({ id: 'peace', variant: 0, look: 'clay' });
+    for (const none of [undefined, 'same', 'toString', '__proto__', 'x'.repeat(40)]) expect(await lookOf(none)).toEqual({ id: 'peace', variant: 0 });
+    expect(await tickets('u1')).toBe(3); // どれも 1 枚
+  });
+  it('作る: 頼みの文と検品に画風が入る。落ちて作り直すときも', async () => {
+    await userWith('u1', 2);
+    verdicts = [{ ok: false, fix: 'Redraw the face.' }, { ok: true }];
+    const { jobId } = await startJob(deps, 'u1', await pose('peace', {}, 'felt'));
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    expect(imagePrompts).toEqual([posePrompt(P, null, false, 'felt'), posePrompt(P, 'Redraw the face.', false, 'felt')]);
+    for (const input of textInputs as { prompt: string }[]) {
+      expect(input.prompt).toContain('MEANT to differ');
+      for (const line of LOOK_INSPECT_LINES) expect(input.prompt).toContain(line);
+      expect(input.prompt).not.toContain('a different face design, eye colour');
+      expect(input.prompt).toContain('lettering that is part of the outfit in image 1 is acceptable');
+    }
+  });
+  it('作る: そのまま は、検品もいままでの文', async () => {
+    await userWith('u1', 2);
+    const { jobId } = await startJob(deps, 'u1', await pose('peace', {}, 'same'));
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    expect(imagePrompts).toEqual([posePrompt(P)]);
+    const prompt = (textInputs[0] as { prompt: string }).prompt;
+    expect(prompt).toContain('a different face design, eye colour, hairstyle or hair colour');
+    expect(prompt).not.toContain('MEANT to differ');
+  });
+  it('関数の入口（handleCall）: look は文字。文字でなければ断る（引かない）', async () => {
+    await userWith('u1', 2);
+    const base = { op: 'startJob', dollId, theme: '', styleId: '', picture: (await png(600, 600)).toString('base64') };
+    expect(code(await handleCall(deps, 'u1', { ...base, target: { kind: 'pose', poseId: 'peace', look: 5 } }).catch((e) => e))).toBe('refused');
+    expect(await tickets('u1')).toBe(2);
+    const { jobId } = (await handleCall(deps, 'u1', { ...base, target: { kind: 'pose', poseId: 'peace', look: 'pixel' } })) as { jobId: string };
+    expect((await store.getJob('u1', jobId))!.pose).toEqual({ id: 'peace', variant: 0, look: 'pixel' });
   });
 });

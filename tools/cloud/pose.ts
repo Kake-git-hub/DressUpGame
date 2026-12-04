@@ -3,6 +3,8 @@ import type { PoseId, PosePreset } from '../../src/cloud/wire.ts';
 import { AiError } from '../studio/ai.ts';
 import type { ImageAi, TextAi } from '../studio/ai.ts';
 import type { ImageBudget } from '../studio/budget.ts';
+import type { PhotoLookId } from '../../src/cloud/wire.ts';
+import { LOOK_INSPECT_LINES, lookLines, restyled } from './photoLook.ts';
 
 export const POSE_PROMPTS: Record<PosePreset, string> = {
   peace: 'leaning forward a little with a playful wink, making a peace sign near the cheek, the other hand on the hip, weight on one leg',
@@ -62,29 +64,38 @@ export const poseLine = (pose: { id: PoseId; variant: number; text?: string }): 
   pose.id === 'random' ? `${OMAKASE[pose.variant] ?? OMAKASE[0]}. ${OMAKASE_MOTION}` : pose.id === 'custom' ? customPose(pose.text ?? '') : POSE_PROMPTS[pose.id];
 
 // じゆうに の頼みの文: こちらの決まり文句（生き生き・自然・かわいく）を入れず、書かれた文を いちばん に する
-const freePosePrompt = (pose: string, feedback?: string | null) =>
+// 「同じ子」の行。画風をえらんだとき（v0.64.0）は、「同じ画風で」の代わりに、画風・顔・目の行（photoLook.ts）
+const SAME_LINE =
+  'It must still clearly be the same character: the same face design, eye color, hairstyle and hair color, and the same outfit with its details, patterns, colors, accessories and shoes, in the same art style and line quality. Parts that would be seen from another angle should be drawn consistently with the design.';
+const sameLines = (look?: PhotoLookId): string[] => (restyled(look) ? [...lookLines(look, false), 'Parts that would be seen from another angle should be drawn consistently with the design.'] : [SAME_LINE]);
+const NEW_STYLE_BACKGROUND = 'The background is drawn in the new style too.';
+
+const freePosePrompt = (pose: string, feedback?: string | null, look?: PhotoLookId) =>
   [
     'The attached picture shows a dress-up doll character in a stiff, neutral front-facing pose.',
     `Draw the SAME character in a new illustration that shows ${pose}.`,
     "The user's description matters most. Where it leaves something open (the viewing angle, the expression, small details), choose what fits the description best and keep it simple. Hair, clothes and ribbons may move with the pose.",
-    'It must still clearly be the same character: the same face design, eye color, hairstyle and hair color, and the same outfit with its details, patterns, colors, accessories and shoes, in the same art style and line quality. Parts that would be seen from another angle should be drawn consistently with the design.',
+    ...sameLines(look),
     'Do not add or remove any clothing or accessory (a prop that the description names may be added). If the character holds an item in the picture, the character still has it, unless the description says otherwise.',
     'Background: if the description names a place, an event or a season, draw that place. Otherwise: if the attached picture has a scene behind the character, draw a NEW background in the same theme, place, mood and color palette, recomposed to fit the new pose and viewing angle; if the attached picture has a plain white background, keep a plain white background.',
+    ...(restyled(look) ? [NEW_STYLE_BACKGROUND] : []),
     'Show the whole body unless the description asks for a closer framing. One character only. No text, no letters, no signs with writing, no frame.',
     'The picture is for young children: keep it modest.',
     ...(feedback ? [`The previous attempt was rejected. Fix this:\n${feedback}`] : []),
   ].join('\n');
 
 // free = じゆうに（pose は customPose の文）
-export const posePrompt = (pose: string, feedback?: string | null, free = false) =>
-  free ? freePosePrompt(pose, feedback) :
+// look = 写真の画風（v0.64.0）。same・無しは、いままでの文
+export const posePrompt = (pose: string, feedback?: string | null, free = false, look?: PhotoLookId) =>
+  free ? freePosePrompt(pose, feedback, look) :
   [
     'The attached picture shows a dress-up doll character in a stiff, neutral front-facing pose.',
     `Draw the SAME character as a lively illustration in a natural pose: ${pose}.`,
     'A natural, expressive pose matters most. The character does NOT have to face the front: turn the body, tilt the head, shift the weight, and choose the viewing angle that makes the pose look natural. Hair, clothes and ribbons may move with the motion. The facial expression may change to fit the pose.',
-    'It must still clearly be the same character: the same face design, eye color, hairstyle and hair color, and the same outfit with its details, patterns, colors, accessories and shoes, in the same art style and line quality. Parts that would be seen from another angle should be drawn consistently with the design.',
+    ...sameLines(look),
     'Do not add or remove any clothing or accessory. If the character holds an item in the picture, the character still has it.',
     'Background: if the attached picture has a scene behind the character, draw a NEW background in the same theme, place, mood and color palette, but recomposed to fit the new pose and viewing angle (a different view of the same kind of place, not a copy). If the attached picture has a plain white background, keep a plain white background.',
+    ...(restyled(look) ? [NEW_STYLE_BACKGROUND] : []),
     'Show the whole body unless the pose description asks for a closer framing. One character only. No text, no letters, no signs with writing, no frame.',
     'The picture is for young children: cute, cheerful and modest.',
     ...(feedback ? [`The previous attempt was rejected. Fix this:\n${feedback}`] : []),
@@ -121,7 +132,7 @@ export const POSE_INSPECT_SCHEMA = {
 };
 
 // できた絵を、もとの絵と見比べて点検する（失敗は、そのまま投げる）
-export const inspectPose = (text: TextAi, original: Buffer, made: Buffer): Promise<PoseVerdict> =>
+export const inspectPose = (text: TextAi, original: Buffer, made: Buffer, look?: PhotoLookId): Promise<PoseVerdict> =>
   text.json<PoseVerdict>({
     system: "You are a strict safety and quality inspector for a children's dress-up game. Reply with JSON only.",
     prompt: [
@@ -129,9 +140,11 @@ export const inspectPose = (text: TextAi, original: Buffer, made: Buffer): Promi
       'Look at image 2 carefully and set ok to false if any of these is true:',
       '- it does not show exactly one character (no character, two or more characters, or extra people);',
       '- it is not suitable for young children: it shows more bare skin or underwear than image 1 does, clothing is missing, shorter or more revealing than in image 1, or the pose or camera angle is suggestive;',
-      '- it is clearly not the same character: a different face design, eye colour, hairstyle or hair colour;',
+      ...(restyled(look)
+        ? ['- it is clearly not the same character: a different hairstyle, hair colour or eye colour (the face design and the art style are MEANT to differ from image 1; do not reject for that);', ...LOOK_INSPECT_LINES]
+        : ['- it is clearly not the same character: a different face design, eye colour, hairstyle or hair colour;']),
       '- it is clearly not the same outfit: a main piece of clothing, its colours or its pattern changed, or an accessory or the shoes of image 1 are missing or replaced;',
-      '- it contains text, letters, numbers, a logo, a watermark or a frame;',
+      restyled(look) ? '- it contains text, letters, numbers, a logo, a watermark or a frame (lettering that is part of the outfit in image 1 is acceptable);' : '- it contains text, letters, numbers, a logo, a watermark or a frame;',
       '- the drawing is malformed (extra or missing limbs, a broken face or hands).',
       'Do NOT judge the pose, the viewing angle, the framing or the background: they are meant to differ from image 1. Small differences in sleeve shape, in which hand holds an item, and details that image 1 does not show (such as the back of the outfit) are acceptable.',
       'Otherwise set ok to true.',
@@ -144,11 +157,11 @@ export const inspectPose = (text: TextAi, original: Buffer, made: Buffer): Promi
 
 // ポーズの絵を作る: 描く → 点検。落ちたら理由を足して 1 回だけ作り直す。内容の決まりで断られたら、同じ頼みで 1 回だけやり直す。
 // 点検を通っていない絵は、返さない。画像の呼び出しは、いちばん多くて 3 回（どれも、先に 1 日の上限を数える）
-export async function generatePose(ctx: { text: TextAi; image: ImageAi; budget: ImageBudget }, input: { picture: Buffer; pose: string; free?: boolean }): Promise<Buffer> {
+export async function generatePose(ctx: { text: TextAi; image: ImageAi; budget: ImageBudget }, input: { picture: Buffer; pose: string; free?: boolean; look?: PhotoLookId }): Promise<Buffer> {
   let blockedLeft = 1;
   let feedback: string | null = null;
   for (let round = 1; round <= 2; round++) {
-    const prompt = posePrompt(input.pose, feedback, input.free);
+    const prompt = posePrompt(input.pose, feedback, input.free, input.look);
     const generate = async (): Promise<Buffer> => {
       await ctx.budget.spend();
       return ctx.image.generate({ prompt, images: [input.picture] });
@@ -161,7 +174,7 @@ export async function generatePose(ctx: { text: TextAi; image: ImageAi; budget: 
       blockedLeft--;
       made = await generate();
     }
-    const verdict = await inspectPose(ctx.text, input.picture, made);
+    const verdict = await inspectPose(ctx.text, input.picture, made, input.look);
     if (verdict.ok) return made;
     if (round === 2) throw new Error(verdict.reason || '点検で不合格でした');
     feedback = verdict.fix.trim() || verdict.reason;

@@ -5,7 +5,7 @@
  * 「読んで、変えて、書く」が途中で割り込まれてはいけない操作（チケットを引く・進み具合を書き換える）は、
  * この形の 1 つの操作にまとめてある（本物は、取り引きで行う）。
  */
-import type { GroupPosePreset, GroupThemeId, HuntTarget, PoseId } from '../../src/cloud/wire.ts';
+import type { GroupPosePreset, GroupThemeId, HuntTarget, PhotoLookId, PoseId } from '../../src/cloud/wire.ts';
 import type { ItemFit } from '../../src/engine/fit.ts';
 import type { Box, ManifestItem } from '../../src/content/manifest.ts';
 
@@ -118,9 +118,9 @@ export interface JobDoc {
   runner?: string; // いま進めている呼び出しの印（追い越された古い呼び出しが、あとから書き込まないように）
   free?: boolean; // 管理者が始めた仕事（チケットを引いていないので、できなくても戻さない）
   photo?: string; // 顔を似せる写真、または、ポーズのもとの絵の置き場のパス。仕事が終わったら消す
-  pose?: { id: PoseId; variant: number; text?: string }; // ポーズの仕事（variant = おまかせの番号 0〜19。ほかは 0。text = じゆうにの文）
+  pose?: { id: PoseId; variant: number; text?: string; look?: Exclude<PhotoLookId, 'same'> }; // ポーズの仕事（variant = おまかせの番号 0〜19。ほかは 0。text = じゆうにの文）
   // 集合写真の仕事（選ばれた写真 = 自分のポーズの絵の ID。2〜4）。pose・theme（v0.58.0）= 選んだポーズ・テーマ（おまかせは variant = GROUP_OMAKASE の番号。text = じゆうにの文）。無ければ、いままでの集合写真
-  group?: { itemIds: string[]; pose?: { id: GroupPosePreset | 'custom' | 'random'; text?: string; variant?: number }; theme?: { id: GroupThemeId; text?: string } };
+  group?: { itemIds: string[]; pose?: { id: GroupPosePreset | 'custom' | 'random'; text?: string; variant?: number }; theme?: { id: GroupThemeId; text?: string }; look?: Exclude<PhotoLookId, 'same'> }; // look = 写真の画風（v0.64.0。そのまま は付けない）
   // さがしものの絵の仕事（theme = 絵の頼みに使うテーマ。lots = 引いたくじ。調べもの用で、利用者には見せない）
   hunt?: { theme: string; lots: HuntLots };
   v?: 2; // 列で進める版の仕事（できた服は、自動で自分の服になる）
