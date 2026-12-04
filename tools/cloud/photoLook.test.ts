@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PHOTO_LOOK, isPhotoLookId, PHOTO_LOOK_API, PHOTO_LOOK_NAMES, PHOTO_LOOKS, SERVER_API } from '../../src/cloud/wire.ts';
-import { cleanLook, LOOK_INSPECT_LINES, LOOK_PROMPTS, lookLines, restyled } from './photoLook.ts';
+import { cleanLook, FACE_MATERIALS, LOOK_INSPECT_LINES, LOOK_PROMPTS, lookLines, restyled } from './photoLook.ts';
 
 describe('写真の画風の表', () => {
   it('8 つ。はじめは そのまま。名前は作者が決めたもの', () => {
@@ -75,5 +75,19 @@ describe('写真の画風の表', () => {
     // 画風の説明は、目の形を決めない
     for (const prompt of Object.values(LOOK_PROMPTS)) expect(prompt).not.toMatch(/narrow eyes|round eyes|eye shape/i);
     expect(LOOK_INSPECT_LINES.join('\n')).toContain('shape of the eyes');
+  });
+
+  it('顔も、服と同じ材料で作る（6 回目の試し: きりえの集合写真で、顔だけアニメの塗りが残った）', () => {
+    expect(Object.keys(FACE_MATERIALS).sort()).toEqual(Object.keys(LOOK_PROMPTS).sort());
+    for (const many of [false, true]) {
+      const text = lookLines('papercut', many).join('\n');
+      expect(text).toContain(FACE_MATERIALS.papercut);
+      expect(text).toContain('made of the same material as the clothes');
+      expect(text).toContain('Keep the SHAPE of each face as it is'); // 形は、保つ
+    }
+    expect(lookLines('papercut', true).join('\n')).toContain('never printed or drawn on');
+    for (const text of Object.values(FACE_MATERIALS)) expect(text).not.toMatch(/\bdots?\b|bead/i);
+    expect(LOOK_INSPECT_LINES.join('\n')).toContain('Compare each face with the clothes');
+    expect(FACE_MATERIALS.felt).not.toMatch(/skin|sewn/i); // 内容の決まりで断られた言い回し（試しの 7 回目）
   });
 });

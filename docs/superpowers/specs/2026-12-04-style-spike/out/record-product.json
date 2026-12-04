@@ -38,5 +38,75 @@
       "reason": "3人のキャラクターが元の特徴を保ったまま適切に描かれています。",
       "fix": ""
     }
+  },
+  {
+    "name": "p2-group-crayon",
+    "look": "crayon",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "3人のキャラクター全員が元の衣装と髪型の特徴を正しく保ち、適切なタッチで破綻なく描かれています。",
+      "fix": ""
+    }
+  },
+  {
+    "name": "p2-group-clay",
+    "look": "clay",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "3人のキャラクターの特徴や衣装が正確に反映され、問題なく描かれています。",
+      "fix": ""
+    }
+  },
+  {
+    "name": "p2-group-pixel",
+    "look": "pixel",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "3人のキャラクターの特徴や衣装がピクセルアートスタイルで正確に描かれています。",
+      "fix": ""
+    }
+  },
+  {
+    "name": "p2-group-papercut",
+    "look": "papercut",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": false,
+      "reason": "左のキャラクターの胸元にある大きな星の装飾やネックレスが消えており、ドレスのデザインが大幅に変更されています。",
+      "fix": "Include the large glowing star jewel and beaded necklace on the chest of the blue princess dress, matching the original design."
+    }
+  },
+  {
+    "name": "p2-group-felt",
+    "look": "felt",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "3人のキャラクターがフェルト調で正しく描かれており、衣装や身体構造にも問題はありません。",
+      "fix": ""
+    }
   }
 ]

@@ -27,6 +27,18 @@ export const LOOK_PROMPTS: Record<Restyle, string> = {
   felt: 'a photograph of handmade felt and embroidery craft: every shape cut from thick wool felt with visible fuzzy fibres, stitched on with visible embroidery thread, details in embroidery stitches, small buttons and sequins as decorations on the clothes, soft real shadows',
 };
 
+// 顔も、服と同じ材料で作る（形は保つ）。形を保つ文だけだと、集合写真で、顔の塗りまで もとのアニメに戻った（試しの 6 回目・きりえ）
+export const FACE_MATERIALS: Record<Restyle, string> = {
+  watercolor: 'the skin is a pale watercolour wash on paper, the cheeks a soft wet blush, and each eye is painted with small watercolour washes (iris, pupil, a white paper highlight) inside a thin pencil outline',
+  crayon: 'the skin is coloured with waxy crayon strokes that leave paper showing, and each eye is drawn by hand with crayon and coloured pencil (outline, coloured iris, pupil, a white highlight)',
+  clay: 'the head is a sculpted clay ball, and each eye is built from flat pieces of clay pressed onto it (a white shape, a coloured iris disc, a dark pupil, a tiny white highlight, thin clay lashes), with a sculpted clay mouth',
+  papercut: 'the skin is one flat piece of skin-coloured paper, and each eye is built from small cut pieces of paper layered on it (a white shape, a coloured iris piece, a dark pupil piece, a tiny white highlight piece, dark paper lashes), with a cut-paper mouth and round paper cheeks: no drawn lines, no gradients, no gloss',
+  retro: 'the face is drawn with fine sepia pen lines and coloured with flat faded ink, the eyes inked by hand with fine hatching and star highlights',
+  pixel: 'the face and the eyes are built from the same large square pixels as everything else, each eye a small block of pixels (outline, iris colour, pupil, one white highlight pixel)',
+  // 「skin … sewn on」の言い回しは、内容の決まりで 2 回断られた（試しの 7 回目）。アップリケ・ししゅうの言葉にする
+  felt: 'the face is a piece of peach-coloured felt, and each eye is a small felt applique (a white shape, a coloured iris, a dark pupil) with one white embroidery stitch as the highlight; the lashes, eyebrows and mouth are embroidered with thread',
+};
+
 // 目は、どの画風でも点にしない（作者が決めた）
 const EYES =
   "Eyes: in every style, each eye is a fully drawn eye, never a plain dot, bead, button or simple oval: a clear eye shape with a coloured iris in the character's own eye colour, a pupil, a white highlight and an upper lash line, made with the materials of the new style. Keep the eyes open so that they can be seen, unless the pose asks for a wink or closed eyes.";
@@ -40,16 +52,17 @@ export function lookLines(look: Restyle, many: boolean): string[] {
     `${many ? 'Each character' : 'The character'} must still be recognisable: the same hairstyle and hair colour, the same eye colour, and the same outfit with its shapes, patterns, colours, accessories and shoes, translated into the new style.`,
     // 作者: 「目の形の描き方は、ドールの顔を なるべく そのまま つかう」「画風ではなく形の話」「ウインクなどは許容」
     `IMPORTANT, the faces: Keep the SHAPE of each face as it is in the ${pictures}: the shape of the eyes (their outline, their size on the face, their tilt, the lashes), the eyebrows, the nose and the mouth design stay the character's own. Only HOW it is drawn changes: the lines, the colouring, the shading, the highlights and the materials are those of the new style, never the smooth glossy digital anime rendering of the ${pictures}. Do not paste or trace the original pixels: redraw the same face shapes with the new style's tools.`,
+    `The faces are made of the same material as the clothes: ${FACE_MATERIALS[look]}. A face coloured with smooth digital gradients next to clothes in the new style is wrong.`,
     'The expression may change with the pose (a smile, a wink); the eye shape itself stays the same.',
     'Check before finishing: if a face is still rendered like modern digital anime (smooth gradients, glossy highlights, clean digital lines), redraw it with the new style\'s materials, keeping its shapes.',
     EYES,
-    `Lettering that is part of an outfit (for example a word printed on a shirt) stays on that outfit: it is the only exception to the rule against text.${many ? " Each accessory stays with its own character and is never copied onto another character's clothes." : ''}`,
+    `Lettering that is part of an outfit (for example a word printed on a shirt) stays on that outfit: it is the only exception to the rule against text.${many ? " Each accessory stays with its own character and is never copied onto another character's clothes. An item held in a hand (a wand, a pompom, a bag) stays in that hand: it is never printed or drawn on anyone's clothes." : ''}`,
   ];
 }
 
 // 検品に足す落とし方（描き直す画風のときだけ）
 export const LOOK_INSPECT_LINES: string[] = [
   '- a character\'s face has a clearly different shape of the eyes from the original (for example round eyes became narrow, or large eyes became tiny); a different expression, a wink or eyes closed in a smile is acceptable;',
-  '- a face was not redrawn: it still has the glossy modern digital anime look of the original while the rest of the picture is in the new art style;',
+  '- a face was not redrawn. Compare each face with the clothes in the new picture: reject if the clothes are clearly made in the new art style (paper, clay, felt, crayon, pixels, watercolour) but a face still has smooth digital anime colouring, with gradient irises, glossy highlights and clean digital outlines like the original;',
   '- a character has eyes that are only plain dots, beads, buttons or empty ovals (each open eye needs a visible coloured iris and a pupil; an eye closed in a smile or a wink is acceptable);',
 ];
