@@ -135,6 +135,8 @@ export const api = {
   reorderItems: (dollId: string, category: string, ids: string[]) => send<{ ok: true }>('POST', '/items/order', { dollId, category, ids }),
   // 服の位置・大きさ・向き: 服の中心を軸に scale 倍して angle 度まわしてから（時計まわりが正）、(dx, dy) 動かす（キャンバスの px）
   transformItem: (id: string, t: { scale: number; dx: number; dy: number; angle?: number }) => send<ManifestItem>('POST', '/items/transform', { id, ...t }),
+  // 顔の服: 着ているあいだ、ドールの頭を隠すか
+  headSwap: (id: string, on: boolean) => send<ManifestItem>('POST', '/items/head-swap', { id, on }),
   updateDoll: (id: string, change: { name?: string; hidden?: boolean }) => send<ManifestDoll>('PATCH', '/dolls', { id, ...change }),
   splitHair: (id: string) => send<ManifestItem>('POST', '/items/split-hair', { id }),
   deleteItem: (id: string) => request('DELETE', `/items?${q({ id })}`),

@@ -301,6 +301,34 @@ describe('服の追加', () => {
     await ok('DELETE', `/api/items?id=${encodeURIComponent(item.id)}`);
     expect((await call('DELETE', `/api/items?id=${encodeURIComponent(item.id)}`)).status).toBe(404);
   }, 30_000);
+  it('一覧から: 顔の「頭を入れ替える」を、あとから付け外しできる', async () => {
+    const generated = await fakeImage.generate({ prompt: '', images: [(await call('GET', `/api/silhouette?doll=${dollId}`)).body as Buffer] });
+    const { png } = await ok<{ png: string }>('POST', `/api/process?doll=${dollId}`, generated);
+    type Mask = { file: string; canvasW: number; canvasH: number; box: { x: number; y: number; w: number; h: number } };
+    type Saved = { id: string; hide?: Mask };
+    const template = await ok<{ parts: { head: { x: number; y: number; w: number; h: number } } }>('GET', `/api/template?doll=${encodeURIComponent(dollId)}`);
+    const neck = template.parts.head.y + template.parts.head.h;
+    const item = await ok<Saved>('POST', '/api/items', { dollId, category: 'トップス', name: 'おめん', png });
+    // 顔のカテゴリでなければ、付けられない
+    expect((await call('POST', '/api/items/head-swap', { id: item.id, on: true })).status).toBe(409);
+    await ok('PATCH', '/api/items', { id: item.id, category: 'かお' });
+    const on = await ok<Saved>('POST', '/api/items/head-swap', { id: item.id, on: true });
+    // 隠す所は、ドールの頭（首から上）
+    expect(on.hide).toBeDefined();
+    expect(on.hide!.box.y + on.hide!.box.h).toBe(neck);
+    expect(on.hide!.box.y).toBe(template.parts.head.y);
+    expect((await call('GET', `/content/${on.hide!.file}`)).status).toBe(200);
+    // 服を動かしても、隠す所は頭のまま
+    const moved = await ok<Saved>('POST', '/api/items/transform', { id: item.id, scale: 1, dx: 30, dy: 40 });
+    expect(moved.hide!.box).toEqual(on.hide!.box);
+    // 外す
+    expect('hide' in (await ok<Saved>('POST', '/api/items/head-swap', { id: item.id, on: false }))).toBe(false);
+    // 付けたまま、顔でないカテゴリへ移すと、外れる
+    await ok('POST', '/api/items/head-swap', { id: item.id, on: true });
+    expect('hide' in (await ok<Saved>('PATCH', '/api/items', { id: item.id, category: 'トップス' }))).toBe(false);
+    expect((await call('POST', '/api/items/head-swap', { id: item.id })).status).toBe(400);
+    expect((await call('POST', '/api/items/head-swap', { id: 'ない', on: true })).status).toBe(404);
+  }, 30_000);
   it('一覧から: ドールの改名・非表示、カテゴリの中の服の並び替え、服の位置と大きさの変更', async () => {
     const generated = await fakeImage.generate({ prompt: '', images: [(await call('GET', `/api/silhouette?doll=${dollId}`)).body as Buffer] });
     const { png } = await ok<{ png: string }>('POST', `/api/process?doll=${dollId}`, generated);

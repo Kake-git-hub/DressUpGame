@@ -14,8 +14,8 @@ import { diffMatte, matchToReference } from '../../src/pipeline/diffMatte.ts';
 import type { Rgb } from '../../src/pipeline/keyColors.ts';
 import type { DollTemplate, ProcessResult, ProcessWarning } from './processGenerated.ts';
 
-// 顔として扱うカテゴリ（名前で決める）。髪は含めない
-export const isFaceCategory = (label: string): boolean => /かお|顔|face|メイク|おけしょう|化粧/i.test(label) && !/かみ|髪|ヘア|hair/i.test(label);
+// 顔として扱うカテゴリ（名前で決める）。髪は含めない（スタジオの画面でも使うので、定義は src/pipeline/headHide.ts）
+export { isFaceCategory } from '../../src/pipeline/headHide.ts';
 
 // 頭の拡大図の 1 辺（px）と、頭の大きさに対する写す範囲
 export const FACE_SIZE = 1024;

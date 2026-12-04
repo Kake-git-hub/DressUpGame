@@ -387,7 +387,8 @@ export class ContentStore {
 
   // 服の位置・大きさ・向きを変える（ゲームで最初に着せたときの位置）。服の中心を軸に scale 倍して angle 度まわしてから（時計まわりが正）、
   // (dx, dy) だけ動かす（キャンバスの px）。後ろ髪・肌・隠す所も一緒に動かす。キャンバスの外に出た分は切れる。サムネイルは変えない
-  async transformItem(itemId: string, t: { scale: number; dx: number; dy: number; angle?: number }): Promise<ManifestItem> {
+  // keepHide: 隠す所は動かさない（顔の「頭を入れ替える」。隠す所はドールの頭で、服と一緒には動かない）
+  async transformItem(itemId: string, t: { scale: number; dx: number; dy: number; angle?: number }, keepHide = false): Promise<ManifestItem> {
     const ok = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
     if (!ok(t.scale, 0.2, 5) || !ok(t.dx, -4096, 4096) || !ok(t.dy, -4096, 4096) || (t.angle !== undefined && !ok(t.angle, -180, 180))) throw new ContentError('位置と大きさの値が正しくありません');
     const angle = t.angle ?? 0;
@@ -439,7 +440,7 @@ export class ContentStore {
       if (!image) throw new ContentError('服がキャンバスの外に出てしまいます');
       const back = item.back ? await move(item.back, false) : null;
       const under = item.under ? await move(item.under, false) : null;
-      const hide = item.hide ? await move(item.hide, true) : null;
+      const hide = item.hide ? (keepHide ? item.hide : await move(item.hide, true)) : null;
       item.image = image;
       if (item.back) {
         if (back) item.back = back;
@@ -453,6 +454,18 @@ export class ContentStore {
         if (hide) item.hide = hide;
         else delete item.hide;
       }
+      return item;
+    });
+  }
+
+  // 着ているあいだドールを隠す所を、付け替える（alpha: ドールのキャンバス大の不透明度。null・全部透明なら、隠さない）
+  setItemHide(itemId: string, alpha: Uint8Array | Uint8ClampedArray | null): Promise<ManifestItem> {
+    return this.change(async (manifest) => {
+      const { doll, item } = ContentStore.findItem(manifest, itemId);
+      if (alpha && alpha.length !== doll.image.canvasW * doll.image.canvasH) throw new ContentError('隠す所の大きさがドールのキャンバスと違います');
+      const hide = alpha ? await encodeMask(alpha, doll.image.canvasW, doll.image.canvasH, this.writer) : null;
+      if (hide) item.hide = hide;
+      else delete item.hide;
       return item;
     });
   }

@@ -29,6 +29,7 @@ import { DollAssets, withUnder } from './dollAssets.ts';
 import { PaintError, PaintSessions, defaultOpener } from './paint.ts';
 import type { PaintFormat, PaintOpener } from './paint.ts';
 import { dollTemplateFromImage, processGenerated } from './processGenerated.ts';
+import { headHide, isFaceCategory } from '../../src/pipeline/headHide.ts';
 import type { DollTemplate } from './processGenerated.ts';
 import { alphaToPng, pngToRgba, renderSilhouette, rgbaToPng } from './silhouette.ts';
 import { findStyle } from '../../src/studio/stylePresets.ts';
@@ -199,6 +200,15 @@ export class StudioApi {
   // 髪のカテゴリなら、前髪（ドールの上）と後ろ髪（ドールの下）に分ける。ほかはそのまま。
   // front（前髪の範囲。本物のドールに描かせた髪の候補が持つ）があれば、それで分ける。無ければ、絵の形から分ける（splitHair）。
   // 分けたら、サムネイルは「後ろ髪 → うすい体の形 → 前髪」、うしろがみのサムネイルは「後ろ髪 → うすい体の形」から作る（体の裏の塗りつぶしを見せない）
+  // 服と、そのドール。face = 顔のカテゴリの服か
+  private async faceItem(itemId: string): Promise<{ doll: ManifestDoll; item: ManifestItem; face: boolean }> {
+    const manifest = await this.store.read();
+    for (const doll of manifest.dolls) {
+      const item = doll.items.find((i) => i.id === itemId);
+      if (item) return { doll, item, face: isFaceCategory(doll.categories.find((c) => c.id === item.category)?.label ?? item.category) };
+    }
+    throw new HttpError(404, `服「${itemId}」がありません`);
+  }
   // ドールの型と、保存用の絵づくり（素材フォルダから読む）
   private dollTemplate(doll: ManifestDoll): Promise<DollTemplate> {
     return this.assets.dollTemplate(doll);
@@ -501,6 +511,11 @@ export class StudioApi {
         if (b.layer !== undefined && b.layer !== null && (typeof b.layer !== 'number' || !Number.isFinite(b.layer))) throw new HttpError(400, 'layer は数値です');
         const set = b.set === null || typeof b.set === 'string' ? b.set : b.set !== undefined && typeof b.set === 'object' && typeof b.set.name === 'string' ? { name: b.set.name } : undefined;
         if (b.set !== undefined && set === undefined) throw new HttpError(400, 'set の形が正しくありません');
+        // 顔の「頭を入れ替える」を付けたまま、顔でないカテゴリへ移すときは、外す（顔の絵が持つ「隠す所」は、これだけ）
+        if (typeof b.category === 'string') {
+          const found = await this.faceItem(b.id);
+          if (found.face && found.item.hide && !isFaceCategory(found.doll.categories.find((c) => c.id === b.category)?.label ?? b.category)) await this.store.setItemHide(b.id, null);
+        }
         return json(await this.store.updateItem(b.id, { name: b.name, category: b.category, layer: b.layer, overlap: b.overlap, ...(set !== undefined ? { set } : {}), ...(b.leaveSet !== undefined ? { leaveSet: b.leaveSet } : {}), ...(b.hidden !== undefined ? { hidden: b.hidden } : {}), ...(onlyFor ? { onlyFor } : {}) }));
       }
       case 'POST /api/items/order': {
@@ -513,7 +528,21 @@ export class StudioApi {
       case 'POST /api/items/transform': {
         // 服の位置と大きさ（ゲームで最初に着せたときの位置）
         const b = this.body<{ id: string; scale: number; dx: number; dy: number; angle?: number }>(req);
-        return json(await this.store.transformItem(b.id, { scale: b.scale, dx: b.dx, dy: b.dy, ...(b.angle !== undefined ? { angle: b.angle } : {}) }));
+        // 顔の「頭を入れ替える」の隠す所は、ドールの頭。服を動かしても、動かさない
+        const keepHide = (await this.faceItem(b.id).catch(() => null))?.face ?? false;
+        return json(await this.store.transformItem(b.id, { scale: b.scale, dx: b.dx, dy: b.dy, ...(b.angle !== undefined ? { angle: b.angle } : {}) }, keepHide));
+      }
+      case 'POST /api/items/head-swap': {
+        // 顔の服: 着ているあいだ、ドールの頭（首から上）を隠すか。あとから付け外しできる
+        const b = this.body<{ id: string; on: boolean }>(req);
+        if (typeof b.id !== 'string' || typeof b.on !== 'boolean') throw new HttpError(400, 'id と on（true か false）を指定してください');
+        const { doll, face } = await this.faceItem(b.id);
+        if (!b.on) return json(await this.store.setItemHide(b.id, null));
+        if (!face) throw new HttpError(409, '「頭を入れ替える」は、顔のカテゴリの服だけに付けられます');
+        const template = await this.dollTemplate(doll);
+        const alpha = new Uint8Array(template.canvasW * template.canvasH);
+        for (let p = 0; p < alpha.length; p++) alpha[p] = template.rgba[p * 4 + 3];
+        return json(await this.store.setItemHide(b.id, headHide(alpha, (await this.templateData(doll)).parts.head, template.canvasW, template.canvasH)));
       }
       case 'PATCH /api/dolls': {
         // ドールの改名と、ゲームに出すかどうか

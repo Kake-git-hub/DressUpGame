@@ -2,6 +2,7 @@
  * スタジオの各タブ
  */
 import { isBackHairCategory, isHairCategory } from '../pipeline/hairSplit';
+import { isFaceCategory } from '../pipeline/headHide';
 import { useEffect, useRef, useState } from 'react';
 import type { Box, Manifest, ManifestDoll } from '../content/manifest';
 import { itemSetIds, normalizeCode } from '../content/manifest';
@@ -878,6 +879,11 @@ export function Library({ doll, onChanged, focusId }: Common & { focusId?: strin
                   <label className="hide-toggle" title={isLimited(item) ? LIMITED_TITLE : '入れると、ゲームのメニューに出なくなります（スタジオには残ります。公開すると届きます）'}>
                     <input type="checkbox" disabled={isLimited(item)} checked={isHidden(item)} onChange={(e) => setHidden(item.id, e.target.checked)} data-testid="item-hidden" /> ゲームに出さない
                   </label>
+                  {isFaceCategory(c.label) && (
+                    <label className="hide-toggle" title="入れると、この顔を着ているあいだ、ドールの頭（首から上）を隠します。ドールの頭が、顔の絵の下からはみ出すときに使います">
+                      <input type="checkbox" checked={!!item.hide} onChange={(e) => void guard(() => api.headSwap(item.id, e.target.checked))} data-testid="item-head-swap" /> ドールの頭と入れ替える
+                    </label>
+                  )}
                   <OnlyFor
                     name={item.name}
                     codes={item.onlyFor ?? []}
