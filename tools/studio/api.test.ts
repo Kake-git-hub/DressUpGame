@@ -36,9 +36,16 @@ async function dollPng(): Promise<Buffer> {
 }
 
 // 偽の画像生成: 渡されたシルエット画像の胴に、赤い服を描いて返す
+// 偽の画像生成（単体のアクセサリー）: もとの絵が無いとき、頼まれた背景色の真ん中に、赤い物を描いて返す
+const fakeStandalone = async (prompt: string): Promise<Buffer> => {
+  const background = `#${/\(#([0-9A-F]{6})\) background/i.exec(prompt)?.[1] ?? '00FF00'}`;
+  const thing = await sharp({ create: { width: 300, height: 200, channels: 3, background: '#c81e28' } }).png().toBuffer();
+  return sharp({ create: { width: 800, height: 800, channels: 3, background } }).composite([{ input: thing }]).png().toBuffer();
+};
 const fakeImage: ImageAi = {
   async generate(input) {
     imageCalls.push(input);
+    if (input.images.length === 0 && /^Draw exactly one object/.test(input.prompt)) return fakeStandalone(input.prompt);
     if (input.images.length === 0) return sharp({ create: { width: 1200, height: 800, channels: 3, background: '#88bbee' } }).png().toBuffer();
     const meta = await sharp(input.images[0]).metadata();
     const w = meta.width!;
@@ -515,8 +522,9 @@ describe('テーマからの自動生成', () => {
       dollId,
       styleId: 'real',
       items: [
-        { category: 'アクセサリー', name: 'a', description: 'A red shirt.', colors: ['#c81e28'] },
+        { category: 'トップス', name: 'a', description: 'A red shirt.', colors: ['#c81e28'] },
         { category: 'くつ', name: 'b', description: 'Red shoes.', colors: ['#c81e28'] },
+        { category: 'アクセサリー', name: 'c', description: 'A red bag.', colors: ['#c81e28'] },
       ],
     });
     await api.waitForJob(id);
@@ -527,9 +535,15 @@ describe('テーマからの自動生成', () => {
     expect(shirt.prompt).toMatch(/silhouette/);
     expect(shoes.images).toHaveLength(1);
     expect(shoes.prompt).toMatch(/lower legs and bare feet/);
+    // アクセサリーは、もとの絵なしで、その物だけを描かせる（ドールに合わせない）
+    const bag = imageCalls.find((c) => c.prompt.includes('red bag'))!;
+    expect(bag.images).toHaveLength(0);
+    expect(bag.prompt).toMatch(/on its own/);
+    expect(bag.prompt).toMatch(/Semi-realistic/);
     expect(shoes.prompt).toMatch(/Semi-realistic/);
     const job = await ok<{ candidates: { hasImage: boolean; hasHide: boolean }[] }>('GET', `/api/jobs?id=${id}`);
-    expect(job.candidates.map((c) => c.hasHide)).toEqual([false, true]);
+    expect(job.candidates.map((c) => c.hasHide)).toEqual([false, true, false]);
+    expect(job.candidates.map((c) => c.hasImage)).toEqual([true, true, true]);
     expect((await call('GET', `/api/jobs/image?id=${id}&index=1&kind=hide`)).type).toBe('image/png');
     expect((await call('GET', `/api/jobs/image?id=${id}&index=0&kind=hide`)).status).toBe(404);
     // 採用するとき、隠す所を添えて保存すると、一覧の品目に hide が付く（足もとにある）

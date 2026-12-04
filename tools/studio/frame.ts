@@ -10,6 +10,7 @@ import { FRAME_SIZE } from '../../src/pipeline/frames.ts';
 import type { Tile } from '../../src/pipeline/frames.ts';
 import type { Rgb } from '../../src/pipeline/keyColors.ts';
 import type { DollTemplate } from './processGenerated.ts';
+import { drawCentreGuide } from './silhouette.ts';
 
 // 枠の範囲のドールを、to の大きさの RGBA にする
 async function tileRgba(hi: DollTemplate, scale: number, tile: Tile): Promise<Uint8ClampedArray> {
@@ -26,8 +27,10 @@ async function tileRgba(hi: DollTemplate, scale: number, tile: Tile): Promise<Ui
 }
 
 // AI に渡す拡大図。silhouette が null なら本物のドール、色があればその色で塗ったシルエット
-export async function renderFrame(hi: DollTemplate, scale: number, tiles: Tile[], background: Rgb, silhouette: Rgb | null): Promise<Buffer> {
+// guideX（拡大図の x）を渡すと、シルエットに体の中心線を描く（silhouette.ts の drawCentreGuide）
+export async function renderFrame(hi: DollTemplate, scale: number, tiles: Tile[], background: Rgb, silhouette: Rgb | null, guideX?: number): Promise<Buffer> {
   const rgb = Buffer.alloc(FRAME_SIZE * FRAME_SIZE * 3);
+  const cover = new Uint8Array(FRAME_SIZE * FRAME_SIZE);
   for (let p = 0; p < FRAME_SIZE * FRAME_SIZE; p++) rgb.set(background, p * 3);
   for (const tile of tiles) {
     const px = await tileRgba(hi, scale, tile);
@@ -36,10 +39,12 @@ export async function renderFrame(hi: DollTemplate, scale: number, tiles: Tile[]
         const i = (y * tile.to.w + x) * 4;
         const a = px[i + 3] / 255;
         const o = ((tile.to.y + y) * FRAME_SIZE + tile.to.x + x) * 3;
+        cover[(tile.to.y + y) * FRAME_SIZE + tile.to.x + x] = px[i + 3];
         for (let c = 0; c < 3; c++) rgb[o + c] = Math.round((silhouette ? silhouette[c] : px[i + c]) * a + background[c] * (1 - a));
       }
     }
   }
+  if (silhouette && guideX !== undefined) drawCentreGuide(rgb, cover, FRAME_SIZE, FRAME_SIZE, guideX, silhouette);
   return sharp(rgb, { raw: { width: FRAME_SIZE, height: FRAME_SIZE, channels: 3 } }).png().toBuffer();
 }
 

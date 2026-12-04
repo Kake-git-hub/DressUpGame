@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ManifestDoll } from '../../src/content/manifest.ts';
 import type { TextAi } from './ai.ts';
-import { categoryKind, categoryRules, facePrompt, hairPrompt, isLongHair, itemPrompt, planItems, planSet, swapPrompt } from './generate.ts';
+import { accessoryPrompt, categoryKind, categoryRules, facePrompt, hairPrompt, isAccessoryCategory, isLongHair, itemPrompt, planItems, planSet, swapPrompt } from './generate.ts';
 import { STYLE_PRESETS, findStyle } from '../../src/studio/stylePresets.ts';
 import { matchSkin } from './processFace.ts';
 
@@ -46,6 +46,34 @@ describe('itemPrompt', () => {
       expect(prompt).toMatch(/no three-quarter view/);
       expect(prompt).toMatch(/vertical centre line of the mannequin/);
     }
+  });
+});
+
+describe('体の中心線（案内の線）', () => {
+  // 言葉で頼むだけでは、トップス 8 点中 2〜3 点が、ななめ前向きのままだった。中心線を見せると、8 点とも合った（2026-12-04）
+  it('中心線を描いたシルエットを渡すときは、線の意味と「服の中心をこの線に」を伝える', () => {
+    const item = { category: 'トップス', name: 'シャツ', description: 'A white shirt.', colors: [] };
+    for (const upper of [false, true]) {
+      const prompt = itemPrompt(item, 'トップス', '', [0, 255, 0], [255, 0, 255], null, upper, true);
+      expect(prompt).toMatch(/slightly darker vertical line runs down the middle of the mannequin/);
+      expect(prompt).toMatch(/must run exactly along the mannequin's centre-front line/);
+    }
+    expect(itemPrompt(item, 'トップス', '', [0, 255, 0], [255, 0, 255], null, false)).not.toMatch(/centre-front line/);
+  });
+});
+
+describe('アクセサリー', () => {
+  it('アクセサリー・こものは、単体で描く品目。服・ぼうし・かみかざりは違う', () => {
+    for (const label of ['アクセサリー', 'アクセ', 'こもの', 'accessories']) expect(isAccessoryCategory(label)).toBe(true);
+    for (const label of ['トップス', 'ぼうし', 'かみかざり', 'くつ', 'かお']) expect(isAccessoryCategory(label)).toBe(false);
+  });
+  it('指示文は、ドールを描かせず、その物だけを真ん中に大きく・正面から描くように頼む（作者の指示、2026-12-04）', () => {
+    const prompt = accessoryPrompt({ category: 'アクセサリー', name: 'はね', description: 'White angel wings.', colors: [] }, 'アクセサリー', '', [0, 255, 0], null);
+    expect(prompt).toMatch(/on its own/);
+    expect(prompt).toMatch(/No person, no doll, no mannequin/);
+    expect(prompt).toMatch(/large and centred/);
+    expect(prompt).toMatch(/worn on the back[^.]*still draw the whole object on its own/);
+    expect(prompt).not.toMatch(/silhouette/);
   });
 });
 

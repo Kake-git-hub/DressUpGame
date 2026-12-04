@@ -42,11 +42,18 @@ async function dollPng(): Promise<Buffer> {
   return sharp(Buffer.from(svg)).png().toBuffer();
 }
 // 偽の画像生成: 渡されたシルエット画像の胴に、赤い服を描いて返す
+// 偽の画像生成（単体のアクセサリー）: もとの絵が無いとき、頼まれた背景色の真ん中に、赤い物を描いて返す
+const fakeStandalone = async (prompt: string): Promise<Buffer> => {
+  const background = `#${/\(#([0-9A-F]{6})\) background/i.exec(prompt)?.[1] ?? '00FF00'}`;
+  const thing = await sharp({ create: { width: 300, height: 200, channels: 3, background: '#c81e28' } }).png().toBuffer();
+  return sharp({ create: { width: 800, height: 800, channels: 3, background } }).composite([{ input: thing }]).png().toBuffer();
+};
 const fakeImage: ImageAi = {
   async generate(input) {
     imageCalls++;
     if (imageGate) await imageGate;
     if (failImages) throw new AiError('Gemini API のエラー（500）: boom');
+    if (!input.images[0]) return fakeStandalone(input.prompt);
     const meta = await sharp(input.images[0]).metadata();
     const w = meta.width!;
     const cloth = await sharp({ create: { width: Math.round(w * 0.24), height: Math.round(w * 0.2), channels: 3, background: '#c81e28' } }).png().toBuffer();

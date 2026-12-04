@@ -33,6 +33,7 @@ import { findStyle } from '../../src/studio/stylePresets.ts';
 import { processGenerated } from './processGenerated.ts';
 import type { DollTemplate, ProcessResult, ProcessWarning, WarningCode } from './processGenerated.ts';
 import { processHair } from './processHair.ts';
+import { processStandalone } from './processStandalone.ts';
 import { processShoe } from './processShoe.ts';
 import { processSwap } from './processSwap.ts';
 import { alphaToPng, renderPreview, renderSilhouette, rgbaToPng } from './silhouette.ts';
@@ -130,6 +131,10 @@ const FACE_NOTE = ' (normally the face only: eyes, eyebrows, nose, mouth, blush.
 const THEME_WINS =
   'The theme decides what the item is. If the theme names a specific thing, plan exactly that thing, even when it is not the usual kind of item for its category, as long as it is worn on or covers the part of the body that the category belongs to (for example a mask or face paint in a face category, a crown or animal ears in a hat category, a cape in a tops category). Do not replace it with a more ordinary item.';
 
+// アクセサリーは、単体で描く。遊ぶ人が、好きな所へ動かして付ける
+const ACCESSORY_NOTE =
+  ' (one single object drawn on its own, which the child then moves onto the doll: for example a bag, a necklace, glasses, a wand, wings, a ribbon, a held toy or tool. Describe only the object itself, seen from the front; do not describe how or where it is worn or carried.)';
+
 // テーマから品目の一覧を作る
 // 写真（実在の人の顔）から顔の品目を作るときの、企画への指示
 const PHOTO_PLAN_RULES = [
@@ -168,7 +173,9 @@ export async function planItems(
               ? ` (hairstyle only: hair and bangs. ${HAIR_LENGTH_RULE} Never any facial features.)`
               : kind === 'shoes'
                 ? ' (shoes must not be skin-coloured: no beige, nude or peach shoes.)'
-                : '';
+                : isAccessoryCategory(c.label)
+                  ? ACCESSORY_NOTE
+                  : '';
         return `- ${c.id}${note}`;
       }),
       '',
@@ -239,7 +246,9 @@ export async function planSet(
               ? ` (hairstyle only: hair and bangs. ${HAIR_LENGTH_RULE} Never any facial features.)`
               : kind === 'shoes'
                 ? ' (shoes must not be skin-coloured: no beige, nude or peach shoes.)'
-                : '';
+                : isAccessoryCategory(c.label)
+                  ? ACCESSORY_NOTE
+                  : '';
         return `- ${c.id}${note}`;
       }),
       '',
@@ -286,6 +295,10 @@ const FACE_LABEL = /かお|顔|face|メイク|makeup/i;
 const HAIR_LABEL = /^(かみ|髪|ヘア|hair)$|ヘアスタイル|かみがた|髪型|hair ?style|まえがみ|前髪/i;
 
 const SHOES_LABEL = /くつ(?!した)|靴(?!下)|shoe|ブーツ|boot/i;
+
+// アクセサリー（小物）: ドールに合わせず、単体で描かせる（processStandalone.ts）
+const ACCESSORY_LABEL = /アクセ|accessor|こもの|小物/i;
+export const isAccessoryCategory = (label: string): boolean => ACCESSORY_LABEL.test(label);
 
 export function categoryKind(label: string): 'face' | 'hair' | 'backhair' | 'shoes' | null {
   if (isBackHairCategory(label)) return 'backhair';
@@ -336,6 +349,10 @@ const WARNING_FIX: Record<WarningCode, string> = {
 // 正面から、まっすぐに描かせる決まり。
 // シルエットは動かさないのに、品目だけを「ななめ前から見た絵」（かぶとの面や、パーカーのポケットが体の中心からずれる）に描くことがある。
 // 位置合わせでは直せない（シルエットは合っている）ので、描く前に頼み、見た目の検品でも見る
+// シルエットに体の中心線を描いたとき（silhouette.ts の drawCentreGuide）に足す文
+const GUIDE_INTRO = 'A thin, slightly darker vertical line runs down the middle of the mannequin: it marks the centre-front line of the head and body.';
+const GUIDE_RULE =
+  "- The centre-front of the item (zipper, button placket, row of buttons, point of the neckline or collar, centre seam, knot or brooch, a helmet's visor or crest) must run exactly along the mannequin's centre-front line, from top to bottom, and the item extends equally far to the left and to the right of that line, unless the description asks for an asymmetric design.";
 export const FRONT_VIEW_RULES = [
   '- Draw the item in a strict, flat front view, exactly like the mannequin, which faces the viewer straight on: no three-quarter view, no side view, no perspective, and do not turn, tilt or rotate the item.',
   "- The item's own centre line (for example a zipper, button row, collar opening, brooch, belt buckle, front pocket, a helmet's visor or crest, the point of a crown or hat) lies on the vertical centre line of the mannequin's head and body, and its left and right sides are equally wide, like a mirror image, unless the description asks for an asymmetric design.",
@@ -343,11 +360,11 @@ export const FRONT_VIEW_RULES = [
 const FRONT_VIEW_CHECK =
   '- it is not drawn straight from the front like the doll: it is turned to one side (three-quarter view), tilted or rotated, so that its centre line (zipper, buttons, collar opening, brooch, front pocket, visor, crest) is clearly off the centre line of the doll\'s head and body, or one side is clearly wider than the other although the description does not ask for an asymmetric design;';
 
-export function itemPrompt(item: PlannedItem, categoryLabel: string, style: string, silhouette: Rgb, background: Rgb, feedback: string | null, upper: boolean): string {
+export function itemPrompt(item: PlannedItem, categoryLabel: string, style: string, silhouette: Rgb, background: Rgb, feedback: string | null, upper: boolean, guide = false): string {
   return [
-    upper
+    (upper
       ? `The image is a mannequin template: the upper half (head to hips) of a doll as a flat ${colorName(silhouette)} silhouette on a flat ${colorName(background)} background. The body continues below the bottom edge of the image.`
-      : `The first image is a mannequin template: a flat ${colorName(silhouette)} silhouette of a doll on a flat ${colorName(background)} background.`,
+      : `The first image is a mannequin template: a flat ${colorName(silhouette)} silhouette of a doll on a flat ${colorName(background)} background.`) + (guide ? ` ${GUIDE_INTRO}` : ''),
     `Draw exactly one item on the mannequin: ${item.description}`,
     `Item type: ${categoryLabel}.`,
     style ? `Art style: ${style}` : '',
@@ -359,10 +376,31 @@ export function itemPrompt(item: PlannedItem, categoryLabel: string, style: stri
     '- Do not draw an outline, border or shadow around the mannequin itself, and do not draw body details on it (no chin or jaw line, no neck line, no collarbone, no fingers).',
     '- Draw only this one item, worn naturally on the mannequin, fully visible and not cut off by the image edge.',
     ...FRONT_VIEW_RULES,
+    guide ? GUIDE_RULE : '',
     upper ? '- The whole item must end above the bottom edge of the image, with a clear margin.' : '',
     ...categoryRules(categoryLabel),
     '- Square image, same framing as the template.',
     feedback ? `A previous attempt at this same item was inspected and rejected. Draw it again from scratch and fix these problems:\n${feedback}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+// アクセサリーの指示文。もとにする画像は無い（単体で、真ん中に大きく描かせる）
+export function accessoryPrompt(item: PlannedItem, categoryLabel: string, style: string, background: Rgb, feedback: string | null): string {
+  return [
+    `Draw exactly one object for a paper-doll dress-up game, on its own, on a flat ${colorName(background)} background: ${item.description}`,
+    `Item type: ${categoryLabel}.`,
+    style ? `Art style: ${style}` : '',
+    'The child will later drag this object onto a doll and move, resize and rotate it, so:',
+    '- Draw only the object itself. No person, no doll, no mannequin, no body parts (no hand holding it, no neck or head wearing it), no hanger, no stand and no other objects.',
+    '- Draw it large and centred: it fills about two thirds of the image, with a clear margin on every side, fully visible and not cut off.',
+    '- Show it straight from the front in a flat view, upright, as it would look when worn or held by someone facing the viewer: no three-quarter view, no perspective and no tilt. If it is something worn on the back (wings, a backpack, a cape), still draw the whole object on its own, seen flat, not on a body.',
+    '- Draw it as one connected piece where possible (for a pair, such as earrings, put the two close together side by side).',
+    `- The background stays the same flat ${colorName(background)} everywhere, also in gaps and holes of the object, with no shadow, glow, gradient, floor, text or frame.`,
+    `- The object must not contain ${colorName(background)} or colours close to it.`,
+    '- Square image.',
+    feedback ? `A previous attempt at this same object was inspected and rejected. Draw it again from scratch and fix these problems:\n${feedback}` : '',
   ]
     .filter(Boolean)
     .join('\n');
@@ -532,7 +570,8 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
     candidate.notes = ['うしろがみは、髪型と一緒に作られます。髪型のカテゴリで作ってください'];
     return;
   }
-  const frame = frameKind(label);
+  const accessory = isAccessoryCategory(label) && kind === null;
+  const frame = accessory ? null : frameKind(label);
   const hi = ctx.hi ?? { template: ctx.template, scale: 1 };
   const { canvasW, canvasH } = ctx.template;
   let rewritten = false; // 断られて説明文を書き直したか（1 回まで）
@@ -599,21 +638,31 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
           hide = swap.hide;
         }
         if (result.warnings.some((w) => w.code === 'color-too-close')) avoid.push(background);
+      } else if (accessory) {
+        // アクセサリー: ドールに合わせず、単体で真ん中に大きく描かせて、胴の真ん中に置く（位置は、遊ぶ人が直す）
+        const background = chooseBackground([...planned, ...avoid, [255, 255, 255]]);
+        await ctx.budget.spend();
+        const generated = await ctx.image.generate({ prompt: accessoryPrompt(item, label, ctx.style, background, feedback), images: [] });
+        const { torso } = ctx.data.parts;
+        result = await processStandalone(generated, ctx.template, background, { x: torso.x + torso.w / 2, y: torso.y + torso.h / 2 });
+        if (result.warnings.some((w) => w.code === 'color-too-close')) avoid.push(background);
       } else if (frame === 'upper') {
         // 帽子: 上半身を拡大したシルエットに描かせ、拡大図の上で切り抜いて、キャンバスに戻す
         const [tile] = frameTiles('upper', ctx.data.parts, canvasW, canvasH);
         const keys = chooseKeyColors([...planned, ...avoid]);
-        const silhouette = await renderFrame(hi.template, hi.scale, [tile], keys.background, keys.silhouette);
+        const head = toTile(ctx.data.parts.head, tile);
+        const silhouette = await renderFrame(hi.template, hi.scale, [tile], keys.background, keys.silhouette, tile.to.x + head.x + head.w / 2);
         await ctx.budget.spend();
-        const generated = await ctx.image.generate({ prompt: itemPrompt(item, label, ctx.style, keys.silhouette, keys.background, feedback, true), images: [silhouette] });
+        const generated = await ctx.image.generate({ prompt: itemPrompt(item, label, ctx.style, keys.silhouette, keys.background, feedback, true, true), images: [silhouette] });
         const onTile = await processGenerated(generated, await tileTemplate(hi.template, hi.scale, tile), { silhouetteColor: keys.silhouette, anchor: toTile(ctx.data.parts.head, tile) });
         result = await fromTile(onTile, tile, canvasW, canvasH);
         if (result.warnings.some((w) => w.code === 'color-too-close')) avoid.push(keys.silhouette, keys.background);
       } else {
         const keys = chooseKeyColors([...planned, ...avoid]);
-        const silhouette = await renderSilhouette(ctx.template, keys.silhouette, keys.background);
+        const { torso } = ctx.data.parts;
+        const silhouette = await renderSilhouette(ctx.template, keys.silhouette, keys.background, undefined, torso.x + torso.w / 2);
         await ctx.budget.spend();
-        const generated = await ctx.image.generate({ prompt: itemPrompt(item, label, ctx.style, keys.silhouette, keys.background, feedback, false), images: [silhouette] });
+        const generated = await ctx.image.generate({ prompt: itemPrompt(item, label, ctx.style, keys.silhouette, keys.background, feedback, false, true), images: [silhouette] });
         result = await processGenerated(generated, ctx.template, { silhouetteColor: keys.silhouette, parts: Object.values(ctx.data.parts) });
         if (result.warnings.some((w) => w.code === 'color-too-close')) avoid.push(keys.silhouette, keys.background);
       }
@@ -659,7 +708,7 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
     const region = ctx.data.regions[item.category];
     // 髪は長くも広くもなるので、範囲では見ない（頭に合っているかは、見た目の検品で見る）
     // くつ・てぶくろは、拡大図の枠の中にしか描けないので見ない
-    if (region && !empty && kind !== 'hair' && frame !== 'feet' && frame !== 'hands') {
+    if (region && !empty && kind !== 'hair' && frame !== 'feet' && frame !== 'hands' && !accessory) {
       const share = shareInsideRegion(result.rgba, result.width, result.height, region);
       if (share < MIN_REGION_SHARE) {
         problems.push(`「${label}」があるはずの範囲から、服の ${Math.round((1 - share) * 100)}% がはみ出しています`);
@@ -672,7 +721,8 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
       let verdict: { ok: boolean; reason: string; fix?: string };
       try {
         // 差し替え式は、ゲームと同じように、ドールの足（手）を隠してから重ねる
-        let shown = ctx.template;
+        // アクセサリーは、ドールに重ねず、その物だけを見せる（置く場所は、遊ぶ人が決める）
+        let shown = accessory ? { ...ctx.template, rgba: new Uint8ClampedArray(ctx.template.rgba.length) } : ctx.template;
         if (hide) {
           const rgba = new Uint8ClampedArray(ctx.template.rgba);
           for (let p = 0; p < hide.length; p++) rgba[p * 4 + 3] = Math.round((rgba[p * 4 + 3] * (255 - hide[p])) / 255);
@@ -691,13 +741,16 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
         verdict = await ctx.text.json<{ ok: boolean; reason: string; fix?: string }>({
           system: 'You are a strict quality inspector for a children\'s dress-up game. Reply with JSON only.',
           prompt: [
-            'The image shows a doll wearing one item that an image model drew and that was then cut out automatically.',
+            accessory
+              ? 'The image shows one object (an accessory for a doll) that an image model drew on its own and that was then cut out automatically. The child will place it on the doll, so do not judge its position or size.'
+              : 'The image shows a doll wearing one item that an image model drew and that was then cut out automatically.',
             `The item should be: ${item.description} (type: ${label}).`,
             'Look at the picture carefully and set ok to false if any of these is true:',
             '- the item does not match the description;',
-            '- it is misplaced: shifted sideways or up/down from the body part it belongs to, so that it does not sit naturally on the doll (for hair and hats: not centred on the head, or the bald head sticks out on one side);',
-            ...(frame === 'feet' || frame === 'hands' || isFaceCategory(label) || kind === 'hair' ? [] : [FRONT_VIEW_CHECK]),
-            '- its size is unnatural for this doll: clearly too large or too small for the body part that wears it (for example a tiara or hat much wider than the head);',
+            accessory ? '- a person, a doll, a hand or another body part is drawn with it, or it is drawn tilted or in a three-quarter view instead of straight from the front;' : '',
+            accessory ? '' : '- it is misplaced: shifted sideways or up/down from the body part it belongs to, so that it does not sit naturally on the doll (for hair and hats: not centred on the head, or the bald head sticks out on one side);',
+            ...(frame === 'feet' || frame === 'hands' || isFaceCategory(label) || kind === 'hair' || accessory ? [] : [FRONT_VIEW_CHECK]),
+            accessory ? '' : '- its size is unnatural for this doll: clearly too large or too small for the body part that wears it (for example a tiara or hat much wider than the head);',
             '- parts of it are missing, cut off in a straight line, or have holes that look like cut-out errors;',
             '- leftover patches of flat key colour or background, stray specks or a rectangular block remain;',
             '- extra objects, body parts or text are present, or the drawing is malformed.',
