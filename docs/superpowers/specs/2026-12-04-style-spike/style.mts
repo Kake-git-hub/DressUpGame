@@ -11,15 +11,19 @@ import sharp from 'sharp';
 import { createGemini, GEMINI_IMAGE_MODEL } from '../../../../tools/studio/ai.ts';
 
 const STYLES: Record<string, string> = {
-  watercolor: "a hand-painted children's picture-book illustration in transparent watercolour: soft uneven washes that bleed a little, visible paper texture, loose thin pencil lines instead of clean ink outlines, warm slightly muted colours, small simple eyes drawn the way a picture-book illustrator would",
-  crayon: 'a drawing made with wax crayons and coloured pencils on rough paper: thick waxy uneven strokes that leave the paper showing through, wobbly hand-drawn outlines in coloured crayon, simple shapes, simple dot or small oval eyes, no gradients, no gloss',
-  clay: 'a photograph of a handmade modelling-clay (plasticine) figure, like a stop-motion puppet: rounded chunky shapes, visible fingerprints and tool marks, hair and clothes sculpted from coloured clay, small bead-like eyes, soft studio lighting with real shadows',
-  papercut: 'a cut-paper collage: every shape cut from flat coloured paper with slightly rough scissor edges, layered with small drop shadows between the layers, visible paper grain, no outlines, very simple faces made of tiny paper shapes',
+  watercolor: "a hand-painted children's picture-book illustration in transparent watercolour: soft uneven washes that bleed a little, visible paper texture, loose thin pencil lines instead of clean ink outlines, warm slightly muted colours",
+  crayon: 'a drawing made with wax crayons and coloured pencils on rough paper: thick waxy uneven strokes that leave the paper showing through, wobbly hand-drawn outlines in coloured crayon, simple shapes, no gradients, no gloss',
+  clay: 'a photograph of a handmade modelling-clay (plasticine) figure, like a stop-motion puppet: rounded chunky shapes, visible fingerprints and tool marks, hair and clothes sculpted from coloured clay, soft studio lighting with real shadows',
+  papercut: 'a cut-paper collage: every shape cut from flat coloured paper with slightly rough scissor edges, layered with small drop shadows between the layers, visible paper grain, no outlines',
+  pixel: 'retro 16-bit video-game pixel art: the whole picture built from large clearly visible square pixels on a coarse grid, a limited colour palette, hard stair-stepped edges, no anti-aliasing, no smooth gradients, chunky game-sprite proportions',
+  felt: 'a photograph of handmade felt and embroidery craft: every shape cut from thick wool felt with visible fuzzy fibres, stitched on with visible embroidery thread, details in embroidery stitches, buttons and beads as decorations, soft real shadows, on a linen cloth background',
   retro: 'a 1970s Japanese shoujo manga colour illustration: delicate thin sepia pen lines, long narrow eyes with many star highlights and long lashes, slender elegant proportions, flat soft colours like faded printing ink on cream paper, flowers and sparkles drawn in pen',
 };
 
 const same = (style: string) =>
   `Art style: redraw everything (the character's face, body, hair and clothes, and the background) as ${style}. Do NOT keep the glossy digital anime look of the attached picture: the face, the eyes and the proportions are redesigned in the new style.`;
+// 3 回目: 作者「目はどの画風でも点ではないのにして」
+const EYES = 'Eyes: in every style, each eye is a fully drawn eye, never a plain dot, bead, button or simple oval: a clear eye shape with a coloured iris in the character\'s own eye colour, a pupil, a white highlight and an upper lash line, made with the materials of the new style. Open eyes on every character (no closed-eye smiles).';
 const keep = 'It must still be recognisable as the same character: the same hairstyle and hair colour, the same eye colour, and the same outfit with its shapes, patterns, colours, accessories and shoes, translated into the new style.';
 
 const posePrompt = (style: string) =>
@@ -29,6 +33,7 @@ const posePrompt = (style: string) =>
     'A natural, expressive pose matters most. The character does NOT have to face the front. Hair, clothes and ribbons may move with the motion. The facial expression may change to fit the pose.',
     same(style),
     keep,
+    EYES,
     'Do not add or remove any clothing or accessory. If the character holds an item in the picture, the character still has it.',
     'Background: plain, in the paper or material of the new style.',
     'Show the whole body. One character only. No text, no letters, no frame.',
@@ -51,7 +56,7 @@ const groupPrompt = (count: number, style: string) =>
     `Exactly ${count} characters, all in the one consistent new style, at a consistent scale, whole bodies inside the frame.`,
     'Background: a simple sunny park, in the new style.',
     'No text, no letters, no frame. The picture is for young children: cute, cheerful and modest.',
-    ...(strong ? FACE_V2 : []),
+    ...(strong ? [...FACE_V2, EYES] : []),
   ].join('\n');
 
 const HERE = import.meta.dirname;

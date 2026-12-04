@@ -29,5 +29,16 @@
     ],
     "ok": true,
     "seconds": 20
+  },
+  {
+    "name": "group3-pixel",
+    "styleId": "pixel",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "ok": true,
+    "seconds": 25
   }
 ]
