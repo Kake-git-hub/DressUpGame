@@ -104,6 +104,7 @@ export class PixiEngine {
   private contextLostCallback: (() => void) | null = null; // コンテキストロスト時のコールバック
   private backgroundArea: { x: number; y: number; size: number } | null = null; // 背景領域（1:1正方形）
   private tickerRunning = true; // Tickerが動作中かどうか
+  private initializing = false; // Application の始まり（app.init）を待っている間
   // 描画の通し番号。画像の読み込み中に次の描画が始まったら、古いほうは捨てる
   private dollDrawId = 0;
   private clothingDrawId = 0;
@@ -120,11 +121,18 @@ export class PixiEngine {
       return;
     }
 
+    // 開発用の設定（StrictMode。PC スタジオの「ゲームで確認」は、いつもこれ）では、同じキャンバスで、
+    // 始める → すぐ片付ける → もう一度始める、の順に走る。すぐ片付けられたほうは、キャンバスに触らない
+    // （触ると、同じキャンバスに描画の土台を 2 つ作ってしまい、あとから始めたほうの絵が出なくなることがある）
+    await Promise.resolve();
+    if (this.destroyed) return;
+
     try {
       // 画像はページ本体から取得する（ワーカー経由だと、Safari でサービスワーカーの
       // キャッシュを通らずオフラインで読めない恐れがある）
       Assets.setPreferences({ preferWorkers: false });
       this.app = new Application();
+      this.initializing = true;
       await this.app.init({
         canvas,
         width,
@@ -135,6 +143,7 @@ export class PixiEngine {
         resolution: window.devicePixelRatio || 1, // 高解像度対応
         autoDensity: true, // 高解像度ディスプレイ自動対応
       });
+      this.initializing = false;
 
       // 既に破棄されていたら処理を中止
       if (this.destroyed) {
@@ -178,6 +187,7 @@ export class PixiEngine {
 
       this.initialized = true;
     } catch (error) {
+      this.initializing = false;
       console.error('PixiJS初期化エラー:', error);
       this.cleanup();
     }
@@ -987,7 +997,8 @@ export class PixiEngine {
     }
 
     // アプリケーションを破棄
-    if (this.app) {
+    // 始まりの途中なら、ここでは壊さない（途中で壊すと、作りかけが残って動き続ける）。始まりが済んだところで、init が片付ける
+    if (this.app && !this.initializing) {
       try {
         // stageが存在する場合のみ破棄
         if (this.app.stage) {
