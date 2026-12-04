@@ -108,5 +108,33 @@
       "reason": "3人のキャラクターがフェルト調で正しく描かれており、衣装や身体構造にも問題はありません。",
       "fix": ""
     }
+  },
+  {
+    "name": "p2-group-watercolor",
+    "look": "watercolor",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "3人のキャラクター全員が元の特徴や衣装を保ち、適切な水彩画風で正しく描かれています。",
+      "fix": ""
+    }
+  },
+  {
+    "name": "p2-group-retro",
+    "look": "retro",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "3人のキャラクターが元の特徴を保ち、問題なく描かれています。",
+      "fix": ""
+    }
   }
 ]
