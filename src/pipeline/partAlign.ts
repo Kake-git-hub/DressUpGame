@@ -22,10 +22,15 @@ export interface PartAlignOptions {
   reach?: number; // ずれを探す範囲（px）。既定はキャンバス幅の 2.5%
   minIoU?: number; // 動かしたあとの重なりがこれ未満の部位は、形が合っていないとみなして動かさない
   minGain?: number; // 重なりの改善がこれ未満なら動かさない
+  farCost?: number; // 探す範囲の端まで動かすのに必要な、重なりの改善。近いずれはこれに比例して少なくてよい
 }
 
 const DEFAULT_MIN_IOU = 0.7;
 const DEFAULT_MIN_GAIN = 0.01;
+// 遠くへ動かすほど、はっきりした改善を求める。
+// 体に沿っていない服（ゆるいシャツのすそ・太いズボン）は、どこへ動かしても重なりがほとんど変わらないので、
+// わずかな差で端まで動いてしまう（実例: 腰だけ右上へ 31px、腰は下へ 22px・脚は上へ 13px で服がつぶれた）
+const DEFAULT_FAR_COST = 0.12;
 
 // box の中で、fg を (dx, dy) 動かしたときのドールとの重なり（IoU）
 function iou(fg: Uint8Array, doll: Uint8Array, width: number, height: number, box: Box, dx: number, dy: number): number {
@@ -53,6 +58,10 @@ export function findPartShifts(fg: Uint8Array, doll: Uint8Array, width: number, 
   const reach = Math.max(1, Math.round(options.reach ?? width * 0.025));
   const minIoU = options.minIoU ?? DEFAULT_MIN_IOU;
   const minGain = options.minGain ?? DEFAULT_MIN_GAIN;
+  const cost = (options.farCost ?? DEFAULT_FAR_COST) / reach;
+  // 重なりから、動かす距離の分を引いた点数。これが最も高いずれを選ぶ
+  const rate = (value: number, dx: number, dy: number) => value - cost * Math.max(Math.abs(dx), Math.abs(dy));
+  const start = -Math.floor(reach / 2) * 2; // 2 px おきでも、ずれ 0 を必ず通る
   const shifts: PartShift[] = [];
   for (const raw of parts) {
     const box = clamp(raw, width, height);
@@ -60,10 +69,10 @@ export function findPartShifts(fg: Uint8Array, doll: Uint8Array, width: number, 
     const before = iou(fg, doll, width, height, box, 0, 0);
     // 2 px おきに探してから、まわり ±1 px を詰める
     let best = { dx: 0, dy: 0, value: before };
-    for (let dy = -reach; dy <= reach; dy += 2) {
-      for (let dx = -reach; dx <= reach; dx += 2) {
+    for (let dy = start; dy <= reach; dy += 2) {
+      for (let dx = start; dx <= reach; dx += 2) {
         const value = iou(fg, doll, width, height, box, dx, dy);
-        if (value > best.value + 1e-9) best = { dx, dy, value };
+        if (rate(value, dx, dy) > rate(best.value, best.dx, best.dy) + 1e-9) best = { dx, dy, value };
       }
     }
     const center = { ...best };
@@ -71,7 +80,7 @@ export function findPartShifts(fg: Uint8Array, doll: Uint8Array, width: number, 
       for (let dx = center.dx - 1; dx <= center.dx + 1; dx++) {
         if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
         const value = iou(fg, doll, width, height, box, dx, dy);
-        if (value > best.value + 1e-9) best = { dx, dy, value };
+        if (rate(value, dx, dy) > rate(best.value, best.dx, best.dy) + 1e-9) best = { dx, dy, value };
       }
     }
     const use = best.value >= minIoU && best.value - before >= minGain && (best.dx !== 0 || best.dy !== 0);

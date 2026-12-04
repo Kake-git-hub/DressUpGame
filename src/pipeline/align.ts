@@ -11,6 +11,11 @@ export interface Alignment {
   dx: number;
   dy: number;
   score: number; // 0〜1。1 = シルエットが全部ドールの内側にあり、背景がドールに重ならない
+  // 位置合わせのあと、ドールの体のうち、生成画像では背景になっている割合（0〜1）。
+  // 体は、シルエットか服のどちらかに覆われているはずなので、大きければ、AI が体を描き直している（腕の位置を変えた・体を小さくした）
+  missing?: number;
+  // 位置合わせのあと、シルエットのうち、ドールの外にはみ出している割合（0〜1）。大きければ、AI が体を大きく・ちがう形に描いている
+  stray?: number;
 }
 
 export interface AlignInput {
@@ -173,8 +178,9 @@ export function alignToDoll(input: AlignInput): Alignment {
   };
   const found = measure(full, best.scale, best.ox, best.oy);
   const still = measure(full, 1, 0, 0);
+  const fit = (s: Sums) => ({ missing: s.bgOnDoll / dollCount, stray: s.inside + s.outside === 0 ? 0 : s.outside / (s.inside + s.outside) });
   if ((objective(found) - objective(still)) / dollCount < MIN_IMPROVEMENT) {
-    return { scale: 1, dx: 0, dy: restDy, score: quality(still) };
+    return { scale: 1, dx: 0, dy: restDy, score: quality(still), ...fit(still) };
   }
   // 中心基準のずれを、左上基準（p × toDoll × scale + (dx, dy)）に直す
   const scale = Math.round(best.scale * 1000) / 1000;
@@ -184,6 +190,7 @@ export function alignToDoll(input: AlignInput): Alignment {
     dx: Math.round(input.dollWidth / 2 + best.ox - (input.dollWidth / 2) * scale),
     dy: Math.round(input.dollHeight / 2 + best.oy - (srcHeightOnDoll / 2) * scale),
     score: quality(found),
+    ...fit(found),
   };
 }
 

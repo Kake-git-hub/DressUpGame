@@ -40,6 +40,26 @@ describe('findPartShifts', () => {
     const [s] = findPartShifts(fg, doll, W, H, [{ x: 85, y: 100, w: 30, h: 80 }], { reach: 10 });
     expect([s.dx, s.dy]).toEqual([0, 0]);
   });
+  it('遠くへ動かしてわずかに良くなるだけなら動かさない（ゆるい服のすそ。実例: 腰だけ斜めに 31px 動いてシャツがゆがんだ）', () => {
+    // 脚は本物どおり。箱の中に、脚より少し広い服のすそ（厚さ 4px）がある。14px 以上うえへ動かすと、すそが箱から出て重なりが少し上がる
+    const doll = new Uint8Array(W * H);
+    fill(doll, { x: 80, y: 0, w: 40, h: H });
+    const fg = new Uint8Array(W * H);
+    fill(fg, { x: 80, y: 0, w: 40, h: H });
+    fill(fg, { x: 70, y: 110, w: 60, h: 4 });
+    const [s] = findPartShifts(fg, doll, W, H, [{ x: 60, y: 100, w: 80, h: 50 }], { reach: 30 });
+    expect([s.dx, s.dy]).toEqual([0, 0]);
+  });
+  it('同じ重なりなら、近いほうのずれを選ぶ（探す範囲の端まで飛ばない）', () => {
+    // すそが箱の上の端のすぐ下（2px）にある。2px でも 30px でも重なりは同じ
+    const doll = new Uint8Array(W * H);
+    fill(doll, { x: 80, y: 0, w: 40, h: H });
+    const fg = new Uint8Array(W * H);
+    fill(fg, { x: 80, y: 0, w: 40, h: H });
+    fill(fg, { x: 62, y: 100, w: 76, h: 6 });
+    const [s] = findPartShifts(fg, doll, W, H, [{ x: 60, y: 100, w: 80, h: 50 }], { reach: 30 });
+    expect([s.dx, s.dy]).toEqual([0, -6]);
+  });
 });
 
 describe('warpByParts', () => {

@@ -204,6 +204,7 @@ export async function processGenerated(input: Buffer, doll: DollTemplate, option
         dollWidth: doll.canvasW,
         dollHeight: doll.canvasH,
       });
+      if (process.env.STUDIO_DEBUG) console.log(`位置合わせ: score ${alignment.score.toFixed(3)} missing ${(alignment.missing ?? 0).toFixed(4)} stray ${(alignment.stray ?? 0).toFixed(4)} scale ${alignment.scale}`);
       if (alignment.score < POOR_FIT_SCORE) {
         warnings.push({ code: 'poor-fit', message: 'シルエットがドールの形と合いません。位置がずれているかもしれません' });
       }
@@ -257,6 +258,7 @@ export async function processGenerated(input: Buffer, doll: DollTemplate, option
       const [x1, y1] = move(f.box.x + f.box.w, f.box.y + f.box.h);
       return { ...f, box: { x: Math.round(x0), y: Math.round(y0), w: Math.max(1, Math.round(x1 - x0)), h: Math.max(1, Math.round(y1 - y0)) }, dx: Math.round(f.dx * nudge.scale), dy: Math.round(f.dy * nudge.scale) };
     });
+    if (process.env.STUDIO_DEBUG) console.log('部位の直し: ' + found.map((f) => `[${f.box.x},${f.box.y},${f.box.w},${f.box.h}] dx ${f.dx} dy ${f.dy} iou ${f.before.toFixed(2)}→${f.after.toFixed(2)}`).join(' / '));
     rgba = warpByParts(rgba, doll.canvasW, doll.canvasH, partShifts);
     source = warpByParts(source, doll.canvasW, doll.canvasH, partShifts);
   }
