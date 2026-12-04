@@ -56,7 +56,7 @@
 
 ### サーバー
 
-- 受け口: ポーズは `target.styleId`、集合写真は `target.style`（名前は作るときに、いまの形に合わせる）。知らない id・無い（古いアプリ）は `same`。`SERVER_API` を 16 に。
+- 受け口: ポーズも集合写真も `target.look`（`style`・`styleId` は、ほかの意味で使われているので、名前は `look` にした）。知らない id・無い（古いアプリ）は `same`。`SERVER_API` を 16 に。
 - 仕事（`JobDoc`）に画風の id を残す（やり直し・ぶんせき用）。
 - 頼みの文（`posePrompt`・`freePosePrompt`・`groupPrompt`）: `same` 以外のとき、「同じ画風・同じ線で」「アニメ調で」の行を、画風の行 + 顔の行（試しの `same`・`keep`・`FACE_V2`）に替える。「服にもとからある字は残す」を足す。背景も その画風で。
 - 検品（`inspectPose`・`inspectGroup`）: `same` 以外のとき、「顔のデザインが違う」「画風が違う」で落とさない（髪型・髪色・服で同じ子かを見る）。足す落とし方: 「顔がもとの絵の画風のまま」。

@@ -795,6 +795,19 @@ npm run firebase:deploy
 - 設計: さがしものゲームのリポジトリ（`Kake-git-hub/SagashimonoGame`）の `docs/さがしものをつくる計画.md`。このリポジトリには、`docs/superpowers/specs/2026-12-02-hunt-design.md`（要約）。
 - 本物の AI でのためし（手で）: `GEMINI_API_KEY=... npx tsx tools/cloud/huntTry.ts <出力フォルダ> <テーマ> [絵柄の id]`（1 回 = 画像 1〜2 枚）。
 
+## 2-28. v0.64.0 の載せ直し（写真の「えの ふんいき」= 画風）
+
+サーバーの版の数が 16 になります。新しい秘密の値や設定は、要りません。手順は 2-23 と同じです（`git checkout main` → `git pull` → `npm ci` → `npm run firebase:deploy`。PC が無ければ 2-20）。
+
+**載せ直すまでは、📷 しゃしんと 👥 しゅうごうしゃしんに「えの ふんいき」のタイルが出ません。写真は、いままでどおり作れます。**
+
+確かめ方: 服を着せて 📷 →「おまかせ」→ 下に出る「えの ふんいき」から 1 つ（たとえば「フェルト」）→「つくる」。その画風の写真ができれば合格です。アルバムの 👥 しゅうごうしゃしんでも、札の中に同じタイルが出ます。
+
+- 頼み: `target.look`（`same`・`watercolor`・`crayon`・`clay`・`papercut`・`retro`・`pixel`・`felt`）。無い・知らない・`same` は、いままでの写真（頼みの文も検品の文も、1 字も変わりません）。
+- チケット・画像の枚数は、いままでと同じです（1 枚。検品で落ちたら 1 回だけ作り直し）。
+- 文は `tools/cloud/photoLook.ts`。画風を足すときは、ここと `src/cloud/wire.ts` の `PHOTO_LOOKS`・`src/pose/looks.ts` の絵文字。
+- 設計: `docs/superpowers/specs/2026-12-04-photo-style-design.md`。本物の AI での試し（画像 10 枚）: `docs/superpowers/specs/2026-12-04-style-spike/`。
+
 ## 2-20. PC が無いとき: スマホで載せ直す（Google Cloud Shell）
 
 Google が用意している「ブラウザの中の PC」（Cloud Shell。無料、週 50 時間まで）を使うと、スマホのブラウザだけで、載せ直せます。どの版の載せ直しも、同じやり方です。
