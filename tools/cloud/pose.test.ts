@@ -23,7 +23,7 @@ describe('ポーズの印と頼みの文', () => {
   it('ID は、決まった 10 個だけ（持って生まれた名前は通さない）。版と上限', () => {
     for (const id of [...POSE_PRESETS, 'random', 'custom']) expect(isPoseId(id)).toBe(true);
     for (const id of ['fly', '', 'toString', '__proto__', 'constructor', 1, null, undefined, {}]) expect(isPoseId(id)).toBe(false);
-    expect([SERVER_API, POSE_API, POSE_CATEGORY, POSE_TEXT_MAX, POSE_PICTURE_SIDE]).toEqual([15, 10, '__pose', 60, 1024]);
+    expect([SERVER_API, POSE_API, POSE_CATEGORY, POSE_TEXT_MAX, POSE_PICTURE_SIDE]).toEqual([16, 10, '__pose', 60, 1024]);
     expect(Object.keys(POSE_NAMES).sort()).toEqual([...POSE_PRESETS, 'random', 'custom'].sort());
   });
   it('決まったポーズは 8 つ（古いアプリのため）。すわる は、よこずわり。おまかせ は 24 で、重ならない・全身で動く（指先だけのしぐさは無い）。ひざをかかえる・下から見上げる・女の子と決めつける語は無い', () => {
@@ -453,7 +453,7 @@ describe('api: ポーズの頼み', () => {
     expect(job.candidates[0]).toMatchObject({ categoryId: '__pose', name: 'じゆうに', status: 'kept' });
     const { files: got } = (await handleCall(deps, 'u1', { op: 'itemFiles', id: job.candidates[0].itemId })) as { files: Record<string, string> };
     expect(Object.keys(got).sort()).toEqual(['files/pose-thumb.webp', 'files/pose.webp']);
-    expect(((await handleCall(deps, 'u1', { op: 'signIn' })) as { api: number }).api).toBe(15);
+    expect(((await handleCall(deps, 'u1', { op: 'signIn' })) as { api: number }).api).toBe(16);
   });
   it('api: 形がおかしければ断る（引かない）', async () => {
     await userWith('u1', 1);
