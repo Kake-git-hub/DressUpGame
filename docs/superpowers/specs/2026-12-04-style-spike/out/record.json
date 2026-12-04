@@ -1,0 +1,22 @@
+[
+  {
+    "name": "pose-idol-watercolor",
+    "styleId": "watercolor",
+    "looks": [
+      "idol"
+    ],
+    "ok": true,
+    "seconds": 17
+  },
+  {
+    "name": "group-papercut",
+    "styleId": "papercut",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "ok": true,
+    "seconds": 26
+  }
+]
