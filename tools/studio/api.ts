@@ -804,10 +804,11 @@ export class StudioApi {
         // 公開先のほうが新しければ、先に取り込む（手元の変更は残る）。取り込めないときは、公開しない
         const synced = await this.sync();
         if (synced.state === 'blocked') throw new HttpError(409, `公開できませんでした。${synced.message}`);
-        const removed = await this.store.removeUnusedFiles();
+        const { removed, skipped } = await this.store.removeUnusedFiles();
         const log: string[] = [];
         if (synced.state === 'updated') log.push(synced.message);
         if (removed.length > 0) log.push(`使われていない画像を ${removed.length} 個消しました`);
+        if (skipped.length > 0) log.push(`使われていない画像 ${skipped.length} 個は、ほかのソフトが開いていて消せませんでした（公開には影響しません。次の公開のときに消します）`);
         try {
           // 素材として書いたものだけを対象にする
           const targets = ['manifest.json', 'files', 'studio'].filter((name) => existsSync(path.join(this.store.dir, name)));

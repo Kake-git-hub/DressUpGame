@@ -9,6 +9,15 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
+## 0-U. v0.64.6: 「公開」が EBUSY で止まる（2026-12-04）
+
+- **作者の報告**: 公開で `内部エラー: EBUSY: resource busy or locked, unlink '...\\DressUpGame-content\\files\\124f80b02a674e0c.webp'`。
+- **場所**: `POST /api/publish` → `ContentStore.removeUnusedFiles`（`tools/content/manifestEdit.ts`）の `fs.rm`。1 個でも消せないと、公開ごと止まっていた。
+- **だれが開いていたかは、分かっていない**。スタジオのサーバーは、絵をパスで開いたままにしない（`fs.readFile` で読む）。ほかのソフト（絵を開いているソフト・ウイルス対策・同期のソフトなど）の見立て。
+- **直し**: `fs.rm` に `maxRetries: 3`。それでも EBUSY / EPERM / EACCES なら、その絵をとばす。返り値は `{ removed, skipped }`。公開の結果の欄に、とばした数を出す。とばした絵は、使われていないまま公開先にも残る（害は無い。次の公開で消える）。
+- **確かめていないこと**: Windows の上では試していない（テストは、`fs.rm` が EBUSY を投げる形で 1 本）。
+- 画像生成: 0 回。
+
 ## 0-T. v0.64.5: 「ゲームで確認」が Windows で開かない、の本当の原因（2026-12-04）
 
 - **作者が送った Console の文**: `HomeScreen.tsx:9 Uncaught SyntaxError: The requested module '/DressUpGame/src/home/installHint.ts' does not provide an export named 'InstallHint'`。画面は、うすいピンク（body の色）だけで、何も無い。

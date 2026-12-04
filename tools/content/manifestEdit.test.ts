@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContentStore } from './manifestEdit.ts';
 
 let dir: string;
@@ -280,11 +280,33 @@ describe('ContentStore', () => {
     const kept = await store.addItem(dollId, { ...item('のこす'), rgba: canvas([10, 10, 30, 30]) });
     await store.deleteItem(first.id);
     expect(await store.countUnusedFiles()).toBe(2);
-    const removed = await store.removeUnusedFiles();
+    const { removed, skipped } = await store.removeUnusedFiles();
     expect(removed).toHaveLength(2);
+    expect(skipped).toEqual([]);
     expect(await exists(kept.image.file)).toBe(true);
     expect(await exists(first.image.file)).toBe(false);
     expect(await exists((await store.read()).dolls[0].image.file)).toBe(true);
+  });
+  it('removeUnusedFiles は、ほかのソフトが開いていて消せない画像を、とばして続ける（Windows の EBUSY）', async () => {
+    await store.removeUnusedFiles();
+    const first = await store.addItem(dollId, item('ふく'));
+    await store.deleteItem(first.id);
+    const busy = path.basename(first.image.file);
+    const rm = fs.rm.bind(fs);
+    const spy = vi.spyOn(fs, 'rm').mockImplementation(async (target, options) => {
+      if (String(target).endsWith(busy)) throw Object.assign(new Error(`EBUSY: resource busy or locked, unlink '${String(target)}'`), { code: 'EBUSY' });
+      return rm(target, options);
+    });
+    try {
+      const result = await store.removeUnusedFiles();
+      expect(result.skipped).toEqual([busy]);
+      expect(result.removed).toHaveLength(1);
+      expect(await exists(first.image.file)).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+    // 開いていたソフトを閉じたあとは、次の回で消える
+    expect(await store.removeUnusedFiles()).toEqual({ removed: [busy], skipped: [] });
   });
   it('removeUnusedFiles は、自分が書いた画像以外（フォルダ、.gitkeep など）には触らない', async () => {
     await fs.mkdir(path.join(dir, 'files/sub'));

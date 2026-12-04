@@ -687,12 +687,23 @@ export class ContentStore {
       .sort();
   }
 
-  // 使われていない画像を消す。消した名前を返す。ほかの変更と重ならないよう、順番待ちに入れる
-  removeUnusedFiles(): Promise<string[]> {
+  // 使われていない画像を消す。消した名前と、消せなかった名前を返す。ほかの変更と重ならないよう、順番待ちに入れる
+  // Windows では、ほかのソフト（絵を開いているソフト・ウイルス対策・同期のソフトなど）がファイルを開いている間は消せない（EBUSY / EPERM）。
+  // 少し待ってやり直し、それでも消せなければ、とばす（使われていない絵が残るだけ。次の回に消える）
+  removeUnusedFiles(): Promise<{ removed: string[]; skipped: string[] }> {
     const run = this.queue.then(async () => {
-      const names = await this.unusedFiles();
-      for (const name of names) await fs.rm(path.join(this.dir, 'files', name), { force: true });
-      return names;
+      const removed: string[] = [];
+      const skipped: string[] = [];
+      for (const name of await this.unusedFiles()) {
+        try {
+          await fs.rm(path.join(this.dir, 'files', name), { force: true, maxRetries: 3, retryDelay: 100 });
+          removed.push(name);
+        } catch (error) {
+          if (!['EBUSY', 'EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+          skipped.push(name);
+        }
+      }
+      return { removed, skipped };
     });
     this.queue = run.catch(() => undefined);
     return run;
