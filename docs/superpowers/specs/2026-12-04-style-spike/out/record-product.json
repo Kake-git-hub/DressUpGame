@@ -1,0 +1,42 @@
+[
+  {
+    "name": "p-pose-clay",
+    "look": "clay",
+    "looks": [
+      "cinderella"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "キャラクターの特徴や青いドレスなどの衣装が適切に再現されています。",
+      "fix": ""
+    }
+  },
+  {
+    "name": "p-group-crayon",
+    "look": "crayon",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "3人のキャラクターの特徴や衣装が正確に再現されており、作画崩壊もありません。",
+      "fix": ""
+    }
+  },
+  {
+    "name": "p-group-papercut",
+    "look": "papercut",
+    "looks": [
+      "cinderella",
+      "idol",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "3人のキャラクターが元の特徴を保ったまま適切に描かれています。",
+      "fix": ""
+    }
+  }
+]

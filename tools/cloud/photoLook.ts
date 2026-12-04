@@ -40,7 +40,7 @@ export function lookLines(look: Restyle, many: boolean): string[] {
     `${many ? 'Each character' : 'The character'} must still be recognisable: the same hairstyle and hair colour, the same eye colour, and the same outfit with its shapes, patterns, colours, accessories and shoes, translated into the new style.`,
     // 作者: 「目の形の描き方は、ドールの顔を なるべく そのまま つかう」「画風ではなく形の話」「ウインクなどは許容」
     `IMPORTANT, the faces: Keep the SHAPE of each face as it is in the ${pictures}: the shape of the eyes (their outline, their size on the face, their tilt, the lashes), the eyebrows, the nose and the mouth design stay the character's own. Only HOW it is drawn changes: the lines, the colouring, the shading, the highlights and the materials are those of the new style, never the smooth glossy digital anime rendering of the ${pictures}. Do not paste or trace the original pixels: redraw the same face shapes with the new style's tools.`,
-    'The expression may change with the pose (a smile, a wink, eyes closed in laughter); the eye shape itself stays the same.',
+    'The expression may change with the pose (a smile, a wink); the eye shape itself stays the same.',
     'Check before finishing: if a face is still rendered like modern digital anime (smooth gradients, glossy highlights, clean digital lines), redraw it with the new style\'s materials, keeping its shapes.',
     EYES,
     `Lettering that is part of an outfit (for example a word printed on a shirt) stays on that outfit: it is the only exception to the rule against text.${many ? " Each accessory stays with its own character and is never copied onto another character's clothes." : ''}`,
