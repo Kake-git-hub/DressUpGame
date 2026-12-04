@@ -29,6 +29,7 @@ import type { ImageAi, TextAi } from './ai.ts';
 import type { ImageBudget } from './budget.ts';
 import { faceCrop, isFaceCategory, processFace, renderHeadCloseup } from './processFace.ts';
 import { pasteTile, pasteTileAlpha, renderFrame, tileTemplate, toTile } from './frame.ts';
+import { findStyle } from '../../src/studio/stylePresets.ts';
 import { processGenerated } from './processGenerated.ts';
 import type { DollTemplate, ProcessResult, ProcessWarning, WarningCode } from './processGenerated.ts';
 import { processHair } from './processHair.ts';
@@ -368,6 +369,16 @@ export function itemPrompt(item: PlannedItem, categoryLabel: string, style: stri
 }
 
 // 髪の指示文。画像は、ドールの本物の上半身の拡大図（顔なし）
+// v0.64.0: 髪・くつ・てぶくろの絵柄。ドールはアニメ調なので、アニメ（と 絵柄なし）のときだけ「ドールと同じ画風で」。
+// ほかの絵柄は、えらんだ絵柄で描かせる（作者: 「いろんな画風をアイテムで出して、ドールとの違和感があっても」）。顔は、変えない（作者: 「ドールの顔を なるべく そのまま」）
+const DOLL_STYLE = findStyle('anime').prompt;
+const ownStyle = (style: string): boolean => style !== '' && style !== DOLL_STYLE;
+const OWN_STYLE_LINE =
+  '- Draw it in the art style given above ("Art style"), with that style\'s own lines, textures and materials. It does NOT have to match the art style or the outlines of the doll: the doll is only the body it is worn on.';
+// 髪は、ドールの絵を見本に渡すので、引っぱられてアニメの髪になる（試しの 4 回目）。この行で、はっきり変わった（5 回目）
+const HAIR_TECHNIQUE_LINE =
+  'IMPORTANT, the technique: the hair is made ONLY with the materials and technique of the art style above, and must look clearly different in technique from the flat cel-shaded anime body of the doll. Do NOT give the hair clean dark anime outlines, smooth cel shading or glossy anime highlight bands unless the art style itself asks for them. The doll is only a mannequin that shows where the head and shoulders are: do not imitate how it is drawn.';
+
 export function hairPrompt(item: PlannedItem, categoryLabel: string, style: string, background: Rgb, feedback: string | null): string {
   const long = isLongHair(item.description);
   return [
@@ -378,6 +389,7 @@ export function hairPrompt(item: PlannedItem, categoryLabel: string, style: stri
     long ? 'This is long hair: the longest strands hang straight down behind the body and end at the knees, above the bottom edge of the image.' : '',
     `Item type: ${categoryLabel}.`,
     style ? `Art style: ${style}` : '',
+    ownStyle(style) ? HAIR_TECHNIQUE_LINE : '',
     'Draw the complete hairstyle on the doll the way it would naturally look: the bangs and the hair on top of the head in front of the head, and the hair that falls behind the neck, shoulders and back hidden behind the body where the body is in front of it.',
     'Strict rules:',
     '- Keep the doll exactly as it is: same position, size, pose, outline, skin colour and underwear. Do not move, resize, redraw or restyle it. Keep the same framing; do not zoom or crop.',
@@ -387,7 +399,7 @@ export function hairPrompt(item: PlannedItem, categoryLabel: string, style: stri
     `- The background stays the same flat ${colorName(background)} with no shadow, gradient, text or frame. Every gap between strands of hair shows the flat background or the doll.`,
     `- The hair must not contain ${colorName(background)} or colours close to it, and it must be clearly different from the doll's skin colour.`,
     '- The whole hairstyle fits inside the image with a clear margin on every side, and ends above the bottom edge.',
-    '- Draw the hair in the same art style and with the same thin dark outlines as the doll.',
+    ownStyle(style) ? OWN_STYLE_LINE : '- Draw the hair in the same art style and with the same thin dark outlines as the doll.',
     feedback ? `A previous attempt at this same hairstyle was inspected and rejected. Draw it again and fix these problems:\n${feedback}` : '',
   ]
     .filter(Boolean)
@@ -395,7 +407,7 @@ export function hairPrompt(item: PlannedItem, categoryLabel: string, style: stri
 }
 
 // 差し替え式の品目（くつ・てぶくろ）の指示文。画像は、ドールの本物の脚（腕）の拡大図
-function swapPrompt(item: PlannedItem, categoryLabel: string, style: string, background: Rgb, kind: 'feet' | 'hands', feedback: string | null): string {
+export function swapPrompt(item: PlannedItem, categoryLabel: string, style: string, background: Rgb, kind: 'feet' | 'hands', feedback: string | null): string {
   const feet = kind === 'feet';
   return [
     feet
@@ -414,7 +426,7 @@ function swapPrompt(item: PlannedItem, categoryLabel: string, style: string, bac
     '- Keep the same framing. Do not zoom, crop, move or rotate anything.',
     `- The background stays the same flat ${colorName(background)} with no shadow, floor, gradient, text or frame.`,
     `- The item must not contain ${colorName(background)} or colours close to it.`,
-    '- Draw the item in the same art style and with the same thin outlines as the doll.',
+    ownStyle(style) ? OWN_STYLE_LINE : '- Draw the item in the same art style and with the same thin outlines as the doll.',
     '- Draw only this one item, fully visible and not cut off by the image edge.',
     feedback ? `A previous attempt at this same item was inspected and rejected. Draw it again and fix these problems:\n${feedback}` : '',
   ]

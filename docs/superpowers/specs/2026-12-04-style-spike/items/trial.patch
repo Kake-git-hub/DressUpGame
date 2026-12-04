@@ -15,10 +15,18 @@ index c92539c..f54f5db 100644
  
  export const DEFAULT_STYLE_ID = 'anime';
 diff --git a/tools/studio/generate.ts b/tools/studio/generate.ts
-index d121f92..b4a7bb9 100644
+index d121f92..88ebf6d 100644
 --- a/tools/studio/generate.ts
 +++ b/tools/studio/generate.ts
-@@ -387,7 +387,7 @@ export function hairPrompt(item: PlannedItem, categoryLabel: string, style: stri
+@@ -378,6 +378,7 @@ export function hairPrompt(item: PlannedItem, categoryLabel: string, style: stri
+     long ? 'This is long hair: the longest strands hang straight down behind the body and end at the knees, above the bottom edge of the image.' : '',
+     `Item type: ${categoryLabel}.`,
+     style ? `Art style: ${style}` : '',
++    'IMPORTANT, the technique: the hair is made ONLY with the materials and technique of the art style above, and must look clearly different in technique from the flat cel-shaded anime body of the doll. Do NOT give the hair clean dark anime outlines, smooth cel shading or glossy anime highlight bands unless the art style itself is anime. The doll is only a mannequin that shows where the head and shoulders are: do not imitate how it is drawn.',
+     'Draw the complete hairstyle on the doll the way it would naturally look: the bangs and the hair on top of the head in front of the head, and the hair that falls behind the neck, shoulders and back hidden behind the body where the body is in front of it.',
+     'Strict rules:',
+     '- Keep the doll exactly as it is: same position, size, pose, outline, skin colour and underwear. Do not move, resize, redraw or restyle it. Keep the same framing; do not zoom or crop.',
+@@ -387,7 +388,7 @@ export function hairPrompt(item: PlannedItem, categoryLabel: string, style: stri
      `- The background stays the same flat ${colorName(background)} with no shadow, gradient, text or frame. Every gap between strands of hair shows the flat background or the doll.`,
      `- The hair must not contain ${colorName(background)} or colours close to it, and it must be clearly different from the doll's skin colour.`,
      '- The whole hairstyle fits inside the image with a clear margin on every side, and ends above the bottom edge.',
@@ -27,7 +35,7 @@ index d121f92..b4a7bb9 100644
      feedback ? `A previous attempt at this same hairstyle was inspected and rejected. Draw it again and fix these problems:\n${feedback}` : '',
    ]
      .filter(Boolean)
-@@ -414,7 +414,7 @@ function swapPrompt(item: PlannedItem, categoryLabel: string, style: string, bac
+@@ -414,7 +415,7 @@ function swapPrompt(item: PlannedItem, categoryLabel: string, style: string, bac
      '- Keep the same framing. Do not zoom, crop, move or rotate anything.',
      `- The background stays the same flat ${colorName(background)} with no shadow, floor, gradient, text or frame.`,
      `- The item must not contain ${colorName(background)} or colours close to it.`,
@@ -36,7 +44,7 @@ index d121f92..b4a7bb9 100644
      '- Draw only this one item, fully visible and not cut off by the image edge.',
      feedback ? `A previous attempt at this same item was inspected and rejected. Draw it again and fix these problems:\n${feedback}` : '',
    ]
-@@ -450,6 +450,8 @@ export function facePrompt(item: PlannedItem, categoryLabel: string, style: stri
+@@ -450,6 +451,8 @@ export function facePrompt(item: PlannedItem, categoryLabel: string, style: stri
        : '',
      `Item type: ${categoryLabel}.`,
      style ? `Art style: ${style}` : '',

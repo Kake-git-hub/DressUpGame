@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ManifestDoll } from '../../src/content/manifest.ts';
 import type { TextAi } from './ai.ts';
-import { categoryKind, categoryRules, facePrompt, hairPrompt, isLongHair, itemPrompt, planItems, planSet } from './generate.ts';
+import { categoryKind, categoryRules, facePrompt, hairPrompt, isLongHair, itemPrompt, planItems, planSet, swapPrompt } from './generate.ts';
+import { STYLE_PRESETS, findStyle } from '../../src/studio/stylePresets.ts';
 import { matchSkin } from './processFace.ts';
 
 describe('categoryKind / categoryRules', () => {
@@ -131,5 +132,39 @@ describe('テーマが名指しした物を作る（顔に 仮面、など）', 
     const all = new Uint8ClampedArray(n * 4).fill(255);
     matchSkin(all, doll, mask);
     expect([...all.slice(0, 3)]).toEqual([255, 255, 255]);
+  });
+});
+
+// v0.64.0: アイテムの絵柄。髪・くつ・てぶくろは、アニメ（と 絵柄なし）のときだけ「ドールと同じ画風で」。ほかは、えらんだ絵柄で描く
+describe('髪・くつ・てぶくろの絵柄（v0.64.0）', () => {
+  const item = { category: 'x', name: 'x', description: 'A thing.', colors: [] };
+  const anime = findStyle('anime').prompt;
+  const DOLL_HAIR = '- Draw the hair in the same art style and with the same thin dark outlines as the doll.';
+  const DOLL_SWAP = '- Draw the item in the same art style and with the same thin outlines as the doll.';
+  it('アニメ・絵柄なしは、いままでの文（ドールと同じ画風で）', () => {
+    for (const style of ['', anime]) {
+      expect(hairPrompt(item, 'ヘアスタイル', style, [0, 255, 0], null)).toContain(DOLL_HAIR);
+      for (const kind of ['feet', 'hands'] as const) expect(swapPrompt(item, 'くつ', style, [0, 255, 0], kind, null)).toContain(DOLL_SWAP);
+      expect(hairPrompt(item, 'ヘアスタイル', style, [0, 255, 0], null)).not.toContain('does NOT have to match');
+    }
+  });
+  it('ほかの絵柄は、えらんだ絵柄で描く（ドールに合わせない）。髪には、描き方の行も', () => {
+    for (const preset of STYLE_PRESETS.filter((s) => s.id !== 'anime')) {
+      const hair = hairPrompt(item, 'ヘアスタイル', preset.prompt, [0, 255, 0], null);
+      expect(hair).not.toContain(DOLL_HAIR);
+      expect(hair).toContain('It does NOT have to match the art style or the outlines of the doll');
+      expect(hair).toContain('IMPORTANT, the technique');
+      expect(hair).toContain('Keep the doll exactly as it is'); // 体は、動かさない
+      for (const kind of ['feet', 'hands'] as const) {
+        const swap = swapPrompt(item, 'くつ', preset.prompt, [0, 255, 0], kind, null);
+        expect(swap).not.toContain(DOLL_SWAP);
+        expect(swap).toContain('It does NOT have to match the art style or the outlines of the doll');
+      }
+    }
+  });
+  it('顔は、絵柄で変えない（作者: ドールの顔を なるべく そのまま）', () => {
+    const face = facePrompt(item, 'かお', findStyle('felt').prompt, null);
+    expect(face).not.toContain('does NOT have to match');
+    expect(face).not.toContain('Eye design');
   });
 });

@@ -84,6 +84,28 @@ describe('つくる', () => {
     expect(pressed('studio-set-categories')).toEqual(['ズボン', 'くつ']);
   });
 
+  it('絵柄の段（v0.64.0）: クレヨン・フェルト・きりえ・ねんど・ドットえ が増えた。古いサーバー（版 15）には、前からの 6 つだけ', async () => {
+    const toStyle = async () => {
+      await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
+      expect(stepOf()).toBe('what');
+      next();
+      fireEvent.click(screen.getAllByTestId('studio-theme-idea')[0]);
+      next();
+      expect(stepOf()).toBe('style');
+    };
+    open({}, { dolls: [dolls[0]] });
+    await toStyle();
+    await waitFor(() => expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', '絵本・水彩', 'ポップ', 'クレヨン', 'フェルト', 'きりえ', 'ねんど', 'ドットえ']));
+    tap('studio-style', 'フェルト');
+    expect(screen.getByTestId('studio-summary').textContent).toContain('フェルト');
+    cleanup();
+    localStorage.clear();
+    open({ noPhotoLook: true }, { dolls: [dolls[0]] });
+    await toStyle();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', '絵本・水彩', 'ポップ']);
+  });
+
   it('選んであったドールが、いまは無ければ、先頭のドール', async () => {
     open({}, { initialDollId: 'gone' });
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());

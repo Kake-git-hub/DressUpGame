@@ -15,7 +15,8 @@ import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
 import type { ManifestCategory } from '../content/manifest';
 import { isBackHairCategory } from '../pipeline/hairSplit';
-import { DEFAULT_STYLE_ID, STYLE_PRESETS } from '../studio/stylePresets';
+import { DEFAULT_STYLE_ID, STYLE_PRESETS, stylesFor } from '../studio/stylePresets';
+import { PHOTO_LOOK_API } from '../cloud/wire';
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
 import { formatJstDate } from '../cloud/expiry';
 import { Account } from './Account';
@@ -69,7 +70,7 @@ const THEME_IDEAS = [
   { emoji: '🎄', word: 'クリスマス' },
   { emoji: '🦄', word: 'ユニコーン' },
 ];
-const STYLE_EMOJI: Record<string, string> = { anime: '✨', manga: '✒️', real: '📷', pastel: '🦄', picturebook: '🎨', pop: '🍭' };
+const STYLE_EMOJI: Record<string, string> = { anime: '✨', manga: '✒️', real: '📷', pastel: '🦄', picturebook: '🎨', pop: '🍭', crayon: '🖍️', felt: '🧵', papercut: '✂️', clay: '🧸', pixel: '👾' };
 // カテゴリの絵（そのカテゴリの先頭の服のサムネイル）。無ければ、名前の 1 文字め
 function Thumb({ src, label }: { src: string | undefined; label: string }) {
   return src ? <img className="studio-thumb" src={src} alt="" draggable={false} /> : <span className="studio-thumb studio-thumb-none" aria-hidden="true">{label.slice(0, 1)}</span>;
@@ -113,12 +114,19 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
   }, [clothing, targets, doll]);
   // 背景を作れるか（サーバーが古い版なら、「はいけい」を出さない。つながったら聞く）
   const [canBg, setCanBg] = useState(false);
+  const [newStyles, setNewStyles] = useState(false); // 新しい絵柄を知っているサーバーか（聞くまでは、前からの 6 つ）
+  const styles = stylesFor(newStyles ? PHOTO_LOOK_API : PHOTO_LOOK_API - 1);
   const ready = state.status === 'ready';
   useEffect(() => {
     if (!ready) return;
     let alive = true;
     session.backend.canMakeBackground().then(
       (ok) => alive && setCanBg(ok),
+      () => undefined,
+    );
+    // 新しい絵柄（v0.64.0）は、写真の画風と同じ版（16）から
+    session.backend.canPhotoLook().then(
+      (ok) => alive && setNewStyles(ok),
       () => undefined,
     );
     return () => {
@@ -368,7 +376,7 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
 
               {step === 'style' && (
                 <div className="studio-tiles" data-testid="studio-style">
-                  {STYLE_PRESETS.map((st) => (
+                  {styles.map((st) => (
                     <button type="button" key={st.id} className="studio-tile studio-tile-style" data-value={st.id} aria-pressed={styleId === st.id} aria-label={st.label} onClick={() => { setStyleId(st.id); goNext(); }}>
                       <span className="studio-tile-emoji" data-style={st.id} aria-hidden="true">
                         {STYLE_EMOJI[st.id] ?? '🎨'}

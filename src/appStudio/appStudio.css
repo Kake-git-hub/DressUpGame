@@ -450,6 +450,11 @@
 .studio-tile-emoji[data-style='pastel'] { background: linear-gradient(135deg, #ffe0f4, #e0f4ff, #f4ffe0); }
 .studio-tile-emoji[data-style='picturebook'] { background: linear-gradient(135deg, #fff1d6, #d9efe6); }
 .studio-tile-emoji[data-style='pop'] { background: linear-gradient(135deg, #ffea4d, #ff6fb0); }
+.studio-tile-emoji[data-style='crayon'] { background: repeating-linear-gradient(60deg, #ffe08a 0 6px, #fff3c4 6px 10px); }
+.studio-tile-emoji[data-style='felt'] { background: linear-gradient(135deg, #f6d9c2, #d9e6c2); }
+.studio-tile-emoji[data-style='papercut'] { background: linear-gradient(135deg, #cfe8ff 50%, #ffd9d9 50%); }
+.studio-tile-emoji[data-style='clay'] { background: radial-gradient(circle at 35% 30%, #ffe2cf, #f2b999); }
+.studio-tile-emoji[data-style='pixel'] { background: repeating-conic-gradient(#e3e0ff 0 25%, #f6f5ff 0 50%) 0 0 / 14px 14px; }
 .studio-panel input.studio-theme-input {
   font-size: 20px;
   min-height: 52px;
