@@ -13,8 +13,9 @@ import type { OrderPhase, ShopArt } from '../appStudio/OrderShow';
 import { PHOTO_SHOP } from '../appStudio/shopWords';
 import { BackendError } from '../cloud/backend';
 import type { CloudSession } from '../cloud/session';
-import { GROUP_MAX, GROUP_MIN, GROUP_POSE_NAMES, POSE_TEXT_MAX } from '../cloud/wire';
-import type { GroupPoseId } from '../cloud/wire';
+import { DEFAULT_PHOTO_LOOK, GROUP_MAX, GROUP_MIN, GROUP_POSE_NAMES, POSE_TEXT_MAX } from '../cloud/wire';
+import type { GroupPoseId, PhotoLookId } from '../cloud/wire';
+import { LOOK_TILES, LOOK_TITLE } from '../pose/looks';
 import { DEFAULT_GROUP_POSE, GROUP_POSE_TILES } from './groupStyles';
 import { CloseX } from '../components/CloseX';
 
@@ -39,6 +40,8 @@ export function GroupOrder({ session, picked, askAdult, onOpenStudio, onCancel, 
   const [choosing, setChoosing] = useState(false); // ポーズの札を出している
   const [pose, setPose] = useState<GroupPoseId>(DEFAULT_GROUP_POSE);
   const [poseText, setPoseText] = useState('');
+  const [look, setLook] = useState<PhotoLookId>(DEFAULT_PHOTO_LOOK); // 写真の画風（v0.64.0）
+  const [canLook, setCanLook] = useState(false); // 画風を知っているサーバーか（聞くまでは、出さない・送らない）
   const [guest, setGuest] = useState(false);
   const [gate, setGate] = useState(false);
   const [phase, setPhase] = useState<OrderPhase | null>(null); // 注文の演出（null = 出していない）
@@ -59,6 +62,10 @@ export function GroupOrder({ session, picked, askAdult, onOpenStudio, onCancel, 
       (ok) => alive && setCanStyle(ok),
       () => alive && setCanStyle(false),
     );
+    session.backend.canPhotoLook().then(
+      (ok) => alive && setCanLook(ok),
+      () => undefined,
+    );
     session.backend.account.prepare().then(
       (info) => alive && setGuest(info.kind === 'guest'),
       () => undefined,
@@ -78,7 +85,7 @@ export function GroupOrder({ session, picked, askAdult, onOpenStudio, onCancel, 
     ordering.current = true;
     const itemIds = [...picked];
     // ポーズは、選べるサーバーのときだけ付ける（載せ直す前のサーバーには付けない。札は出すが、いままでどおりの集合写真になる）
-    const style = canStyle ? { pose, ...(pose === 'custom' ? { poseText: said } : {}) } : {};
+    const style = { ...(canStyle ? { pose, ...(pose === 'custom' ? { poseText: said } : {}) } : {}), ...(canLook && look !== 'same' ? { look } : {}) };
     setChoosing(false);
     setLines([
       `しゅうごうしゃしん（${itemIds.length}にん）`,
@@ -169,6 +176,19 @@ export function GroupOrder({ session, picked, askAdult, onOpenStudio, onCancel, 
             </div>
             {pose === 'custom' && (
               <input className="album-style-text" value={poseText} maxLength={POSE_TEXT_MAX} onChange={(e) => setPoseText(e.target.value)} placeholder="例: うみで みんなで てを つないで ジャンプ" aria-label="ポーズ" data-testid="album-group-pose-text" />
+            )}
+            {canLook && (
+              <>
+                <p className="album-look-title">{LOOK_TITLE}</p>
+                <div className="album-look-tiles" role="group" aria-label={LOOK_TITLE}>
+                  {LOOK_TILES.map((tile) => (
+                    <button key={tile.id} type="button" className="album-style-tile album-look-tile" aria-pressed={look === tile.id} onClick={() => setLook(tile.id)} data-testid="album-group-look" data-look={tile.id}>
+                      <span className="album-style-emoji" aria-hidden="true">{tile.emoji}</span>
+                      <span>{tile.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
             )}
             <div className="album-confirm-row">
               <button type="button" className="primary" onClick={make} disabled={!canMake || !styleReady} data-testid="album-group-style-make">

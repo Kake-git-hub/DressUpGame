@@ -505,3 +505,25 @@
   position: relative;
   padding-top: 60px;
 }
+
+/* 写真の画風（v0.64.0）: 集合写真の札の下に、4 つずつ 2 段 */
+.album-look-title {
+  margin: 6px 0 0;
+  font-size: 14px;
+  font-weight: bold;
+  color: #6b4a2b;
+}
+.album-look-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+.album-style-tile.album-look-tile {
+  width: auto;
+  min-height: 60px;
+  font-size: 12px;
+}
+.album-look-tile .album-style-emoji {
+  font-size: 22px;
+}

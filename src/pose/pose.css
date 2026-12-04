@@ -69,3 +69,45 @@
   border: none;
   background: linear-gradient(135deg, #ff6fb5 0%, #a070e0 100%);
 }
+
+/* 写真の画風（v0.64.0）: ポーズを選んだら、下に 4 つずつ 2 段 */
+.pose-looks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pose-looks-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: bold;
+  color: #5a3a86;
+}
+.pose-look-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.studio-panel button.pose-look-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 60px;
+  padding: 6px 2px;
+  font-size: 12px;
+  font-weight: bold;
+  line-height: 1.2;
+  color: #4a3560;
+  background: #fff;
+  border: 2px solid #eadff2;
+  border-radius: 14px;
+}
+.studio-panel button.pose-look-tile[aria-pressed='true'] {
+  border-color: #7a4fb0;
+  background: #f5ecfd;
+  box-shadow: 0 0 0 3px rgba(122, 79, 176, 0.18);
+}
+.pose-look-emoji {
+  font-size: 22px;
+}

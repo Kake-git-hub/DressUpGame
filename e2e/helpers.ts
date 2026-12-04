@@ -34,6 +34,7 @@ export interface FakeOptions {
   noPose?: boolean;
   noGroup?: boolean;
   noGroupStyle?: boolean;
+  noPhotoLook?: boolean;
   noAsIs?: boolean;
   shop?: { open?: boolean; packs?: string };
   paySlowMs?: number;
@@ -139,7 +140,7 @@ export async function wear(page: Page, alt: string) {
 }
 // 偽物の裏側の中身（端末の保存）を読む
 export const fakeState = (page: Page) =>
-  page.evaluate(() => JSON.parse(localStorage.getItem('dressup_fake_backend') ?? 'null') as { user: { tickets: number }; jobs: { id: string; done: boolean; pose?: { id: string; text?: string; size: [number, number] }; group?: { itemIds: string[] } }[]; items: { id: string; name: string; group?: number }[]; seen: string[] } | null);
+  page.evaluate(() => JSON.parse(localStorage.getItem('dressup_fake_backend') ?? 'null') as { user: { tickets: number }; jobs: { id: string; done: boolean; pose?: { id: string; text?: string; size: [number, number]; look?: string }; group?: { itemIds: string[]; look?: string } }[]; items: { id: string; name: string; group?: number }[]; seen: string[] } | null);
 
 // 服が届いた演出（クローゼットが開く）が出るのを待って、閉じる
 export async function dismissReveal(page: Page) {

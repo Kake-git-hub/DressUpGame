@@ -178,3 +178,30 @@ test('ポーズを知らないサーバー（版 13）でも、おまかせ・�
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
   expect((await fakeState(page))!.jobs[0].group).toEqual({ itemIds: expect.any(Array) });
 });
+
+test('写真の画風（v0.64.0）: 集合写真の札に 8 つのタイル。えらんで頼める。せまい画面でも、はみ出さない', async ({ page }) => {
+  await toAlbum(page, 2, { tickets: 4 });
+  await page.setViewportSize({ width: 360, height: 740 }); // アルバムを開いてから、せまくする
+  await page.getByTestId('album-group').click();
+  const items = page.getByTestId('album-item');
+  await items.nth(0).click();
+  await items.nth(1).click();
+  await page.getByTestId('album-group-make').click();
+  const looks = page.getByTestId('album-group-look');
+  await expect(looks).toHaveCount(8);
+  await expect(page.locator('[data-testid="album-group-look"][aria-pressed="true"]')).toHaveAttribute('data-look', 'same');
+  await page.locator('[data-testid="album-group-look"][data-look="papercut"]').click();
+  await expect(page.locator('[data-testid="album-group-look"][aria-pressed="true"]')).toHaveAttribute('data-look', 'papercut');
+  for (const box of await looks.evaluateAll((els) => els.map((el) => ({ left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right, over: el.scrollWidth > el.clientWidth + 1 })))) {
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(360);
+    expect(box.over).toBe(false);
+  }
+  // 「つくる」のボタンも、画面の中に見えている
+  await expect(page.getByTestId('album-group-style-make')).toBeInViewport();
+  await shot(page, 'q-looks');
+  await page.getByTestId('album-group-style-make').click();
+  await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
+  const state = await page.evaluate(() => JSON.parse(localStorage.getItem('dressup_fake_backend') ?? 'null') as { jobs: { group?: { look?: string } }[] });
+  expect(state.jobs.find((job) => job.group)!.group!.look).toBe('papercut');
+});

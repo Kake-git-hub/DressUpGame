@@ -410,4 +410,55 @@ describe('届いた演出: 届けてくれる人', () => {
     await renderRoot(myItem('my:t', 'girl', 'トップス'), 'トップス');
     expect(document.querySelector('img.reveal-clerk')!.getAttribute('src')).toContain('shop/deliver');
   });
+
+  it('写真の画風（v0.64.0）: ポーズを選ぶと、8 つのタイル（はじめは そのまま）。えらぶと look を付けて頼む。そのまま なら付けない', async () => {
+    const { backend } = setup({ tickets: 3 });
+    expect(screen.queryByTestId('pose-looks')).toBeNull(); // ポーズを選ぶまでは出さない
+    fireEvent.click(tile('random'));
+    await screen.findByTestId('pose-looks');
+    const looks = () => screen.getAllByTestId('pose-look');
+    expect(looks().map((b) => `${b.dataset.look}:${b.textContent}`)).toEqual(['same:✨そのまま', 'watercolor:🎨すいさい', 'crayon:🖍️クレヨン', 'clay:🧸ねんど', 'papercut:✂️きりえ', 'retro:📖マンガ', 'pixel:👾ドットえ', 'felt:🧵フェルト']);
+    expect(looks().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.look)).toEqual(['same']);
+    const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
+    await ready();
+    fireEvent.click(screen.getByTestId('pose-make'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(start.mock.calls[0][0].target).toEqual({ kind: 'pose', poseId: 'random' });
+  });
+  it('写真の画風: フェルト をえらんで頼むと、target.look が付く', async () => {
+    const { backend } = setup({ tickets: 3 });
+    fireEvent.click(tile('random'));
+    await screen.findByTestId('pose-looks');
+    fireEvent.click(screen.getAllByTestId('pose-look').find((b) => b.dataset.look === 'felt')!);
+    expect(screen.getAllByTestId('pose-look').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.look)).toEqual(['felt']);
+    const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
+    await ready();
+    fireEvent.click(screen.getByTestId('pose-make'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(start.mock.calls[0][0].target).toEqual({ kind: 'pose', poseId: 'random', look: 'felt' });
+  });
+  it('写真の画風: 画風を知らないサーバー（版 15）では、タイルを出さない・look を送らない', async () => {
+    const { backend } = setup({ tickets: 3, noPhotoLook: true });
+    fireEvent.click(tile('random'));
+    const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
+    await ready();
+    expect(screen.queryByTestId('pose-looks')).toBeNull();
+    fireEvent.click(screen.getByTestId('pose-make'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(start.mock.calls[0][0].target).toEqual({ kind: 'pose', poseId: 'random' });
+  });
+  it('写真の画風: にせのサーバーは look を覚える（知らない id・そのまま は覚えない。文字でなければ断る。古い版は old-server）', async () => {
+    const png = PNG as string;
+    const order = (backend: ReturnType<typeof createFakeBackend>, look: unknown) => backend.startJob({ dollId: 'girl', theme: '', styleId: '', target: { kind: 'pose', poseId: 'peace', look } as never, picture: png });
+    const backend = createFakeBackend({ tickets: 9, delayMs: 0, planMs: 0 });
+    await backend.signIn();
+    expect(await backend.canPhotoLook()).toBe(true);
+    for (const look of ['clay', 'same', 'toString']) await order(backend, look);
+    await expect(order(backend, 5)).rejects.toMatchObject({ code: 'refused' });
+    const old = createFakeBackend({ tickets: 9, noPhotoLook: true });
+    await old.signIn();
+    expect(await old.canPhotoLook()).toBe(false);
+    await expect(order(old, 'clay')).rejects.toMatchObject({ code: 'old-server' });
+    await expect(order(old, undefined)).resolves.toMatchObject({ cost: 1 });
+  });
 });

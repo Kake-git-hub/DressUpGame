@@ -10,7 +10,7 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { ADOPT_API, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { ADOPT_API, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
 import type { PayRefusal, TradeRefusal, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
@@ -218,6 +218,8 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       // 集合写真のポーズ・テーマは、版 14 から（古いサーバーは、黙って無視するので、呼ばずに断る）
       const t = input.target;
       if (t.kind === 'group' && (t.pose !== undefined || t.theme !== undefined || t.poseText !== undefined || t.themeText !== undefined) && !(await backend.canGroupStyle())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      // 写真の画風は、版 16 から（古いサーバーは、黙って無視するので、呼ばずに断る）
+      if ((t.kind === 'pose' || t.kind === 'group') && t.look !== undefined && !(await backend.canPhotoLook())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // 絵と文は、ポーズの頼みのときだけ付ける（服の頼みの形は、いままでどおり）
       const started = took(
         await transport.call<{ jobId: string; cost: number; user: WireUser }>({
@@ -236,6 +238,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     canPose: () => atLeast(POSE_API),
     canGroup: () => atLeast(GROUP_API),
     canGroupStyle: () => atLeast(GROUP_STYLE_API),
+    canPhotoLook: () => atLeast(PHOTO_LOOK_API),
     canSavePhoto: () => atLeast(ASIS_API),
     async savePhoto(input) {
       if (!(await backend.canSavePhoto())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);

@@ -455,3 +455,34 @@ test('はじめての端末（本物の裏側）で、ポーズの画面を開�
   await expect.poll(() => scripts.filter((file) => firebaseFiles().includes(file)).length, { timeout: 30_000 }).toBeGreaterThan(0);
   expect(await page.evaluate(() => localStorage.getItem('dressup_studio_used'))).toBe('1');
 });
+
+test('写真の画風（v0.64.0）: ポーズを選ぶと 8 つのタイル。えらんで頼める。せまい画面でも、はみ出さない', async ({ page }) => {
+  await toPose(page, { tickets: 2 });
+  await page.setViewportSize({ width: 360, height: 740 }); // 画面を開いてから、せまくする
+  await expect(page.getByTestId('pose-looks')).toHaveCount(0);
+  await choose(page, 'random');
+  const looks = page.getByTestId('pose-look');
+  await expect(looks).toHaveCount(8);
+  await expect(page.locator('[data-testid="pose-look"][aria-pressed="true"]')).toHaveAttribute('data-look', 'same');
+  await page.locator('[data-testid="pose-look"][data-look="felt"]').click();
+  await expect(page.locator('[data-testid="pose-look"][aria-pressed="true"]')).toHaveAttribute('data-look', 'felt');
+  // どのタイルも、画面の幅の中。字が 1 行で切れていない
+  for (const box of await looks.evaluateAll((els) => els.map((el) => ({ left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right, over: el.scrollWidth > el.clientWidth + 1 })))) {
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(360);
+    expect(box.over).toBe(false);
+  }
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/pose-looks.png` });
+  await expect(page.getByTestId('pose-make')).toBeEnabled({ timeout: 30_000 });
+  await makeAndOk(page);
+  expect((await fakeState(page))!.jobs.at(-1)!.pose).toMatchObject({ id: 'random', look: 'felt' });
+});
+
+test('写真の画風: 画風を知らないサーバーでは、タイルを出さない（いままでどおり頼める）', async ({ page }) => {
+  await toPose(page, { tickets: 2, noPhotoLook: true });
+  await choose(page, 'random');
+  await expect(page.getByTestId('pose-make')).toBeEnabled({ timeout: 30_000 });
+  await expect(page.getByTestId('pose-looks')).toHaveCount(0);
+  await makeAndOk(page);
+  expect((await fakeState(page))!.jobs.at(-1)!.pose!.look).toBeUndefined();
+});

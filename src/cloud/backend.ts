@@ -8,7 +8,7 @@ import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
 import { BACKGROUND_CATEGORY, GROUP_FILE, POSE_CATEGORY } from './wire';
-import type { GroupPoseId, GroupThemeId, PayRefusal, PoseId, TradeRefusal, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
+import type { GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, TradeRefusal, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
 
 export interface StudioUser {
   userCode: string; // 作者に伝えると、チケットや服を届けてもらえる短い文字列
@@ -19,7 +19,7 @@ export interface StudioUser {
 }
 
 // 何を作るか: カテゴリを 1 つ選んで 1 点、カテゴリをいくつか選んでセット、そのドール用の背景を 1 枚、または、着せた姿を、ポーズをつけて 1 枚
-export type StudioTarget = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId } | { kind: 'group'; itemIds: string[]; pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string };
+export type StudioTarget = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId; look?: PhotoLookId } | { kind: 'group'; itemIds: string[]; pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string; look?: PhotoLookId };
 
 // 背景の印（仕事の品目の categoryId・できた背景の item.category）と、画面に出す名前
 export { BACKGROUND_CATEGORY };
@@ -150,6 +150,8 @@ export interface StudioBackend {
   canGroup(): Promise<boolean>;
   // 集合写真のポーズ・テーマを選べるか（つないだサーバーの版が GROUP_STYLE_API 以上か）。選べないサーバーでは、選ぶ札を出さない
   canGroupStyle(): Promise<boolean>;
+  // 写真の画風（target.look。v0.64.0）を知っているサーバーか。古いサーバーには、画風のタイルを出さない・look を送らない
+  canPhotoLook(): Promise<boolean>;
   // 進み具合を知らせる。返り値を呼ぶと、知らせを止める
   watchJob(jobId: string, listener: (job: StudioJob) => void): () => void;
   // まだ見ていない仕事（作りかけ + 終わって、結果をまだ見ていないもの）。新しい順

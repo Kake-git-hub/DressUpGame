@@ -10,13 +10,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { BackendError } from '../cloud/backend';
 import type { CloudSession, SessionState } from '../cloud/session';
-import { POSE_TEXT_MAX } from '../cloud/wire';
-import type { PoseId } from '../cloud/wire';
+import { DEFAULT_PHOTO_LOOK, POSE_TEXT_MAX } from '../cloud/wire';
+import type { PhotoLookId, PoseId } from '../cloud/wire';
 import { AdultGate } from '../appStudio/AdultGate';
 import { OrderShow } from '../appStudio/OrderShow';
 import { PHOTO_SHOP } from '../appStudio/shopWords';
 import type { OrderPhase, ShopArt } from '../appStudio/OrderShow';
 import { AS_IS, POSE_TILES } from './poses';
+import { LOOK_TILES, LOOK_TITLE } from './looks';
 
 export interface PoseScreenProps {
   session: CloudSession | null; // null = つなぎ役を、まだ用意していない
@@ -47,6 +48,8 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
   const [chosen, setChosen] = useState<PoseId | null>(null);
   const [text, setText] = useState('');
   const [canPose, setCanPose] = useState<boolean | null>(null); // null = まだ聞いていない
+  const [look, setLook] = useState<PhotoLookId>(DEFAULT_PHOTO_LOOK); // 写真の画風（v0.64.0）
+  const [canLook, setCanLook] = useState(false); // 画風を知っているサーバーか（聞くまでは、出さない・送らない）
   const [guest, setGuest] = useState(false);
   const [gate, setGate] = useState(false);
   const [phase, setPhase] = useState<OrderPhase | null>(null); // 注文の演出（null = 出していない）
@@ -66,6 +69,10 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
     let alive = true;
     session.backend.canPose().then(
       (ok) => alive && setCanPose(ok),
+      () => undefined,
+    );
+    session.backend.canPhotoLook().then(
+      (ok) => alive && setCanLook(ok),
       () => undefined,
     );
     session.backend.account.prepare().then(
@@ -167,7 +174,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
       return;
     }
     try {
-      const { jobId, cost } = await session.backend.startJob({ dollId, theme: '', styleId: '', target: { kind: 'pose', poseId: chosen }, picture, ...(isCustom ? { poseText } : {}) });
+      const { jobId, cost } = await session.backend.startJob({ dollId, theme: '', styleId: '', target: { kind: 'pose', poseId: chosen, ...(canLook && look !== 'same' ? { look } : {}) }, picture, ...(isCustom ? { poseText } : {}) });
       // ここからは、閉じても、サーバーが最後まで作る
       session.track(jobId);
       await shown();
@@ -222,6 +229,20 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
 
           {isCustom && (
             <input className="studio-theme-input pose-text" value={text} maxLength={POSE_TEXT_MAX} onChange={(e) => setText(e.target.value)} placeholder="例: ねこの まねを して にゃー" aria-label="ポーズ" data-testid="pose-text" />
+          )}
+
+          {chosen && canLook && (
+            <div className="pose-looks" data-testid="pose-looks">
+              <p className="pose-looks-title">{LOOK_TITLE}</p>
+              <div className="pose-look-tiles" role="group" aria-label={LOOK_TITLE}>
+                {LOOK_TILES.map((tile) => (
+                  <button type="button" key={tile.id} className="pose-look-tile" aria-pressed={look === tile.id} onClick={() => setLook(tile.id)} data-testid="pose-look" data-look={tile.id}>
+                    <span className="pose-look-emoji" aria-hidden="true">{tile.emoji}</span>
+                    <span>{tile.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
 
           {chosen && state.problem && (

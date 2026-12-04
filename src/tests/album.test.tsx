@@ -512,6 +512,38 @@ describe('アルバム: 集合写真', () => {
     expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:p2', 'my:p4'] });
   });
 
+  it('写真の画風（v0.64.0）: 集合写真の札に 8 つのタイル（はじめは そのまま）。えらぶと look を付けて頼む。そのまま なら付けない', async () => {
+    const { backend } = setup(five(), [], { fake: { tickets: 3 } });
+    const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
+    fireEvent.click(await screen.findByTestId('album-group'));
+    fireEvent.click(tile('my:p2'));
+    fireEvent.click(tile('my:p4'));
+    await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
+    fireEvent.click(screen.getByTestId('album-group-make'));
+    const looks = () => screen.getAllByTestId('album-group-look');
+    await waitFor(() => expect(looks()).toHaveLength(8));
+    expect(looks().map((b) => b.dataset.look)).toEqual(['same', 'watercolor', 'crayon', 'clay', 'papercut', 'retro', 'pixel', 'felt']);
+    expect(looks().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.look)).toEqual(['same']);
+    fireEvent.click(looks().find((b) => b.dataset.look === 'papercut')!);
+    expect(looks().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.look)).toEqual(['papercut']);
+    fireEvent.click(screen.getByTestId('album-group-style-make'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:p2', 'my:p4'], pose: 'random', look: 'papercut' });
+  });
+  it('写真の画風: 画風を知らないサーバー（版 15）では、集合写真の札にタイルを出さない・look を送らない', async () => {
+    const { backend } = setup(five(), [], { fake: { tickets: 3, noPhotoLook: true } });
+    const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
+    fireEvent.click(await screen.findByTestId('album-group'));
+    fireEvent.click(tile('my:p2'));
+    fireEvent.click(tile('my:p4'));
+    await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
+    fireEvent.click(screen.getByTestId('album-group-make'));
+    expect(screen.queryByTestId('album-group-look')).toBeNull();
+    fireEvent.click(screen.getByTestId('album-group-style-make'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:p2', 'my:p4'], pose: 'random' });
+  });
+
   it('作っている途中の写真（v0.58.0）: 一覧の先頭（できたら入る所）に、進み具合の円。服・背景の作りかけは出さない。終わったら、円は消える', async () => {
     const { backend, session } = setup(five(), [], { fake: { tickets: 2 } });
     const job = (id: string, categoryId: string, status: 'waiting' | 'working'): StudioJob => ({ id, dollId: 'girl', done: false, tickets: 1, createdAt: Date.now(), candidates: [{ index: 0, name: 'x', categoryId, status, notes: [] }] });
