@@ -616,6 +616,14 @@ describe('テーマからの自動生成', () => {
     expect(c.notes[0]).toMatch(/書き直しました.*An Elsa dress/);
     expect(imageCalls[0].prompt).toMatch(/plain blue dress/);
   }, 60_000);
+  it('生成: 作り直すときのコメントは、画像 AI への頼みの文に入り、候補の説明文にも残る', async () => {
+    const { id } = await ok<{ id: string }>('POST', '/api/jobs', { dollId, items: [{ category: 'トップス', name: 'a', description: 'A red shirt.', colors: ['#c81e28'], comment: 'そでを みじかく' }] });
+    await api.waitForJob(id);
+    const c = (await ok<JobView & { candidates: { item: { description: string } }[] }>('GET', `/api/jobs?id=${id}`)).candidates[0];
+    expect(imageCalls[0].prompt).toMatch(/A red shirt\.[\s\S]*そでを みじかく/);
+    expect(c.item.description).toMatch(/そでを みじかく$/);
+    expect((await call('POST', '/api/jobs', { dollId, items: [{ category: 'トップス', name: 'a', description: 'A red shirt.', colors: [], comment: 5 }] })).status).toBe(400);
+  }, 60_000);
   it('生成: 候補ができ、合格し、採用するまで一覧には入らない', async () => {
     const p = await plan();
     const { id } = await ok<{ id: string }>('POST', '/api/jobs', { dollId, items: p.items });

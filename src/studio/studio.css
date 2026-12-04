@@ -121,3 +121,8 @@ details.form > summary { cursor: pointer; font-weight: bold; width: 100%; }
 .sort-view .drop-after { box-shadow: 3px 0 0 #6a4fd0; }
 .sort-view.saving { cursor: progress; }
 .sort-chip-sets { background: #fff4fa; border-color: #f2b5d4; }
+
+/* 「作り直す」: 直してほしいことを書く欄 */
+.redo-box { display: flex; flex-direction: column; gap: 4px; flex-basis: 100%; max-width: 560px; margin: 6px 0; font-size: 13px; text-align: left; }
+.redo-box label { display: flex; flex-direction: column; gap: 2px; }
+.redo-box textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }

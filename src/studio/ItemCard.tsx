@@ -19,6 +19,7 @@ import type { Nudge } from './nudge';
 import { PaintButtons } from './PaintButtons';
 import type { PaintFormat, PaintSession } from './api';
 import { loadParts } from './partsCache';
+import { RedoButton } from './RedoButton';
 
 
 
@@ -64,7 +65,7 @@ interface Props {
   source: CardSource;
   onSaved: () => void;
   onDiscard: () => void;
-  onRedo?: () => void;
+  onRedo?: (comment: string) => void; // comment: 直してほしいこと（空でもよい）
   set?: SetRef; // セットとして作った候補（保存すると、この印が付く）
   ref?: Ref<ItemCardHandle>;
   // 絵の読み込みが終わって、保存できるようになった（「ぜんぶ保存」を、それまで押せないようにする）
@@ -749,8 +750,8 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
             <button className="primary" onClick={() => save()} disabled={blocked} data-testid="card-save">
               {saving ? '保存中…' : '保存'}
             </button>
-            {onRedo && <button onClick={onRedo} disabled={saving}>作り直す</button>}
             <button onClick={onDiscard} disabled={saving}>捨てる</button>
+            {onRedo && <RedoButton onRedo={onRedo} disabled={saving} />}
           </div>
         )}
       </div>

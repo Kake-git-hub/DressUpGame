@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ManifestDoll } from '../../src/content/manifest.ts';
 import type { TextAi } from './ai.ts';
-import { accessoryPrompt, categoryKind, categoryRules, facePrompt, hairPrompt, isAccessoryCategory, isLongHair, itemPrompt, planItems, planSet, swapPrompt } from './generate.ts';
+import { accessoryPrompt, categoryKind, categoryRules, facePrompt, hairPrompt, isAccessoryCategory, isLongHair, itemPrompt, planItems, planSet, swapPrompt, withComment } from './generate.ts';
 import { STYLE_PRESETS, findStyle } from '../../src/studio/stylePresets.ts';
 import { matchSkin } from './processFace.ts';
 
@@ -209,5 +209,28 @@ describe('髪・くつ・てぶくろの絵柄（v0.64.0）', () => {
     const face = facePrompt(item, 'かお', findStyle('felt').prompt, null);
     expect(face).not.toContain('does NOT have to match');
     expect(face).not.toContain('Eye design');
+  });
+});
+
+describe('withComment（作り直すときの、作者のコメント）', () => {
+  it('説明文のあとに、直してほしいことを足す', () => {
+    const out = withComment('A red shirt.', ' そでを みじかく ');
+    expect(out).toMatch(/^A red shirt\.\n/);
+    expect(out).toMatch(/overrides the description above/);
+    expect(out).toMatch(/そでを みじかく$/);
+  });
+  it('コメントが空なら、説明文のまま', () => {
+    expect(withComment('A red shirt.', '  ')).toBe('A red shirt.');
+    expect(withComment('A red shirt.', undefined)).toBe('A red shirt.');
+  });
+  it('もう一度作り直すときは、前のコメントを残して、新しいコメントを足す（同じ見出しは 1 つ）', () => {
+    const out = withComment(withComment('A red shirt.', 'そでを みじかく'), 'えりを つけて');
+    expect(out.match(/overrides the description above/g)).toHaveLength(1);
+    expect(out).toMatch(/- そでを みじかく\n- えりを つけて$/);
+  });
+  it('長くても 1000 字に収め、コメントは落とさない', () => {
+    const out = withComment('x'.repeat(1000), 'そでを みじかく');
+    expect(out.length).toBeLessThanOrEqual(1000);
+    expect(out).toMatch(/そでを みじかく$/);
   });
 });

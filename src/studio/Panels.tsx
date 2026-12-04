@@ -10,6 +10,7 @@ import { ApiError, api, contentUrl } from './api';
 import type { Job, PlannedItem, SetRef, Status, TemplateData } from './api';
 import { ItemCard } from './ItemCard';
 import { ItemPlacer } from './ItemPlacer';
+import { RedoButton } from './RedoButton';
 import { dropIndex, moveInList, sortCategories } from './order';
 import { forgetParts } from './partsCache';
 import { SortView } from './SortView';
@@ -336,7 +337,7 @@ export function Generate({ doll, status, onChanged }: Common & { status: Status 
       {error && <p className="error">{error}</p>}
       {jobs.map((job) =>
         job.kind === 'items' ? (
-          <JobCards key={job.id} id={job.id} doll={doll} onChanged={onChanged} missing={job.missing} onRedo={(item) => void guard(() => startItems([item], job.styleId, job.set))} />
+          <JobCards key={job.id} id={job.id} doll={doll} onChanged={onChanged} missing={job.missing} onRedo={(item, comment) => void guard(() => startItems([comment ? { ...item, comment } : item], job.styleId, job.set))} />
         ) : (
           <BackgroundJob key={job.id} id={job.id} owner={job.owner} onChanged={onChanged} />
         ),
@@ -355,7 +356,7 @@ function Instruction({ text }: { text: string }) {
   );
 }
 
-function JobCards({ id, doll, onChanged, onRedo, missing }: Common & { id: string; onRedo: (item: PlannedItem) => void; missing?: string[] }) {
+function JobCards({ id, doll, onChanged, onRedo, missing }: Common & { id: string; onRedo: (item: PlannedItem, comment: string) => void; missing?: string[] }) {
   const job = useJob(id);
   const [hidden, setHidden] = useState<number[]>([]);
   const [savingAll, setSavingAll] = useState(false);
@@ -401,8 +402,8 @@ function JobCards({ id, doll, onChanged, onRedo, missing }: Common & { id: strin
             <div key={i}>
               <p className={c.status === 'failed' ? 'error' : ''}>
                 {c.item.name}: {STATUS_LABEL[c.status]} {c.notes.join(' / ')}
-                {c.status === 'failed' && <button onClick={() => { hide(i); onRedo(c.item as PlannedItem); }}>作り直す</button>}
               </p>
+              {c.status === 'failed' && <RedoButton onRedo={(comment) => { hide(i); onRedo(c.item as PlannedItem, comment); }} />}
               <Instruction text={c.item.description} />
             </div>
           );
@@ -420,7 +421,7 @@ function JobCards({ id, doll, onChanged, onRedo, missing }: Common & { id: strin
               source={{ key: `${id}-${i}`, name: c.item.name, category: c.item.category ?? '', cutUrl: api.jobImageUrl(id, i, 'png', c.attempts), sourceUrl: api.jobImageUrl(id, i, 'source', c.attempts), shapeUrl: c.hasShape ? api.jobImageUrl(id, i, 'shape', c.attempts) : null, hideUrl: c.hasHide ? api.jobImageUrl(id, i, 'hide', c.attempts) : null, frontUrl: c.hasFront ? api.jobImageUrl(id, i, 'front', c.attempts) : null, underUrl: c.hasUnder ? api.jobImageUrl(id, i, 'under', c.attempts) : null, warnings: c.warnings, notes: c.notes }}
               onDiscard={() => hide(i)}
               onSaved={() => { hide(i); void onChanged(); }}
-              onRedo={() => { hide(i); onRedo(c.item as PlannedItem); }}
+              onRedo={(comment) => { hide(i); onRedo(c.item as PlannedItem, comment); }}
             />
             <Instruction text={c.item.description} />
           </div>

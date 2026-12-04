@@ -55,6 +55,22 @@ export interface PlannedItem {
   colors: string[]; // 使う予定の色（#rrggbb）
 }
 
+// 「作り直す」のときに作者が書いたコメント（どこを直すか）を、説明文のあとに足す。
+// 説明文は、画像 AI への頼みの文にも、検品にも、そのまま渡るので、どちらにもコメントが届く。
+// もう一度作り直すときは、前のコメントを残して、下に足す。全体は MAX_DESCRIPTION 字まで（切るのは、もとの説明文のほう）
+export const MAX_DESCRIPTION = 1000;
+export const MAX_COMMENT = 300;
+const COMMENT_HEAD =
+  'Requested changes from the person who ordered this, after seeing an earlier attempt (may be written in Japanese; this overrides the description above where they conflict):';
+export function withComment(description: string, comment: string | undefined): string {
+  const added = (comment ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_COMMENT);
+  if (!added) return description;
+  const at = description.indexOf(`\n${COMMENT_HEAD}`);
+  const base = at < 0 ? description.trim() : description.slice(0, at);
+  const tail = `${at < 0 ? `\n${COMMENT_HEAD}` : description.slice(at)}\n- ${added}`.slice(-(MAX_DESCRIPTION - 100));
+  return `${base.slice(0, MAX_DESCRIPTION - tail.length)}${tail}`;
+}
+
 export interface Candidate {
   item: PlannedItem;
   status: 'waiting' | 'working' | 'passed' | 'flagged' | 'failed';

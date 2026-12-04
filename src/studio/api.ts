@@ -63,6 +63,7 @@ export interface PlannedItem {
   name: string;
   description: string;
   colors: string[];
+  comment?: string; // 「作り直す」のときに書いた、直してほしいこと（サーバーが、説明文のあとに足す）
 }
 export interface JobCandidate {
   item: { name: string; description: string; category?: string; colors?: string[] };

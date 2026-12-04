@@ -23,7 +23,7 @@ import { AiError } from './ai.ts';
 import type { AiClients } from './ai.ts';
 import { BudgetError } from './budget.ts';
 import type { Budget } from './budget.ts';
-import { MAX_ATTEMPTS, generateBackground, generateCandidate, planBackgrounds, planItems, planSet } from './generate.ts';
+import { MAX_ATTEMPTS, MAX_DESCRIPTION, generateBackground, generateCandidate, planBackgrounds, planItems, planSet, withComment } from './generate.ts';
 import type { BackgroundCandidate, Candidate, PlannedItem, TemplateData } from './generate.ts';
 import { DollAssets, withUnder } from './dollAssets.ts';
 import { PaintError, PaintSessions, defaultOpener } from './paint.ts';
@@ -681,7 +681,8 @@ export class StudioApi {
         return json({ items, maxImages: items.length * this.maxAttempts });
       }
       case 'POST /api/jobs': {
-        const b = this.body<{ dollId: string; items: PlannedItem[]; styleId?: string; set?: { id: string; name: string } }>(req);
+        // comment: 「作り直す」のときに作者が書いた、直してほしいこと（説明文のあとに足す）
+        const b = this.body<{ dollId: string; items: (PlannedItem & { comment?: string })[]; styleId?: string; set?: { id: string; name: string } }>(req);
         const { text, image } = this.requireAi();
         const { doll } = await this.doll(b.dollId);
         const set = b.set === undefined ? undefined : this.setInput(b.set);
@@ -689,7 +690,8 @@ export class StudioApi {
         const items = b.items.map((i): PlannedItem => {
           if (!doll.categories.some((c) => c.id === i.category)) throw new HttpError(400, `カテゴリ「${i.category}」がありません`);
           if (typeof i.name !== 'string' || !i.name.trim() || typeof i.description !== 'string' || !i.description.trim()) throw new HttpError(400, '品目の名前と説明を入力してください');
-          return { category: i.category, name: i.name.trim(), description: i.description.slice(0, 1000), colors: Array.isArray(i.colors) ? i.colors.filter((c) => typeof c === 'string').slice(0, 6) : [] };
+          if (i.comment !== undefined && typeof i.comment !== 'string') throw new HttpError(400, 'comment は文字で指定してください');
+          return { category: i.category, name: i.name.trim(), description: withComment(i.description.slice(0, MAX_DESCRIPTION), i.comment), colors: Array.isArray(i.colors) ? i.colors.filter((c) => typeof c === 'string').slice(0, 6) : [] };
         });
         await this.options.budget.check(items.length * this.maxAttempts);
         // 生成と切り抜きは、余白を足した作業用のキャンバスの上で行う
