@@ -55,4 +55,11 @@ describe('写真の画風の表', () => {
     expect(text).toMatch(/anime/);
     expect(text).toMatch(/dot/);
   });
+
+  it('食い違いを作らない（レビューの指摘）: ウインク・閉じた目のポーズ／服の字と「字を描かない」／フェルトの背景', () => {
+    const text = lookLines('felt', false).join('\n');
+    expect(text).toContain('unless the pose asks for a wink or closed eyes');
+    expect(text).toContain('the only exception to the rule against text');
+    for (const prompt of Object.values(LOOK_PROMPTS)) expect(prompt).not.toMatch(/background/i);
+  });
 });

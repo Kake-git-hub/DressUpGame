@@ -24,12 +24,12 @@ export const LOOK_PROMPTS: Record<Restyle, string> = {
   papercut: 'a cut-paper collage: every shape cut from flat coloured paper with slightly rough scissor edges, layered with small drop shadows between the layers, visible paper grain, no outlines',
   retro: 'a 1970s Japanese shoujo manga colour illustration: delicate thin sepia pen lines, long narrow eyes with many star highlights and long lashes, slender elegant proportions, flat soft colours like faded printing ink on cream paper, flowers and sparkles drawn in pen',
   pixel: 'retro 16-bit video-game pixel art: the whole picture built from large clearly visible square pixels on a coarse grid, a limited colour palette, hard stair-stepped edges, no anti-aliasing, no smooth gradients, chunky game-sprite proportions',
-  felt: 'a photograph of handmade felt and embroidery craft: every shape cut from thick wool felt with visible fuzzy fibres, stitched on with visible embroidery thread, details in embroidery stitches, small buttons and sequins as decorations on the clothes, soft real shadows, on a linen cloth background',
+  felt: 'a photograph of handmade felt and embroidery craft: every shape cut from thick wool felt with visible fuzzy fibres, stitched on with visible embroidery thread, details in embroidery stitches, small buttons and sequins as decorations on the clothes, soft real shadows',
 };
 
 // 目は、どの画風でも点にしない（作者が決めた）
 const EYES =
-  "Eyes: in every style, each eye is a fully drawn eye, never a plain dot, bead, button or simple oval: a clear eye shape with a coloured iris in the character's own eye colour, a pupil, a white highlight and an upper lash line, made with the materials of the new style. Keep the eyes open so that they can be seen.";
+  "Eyes: in every style, each eye is a fully drawn eye, never a plain dot, bead, button or simple oval: a clear eye shape with a coloured iris in the character's own eye colour, a pupil, a white highlight and an upper lash line, made with the materials of the new style. Keep the eyes open so that they can be seen, unless the pose asks for a wink or closed eyes.";
 
 // 頼みの文に足す行。many = 集合写真（もとの絵が何枚もある）
 export function lookLines(look: Restyle, many: boolean): string[] {
@@ -41,7 +41,7 @@ export function lookLines(look: Restyle, many: boolean): string[] {
     `IMPORTANT, the faces: the ${pictures} ${many ? 'are' : 'is'} only a reference for WHO ${many ? 'the characters are' : 'the character is'} (hair, eye colour, outfit), NOT a reference for how to draw. Do not copy, trace or paste a face from the ${pictures}. Draw every face from scratch the way an artist working only in the new style would: the eye shape, eye size, highlights, nose, mouth, cheeks, head shape and body proportions all follow the new style.`,
     'Check before finishing: if a face still looks like modern digital anime, redraw that face in the new style.',
     EYES,
-    `Lettering that is part of an outfit (for example a word printed on a shirt) stays on that outfit.${many ? " Each accessory stays with its own character and is never copied onto another character's clothes." : ''}`,
+    `Lettering that is part of an outfit (for example a word printed on a shirt) stays on that outfit: it is the only exception to the rule against text.${many ? " Each accessory stays with its own character and is never copied onto another character's clothes." : ''}`,
   ];
 }
 

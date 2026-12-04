@@ -519,11 +519,16 @@ describe('写真の画風（v0.64.0）: ポーズ写真', () => {
     expect(prompt).not.toContain('MEANT to differ');
   });
   it('関数の入口（handleCall）: look は文字。文字でなければ断る（引かない）', async () => {
-    await userWith('u1', 2);
+    await userWith('u1', 5);
     const base = { op: 'startJob', dollId, theme: '', styleId: '', picture: (await png(600, 600)).toString('base64') };
     expect(code(await handleCall(deps, 'u1', { ...base, target: { kind: 'pose', poseId: 'peace', look: 5 } }).catch((e) => e))).toBe('refused');
-    expect(await tickets('u1')).toBe(2);
+    expect(await tickets('u1')).toBe(5);
     const { jobId } = (await handleCall(deps, 'u1', { ...base, target: { kind: 'pose', poseId: 'peace', look: 'pixel' } })) as { jobId: string };
     expect((await store.getJob('u1', jobId))!.pose).toEqual({ id: 'peace', variant: 0, look: 'pixel' });
+    // 空・長すぎる文は、断らずに そのまま（知らない id と同じ）
+    for (const odd of ['', 'x'.repeat(500)]) {
+      const made = (await handleCall(deps, 'u1', { ...base, target: { kind: 'pose', poseId: 'peace', look: odd } })) as { jobId: string };
+      expect((await store.getJob('u1', made.jobId))!.pose).toEqual({ id: 'peace', variant: 0 });
+    }
   });
 });

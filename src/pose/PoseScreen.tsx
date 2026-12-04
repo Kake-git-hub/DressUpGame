@@ -231,7 +231,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
             <input className="studio-theme-input pose-text" value={text} maxLength={POSE_TEXT_MAX} onChange={(e) => setText(e.target.value)} placeholder="例: ねこの まねを して にゃー" aria-label="ポーズ" data-testid="pose-text" />
           )}
 
-          {chosen && canLook && (
+          {chosen && canLook && asIs === 'idle' && (
             <div className="pose-looks" data-testid="pose-looks">
               <p className="pose-looks-title">{LOOK_TITLE}</p>
               <div className="pose-look-tiles" role="group" aria-label={LOOK_TITLE}>
