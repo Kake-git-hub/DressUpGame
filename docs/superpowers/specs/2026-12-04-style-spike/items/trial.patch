@@ -1,0 +1,47 @@
+diff --git a/src/studio/stylePresets.ts b/src/studio/stylePresets.ts
+index c92539c..f54f5db 100644
+--- a/src/studio/stylePresets.ts
++++ b/src/studio/stylePresets.ts
+@@ -39,6 +39,11 @@ export const STYLE_PRESETS: StylePreset[] = [
+     label: 'ポップ',
+     prompt: 'Flat pop illustration: simple bold shapes, flat bright colours, thick even outlines, minimal shading.',
+   },
++  { id: 'crayon', label: 'クレヨン', prompt: 'Drawn with wax crayons and coloured pencils on rough paper: thick waxy uneven strokes that leave the paper showing through, wobbly hand-drawn coloured outlines, simple shapes, no gradients, no gloss.' },
++  { id: 'felt', label: 'フェルト', prompt: 'A photograph of handmade felt and embroidery craft: shapes cut from thick wool felt with visible fuzzy fibres, stitched with visible embroidery thread, details in embroidery stitches, small buttons and sequins, soft real shadows.' },
++  { id: 'papercut', label: 'きりえ', prompt: 'Cut-paper collage: every shape cut from flat coloured paper with slightly rough scissor edges, layered with small drop shadows between the layers, visible paper grain, no outlines.' },
++  { id: 'clay', label: 'ねんど', prompt: 'A photograph of handmade modelling clay (plasticine): rounded chunky shapes, visible fingerprints and tool marks, sculpted from coloured clay, soft studio lighting.' },
++  { id: 'pixel', label: 'ドットえ', prompt: 'Retro 16-bit video-game pixel art: large clearly visible square pixels on a coarse grid, limited colour palette, hard stair-stepped edges, no anti-aliasing, no smooth gradients.' },
+ ];
+ 
+ export const DEFAULT_STYLE_ID = 'anime';
+diff --git a/tools/studio/generate.ts b/tools/studio/generate.ts
+index d121f92..b4a7bb9 100644
+--- a/tools/studio/generate.ts
++++ b/tools/studio/generate.ts
+@@ -387,7 +387,7 @@ export function hairPrompt(item: PlannedItem, categoryLabel: string, style: stri
+     `- The background stays the same flat ${colorName(background)} with no shadow, gradient, text or frame. Every gap between strands of hair shows the flat background or the doll.`,
+     `- The hair must not contain ${colorName(background)} or colours close to it, and it must be clearly different from the doll's skin colour.`,
+     '- The whole hairstyle fits inside the image with a clear margin on every side, and ends above the bottom edge.',
+-    '- Draw the hair in the same art style and with the same thin dark outlines as the doll.',
++    '- Draw it in the art style given above ("Art style"), with that style\'s own lines, textures and materials. It does NOT have to match the art style or the outlines of the doll: the doll is only the body it is worn on.',
+     feedback ? `A previous attempt at this same hairstyle was inspected and rejected. Draw it again and fix these problems:\n${feedback}` : '',
+   ]
+     .filter(Boolean)
+@@ -414,7 +414,7 @@ function swapPrompt(item: PlannedItem, categoryLabel: string, style: string, bac
+     '- Keep the same framing. Do not zoom, crop, move or rotate anything.',
+     `- The background stays the same flat ${colorName(background)} with no shadow, floor, gradient, text or frame.`,
+     `- The item must not contain ${colorName(background)} or colours close to it.`,
+-    '- Draw the item in the same art style and with the same thin outlines as the doll.',
++    '- Draw it in the art style given above ("Art style"), with that style\'s own lines, textures and materials. It does NOT have to match the art style or the outlines of the doll: the doll is only the body it is worn on.',
+     '- Draw only this one item, fully visible and not cut off by the image edge.',
+     feedback ? `A previous attempt at this same item was inspected and rejected. Draw it again and fix these problems:\n${feedback}` : '',
+   ]
+@@ -450,6 +450,8 @@ export function facePrompt(item: PlannedItem, categoryLabel: string, style: stri
+       : '',
+     `Item type: ${categoryLabel}.`,
+     style ? `Art style: ${style}` : '',
++    'Draw the facial features in that art style, with its own lines, textures and materials (crayon strokes, cut paper, felt and thread, watercolour and so on). The features do NOT have to match the glossy digital anime look of a typical game doll.',
++    process.env.EYES ? `Eye design: ${process.env.EYES} Each eye is a fully drawn eye, never a plain dot, bead, button or empty oval: it has an eye shape, a coloured iris, a pupil and a highlight.` : '',
+     'The painted head will be cut out along the outline of the original head and laid over the doll like a mask, so:',
+     '- Keep the head exactly where it is: same position, same size, same outline, same angle. Do not move, resize, turn or reshape it.',
+     '- Paint the complete face on the existing skin: eyes, eyebrows, nose, mouth, cheeks and make-up. You may shade the skin of the face naturally, but keep the same overall skin colour so that the face still matches the neck and body.',
