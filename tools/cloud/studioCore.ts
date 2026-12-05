@@ -1239,10 +1239,12 @@ async function changeCategory(deps: CoreDeps, uid: string, itemId: string, categ
     if (!keep) {
       const old = cur.item.hide?.file;
       delete next.item.hide;
+      delete next.item.hideWhole;
       // もとの隠す所の絵の名前を外す（ほかの絵と同じ名前でなければ）。置き場のファイルは、服を消すときに一緒に消える
       if (old && old !== hide?.file && ![next.item.image.file, next.item.thumb, next.item.back?.file, next.item.backThumb, next.item.under?.file].includes(old)) delete next.paths[old];
       if (hide) {
         next.item.hide = hide;
+        next.item.hideWhole = true; // 丸ごと入れ替える: 服を動かしても、隠したまま（アプリの hides.ts）
         next.paths[hide.file] = hidePath;
       }
     }

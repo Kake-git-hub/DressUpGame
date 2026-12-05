@@ -1042,6 +1042,7 @@ describe('自分の服を直す', () => {
     expect(face.order).toBe(clock);
     expect(face.updatedAt).toBe(clock);
     const headFile = face.item.hide!.file;
+    expect(face.item.hideWhole).toBe(true);
     const canvasH = face.item.hide!.canvasH;
     expect(face.item.hide!.box.y + face.item.hide!.box.h).toBeLessThan(canvasH * 0.3); // 首から上だけ
     expect(files.files.has(face.paths[headFile])).toBe(true);
@@ -1057,6 +1058,7 @@ describe('自分の服を直す', () => {
     // ソックス・トップス: 隠さない
     const top = await updateItem(deps, 'u1', 'my:a', { category: 'トップス' });
     expect(top.item.hide).toBeUndefined();
+    expect(top.item.hideWhole).toBeUndefined();
     expect(Object.keys(top.paths)).toEqual([]);
   });
   it('カテゴリを変える: もとから付いていた隠す所も、入れ替えないカテゴリへ移すと外れる。名前も一緒に変えられる', async () => {

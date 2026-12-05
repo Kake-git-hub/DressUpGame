@@ -52,6 +52,9 @@ describe('parseManifest', () => {
     const hide = { file: 'files/h.webp', canvasW: 1024, canvasH: 1024, box: { x: 300, y: 800, w: 100, h: 60 } };
     expect(parseManifest(mutate((c) => (c.dolls[0].items[0].hide = hide))).dolls[0].items[0].hide).toEqual(hide);
     expect(() => parseManifest(mutate((c) => (c.dolls[0].items[0].hide = { file: 'x' })))).toThrow();
+    // 丸ごと入れ替える印（hideWhole）は、hide があるときだけ保つ
+    expect(parseManifest(mutate((c) => Object.assign(c.dolls[0].items[0], { hide, hideWhole: true }))).dolls[0].items[0].hideWhole).toBe(true);
+    expect(parseManifest(mutate((c) => Object.assign(c.dolls[0].items[0], { hideWhole: true }))).dolls[0].items[0].hideWhole).toBeUndefined();
   });
   it('ドールの下に描く分（back）を保ち、形が違えば Error', () => {
     const back = { file: 'files/b.webp', canvasW: 1024, canvasH: 1024, box: { x: 200, y: 20, w: 600, h: 900 } };

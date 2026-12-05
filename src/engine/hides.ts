@@ -8,17 +8,22 @@ import { effectiveLayer, isBehindDoll } from './layers';
 export interface Hide {
   url: string;
   box: Box;
+  whole?: boolean; // ドールのその部分を、丸ごと入れ替える（服を動かしても、消したまま）
 }
 
 // 着せた位置のまま（動かしていない・大きさや傾きを変えていない・調整中でない）か
 const inPlace = (item: EquippedItem, adjustingItemId: string | null): boolean =>
   item.id !== adjustingItemId && !(item.adjustOffsetX ?? 0) && !(item.adjustOffsetY ?? 0) && (item.adjustScale ?? 1) === 1 && !(item.adjustRotation ?? 0);
 
+// ドールから消すか。ふつうの隠す所は、着せた位置のままのときだけ（服の形に合わせてあるので、動かすと、ずれる）。
+// 丸ごと入れ替える隠す所（whole。頭・手の先・足の先）は、服がどこにあっても消す（調整中も）
+const hidesDoll = (item: EquippedItem, adjustingItemId: string | null): boolean => !!item.hide && !isBehindDoll(item) && (item.hide.whole === true || inPlace(item, adjustingItemId));
+
 // 着ている服のうち、ドールの一部を隠すもの。
 // 動かした・大きさや傾きを変えた服と、調整中の服は隠さない（隠した所が服からずれてしまうため）。
 // ドールの後ろに回した服も隠さない（ドールのほうが手前に見える）
 export function activeHides(items: EquippedItem[], adjustingItemId: string | null): Hide[] {
-  return items.filter((item) => !!item.hide && !isBehindDoll(item) && inPlace(item, adjustingItemId)).map((item) => item.hide!);
+  return items.filter((item) => hidesDoll(item, adjustingItemId)).map((item) => item.hide!);
 }
 
 // 同じ手足の服か（くつと靴下、手袋どうし）。カテゴリ名で見る
@@ -47,7 +52,7 @@ export function hidesFor(items: EquippedItem[], adjustingItemId: string | null, 
       .map((hider) => ({ url: hider.hide!.url, box: { ...hider.hide!.box, x: hider.hide!.box.x + dx, y: hider.hide!.box.y + dy } }));
     if (masks.length > 0) clipped.set(target.id, masks);
   }
-  return { doll: hiders.map((item) => item.hide!), items: clipped };
+  return { doll: activeHides(items, adjustingItemId), items: clipped };
 }
 
 /**
