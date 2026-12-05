@@ -16,6 +16,7 @@ export interface StudioUser {
   free: number; // 配った分
   lots: { count: number; left: number; expiresAt: number }[]; // 買った分（期限内で、残りがあるものだけ。期限の早い順）
   admin: boolean;
+  albumMax: number; // アルバムの上限（ALBUM_MAX + ふやした分。古いサーバーなら ALBUM_MAX）
 }
 
 // 何を作るか: カテゴリを 1 つ選んで 1 点、カテゴリをいくつか選んでセット、そのドール用の背景を 1 枚、または、着せた姿を、ポーズをつけて 1 枚
@@ -146,6 +147,10 @@ export interface StudioBackend {
   savePhoto(input: { dollId: string; picture: string }): Promise<MyItemInfo>;
   // 「そのまま」をアルバムに入れられるか（つないだサーバーの版が ASIS_API 以上か）。入れられないサーバーでは、いままでどおり端末に保存する
   canSavePhoto(): Promise<boolean>;
+  // アルバムの枚数をふやせるか（つないだサーバーの版が ALBUM_MORE_API 以上か）。ふやせないサーバーでは、「＋5」を出さない
+  canAlbumMore(): Promise<boolean>;
+  // チケット 1 枚で、アルバムの上限を ALBUM_STEP 枚ふやす（ずっと残る）。足りなければ BackendError('no-tickets')。返り値は、ふやしたあとの利用者
+  addAlbumRoom(): Promise<StudioUser>;
   // 集合写真を作れるか（つないだサーバーの版が GROUP_API 以上か）
   canGroup(): Promise<boolean>;
   // 集合写真のポーズ・テーマを選べるか（つないだサーバーの版が GROUP_STYLE_API 以上か）。選べないサーバーでは、選ぶ札を出さない

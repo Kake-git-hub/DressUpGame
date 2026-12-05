@@ -22,6 +22,7 @@ import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
 import type { CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
+import { albumExtraOf } from '../../src/cloud/wire.ts';
 
 // 文書の名前に使えない形（/、.、..、__x__）を避ける
 const docId = (id: string) => encodeURIComponent(id).replace(/\./g, '%2E').replace(/^__/, '%5F%5F');
@@ -102,6 +103,23 @@ export class FirestoreStore implements CloudStore {
       if (!drawn) throw this.lack(opened.wallet, Math.abs(cost), now);
       tx.create(opened.ref.collection('ledger').doc(), { count: -Math.abs(cost), reason, at: now, draws: drawn.draws });
       return this.write(tx, opened, drawn.wallet, now);
+    });
+  }
+  async chargeAlbum(uid: string, have: number, cost: number, reason: string, now: number): Promise<number> {
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(this.user(uid));
+      const opened = await this.open(tx, uid, now);
+      // 取り引きは、確定の返事が届かなかったとき、もう一度呼ばれる。前の回が確定していたら（回数が、もう進んでいる）、二重に引かない
+      const extra = albumExtraOf((snap.data() as UserDoc | undefined)?.albumExtra);
+      if (extra !== have) return extra;
+      if (cost > 0) {
+        const drawn = draw(opened.wallet, cost, now);
+        if (!drawn) throw this.lack(opened.wallet, cost, now);
+        tx.create(opened.ref.collection('ledger').doc(), { count: -cost, reason, at: now, draws: drawn.draws });
+        this.write(tx, opened, drawn.wallet, now);
+      }
+      tx.update(opened.ref, { albumExtra: extra + 1 });
+      return extra + 1;
     });
   }
   async addTickets(uid: string, count: number, reason: string, now: number): Promise<number> {
@@ -294,8 +312,15 @@ export class FirestoreStore implements CloudStore {
   async moveTickets(from: string, to: string, now: number): Promise<number> {
     return this.db.runTransaction(async (tx) => {
       const fromRef = this.user(from);
+      const toSnap = await tx.get(this.user(to));
       const [source, target] = [await tx.get(fromRef), await this.open(tx, to, now)];
       if (!source.exists || (source.data() as UserDoc).named) return 0;
+      // アルバムをふやした回数も、一緒に移す（前の回が確定していれば、元は 0）
+      const extra = albumExtraOf((source.data() as UserDoc).albumExtra);
+      if (extra > 0) {
+        tx.update(fromRef, { albumExtra: 0 });
+        tx.update(target.ref, { albumExtra: albumExtraOf((toSnap.data() as UserDoc | undefined)?.albumExtra) + extra });
+      }
       // ここで読み直した財布（前の回が確定していれば 0）
       const { wallet: moving } = expire(readWallet(source.data() as UserDoc, now), now);
       const count = usable(moving, now);

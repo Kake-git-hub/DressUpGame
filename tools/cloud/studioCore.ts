@@ -23,7 +23,7 @@ import { isFaceCategory } from '../studio/processFace.ts';
 import { CloudError } from './store.ts';
 import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
-import { ALBUM_FULL, ALBUM_MAX, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
+import { albumFull, albumMaxOf, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
 import type { PhotoLookId, PoseId } from '../../src/cloud/wire.ts';
 import { HUNT_CATEGORY, HUNT_FILE, HUNT_MAX, HUNT_THUMB } from '../../src/cloud/wire.ts';
 import type { HuntTarget } from '../../src/cloud/wire.ts';
@@ -73,6 +73,7 @@ export interface UserView {
   free: number; // 配った分
   lots: { count: number; left: number; expiresAt: number }[]; // 買った分（期限内で、残りがあるものだけ。期限の早い順）
   admin: boolean;
+  albumMax: number; // アルバムの上限（ALBUM_MAX + ふやした分）
 }
 // background = そのドール用の背景を 1 枚（チケット 1 枚）／ pose = いまの姿を、ポーズの絵に 1 枚（チケット 1 枚）／ group = 自分のポーズの絵 2〜4 枚から、集合写真を 1 枚（チケット 1 枚）
 export type Target = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId; look?: string } | { kind: 'hunt' } | { kind: 'group'; itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string };
@@ -157,7 +158,7 @@ export async function signIn(deps: CoreDeps, uid: string): Promise<UserView> {
     .filter((l) => l.expiresAt > now && l.left > 0)
     .sort((a, b) => a.expiresAt - b.expiresAt)
     .map((l) => ({ count: l.count, left: l.left, expiresAt: l.expiresAt }));
-  return { userCode: user.userCode, tickets: usableCount(wallet, now), free: wallet.free, lots, admin: deps.adminCodes.includes(user.userCode) };
+  return { userCode: user.userCode, tickets: usableCount(wallet, now), free: wallet.free, lots, admin: deps.adminCodes.includes(user.userCode), albumMax: albumMaxOf(user.albumExtra) };
 }
 
 async function dollOf(deps: CoreDeps, dollId: string): Promise<ManifestDoll> {
@@ -411,7 +412,20 @@ async function albumCount(deps: CoreDeps, uid: string): Promise<number> {
 }
 // アルバムがいっぱいなら、断る（チケットを引く前・絵を預かる前に呼ぶ）
 async function albumRoom(deps: CoreDeps, uid: string): Promise<void> {
-  if ((await albumCount(deps, uid)) >= ALBUM_MAX) throw new CloudError('refused', ALBUM_FULL);
+  const max = albumMaxOf((await deps.store.getUser(uid))?.albumExtra);
+  if ((await albumCount(deps, uid)) >= max) throw new CloudError('refused', albumFull(max));
+}
+
+/**
+ * アルバムの枚数をふやす（v0.69.0）: チケット 1 枚で、上限が ALBUM_STEP 枚ふえる（ずっと残る）。管理者は引かない（台帳には残す）。
+ * have = アプリが見ている「ふやした回数」。もう進んでいれば（返事が届かず、もう一度呼ばれた）、引かずに、いまの様子を返す。
+ */
+export async function albumMore(deps: CoreDeps, uid: string, have: number): Promise<UserView> {
+  const user = await signIn(deps, uid);
+  const now = deps.now();
+  const extra = await deps.store.chargeAlbum(uid, have, user.admin ? 0 : 1, `album:${have + 1}`, now);
+  if (user.admin && extra === have + 1) await deps.store.note(uid, -1, `admin:album:${extra}`, now);
+  return signIn(deps, uid);
 }
 
 /**

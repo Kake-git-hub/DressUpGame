@@ -26,7 +26,8 @@ import type { SetRef, StudioUser } from './backend';
 //        お題（hunt.targets）が付く。op: 'huntItems' と { op: 'jobs', hunt: true } でだけ届き、きせかえのアプリには見せない）
 //   17 = できなかった記録（サーバーの中で、できなかった品目の頼みの文と理由をためる。ぶんせき（adminStats）の failures に出す。アプリは、17 を要らない）
 //   18 = 「つくる」のメインカラー（op: 'startJob' の color。mainColors.ts の id。無ければ・知らない id なら、17 までと同じ）
-export const SERVER_API = 18;
+//   19 = アルバムの枚数をふやす（op: 'albumMore'。チケット 1 枚で ALBUM_STEP 枚。利用者の albumMax）
+export const SERVER_API = 19;
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）
@@ -150,10 +151,18 @@ export const ALBUM_MAX = 20;
 // 「そのまま」の写真の名前
 export const ASIS_NAME = 'そのまま';
 // 上限のときの文（サーバーも偽物も、この文で断る）
-export const ALBUM_FULL = `アルバムが いっぱいです（${ALBUM_MAX} まい）。しゃしんを けしてから、ためしてね`;
+export const albumFull = (max: number): string => `アルバムが いっぱいです（${max} まい）。しゃしんを けしてから、ためしてね`;
+export const ALBUM_FULL = albumFull(ALBUM_MAX);
+// アルバムの枚数をふやす（v0.69.0）のに要るサーバーの版。チケット 1 枚で、上限が ALBUM_STEP 枚ふえる（ふやした分は、ずっと残る）
+export const ALBUM_MORE_API = 19;
+export const ALBUM_STEP = 5;
+// ふやした回数（extra）から、その人の上限。数がおかしければ、ふやしていないものとして読む
+export const albumMaxOf = (extra: unknown): number => ALBUM_MAX + ALBUM_STEP * albumExtraOf(extra);
+export const albumExtraOf = (extra: unknown): number => (typeof extra === 'number' && Number.isInteger(extra) && extra > 0 ? extra : 0);
 
 // 古いサーバーの返事には、free・lots が無い（remoteBackend が、全部を配った分として補う）
-export type WireUser = Omit<StudioUser, 'free' | 'lots'> & Partial<Pick<StudioUser, 'free' | 'lots'>>;
+// albumMax も、19 より古いサーバーの返事には無い（ALBUM_MAX と読む）
+export type WireUser = Omit<StudioUser, 'free' | 'lots' | 'albumMax'> & Partial<Pick<StudioUser, 'free' | 'lots' | 'albumMax'>>;
 
 export interface WireCandidate {
   index: number;

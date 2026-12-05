@@ -5,6 +5,7 @@ import { ADOPTED_MAX, CloudError } from './store.ts';
 import type { CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
+import { albumExtraOf } from '../../src/cloud/wire.ts';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 // 台帳の行（draws = 引いた所、to = 戻した所）
@@ -69,6 +70,19 @@ export class MemoryStore implements CloudStore {
     if (!drawn) throw this.lack(wallet, cost, now);
     this.ledger.push({ uid, count: -cost, reason, at: now, draws: drawn.draws });
     return this.save(opened, drawn.wallet, now);
+  }
+  async chargeAlbum(uid: string, have: number, cost: number, reason: string, now: number): Promise<number> {
+    const opened = this.open(uid, now);
+    const extra = albumExtraOf(opened.user.albumExtra);
+    if (extra !== have) return extra;
+    if (cost > 0) {
+      const drawn = draw(opened.wallet, cost, now);
+      if (!drawn) throw this.lack(opened.wallet, cost, now);
+      this.ledger.push({ uid, count: -cost, reason, at: now, draws: drawn.draws });
+      this.save(opened, drawn.wallet, now);
+    }
+    opened.user.albumExtra = extra + 1;
+    return extra + 1;
   }
   async addTickets(uid: string, count: number, reason: string, now: number): Promise<number> {
     const opened = this.open(uid, now);
@@ -219,6 +233,11 @@ export class MemoryStore implements CloudStore {
     const target = this.open(to, now);
     const source = this.users.get(from);
     if (!source || source.named) return 0;
+    const extra = albumExtraOf(source.albumExtra);
+    if (extra > 0) {
+      target.user.albumExtra = albumExtraOf(target.user.albumExtra) + extra;
+      source.albumExtra = 0;
+    }
     const { wallet: moving } = expire(readWallet(source, now), now);
     const count = usable(moving, now);
     if (count <= 0) return 0;

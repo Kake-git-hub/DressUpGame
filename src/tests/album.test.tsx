@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 // 配列を持つだけの Library の偽物・偽物の裏側のつなぎ役（newIds を markNew）で <Album> を出す
-function setup(items: MyItem[], newIds: string[] = [], extra: { canShare?: boolean; fake?: Parameters<typeof createFakeBackend>[0]; onOpenStudio?: () => void; postResult?: { x?: PostResult | Error; instagram?: PostResult | Error } } = {}) {
+function setup(items: MyItem[], newIds: string[] = [], extra: { askAdult?: boolean; canShare?: boolean; fake?: Parameters<typeof createFakeBackend>[0]; onOpenStudio?: () => void; postResult?: { x?: PostResult | Error; instagram?: PostResult | Error } } = {}) {
   let list = [...items];
   const library: Library = {
     all: async () => [...list],
@@ -61,7 +61,7 @@ function setup(items: MyItem[], newIds: string[] = [], extra: { canShare?: boole
     instagram: vi.fn<(blob: Blob, name: string, url: string) => Promise<PostResult>>(result('instagram')),
     stamp: vi.fn(async (picture: Blob, url: string) => new Blob([`stamped:${url}:`, picture], { type: 'image/png' })),
   };
-  const { unmount } = render(<Album session={session} library={library} onClose={() => undefined} onLibraryChanged={onLibraryChanged} save={save} download={download} canShare={extra.canShare ?? false} onOpenStudio={extra.onOpenStudio} post={post} appUrl="https://example.test/app/" />);
+  const { unmount } = render(<Album session={session} library={library} onClose={() => undefined} onLibraryChanged={onLibraryChanged} save={save} download={download} canShare={extra.canShare ?? false} askAdult={extra.askAdult} onOpenStudio={extra.onOpenStudio} post={post} appUrl="https://example.test/app/" />);
   return { session, backend, library, save, download, post, onLibraryChanged, unmount };
 }
 
@@ -642,6 +642,209 @@ describe('アルバム: とうこう', () => {
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     await waitFor(() => expect(shown()).toBe('my:b'));
     expect(screen.queryByTestId('album-post-card')).toBeNull();
+  });
+});
+
+describe('アルバム: 枚数をふやす（v0.69.0）', () => {
+  const two = () => [myItem('my:a', 'girl', POSE_CATEGORY, 1), myItem('my:b', 'girl', POSE_CATEGORY, 2)];
+  it('「＋5」→ 札（20 → 25 まい・のこりのチケット）→ ふやす で、チケットが 1 枚減って、上限が 25 に。やめる なら、何も変わらない', async () => {
+    const { session } = setup(two(), [], { fake: { tickets: 3 } });
+    fireEvent.click(await screen.findByTestId('album-more'));
+    expect([screen.getByTestId('album-more-change').textContent, screen.getByTestId('album-more-tickets').textContent]).toEqual(['20 まい → 25 まい', '🎫 のこり 3 枚']);
+    fireEvent.click(screen.getByTestId('album-more-no'));
+    expect([screen.queryByTestId('album-more-card'), session.getState().user?.tickets, screen.getByTestId('album-total').textContent]).toEqual([null, 3, '2 / 20']);
+    fireEvent.click(screen.getByTestId('album-more'));
+    fireEvent.click(screen.getByTestId('album-more-yes'));
+    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('2 / 25'));
+    expect([screen.queryByTestId('album-more-card'), session.getState().user?.tickets]).toEqual([null, 2]);
+    // もう 1 回ふやせる（25 → 30）
+    fireEvent.click(screen.getByTestId('album-more'));
+    expect(screen.getByTestId('album-more-change').textContent).toBe('25 まい → 30 まい');
+  });
+  it('ふやすと、いっぱいの印が消えて、裏側も 21 枚めを受ける', async () => {
+    const { backend } = setup(Array.from({ length: 20 }, (_, i) => myItem(`my:${i}`, 'girl', POSE_CATEGORY, i)), [], { fake: { tickets: 1 } });
+    await waitFor(() => expect(screen.getByTestId('album-total').getAttribute('data-full')).toBe('true'));
+    fireEvent.click(await screen.findByTestId('album-more'));
+    fireEvent.click(screen.getByTestId('album-more-yes'));
+    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('20 / 25'));
+    expect(screen.getByTestId('album-total').getAttribute('data-full')).toBeNull();
+    expect((await backend.signIn()).albumMax).toBe(25);
+  });
+  it('チケットが無いと、ふやす は押せない', async () => {
+    setup(two(), [], { fake: { tickets: 0 } });
+    fireEvent.click(await screen.findByTestId('album-more'));
+    expect((screen.getByTestId('album-more-yes') as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('askAdult なら、保護者の確認を通ってから、ふやす（やめたら、引かない）', async () => {
+    const { session } = setup(two(), [], { askAdult: true, fake: { tickets: 2 } });
+    fireEvent.click(await screen.findByTestId('album-more'));
+    fireEvent.click(screen.getByTestId('album-more-yes'));
+    expect([Boolean(screen.getByTestId('adult-gate')), screen.queryByTestId('album-more-card'), session.getState().user?.tickets]).toEqual([true, null, 2]);
+  });
+  it('断られたら、札のまま、裏側の文を出す（上限は変わらない）', async () => {
+    const { backend } = setup(two(), [], { fake: { tickets: 2 } });
+    fireEvent.click(await screen.findByTestId('album-more'));
+    vi.spyOn(backend, 'addAlbumRoom').mockRejectedValue(new BackendError('refused', 'いまは ふやせません'));
+    fireEvent.click(screen.getByTestId('album-more-yes'));
+    await waitFor(() => expect(screen.getByTestId('album-more-error').textContent).toBe('いまは ふやせません'));
+    expect(screen.getByTestId('album-total').textContent).toBe('2 / 20');
+  });
+  it('ふやせないサーバー（古い版）では、「＋5」を出さない（上限は 20 のまま）', async () => {
+    setup(two(), [], { fake: { noAlbumMore: true } });
+    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('2 / 20'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId('album-more')).toBeNull();
+  });
+});
+
+describe('アルバム: まとめて消す（v0.69.0）', () => {
+  const group = (id: string, order: number): MyItem => ({ ...myItem(id, 'girl', POSE_CATEGORY, order), item: { ...myItem(id, 'girl', POSE_CATEGORY, order).item, image: { ...myItem(id, 'girl', POSE_CATEGORY, order).item.image, file: GROUP_FILE } }, files: { [GROUP_FILE]: blob('g'), thumb: blob('t') } });
+  const ids = () => screen.queryAllByTestId('album-item').map((el) => el.getAttribute('data-item'));
+  it('えらんで けす: 押した写真に ✓（もう一度で外れる）。集合写真も選べる。大きい画面は開かない。けす → たずねる → サーバーと端末から消えて、選ぶのを終える', async () => {
+    const { backend, library, onLibraryChanged } = setup([...three(), group('my:g', 4)]);
+    const gone = vi.spyOn(backend, 'deleteMyItem').mockResolvedValue(undefined);
+    fireEvent.click(await screen.findByTestId('album-select'));
+    expect([screen.queryByTestId('album-total'), screen.queryByTestId('album-group'), (screen.getByTestId('album-select-delete') as HTMLButtonElement).disabled]).toEqual([null, null, true]);
+    const tile = (id: string) => screen.getAllByTestId('album-item').find((el) => el.getAttribute('data-item') === id)!;
+    fireEvent.click(tile('my:g'));
+    fireEvent.click(tile('my:a'));
+    fireEvent.click(tile('my:b'));
+    fireEvent.click(tile('my:b')); // 外す
+    expect([screen.getAllByTestId('album-check').length, screen.getByTestId('album-select-count').textContent, screen.queryByTestId('album-big')]).toEqual([2, '🗑 2 まい', null]);
+    fireEvent.click(screen.getByTestId('album-select-delete'));
+    expect(screen.getByTestId('album-select-confirm').textContent).toContain('えらんだ 2 まいの しゃしんを けしますか？');
+    expect(gone).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('album-select-yes'));
+    await waitFor(() => expect(ids()).toEqual(['my:c', 'my:b']));
+    expect([gone.mock.calls.map((c) => c[0]).sort(), (await library.all()).map((i) => i.id).sort(), onLibraryChanged.mock.calls.length, screen.queryByTestId('album-select-bar')]).toEqual([['my:a', 'my:g'], ['my:b', 'my:c'], 1, null]);
+    expect(screen.getByTestId('album-total').textContent).toBe('2 / 20');
+  });
+  it('たずねられて やめる・帯の やめる: 何も消えない', async () => {
+    const { backend } = setup(three());
+    const gone = vi.spyOn(backend, 'deleteMyItem').mockResolvedValue(undefined);
+    fireEvent.click(await screen.findByTestId('album-select'));
+    fireEvent.click(screen.getAllByTestId('album-item')[0]);
+    fireEvent.click(screen.getByTestId('album-select-delete'));
+    fireEvent.click(screen.getByTestId('album-select-no'));
+    expect([screen.queryByTestId('album-select-confirm'), screen.getAllByTestId('album-check').length]).toEqual([null, 1]);
+    fireEvent.click(screen.getByTestId('album-select-cancel'));
+    expect([screen.queryByTestId('album-select-bar'), screen.queryAllByTestId('album-check').length, ids().length, gone.mock.calls.length]).toEqual([null, 0, 3, 0]);
+  });
+  it('途中で消せなかったら、そこで止める: 消せた分は消え、残りは選んだまま、裏側の文を出す', async () => {
+    const { backend } = setup(three());
+    vi.spyOn(backend, 'deleteMyItem').mockImplementation(async (id) => {
+      if (id === 'my:b') throw new BackendError('refused', 'いまは けせません');
+    });
+    fireEvent.click(await screen.findByTestId('album-select'));
+    for (const el of screen.getAllByTestId('album-item')) fireEvent.click(el); // c・b・a の順
+    fireEvent.click(screen.getByTestId('album-select-delete'));
+    fireEvent.click(screen.getByTestId('album-select-yes'));
+    await waitFor(() => expect(screen.getByTestId('album-select-error').textContent).toBe('いまは けせません'));
+    expect([ids(), screen.getAllByTestId('album-check').length, screen.getByTestId('album-select-count').textContent, screen.queryByTestId('album-select-confirm')]).toEqual([['my:b', 'my:a'], 2, '🗑 2 まい', null]);
+  });
+  it('写真が 1 枚も無ければ、入り口を出さない', async () => {
+    setup([]);
+    await screen.findByTestId('album-empty');
+    expect(screen.queryByTestId('album-select')).toBeNull();
+  });
+});
+
+describe('アルバム: ズーム（v0.69.0）', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+  afterEach(() => vi.useRealTimers());
+  const zoomOf = () => screen.getByTestId('album-big-image').getAttribute('data-zoom');
+  const touch = (type: string, pointerId: number, clientX: number, clientY = 100) => {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, button: 0 });
+    Object.assign(event, { pointerId, pointerType: 'touch', isPrimary: pointerId === 1 });
+    fireEvent(screen.getByTestId('album-big-image'), event);
+  };
+  const tap = (ms: number, x = 200) => {
+    at(ms);
+    touch('pointerdown', 1, x);
+    touch('pointerup', 1, x);
+  };
+  const pane = () => screen.getByTestId('album-track').querySelector('.album-pane:not(.prev):not(.next)') as HTMLElement;
+  it('2 回続けて押すと 2.5 倍（押した所が中心）。もう一度で等倍。間があくと、ならない', async () => {
+    setup(three());
+    widen(); // 幅 400・高さ 300（中心 200, 150）
+    await openFirst();
+    expect(zoomOf()).toBe('1.00');
+    tap(1000);
+    tap(1500); // 0.3 秒より、あいている
+    expect(zoomOf()).toBe('1.00');
+    tap(1600);
+    expect(zoomOf()).toBe('2.50');
+    // (200, 100) = 中心から (0, -50)。その点が動かない: y = -50 - (-50) * 2.5 = 75
+    expect(pane().style.transform).toBe('translate(0px, 75px) scale(2.5)');
+    tap(3000);
+    tap(3100);
+    expect([zoomOf(), pane().style.transform]).toEqual(['1.00', '']);
+  });
+  it('拡大中は、なぞると絵の中を動く（次の絵へは進まない）。等倍にもどすと、また進める', async () => {
+    setup(three());
+    widen();
+    await openFirst();
+    tap(1000);
+    tap(1100);
+    swipe(300, 100, 200); // 等倍なら、次へ進む動き
+    await settle();
+    expect([shown(), zoomOf()]).toEqual(['my:c', '2.50']);
+    expect(pane().style.transform).toBe('translate(-200px, 75px) scale(2.5)');
+    tap(5000);
+    tap(5100);
+    expect(zoomOf()).toBe('1.00');
+    swipe(300, 100, 200);
+    await waitFor(() => expect(shown()).toBe('my:b'), { timeout: 2000 });
+  });
+  it('2 本指でつまむ: 指の間が 2 倍に開くと 2 倍。4 倍より大きくは、ならない。次の絵へは進まない。ほぼ等倍まで閉じると、等倍', async () => {
+    setup(three());
+    widen();
+    await openFirst();
+    at(1000);
+    touch('pointerdown', 1, 150, 150);
+    touch('pointerdown', 2, 250, 150);
+    touch('pointermove', 1, 100, 150);
+    touch('pointermove', 2, 300, 150);
+    expect([zoomOf(), pane().style.transform]).toEqual(['2.00', 'translate(0px, 0px) scale(2)']);
+    touch('pointermove', 1, 0, 150);
+    touch('pointermove', 2, 900, 150);
+    expect(zoomOf()).toBe('4.00');
+    touch('pointerup', 1, 0, 150);
+    touch('pointerup', 2, 900, 150);
+    expect([zoomOf(), shown()]).toEqual(['4.00', 'my:c']);
+    at(5000);
+    touch('pointerdown', 1, 0, 150);
+    touch('pointerdown', 2, 400, 150);
+    touch('pointermove', 2, 101, 150); // 4 倍 × 101/400 = 1.01
+    touch('pointerup', 2, 101, 150);
+    touch('pointerup', 1, 0, 150);
+    expect(zoomOf()).toBe('1.00');
+  });
+  it('ホイールで拡大・縮小', async () => {
+    setup(three());
+    widen();
+    await openFirst();
+    fireEvent.wheel(screen.getByTestId('album-big-image'), { deltaY: -500, clientX: 200, clientY: 150 });
+    expect(Number(zoomOf())).toBeCloseTo(Math.E, 1);
+    fireEvent.wheel(screen.getByTestId('album-big-image'), { deltaY: 5000, clientX: 200, clientY: 150 });
+    expect(zoomOf()).toBe('1.00');
+  });
+  it('次の絵へ（ボタン）・もどる で、等倍にもどる', async () => {
+    setup(three());
+    widen();
+    await openFirst();
+    tap(1000);
+    tap(1100);
+    expect(zoomOf()).toBe('2.50');
+    fireEvent.click(screen.getByTestId('album-next'));
+    await waitFor(() => expect(shown()).toBe('my:b'), { timeout: 2000 });
+    expect(zoomOf()).toBe('1.00');
+    tap(9000);
+    tap(9100);
+    expect(zoomOf()).toBe('2.50');
+    fireEvent.click(screen.getByTestId('album-back'));
+    await openFirst();
+    expect(zoomOf()).toBe('1.00');
   });
 });
 

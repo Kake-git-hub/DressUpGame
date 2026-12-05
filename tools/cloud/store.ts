@@ -32,6 +32,7 @@ export interface UserDoc {
   lots?: Lot[]; // 買った分のチケット（期限つき）
   ticketsWritten?: number; // 最後に書いた tickets（手で書き換えた差を見分ける）
   welcomed?: true; // 最初に配る分を、もう配った
+  albumExtra?: number; // アルバムの枚数をふやした回数（1 回 = ALBUM_STEP 枚。無ければ 0）
 }
 // 支払い（purchases/{Checkout Session の ID}）。expiresAt = 買ったチケットの期限
 export interface PurchaseDoc {
@@ -185,6 +186,9 @@ export interface CloudStore {
   findUidByCode(userCode: string): Promise<string | null>;
   // チケットを引く（期限の近い買った分から、足りなければ配った分から）。足りなければ CloudError('no-tickets')（引かない）。返り値は残り（使える枚数）
   charge(uid: string, cost: number, reason: string, now: number): Promise<number>;
+  // アルバムの枚数を 1 回ふやす（1 つの取り引き）: 利用者の albumExtra が have のときだけ、cost 枚引いて（0 なら引かない）、albumExtra を 1 足す。
+  // have と違えば（確定の返事が届かず、もう一度呼ばれた）、何もしない。足りなければ CloudError('no-tickets')。返り値は、いまの albumExtra
+  chargeAlbum(uid: string, have: number, cost: number, reason: string, now: number): Promise<number>;
   // チケットを配る（配った分に足す）。返り値は残り
   addTickets(uid: string, count: number, reason: string, now: number): Promise<number>;
   // 財布を読むだけ（期限切れを除いた lots）
@@ -231,7 +235,8 @@ export interface CloudStore {
   // そうでなければ usedBy = by を書いて（もう by なら、書かない）、移す元の uid を返す。同じ人なら、何度呼んでも ok
   claimHandoff(word: string, by: string): Promise<HandoffClaim>;
   // from の使えるチケットを全部（買った分は期限のまま）、to へ移す（1 つの取り引き。中で from を読み直す）。台帳に、from へ -n・to へ +n
-  // （理由 `adopt:out:{to}`・`adopt:in:{from}`）。返り値は、移した枚数。0 なら、何も書かない。
+  // （理由 `adopt:out:{to}`・`adopt:in:{from}`）。返り値は、移した枚数。0 なら、チケットは何も書かない。
+  // アルバムをふやした回数（albumExtra）も、to に足して、from は 0 にする（チケットが 0 枚でも）。
   // from が名前のある利用者（named）なら、移さない（0）。to がいなければ CloudError('refused')
   moveTickets(from: string, to: string, now: number): Promise<number>;
   // 服 1 点を、from から to へ移す（1 つの取り引き。中で読み直す）。from に無ければ false。to に同じ ID があれば、書かずに from から消す（true）
