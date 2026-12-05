@@ -210,3 +210,49 @@ test('写真の画風（v0.64.0）: 集合写真の札に 8 つのタイル。�
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem('dressup_fake_backend') ?? 'null') as { jobs: { group?: { look?: string } }[] });
   expect(state.jobs.find((job) => job.group)!.group!.look).toBe('papercut');
 });
+
+test('アルバム（v0.69.0）: ＋5 で上限をふやす → 大きい画面でズーム → えらんで けす', async ({ page }) => {
+  await toAlbum(page, 3, { tickets: 5 });
+  // チケット 1 枚で、20 → 25 まい
+  await expect(page.getByTestId('album-total')).toHaveText('3 / 20');
+  await page.getByTestId('album-more').click();
+  await expect(page.getByTestId('album-more-change')).toHaveText('20 まい → 25 まい');
+  await expect(page.getByTestId('album-more-tickets')).toContainText('のこり 2 枚');
+  await shot(page, 'm-more-card');
+  await page.getByTestId('album-more-yes').click();
+  await expect(page.getByTestId('album-total')).toHaveText('3 / 25');
+  expect((await fakeState(page))!.user).toMatchObject({ tickets: 1, albumMax: 25 });
+  // 大きい画面: 2 回続けて押すと拡大。拡大中は、なぞっても次の写真へ進まない。もう一度で等倍
+  const items = page.getByTestId('album-item');
+  await items.nth(0).click();
+  const big = page.getByTestId('album-big-image');
+  const first = await big.getAttribute('data-item');
+  await big.dblclick();
+  await expect(big).toHaveAttribute('data-zoom', '2.50');
+  await page.waitForTimeout(400);
+  await shot(page, 'm-zoom');
+  const box = (await big.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  await expect(big).toHaveAttribute('data-item', first!);
+  await expect(big).toHaveAttribute('data-zoom', '2.50');
+  await page.mouse.wheel(0, 3000);
+  await expect(big).toHaveAttribute('data-zoom', '1.00');
+  await page.getByTestId('album-back').click();
+  // まとめて消す: 2 枚選んで消す
+  await page.getByTestId('album-select').click();
+  await items.nth(0).click();
+  await items.nth(2).click();
+  await expect(page.getByTestId('album-select-count')).toContainText('2 まい');
+  await shot(page, 'm-select');
+  await page.getByTestId('album-select-delete').click();
+  await expect(page.getByTestId('album-select-confirm')).toContainText('えらんだ 2 まいの しゃしんを けしますか？');
+  await shot(page, 'm-select-confirm');
+  await page.getByTestId('album-select-yes').click();
+  await expect(items).toHaveCount(1);
+  await expect(page.getByTestId('album-select-bar')).toHaveCount(0);
+  await expect(page.getByTestId('album-total')).toHaveText('1 / 25');
+});
