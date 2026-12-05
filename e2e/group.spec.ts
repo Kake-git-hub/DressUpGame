@@ -13,6 +13,8 @@ const shot = async (page: Page, name: string) => {
 };
 // ポーズの絵を 1 枚作る（ゲームの画面から）。届いた演出が出るところまで
 async function makePose(page: Page, id: string) {
+  // 前の写真のチケットを切ったあとは、ホームにいる（v0.66.0）: 遊ぶ画面へもどる
+  if (await page.getByTestId('home-screen').isVisible()) await play(page);
   await page.getByTestId('screenshot-button').click();
   await expect(page.getByTestId('pose-screen')).toBeVisible();
   await page.locator(`[data-testid="pose-tile"][data-pose="${id}"]`).click();
