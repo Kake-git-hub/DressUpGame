@@ -32,6 +32,7 @@ export interface FakeOptions {
   stashed?: boolean; // false なら、「もう使われている」と断られたときの証明が、返らなかったことにする
   silentFail?: boolean; // 画面なしの行き来（prompt=none）を、Google が interaction_required で断ったことにする
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
+  noCategory?: boolean; // カテゴリを変えるのが、サーバーが古い版のときの動き（old-server）
   noFit?: boolean; // はじめの位置が、サーバーが古い版のときの動き（old-server）
   noBackground?: boolean; // 背景を作れない、古い版のサーバーのときの動き（「はいけい」を出さない。作ろうとすると old-server）
   noAlbumMore?: boolean; // アルバムの枚数をふやせない、古い版のサーバーのときの動き（「＋5」を出さない）
@@ -813,6 +814,17 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         }
         return toInfo(saved);
       }
+      // カテゴリ: 移して、セットの印を外し、先頭に並べる（偽物の服には、隠す所が無い。本物は、移した先に合わせて付け外しする）
+      if (change.category !== undefined) {
+        if (options.noCategory || options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+        if (!change.category || change.category === BACKGROUND_CATEGORY || change.category === POSE_CATEGORY) throw new BackendError('refused', 'その しゅるいは、ありません');
+        if (change.category !== saved.categoryId) {
+          const now = Date.now();
+          Object.assign(saved, { categoryId: change.category, order: now, updatedAt: now });
+          delete saved.set;
+          save();
+        }
+      }
       const hue = typeof change.hue === 'number' && Number.isFinite(change.hue) ? Math.max(HUE_MIN, Math.min(HUE_MAX, Math.round(change.hue))) : saved.hue;
       let fit = saved.fit;
       if (change.fit !== undefined) {
@@ -832,6 +844,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async canFit() {
       online();
       return !(options.noFit || options.oldServer);
+    },
+    async canChangeCategory() {
+      online();
+      return !(options.noCategory || options.oldServer);
     },
     async orderMyItems(ids) {
       online();

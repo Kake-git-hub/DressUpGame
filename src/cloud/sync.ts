@@ -4,6 +4,7 @@
  * 丸ごと入れ替えはしない（一覧が空で返った・途中で失敗した・利用者が替わった、で控えが全部消えないように）:
  *   - 端末に無い服だけ、絵ごと取って足す
  *   - 端末にある服は、名前・色・並び順がサーバーと違えば（updatedAt が違えば）、そこだけ直す（絵は取り直さない）
+ *     ただし、カテゴリ・隠す所が違えば、絵ごと取り直す（カテゴリを変えると、サーバーが隠す所を作り直すので）
  *   - 消すのは、「いまの利用者の服」で、サーバーから無くなったものだけ
  *     （ほかの利用者だったころの服は、サーバーに無くても、端末で着られるまま残す）
  */
@@ -52,6 +53,16 @@ export async function syncLibrary(backend: SyncSource, library: Library, userCod
   for (const item of local) {
     const info = byId.get(item.id);
     if (!info || info.updatedAt === item.updatedAt) continue;
+    // カテゴリを変えた服は、隠す所の絵も変わる（v0.70.0）: 絵ごと取り直す。取れなければ、次に開いたとき、もう一度ためす
+    if (info.item.category !== item.item.category || info.item.hide?.file !== item.item.hide?.file) {
+      try {
+        await library.put(await backend.fetchMyItem(info.id));
+        result.updated++;
+      } catch {
+        result.failed++;
+      }
+      continue;
+    }
     try {
       const { fit: _old, ...rest } = item;
       void _old;

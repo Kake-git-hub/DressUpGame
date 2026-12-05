@@ -277,3 +277,33 @@ test('スマホの縦でも、一覧と、服の画面のボタンが、画面�
   // 色の帯は、指で動かしやすい高さ（44px 以上）
   expect((await page.getByTestId('closet-hue').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 });
+
+test('しゅるい（カテゴリ）を変えると、移した先の組に入る（読み込み直しても）。入れ替えの付け外しは、画面に無い', async ({ page }) => {
+  await openHome(page);
+  await makeItems(page, ['うみ']);
+  await openCloset(page);
+  await expect(page.getByTestId('closet-group')).toContainText('トップス');
+  await items(page).first().click();
+  const select = page.getByTestId('closet-category');
+  await expect(select).toBeVisible();
+  await expect(page.getByTestId('closet-item-sheet')).not.toContainText('いれかえ');
+  const target = await select.locator('option').evaluateAll((options) => (options as HTMLOptionElement[]).find((o) => !o.selected && o.value)!.label);
+  await select.selectOption({ label: target });
+  await expect(page.getByTestId('closet-group')).toHaveCount(1);
+  await expect(page.getByTestId('closet-group')).toContainText(target);
+  await page.getByTestId('closet-item-done').click();
+  await page.reload();
+  await openCloset(page);
+  await expect(page.getByTestId('closet-group')).toHaveCount(1);
+  await expect(page.getByTestId('closet-group')).toContainText(target);
+  await expect(items(page)).toHaveCount(1);
+});
+
+test('サーバーが古い版なら、「しゅるい」の欄は出ない', async ({ page }) => {
+  await openHome(page, { noCategory: true });
+  await makeItems(page, ['うみ']);
+  await openCloset(page);
+  await items(page).first().click();
+  await expect(page.getByTestId('closet-name')).toBeVisible();
+  await expect(page.getByTestId('closet-category')).toHaveCount(0);
+});

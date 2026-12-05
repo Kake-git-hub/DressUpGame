@@ -30,6 +30,7 @@ export interface FakeOptions {
   googleTaken?: boolean;
   noTrade?: boolean;
   noFit?: boolean;
+  noCategory?: boolean;
   noBackground?: boolean;
   noPose?: boolean;
   noGroup?: boolean;

@@ -1,5 +1,5 @@
 /**
- * クローゼットの、服 1 点の画面: 名前・既定の色・並び・消す
+ * クローゼットの、服 1 点の画面: 名前・しゅるい（カテゴリ）・既定の色・並び・消す
  *
  * 直す・消すは、サーバーを先に変え、通ったら端末の控えを変える（通らなければ、何も変えずに知らせる）。
  */
@@ -11,6 +11,7 @@ import type { MyItem, StudioBackend } from '../cloud/backend';
 import { useItemLayers } from '../cloud/itemLayers';
 import type { Library } from '../cloud/library';
 import { BlobImage, Stage } from '../cloud/Stage';
+import type { ManifestCategory } from '../content/manifest';
 import type { DollData } from '../types';
 import { movedOrder } from './closetView';
 
@@ -28,14 +29,19 @@ interface Props {
   // はじめの位置: 使えるか（null = 確かめ中、false = サーバーが古い）と、決める画面を開く
   fitReady?: boolean | null;
   onEditFit?: () => void;
+  // しゅるい（カテゴリ）を変える（v0.70.0）: そのドールのカテゴリと、サーバーが使えるか（true のときだけ、欄を出す）。
+  // 移した先に合わせた「入れ替え」（ドールの頭・手足の先を隠す）は、サーバーが自動で付け外しする（ここには、何も出さない）
+  categories?: ManifestCategory[];
+  categoryReady?: boolean | null;
 }
 
 // 色のスライダーを動かし終えてから、保存するまでの間（動かしている間は、保存しない）
 const HUE_SAVE_MS = 400;
+const NO_CATEGORIES: ManifestCategory[] = [];
 const stageSize = () => Math.max(140, Math.min(260, Math.floor(Math.min(window.innerWidth * 0.5, window.innerHeight * 0.36))));
 
 
-export function ClosetItem({ item, doll, group, face = false, online, backend, library, onChanged, onGone, onClose, fitReady = null, onEditFit }: Props) {
+export function ClosetItem({ item, doll, group, face = false, online, backend, library, onChanged, onGone, onClose, fitReady = null, onEditFit, categories = NO_CATEGORIES, categoryReady = null }: Props) {
   const [name, setName] = useState(item.item.name);
   const [hue, setHue] = useState(item.hue);
   const [busy, setBusy] = useState(false);
@@ -139,6 +145,17 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
       await onChanged();
     });
   };
+  // しゅるいを変える: サーバーが、隠す所を付け外しするので、絵ごと取り直す
+  // （取り直せなくても、サーバーは変わっている。次に つながったとき、控えを合わせる）
+  const changeCategory = (category: string) => {
+    if (!category || category === item.item.category) return;
+    void apply(async () => {
+      saveHue.current(); // まだ保存していない色を、先に送る
+      await backend.updateMyItem(item.id, { category });
+      await library.put(await backend.fetchMyItem(item.id));
+      await onChanged();
+    });
+  };
   // はじめの位置を、もとにもどす
   const resetFit = () =>
     apply(async () => {
@@ -156,6 +173,7 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
 
   const index = group.findIndex((g) => g.id === item.id);
   const locked = busy || !online;
+  const known = categories.some((category) => category.id === item.item.category);
 
   return (
     <div className="closet-sheet-backdrop" data-testid="closet-item-sheet" onClick={onClose}>
@@ -191,6 +209,19 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
               data-testid="closet-name"
             />
           </label>
+          {!background && categoryReady === true && categories.length > 1 && (
+            <label className="closet-field">
+              <span>しゅるい</span>
+              <select className="closet-category" value={known ? item.item.category : ''} disabled={locked} onChange={(e) => changeCategory(e.target.value)} aria-label="しゅるい" data-testid="closet-category">
+                {!known && <option value="">そのほか</option>}
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {!background && (
             <>
               <div className="closet-field">

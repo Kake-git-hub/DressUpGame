@@ -1031,6 +1031,52 @@ describe('自分の服を直す', () => {
       order: createdAt,
       updatedAt: createdAt,
     });
+  it('カテゴリを変える: 同じドールのカテゴリへ。セットの印は外れ、並びは先頭に。かお・くつへ移すと、隠す所が付き、ほかへ移すと外れる', async () => {
+    await put('u1', 'my:a', 100);
+    await store.updateItem('u1', 'my:a', (item) => ({ ...item, set: { id: 's', name: 'セット' } }));
+    clock += 5;
+    // かお: ドールの頭を隠す
+    const face = await updateItem(deps, 'u1', 'my:a', { category: 'かお' });
+    expect(face.item.category).toBe('かお');
+    expect(face.set).toBeUndefined();
+    expect(face.order).toBe(clock);
+    expect(face.updatedAt).toBe(clock);
+    const headFile = face.item.hide!.file;
+    const canvasH = face.item.hide!.canvasH;
+    expect(face.item.hide!.box.y + face.item.hide!.box.h).toBeLessThan(canvasH * 0.3); // 首から上だけ
+    expect(files.files.has(face.paths[headFile])).toBe(true);
+    // かお → かお: 何も変えない
+    const before = face.updatedAt;
+    clock += 5;
+    expect((await updateItem(deps, 'u1', 'my:a', { category: 'かお' })).updatedAt).toBe(before);
+    // くつ: 足の先を隠す（頭の隠す所は、名前ごと外れる）
+    const shoes = await updateItem(deps, 'u1', 'my:a', { category: 'くつ' });
+    expect(shoes.item.hide!.box.y).toBeGreaterThan(canvasH * 0.7);
+    expect(shoes.paths[headFile]).toBeUndefined();
+    expect(files.files.has(shoes.paths[shoes.item.hide!.file])).toBe(true);
+    // ソックス・トップス: 隠さない
+    const top = await updateItem(deps, 'u1', 'my:a', { category: 'トップス' });
+    expect(top.item.hide).toBeUndefined();
+    expect(Object.keys(top.paths)).toEqual([]);
+  });
+  it('カテゴリを変える: もとから付いていた隠す所も、入れ替えないカテゴリへ移すと外れる。名前も一緒に変えられる', async () => {
+    await put('u1', 'my:a', 100);
+    const hide = { file: 'files/h.webp', canvasW: 500, canvasH: 1000, box: { x: 1, y: 2, w: 3, h: 4 } };
+    await store.updateItem('u1', 'my:a', (item) => ({ ...item, item: { ...item.item, category: 'くつ', hide }, paths: { 'files/h.webp': 'users/u1/items/my_a/h.webp' } }));
+    const socks = await updateItem(deps, 'u1', 'my:a', { category: 'ソックス', name: 'べつ' });
+    expect(socks.item).toMatchObject({ category: 'ソックス', name: 'べつ' });
+    expect(socks.item.hide).toBeUndefined();
+    expect(socks.paths).toEqual({});
+  });
+  it('カテゴリを変える: 無いカテゴリ・背景・写真・ほかの人の服は断る', async () => {
+    await put('u1', 'my:a', 100);
+    expect(code(await updateItem(deps, 'u1', 'my:a', { category: 'ないもの' }).catch((e) => e))).toBe('refused');
+    expect(code(await updateItem(deps, 'u1', 'my:a', { category: '__background' }).catch((e) => e))).toBe('refused');
+    expect(code(await updateItem(deps, 'u2', 'my:a', { category: 'かお' }).catch((e) => e))).toBe('refused');
+    await store.updateItem('u1', 'my:a', (item) => ({ ...item, item: { ...item.item, category: '__background' } }));
+    expect(code(await updateItem(deps, 'u1', 'my:a', { category: 'かお' }).catch((e) => e))).toBe('refused');
+    expect((await store.getItem('u1', 'my:a'))!.item.category).toBe('__background');
+  });
   it('名前は 20 文字まで（空なら変えない）。色は -180〜180 の整数に収める。変えたら updatedAt が進む', async () => {
     await put('u1', 'my:a', 100);
     clock += 5;
