@@ -73,6 +73,10 @@ test('「つくる」の題は「✨ つくる」。「なにを 作る？」の
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
   await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかいました（のこり 4 まい）');
   await page.getByTestId('order-ok').click();
+  // チケットを切ったあとの OK で、ホームにもどる（v0.66.0）。続きは、開き直して見る
+  await expect(page.getByTestId('app-studio')).toHaveCount(0);
+  await expect(page.getByTestId('home-create')).toBeVisible();
+  await openStudio(page);
   // 作っている一覧に「はいけい」
   await expect(page.getByTestId('studio-job')).toContainText(`はいけい「${BG_NAME}」`);
   // 届いた演出: 背景の絵だけ（ドールは重ねない）

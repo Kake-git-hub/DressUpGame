@@ -809,6 +809,17 @@ npm run firebase:deploy
 - 「つくる」の絵柄: `src/studio/stylePresets.ts`（`minApi: 16` の 5 つ）。髪・くつ・てぶくろは、アニメ以外の絵柄のとき、選んだ絵柄で描く（`tools/studio/generate.ts` の `ownStyle`）。顔は変えていない。PC のスタジオにも、同じ 11 の絵柄が出ます。
 - 設計: `docs/superpowers/specs/2026-12-04-photo-style-design.md`。本物の AI での試し（画像 18 枚）: `docs/superpowers/specs/2026-12-04-style-spike/`。
 
+## 2-29. v0.66.0 の載せ直し（「つくる」のメインカラー）
+
+サーバーの版の数が 17 になります。新しい秘密の値や設定は、要りません。手順は 2-23 と同じです（`git checkout main` → `git pull` → `npm ci` → `npm run firebase:deploy`。PC が無ければ 2-20）。
+
+**載せ直すまでは、「つくる」のテーマの段に、色のボタン（メインカラー）が出ません。いままでどおり作れます。**（チケットを切ったあとにホームへもどるのは、アプリだけの変更なので、載せ直さなくても効きます。）
+
+確かめ方: 「つくる」→ テーマの段で、例のボタンの下の「メインカラー」から 1 つ（たとえば「あお」）→ 作る。青が主役の服ができれば合格です。
+
+- 頼み: `startJob` の `color`（`src/cloud/mainColors.ts` の id）。無い・知らない id は、いままでの頼みの文と同じです。
+- 企画（文章の AI）への頼みに 2 行足すだけです。チケット・画像の枚数は、変わりません。
+
 ## 2-20. PC が無いとき: スマホで載せ直す（Google Cloud Shell）
 
 Google が用意している「ブラウザの中の PC」（Cloud Shell。無料、週 50 時間まで）を使うと、スマホのブラウザだけで、載せ直せます。どの版の載せ直しも、同じやり方です。

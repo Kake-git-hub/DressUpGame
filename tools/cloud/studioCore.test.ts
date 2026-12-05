@@ -1796,6 +1796,25 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
     };
   });
 
+  it('メインカラー（v0.66.0）: 選ぶと、企画に「この色を主役に」と足し、色のくじは引かない。知らない id・無しなら、足さない', async () => {
+    await userWith('u1', 9);
+    measured = { topics: ['spring'] };
+    const { jobId } = await planOnly('u1', { ...oneTop(), color: 'blue' });
+    expect((await store.getJob('u1', jobId))!.color).toBe('blue');
+    expect(planPrompts.at(-1)).toMatch(/Main colour \(chosen by the customer\): blue\./);
+    expect(planPrompts.at(-1)).not.toMatch(/^- colour:/m);
+    const other = await planOnly('u1', { ...oneTop(), color: 'nope' });
+    expect((await store.getJob('u1', other.jobId))!.color).toBeUndefined();
+    expect(planPrompts.at(-1)).not.toMatch(/Main colour/);
+    await planOnly('u1', oneTop());
+    expect(planPrompts.at(-1)).not.toMatch(/Main colour/);
+    // セット・背景にも足す
+    await planOnly('u1', { ...set3(), color: 'pink' });
+    expect(planPrompts.at(-1)).toMatch(/Main colour \(chosen by the customer\): pink\./);
+    await planOnly('u1', { dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'background' }, color: 'green' });
+    expect(planPrompts.at(-1)).toMatch(/Main colour \(chosen by the customer\): green\./);
+  });
+
   it('ひろいテーマ: くじのヒントを足して企画し、仕事に width を残す', async () => {
     await userWith('u1', 2);
     measured = { topics: ['spring'] };

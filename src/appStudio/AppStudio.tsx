@@ -5,6 +5,7 @@
  * チケット・生成・保存は、サーバーが行う。「作る」の返事が返ったあとは、この画面を閉じても、アプリを閉じても、
  * サーバーが最後まで作り、できた服は自動でクローゼットに入る（届いた知らせは、つなぎ役 = session が出す）。
  *
+ * チケットを切ったあとの OK で、この画面を閉じてホームにもどる（v0.66.0。同じ注文を、続けて作ってしまわないように）。
  * 遊ぶ画面の上に重ねる幕ではなく、ひとつの画面（ホームから開き、閉じるとホームにもどる）。
  * 説明の文は置かない（絵とボタンだけで進める）。チケットを買う・利用者コード・管理者の「配る」「ぶんせき」は、ホームの「チケット」の画面にある（ここからは移らない）。
  */
@@ -17,6 +18,7 @@ import type { ManifestCategory } from '../content/manifest';
 import { isBackHairCategory } from '../pipeline/hairSplit';
 import { DEFAULT_STYLE_ID, STYLE_PRESETS, stylesFor } from '../studio/stylePresets';
 import { PHOTO_LOOK_API } from '../cloud/wire';
+import { MAIN_COLORS } from '../cloud/mainColors';
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
 import { formatJstDate } from '../cloud/expiry';
 import { Account } from './Account';
@@ -97,6 +99,7 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
   const [setCats, setSetCats] = useState<string[]>(() => defaultSet(targets));
   const [theme, setTheme] = useState('');
   const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
+  const [colorId, setColorId] = useState<string | null>(null); // メインカラー（null = おまかせ）
   const steps: Step[] = dolls.length > 1 ? ['doll', 'what', 'theme', 'style', 'check'] : ['what', 'theme', 'style', 'check'];
   const [step, setStep] = useState<Step>(steps[0]);
   const stepIndex = Math.max(0, steps.indexOf(step));
@@ -116,6 +119,8 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
   const [canBg, setCanBg] = useState(false);
   const [newStyles, setNewStyles] = useState(false); // 新しい絵柄を知っているサーバーか（聞くまでは、前からの 6 つ）
   const styles = stylesFor(newStyles ? PHOTO_LOOK_API : PHOTO_LOOK_API - 1);
+  const [canColor, setCanColor] = useState(false); // メインカラーを知っているサーバーか（聞くまでは、出さない・送らない）
+  const color = canColor ? (MAIN_COLORS.find((c) => c.id === colorId) ?? null) : null;
   const ready = state.status === 'ready';
   useEffect(() => {
     if (!ready) return;
@@ -127,6 +132,10 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
     // 新しい絵柄（v0.64.0）は、写真の画風と同じ版（16）から
     session.backend.canPhotoLook().then(
       (ok) => alive && setNewStyles(ok),
+      () => undefined,
+    );
+    session.backend.canMainColor().then(
+      (ok) => alive && setCanColor(ok),
       () => undefined,
     );
     return () => {
@@ -206,12 +215,12 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
   const make = async () => {
     if (blocked || phase || !doll) return;
     const style = STYLE_PRESETS.find((s) => s.id === styleId)?.label ?? '';
-    setLines([`${isSet ? `セット（${chosen.length} てん）` : labelOf(doll.id, target)} ・ ${style}`, `「${text}」`]);
+    setLines([`${isSet ? `セット（${chosen.length} てん）` : labelOf(doll.id, target)} ・ ${style}`, `「${text}」${color ? ` ・ ${color.label}` : ''}`]);
     setPhase({ kind: 'ordering' });
     const started = clock();
     const shown = () => new Promise((resolve) => setTimeout(resolve, Math.max(0, ORDER_MIN_MS - (clock() - started))));
     try {
-      const { jobId, cost: used } = await session.backend.startJob({ dollId: doll.id, theme: text, styleId, target: current });
+      const { jobId, cost: used } = await session.backend.startJob({ dollId: doll.id, theme: text, styleId, target: current, ...(color ? { color: color.id } : {}) });
       // ここからは、閉じても、サーバーが最後まで作る
       session.track(jobId);
       await shown();
@@ -371,6 +380,20 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
                       </button>
                     ))}
                   </div>
+                  {canColor && (
+                    <div className="studio-colors" role="group" aria-label="メインカラー" data-testid="studio-colors">
+                      <span className="studio-colors-title">メインカラー</span>
+                      <button type="button" className="studio-color studio-color-any" aria-pressed={color === null} onClick={() => setColorId(null)} data-testid="studio-color" data-value="">
+                        おまかせ
+                      </button>
+                      {MAIN_COLORS.map((c) => (
+                        <button type="button" key={c.id} className="studio-color" aria-pressed={color?.id === c.id} aria-label={c.label} title={c.label} onClick={() => setColorId(c.id)} data-testid="studio-color" data-value={c.id}>
+                          <i style={{ background: c.css }} aria-hidden="true" />
+                          <span>{c.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -407,6 +430,14 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
                     <span className="studio-tile-emoji" aria-hidden="true">💭</span>
                     <span>「{text}」</span>
                   </button>
+                  {color && (
+                    <button type="button" className="studio-summary" onClick={() => setStep('theme')} data-testid="studio-summary-color">
+                      <span className="studio-tile-emoji" aria-hidden="true">
+                        <i className="studio-color-dot" style={{ background: color.css }} />
+                      </span>
+                      <span>メインカラー: {color.label}</span>
+                    </button>
+                  )}
                   <button type="button" className="studio-summary" onClick={() => setStep('style')}>
                     <span className="studio-tile-emoji" aria-hidden="true">{STYLE_EMOJI[styleId] ?? '🎨'}</span>
                     <span>{STYLE_PRESETS.find((st) => st.id === styleId)?.label}</span>
@@ -468,7 +499,7 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
         )}
       </div>
 
-      {phase && <OrderShow phase={phase} lines={lines} art={art} onDone={() => setPhase(null)} />}
+      {phase && <OrderShow phase={phase} lines={lines} art={art} onDone={() => (phase.kind === 'ticket' ? onClose() : setPhase(null))} />}
     </div>
   );
 }

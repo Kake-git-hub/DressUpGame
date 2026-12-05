@@ -10,7 +10,7 @@ describe('写真の画風の表', () => {
     expect([...PHOTO_LOOKS]).toEqual(['same', 'watercolor', 'crayon', 'clay', 'papercut', 'retro', 'pixel', 'felt']);
     expect(PHOTO_LOOK_NAMES).toEqual({ same: 'そのまま', watercolor: 'すいさい', crayon: 'クレヨン', clay: 'ねんど', papercut: 'きりえ', retro: 'マンガ', pixel: 'ドットえ', felt: 'フェルト' });
     expect(DEFAULT_PHOTO_LOOK).toBe('same');
-    expect([SERVER_API, PHOTO_LOOK_API]).toEqual([16, 16]);
+    expect([SERVER_API, PHOTO_LOOK_API]).toEqual([17, 16]);
   });
 
   it('知らない id は そのまま（toString・__proto__・数・長い文）', () => {

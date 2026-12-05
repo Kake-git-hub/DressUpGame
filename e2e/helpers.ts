@@ -121,12 +121,16 @@ export async function pressMake(page: Page, target: { label: string }, theme = '
   await themeAndCheck(page, theme);
   await page.getByTestId('studio-make').click();
 }
-// 注文して、チケットの演出の OK まで
+// 注文して、チケットの演出の OK まで（OK でホームにもどったあと、「つくる」を開き直した所で終わる）
 export async function order(page: Page, target: { label: string } = { label: 'トップス' }, theme = 'うみ') {
   await pressMake(page, target, theme);
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
   await page.getByTestId('order-ok').click();
   await expect(page.getByTestId('order-show')).toHaveCount(0);
+  // チケットを切ったあとの OK で、ホームにもどる（v0.66.0）。続きを見るテストのために、開き直しておく
+  await expect(page.getByTestId('app-studio')).toHaveCount(0);
+  await expect(page.getByTestId('home-create')).toBeVisible();
+  await openStudio(page);
 }
 // メニューの服を、ドールへドラッグして着せる
 export async function wear(page: Page, alt: string) {

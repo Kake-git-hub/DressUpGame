@@ -836,10 +836,10 @@ export interface PlannedBackground {
   description: string;
 }
 
-export async function planBackgrounds(text: TextAi, input: { theme: string; count: number; existing: string[] }): Promise<PlannedBackground[]> {
+export async function planBackgrounds(text: TextAi, input: { theme: string; count: number; existing: string[]; extra?: string[] }): Promise<PlannedBackground[]> {
   const result = await text.json<{ items: PlannedBackground[] }>({
     system: 'You plan background scenes for a paper-doll dress-up game played by young children in Japan. Reply with JSON only.',
-    prompt: [
+    prompt: withExtra([
       `Theme: ${input.theme}`,
       `Number of backgrounds: ${input.count}`,
       `Existing background names (do not duplicate): ${input.existing.join(', ') || '(none)'}`,
@@ -847,7 +847,7 @@ export async function planBackgrounds(text: TextAi, input: { theme: string; coun
       '- name: a short Japanese name in hiragana/katakana only, at most 12 characters, unique.',
       '- description: one or two English sentences describing the scene. No people, no animals in the foreground, no text. The centre of the picture must be calm and uncluttered because a doll stands there.',
       NO_NAMES.replace('an outfit', 'a scene'),
-    ].join('\n'),
+    ], input.extra),
     schema: BACKGROUND_PLAN_SCHEMA,
   });
   const seen = new Set(input.existing);

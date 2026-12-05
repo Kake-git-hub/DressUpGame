@@ -77,7 +77,10 @@ test('アルバム → しゅうごうしゃしん → 2 枚選ぶ → 頼む �
   await expect(show).toContainText('できたら アルバムに とどきます。');
   await shot(page, 'd-ticket');
   await page.getByTestId('order-ok').click();
-  await expect(page.getByTestId('album-group-bar')).toHaveCount(0); // 選ぶのは終わり。アルバムは開いたまま
+  await expect(page.getByTestId('album-group-bar')).toHaveCount(0);
+  // チケットを切ったあとの OK で、アルバムを閉じてホームへ（v0.66.0）。続きは、開き直して見る
+  await expect(page.getByTestId('album')).toHaveCount(0);
+  await page.getByTestId('home-album').click();
   await expect(page.getByTestId('album')).toBeVisible();
   // できるまでは、一覧の先頭（できたら入る所）に、進み具合の円（v0.58.0）
   await expect(page.locator('.album-grid > *').first()).toHaveAttribute('data-testid', 'making-tile');

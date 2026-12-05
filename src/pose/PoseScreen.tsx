@@ -3,7 +3,7 @@
  * 「そのまま」（v0.56.0 から）: AI を使わず、チケットも使わずに、いまの絵をアルバムに入れる（つなぎ役を頼む。保護者の確認は無い）。
  *   つながらない・サーバーが古い・つなぎ役が来ないときは、いままでどおり、端末に保存して閉じる（onSaveAsIs）。アルバムがいっぱいなら、その文を出す。
  * ポーズを選んだときも、つなぎ役を頼む（開いただけでは、頼まない）。
- * チケットは 1 枚で 1 枚の絵。頼んだあとは、「つくる」と同じ注文の演出（OrderShow を、写真屋さんの語と絵で）→ チケットを切る → OK でこの画面ごと閉じる。
+ * チケットは 1 枚で 1 枚の絵。頼んだあとは、「つくる」と同じ注文の演出（OrderShow を、写真屋さんの語と絵で）→ チケットを切る → OK でこの画面ごと閉じて、ホームへ（v0.66.0。onOrdered）。
  * 閉じても、サーバーが最後まで作る（できた絵は「つくる」と同じ知らせで届く）。
  * 説明の文は置かない（絵とボタンだけ）。
  */
@@ -30,6 +30,7 @@ export interface PoseScreenProps {
   onOpenAlbum?: () => void; // 「そのまま」をアルバムに入れたあとの「アルバムで みる」
   onOpenStudio: () => void; // ログイン（「つくる」へ）
   onClose: () => void;
+  onOrdered?: () => void; // チケットを切ったあとの OK（ホームへ。無ければ onClose）
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）。無ければ、図形と絵文字
 }
 
@@ -43,7 +44,7 @@ const noSubscribe = () => () => undefined;
 const getNoState = () => NO_STATE;
 const messageOf = (e: unknown) => (e instanceof BackendError || e instanceof Error ? e.message : String(e));
 
-export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, takePicture, onSaveAsIs, onOpenAlbum, onOpenStudio, onClose, art }: PoseScreenProps) {
+export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, takePicture, onSaveAsIs, onOpenAlbum, onOpenStudio, onClose, onOrdered, art }: PoseScreenProps) {
   const state = useSyncExternalStore(session ? session.subscribe : noSubscribe, session ? session.getState : getNoState);
   const [chosen, setChosen] = useState<PoseId | null>(null);
   const [text, setText] = useState('');
@@ -310,7 +311,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
         />
       )}
 
-      {phase && <OrderShow phase={phase} lines={lines} art={art} words={PHOTO_SHOP} onDone={() => (phase.kind === 'ticket' ? onClose() : setPhase(null))} />}
+      {phase && <OrderShow phase={phase} lines={lines} art={art} words={PHOTO_SHOP} onDone={() => (phase.kind === 'ticket' ? (onOrdered ?? onClose)() : setPhase(null))} />}
     </div>
   );
 }

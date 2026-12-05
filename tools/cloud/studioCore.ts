@@ -11,6 +11,7 @@ import { isBackHairCategory } from '../../src/pipeline/hairSplit.ts';
 import { isPlainFit, normalizeFit, sameFit } from '../../src/engine/fit.ts';
 import type { ItemFit } from '../../src/engine/fit.ts';
 import { findStyle } from '../../src/studio/stylePresets.ts';
+import { findMainColor, mainColorLines } from '../../src/cloud/mainColors.ts';
 import { MemoryWriter } from '../content/encode.ts';
 import { encodeItemImages } from '../content/manifestEdit.ts';
 import type { AiClients, ImageAi, TextAi } from '../studio/ai.ts';
@@ -193,7 +194,7 @@ export function recentDescriptions(jobs: JobDoc[], dollId: string, target: Targe
  * 細かいテーマは、そのとおりに。大きなテーマは、くじのヒントと「最近の服とは違うものに」で、毎回ちがうデザインに。
  * 測れなかったら、何も足さない（いままでどおりに企画する）。ここでは、決して失敗しない。
  */
-async function planWidth(deps: CoreDeps, text: TextAi, uid: string, doll: ManifestDoll, theme: string, target: Target, wanted: string[]): Promise<{ extra: string[]; width: NonNullable<JobDoc['width']> }> {
+async function planWidth(deps: CoreDeps, text: TextAi, uid: string, doll: ManifestDoll, theme: string, target: Target, wanted: string[], colourFixed = false): Promise<{ extra: string[]; width: NonNullable<JobDoc['width']> }> {
   const labels = wanted.map((id) => doll.categories.find((c) => c.id === id)?.label ?? id);
   const random = deps.random ?? Math.random;
   // 必ず引く軸（ソックスの丈）。セットでは、その品目の分として引く。fixed = テーマが言っている軸
@@ -210,7 +211,8 @@ async function planWidth(deps: CoreDeps, text: TextAi, uid: string, doll: Manife
     if (!measure) return fallback();
     const level = levelOf(measure.fixed, measure.topics);
     // セットの表には、必ず引く軸は無い（品目ごとなので）。品目の分を、あとから足す
-    const hints = [...drawHints(level, measure.fixed, axes, random), ...(target.kind === 'set' ? always(measure.fixed) : [])];
+    // メインカラーを選んでいたら、色のくじは引かない
+    const hints = [...drawHints(level, colourFixed ? [...measure.fixed, 'colour'] : measure.fixed, axes, random), ...(target.kind === 'set' ? always(measure.fixed) : [])];
     // 最近の服を読めなくても、作れる
     const recent = level === 'tight' ? [] : recentDescriptions(await deps.store.listJobs(uid).catch(() => []), doll.id, target);
     return { extra: [...widthLines(level, hints, recent), ...dollLines(doll.name)], width: { level, hints: hints.map((h) => h.ja) } };
@@ -225,7 +227,7 @@ async function planWidth(deps: CoreDeps, text: TextAi, uid: string, doll: Manife
 export async function startJob(
   deps: CoreDeps,
   uid: string,
-  input: { dollId: string; theme: string; styleId: string; target: Target; photo?: Buffer | null; picture?: Buffer | null; poseText?: string },
+  input: { dollId: string; theme: string; styleId: string; target: Target; photo?: Buffer | null; picture?: Buffer | null; poseText?: string; color?: string },
 ): Promise<{ jobId: string; cost: number }> {
   const user = await signIn(deps, uid);
   if (input.target?.kind === 'hunt') return startHuntJob(deps, uid, user, input);
@@ -258,6 +260,8 @@ export async function startJob(
   // 企画（文章の AI）は、ここでは作らない（待たせないように、チケットを引いたあと、runJob が絵の前に作る）。
   // 品目は、頼まれたカテゴリごとに 1 点。名前は、企画ができるまで、カテゴリの名前
   const style = findStyle(input.styleId);
+  // メインカラー: 知らない id は、無し（おまかせ）。写真に似せる顔には、付けない
+  const color = photo ? null : findMainColor(input.color);
   const jobId = deps.newId();
   const cost = need;
   const slots = background ? [{ id: BACKGROUND_CATEGORY, name: 'はいけい' }] : wanted.map((id) => ({ id, name: doll.categories.find((c) => c.id === id)?.label ?? id }));
@@ -279,6 +283,7 @@ export async function startJob(
     ...(user.admin ? { free: true } : {}),
     ...(photo ? { photo: photoPath(uid, jobId) } : {}),
     planning: true,
+    ...(color ? { color: color.id } : {}),
     candidates: slots.map((slot, index): CandidateDoc => ({ index, name: slot.name, categoryId: slot.id, description: '', colors: [], status: 'waiting', notes: [] })),
   };
   await chargeAndQueue(deps, uid, user.admin, job, cost, photo ? photoPath(uid, jobId) : null);
@@ -539,13 +544,16 @@ async function makePlan(deps: CoreDeps, uid: string, job: JobDoc, doll: Manifest
   const target: Target = background ? { kind: 'background' } : job.set ? { kind: 'set', categoryIds: wanted } : { kind: 'category', categoryId: wanted[0] };
   const theme = job.theme;
   // テーマの細かさに合わせた幅（写真に似せる顔・背景には、足さない）
-  const wide = photo || background ? null : await planWidth(deps, text, uid, doll, theme, target, wanted);
-  const extra = wide?.extra.length ? { extra: wide.extra } : {};
+  // メインカラー（選んでいれば）の行を、幅の行の前に足す。写真に似せる顔には、足さない
+  const colour = photo ? null : findMainColor(job.color);
+  const wide = photo || background ? null : await planWidth(deps, text, uid, doll, theme, target, wanted, colour !== null);
+  const lines = [...(colour ? mainColorLines(colour) : []), ...(wide?.extra ?? [])];
+  const extra = lines.length ? { extra: lines } : {};
   const style = findStyle(job.styleId);
   if (target.kind === 'background') {
     // そのドールの、いまある自分の背景と、同じ名前にしない（読めなくても、作れる）
     const existing = (await deps.store.listItems(uid).catch(() => [])).filter((i) => isBackground(i) && i.dollId === doll.id).map((i) => i.item.name);
-    const planned = await planBackgrounds(text, { theme, count: 1, existing });
+    const planned = await planBackgrounds(text, { theme, count: 1, existing, ...extra });
     return { items: planned.map((p) => ({ category: BACKGROUND_CATEGORY, name: p.name, description: p.description, colors: [] })), setName: null, width: null };
   }
   if (target.kind === 'set') {

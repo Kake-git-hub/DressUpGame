@@ -24,7 +24,8 @@ import type { SetRef, StudioUser } from './backend';
 //   14 = 集合写真のポーズとテーマ（target { kind: 'group', itemIds, pose?, poseText?, theme?, themeText? }。どちらも無ければ、13 までと同じ絵）
 //   15 = さがしものの絵（op: 'startJob' の target { kind: 'hunt' } と theme。さがしものゲーム（別のアプリ）が頼む。できた絵は、カテゴリが HUNT_CATEGORY の品目で、
 //        お題（hunt.targets）が付く。op: 'huntItems' と { op: 'jobs', hunt: true } でだけ届き、きせかえのアプリには見せない）
-export const SERVER_API = 16;
+//   17 = 「つくる」のメインカラー（op: 'startJob' の color。mainColors.ts の id。無ければ・知らない id なら、16 までと同じ）
+export const SERVER_API = 17;
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）
@@ -333,6 +334,8 @@ export interface WireStats {
 
 // 写真の画風（v0.64.0）に要るサーバーの版。これより古いサーバーには、画風のタイルを出さない・look を送らない
 export const PHOTO_LOOK_API = 16;
+// メインカラー（v0.66.0）に要るサーバーの版。これより古いサーバーには、色のボタンを出さない・color を送らない
+export const MAIN_COLOR_API = 17;
 // ポーズ写真・集合写真の画風。same（そのまま）が、いままでの写真。ほかは、ドールも服も背景も、その画風で描き直す。おまかせ（くじ）は無い（作者が決めた）
 export const PHOTO_LOOKS = ['same', 'watercolor', 'crayon', 'clay', 'papercut', 'retro', 'pixel', 'felt'] as const;
 export type PhotoLookId = (typeof PHOTO_LOOKS)[number];
