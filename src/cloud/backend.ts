@@ -171,7 +171,11 @@ export interface StudioBackend {
   fetchMyItem(id: string): Promise<MyItem>;
   // 名前・既定の色・はじめの位置を変える（fit: null = もとの位置にもどす）。
   // fit は、サーバーが FIT_API 未満なら BackendError('old-server')
-  updateMyItem(id: string, change: { name?: string; hue?: number; fit?: ItemFit | null }): Promise<MyItemInfo>;
+  // category は、同じドールのカテゴリへ移す（v0.70.0）。移した先に合わせて、サーバーが、隠す所（item.hide）を付け外しし、セットの印を外す。
+  // 絵（隠す所）が変わるので、呼んだあとは、fetchMyItem で絵ごと取り直す。サーバーが CATEGORY_API 未満なら BackendError('old-server')
+  updateMyItem(id: string, change: { name?: string; hue?: number; fit?: ItemFit | null; category?: string }): Promise<MyItemInfo>;
+  // カテゴリを変えられるか（つないだサーバーの版が CATEGORY_API 以上か）
+  canChangeCategory(): Promise<boolean>;
   // はじめの位置を使えるか（つないだサーバーの版が FIT_API 以上か）
   canFit(): Promise<boolean>;
   // 並び順を変える（ids の先頭ほど、先に並ぶ）。返り値は、変えた服

@@ -221,6 +221,17 @@ describe('本物の裏側', () => {
     expect(await text(full.files['files/a.webp'])).toBe('webp-bytes');
   });
 
+  it('服のカテゴリを変える: 版 20 以上のサーバーにだけ送る', async () => {
+    const old = createRemoteBackend(fakeServer(19).transport);
+    expect(await old.canChangeCategory()).toBe(false);
+    await expect(old.updateMyItem('my:a', { category: 'かお' })).rejects.toMatchObject({ code: 'old-server' });
+    const server = fakeServer(20);
+    const backend = createRemoteBackend(server.transport);
+    expect(await backend.canChangeCategory()).toBe(true);
+    await backend.updateMyItem('my:a', { category: 'かお' });
+    expect(server.calls.at(-1)).toEqual({ op: 'updateItem', id: 'my:a', category: 'かお' });
+  });
+
   it('服の名前・色・並び順を変える', async () => {
     const server = fakeServer();
     const backend = createRemoteBackend(server.transport);

@@ -123,6 +123,25 @@ describe('偽物の裏側（開発とテスト用）', () => {
     expect((await make().openJobs()).map((j) => j.id)).toEqual([b.jobId]);
   });
 
+  it('服のカテゴリを変える: セットの印が外れ、先頭に並ぶ。背景へは移せない。古いサーバーなら old-server', async () => {
+    const backend = make({ tickets: 5 });
+    expect(await backend.canChangeCategory()).toBe(true);
+    await backend.startJob(set);
+    await vi.advanceTimersByTimeAsync(500);
+    const [item] = (await backend.listMyItems()).filter((i) => i.item.category === 'トップス');
+    expect(item.set).toBeDefined();
+    vi.setSystemTime(Date.now() + 1000);
+    const moved = await backend.updateMyItem(item.id, { category: 'かお' });
+    expect(moved.item.category).toBe('かお');
+    expect(moved.set).toBeUndefined();
+    expect(moved.order).toBeGreaterThan(item.order);
+    expect((await backend.fetchMyItem(item.id)).item.category).toBe('かお');
+    expect(codeOf(await backend.updateMyItem(item.id, { category: '__background' }).catch((e) => e))).toBe('refused');
+    const old = make({ tickets: 5, noCategory: true });
+    expect(await old.canChangeCategory()).toBe(false);
+    expect(codeOf(await old.updateMyItem(item.id, { category: 'くつ' }).catch((e) => e))).toBe('old-server');
+  });
+
   it('服の名前（20 文字まで。空なら変えない）と、既定の色（-180〜180 の整数）を変える', async () => {
     const backend = make({ tickets: 5 });
     await backend.startJob(top);

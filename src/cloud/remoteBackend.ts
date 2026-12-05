@@ -10,7 +10,7 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { CATEGORY_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
 import type { PayRefusal, TradeRefusal, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
@@ -292,15 +292,18 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     },
     async updateMyItem(id, change) {
       if (change.fit !== undefined && !(await backend.canFit())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      if (change.category !== undefined && !(await backend.canChangeCategory())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       const { item } = await transport.call<{ item: WireItem }>({
         op: 'updateItem',
         id,
         ...(change.name !== undefined ? { name: change.name } : {}),
         ...(change.hue !== undefined ? { hue: change.hue } : {}),
         ...(change.fit !== undefined ? { fit: change.fit } : {}),
+        ...(change.category !== undefined ? { category: change.category } : {}),
       });
       return toInfo(item);
     },
+    canChangeCategory: () => atLeast(CATEGORY_API),
     async canFit() {
       if (serverApi === null) {
         try {

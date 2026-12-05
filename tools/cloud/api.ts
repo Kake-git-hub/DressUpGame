@@ -217,8 +217,10 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       // fit: はじめの位置（null = もとにもどす）。形がおかしければ断る
       const fit = d.fit === undefined || d.fit === null ? d.fit : normalizeFit(d.fit);
       if (fit === undefined && d.fit !== undefined) throw refused();
-      if (d.name === undefined && d.hue === undefined && d.fit === undefined) throw refused();
-      const change = { ...(typeof d.name === 'string' ? { name: d.name.slice(0, 200) } : {}), ...(typeof d.hue === 'number' ? { hue: d.hue } : {}), ...(fit !== undefined ? { fit } : {}) };
+      // category: 移す先のカテゴリ（同じドールの中。v0.70.0）
+      if (d.category !== undefined && (typeof d.category !== 'string' || d.category.length === 0 || d.category.length > 100)) throw refused();
+      if (d.name === undefined && d.hue === undefined && d.fit === undefined && d.category === undefined) throw refused();
+      const change = { ...(typeof d.name === 'string' ? { name: d.name.slice(0, 200) } : {}), ...(typeof d.hue === 'number' ? { hue: d.hue } : {}), ...(fit !== undefined ? { fit } : {}), ...(typeof d.category === 'string' ? { category: d.category } : {}) };
       return { item: itemView(await updateItem(deps, uid, str(d.id, 100), change)) };
     }
     case 'orderItems': {

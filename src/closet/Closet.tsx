@@ -43,6 +43,8 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
   // はじめの位置: サーバーが使えるか（つながったら聞く）と、決めている服
   const [fitReady, setFitReady] = useState<boolean | null>(null);
   const [fitting, setFitting] = useState<MyItem | null>(null);
+  // しゅるい（カテゴリ）を変える: サーバーが使えるか（つながったら聞く）
+  const [categoryReady, setCategoryReady] = useState<boolean | null>(null);
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [items, setItems] = useState<MyItem[] | null>(null);
   const [chosenDoll, setChosenDoll] = useState<string | null>(null);
@@ -89,6 +91,17 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
       alive = false;
     };
   }, [online, fitReady, session]);
+  useEffect(() => {
+    if (!online || categoryReady !== null) return;
+    let alive = true;
+    session.backend.canChangeCategory().then(
+      (ok) => alive && setCategoryReady(ok),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [online, categoryReady, session]);
   // 決める画面に出す服（髪は、前髪とうしろがみ）
   const fitParts = (mine: MyItem): ClothingItemData[] => (clothing ?? []).filter((c) => c.id === mine.item.id || c.frontItemId === mine.item.id);
   const fitDoll = fitting ? dolls.find((doll) => doll.id === fitting.dollId) : undefined;
@@ -207,6 +220,8 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           }}
           onClose={() => setOpenId(null)}
           fitReady={fitReady}
+          categories={categoriesByDoll[open.dollId]}
+          categoryReady={categoryReady}
           onEditFit={layout && fitParts(open).length > 0 ? () => setFitting(open) : undefined}
         />
       )}

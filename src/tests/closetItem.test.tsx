@@ -55,6 +55,49 @@ describe('クローゼットの、服 1 点の画面', () => {
     expect(screen.queryByTestId('closet-item-notes')).toBeNull();
   });
 
+  describe('しゅるい（カテゴリ）', () => {
+    const categories = [
+      { id: 'top', label: 'トップス', layer: 4, menuOrder: 1, overlap: false, movable: false },
+      { id: 'face', label: 'かお', layer: 10, menuOrder: 2, overlap: false, movable: false },
+    ];
+    const show = (backend: Partial<StudioBackend>, ready: boolean | null = true) => {
+      const a = item('a', 2);
+      const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn() };
+      render(<ClosetItem item={a} doll={null} group={[a]} online backend={backend as StudioBackend} library={library} categories={categories} categoryReady={ready} {...handlers} />);
+      return handlers;
+    };
+    it('選ぶと、サーバーを変えてから、絵ごと取り直して、控えに書く。入れ替えの付け外しは、画面に出ない', async () => {
+      const moved: MyItem = { ...item('a', 9), item: { ...item('a', 9).item, category: 'face', hide: { file: 'hide', canvasW: 1024, canvasH: 1024, box: { x: 0, y: 0, w: 5, h: 5 } } }, files: { hide: new Blob(['h']) } };
+      const updateMyItem = vi.fn(async () => infoOf(moved));
+      const fetchMyItem = vi.fn(async () => moved);
+      const handlers = show({ updateMyItem, fetchMyItem });
+      expect((screen.getByTestId('closet-category') as HTMLSelectElement).value).toBe('top');
+      expect(screen.queryByText(/いれかえ|入れ替え/)).toBeNull();
+      fireEvent.change(screen.getByTestId('closet-category'), { target: { value: 'face' } });
+      await waitFor(() => expect(handlers.onChanged).toHaveBeenCalled());
+      expect(updateMyItem).toHaveBeenCalledWith('a', { category: 'face' });
+      expect(fetchMyItem).toHaveBeenCalledWith('a');
+      expect(puts).toEqual([moved]);
+    });
+    it('サーバーが古い・まだ確かめていない・背景なら、欄を出さない', () => {
+      show({}, false);
+      expect(screen.queryByTestId('closet-category')).toBeNull();
+      cleanup();
+      show({}, null);
+      expect(screen.queryByTestId('closet-category')).toBeNull();
+      cleanup();
+      const bg = { ...item('a', 2), item: { ...item('a', 2).item, category: '__background' } };
+      render(<ClosetItem item={bg} doll={null} group={[bg]} online backend={{} as StudioBackend} library={library} categories={categories} categoryReady onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
+      expect(screen.queryByTestId('closet-category')).toBeNull();
+    });
+    it('断られたら、控えは変えずに、理由を出す', async () => {
+      show({ updateMyItem: async () => Promise.reject(new BackendError('unknown', 'だめでした')) });
+      fireEvent.change(screen.getByTestId('closet-category'), { target: { value: 'face' } });
+      await waitFor(() => expect(screen.getByTestId('closet-error').textContent).toContain('だめでした'));
+      expect(puts).toEqual([]);
+    });
+  });
+
   it('名前: サーバーが通したら、端末の控えも変える（サーバーが整えた名前で）', async () => {
     const updateMyItem = vi.fn(async (_id: string, change: { name?: string }) => infoOf(item('a', 2), { item: { ...item('a', 2).item, name: `${change.name}!` }, updatedAt: 9 }));
     const { handlers } = open({ updateMyItem });

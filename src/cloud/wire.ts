@@ -27,7 +27,8 @@ import type { SetRef, StudioUser } from './backend';
 //   17 = できなかった記録（サーバーの中で、できなかった品目の頼みの文と理由をためる。ぶんせき（adminStats）の failures に出す。アプリは、17 を要らない）
 //   18 = 「つくる」のメインカラー（op: 'startJob' の color。mainColors.ts の id。無ければ・知らない id なら、17 までと同じ）
 //   19 = アルバムの枚数をふやす（op: 'albumMore'。チケット 1 枚で ALBUM_STEP 枚。利用者の albumMax）
-export const SERVER_API = 19;
+//   20 = 自分の服のカテゴリを変える（op: 'updateItem' の category。移した先に合わせて、サーバーが、隠す所（服の hide）を付け外しする）
+export const SERVER_API = 20;
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）
@@ -155,6 +156,8 @@ export const albumFull = (max: number): string => `アルバムが いっぱい�
 export const ALBUM_FULL = albumFull(ALBUM_MAX);
 // アルバムの枚数をふやす（v0.69.0）のに要るサーバーの版。チケット 1 枚で、上限が ALBUM_STEP 枚ふえる（ふやした分は、ずっと残る）
 export const ALBUM_MORE_API = 19;
+// 自分の服のカテゴリを変える（v0.70.0）のに要るサーバーの版（これより古いサーバーでは、「しゅるい」の欄を出さない）
+export const CATEGORY_API = 20;
 export const ALBUM_STEP = 5;
 // ふやした回数（extra）から、その人の上限。数がおかしければ、ふやしていないものとして読む
 export const albumMaxOf = (extra: unknown): number => ALBUM_MAX + ALBUM_STEP * albumExtraOf(extra);

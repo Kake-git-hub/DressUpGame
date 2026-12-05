@@ -224,13 +224,19 @@
   font-weight: bold;
   color: #9370db;
 }
-.closet-field input:not([type='range']) {
+.closet-field input:not([type='range']),
+.closet-field select {
   min-height: 46px;
   padding: 6px 12px;
   font-size: 18px; /* iOS で、入力のときに画面が拡大されない大きさ */
   border: 2px solid #d9c8f5;
   border-radius: 14px;
   min-width: 0;
+}
+.closet-field select {
+  background: #fff;
+  color: inherit;
+  font-family: inherit;
 }
 .closet-row {
   display: flex;
