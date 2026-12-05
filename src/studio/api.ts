@@ -188,6 +188,10 @@ export const api = {
   cloudItems: (code: string) => get<{ items: CloudItem[] }>(`/cloud/items?${q({ code })}`),
   // 利用者の服 1 点を、素材フォルダに写す（配信する服・背景として、使い直せる）
   cloudCopy: (code: string, id: string) => send<{ kind: 'clothes' | 'background'; id: string; name: string; dollId: string }>('POST', '/cloud/copy', { code, id }),
+  // 利用者の服・背景・写真 1 点を、ほかの利用者へ移す
+  cloudMove: (code: string, id: string, toCode: string) => send<{ id: string; name: string; toCode: string }>('POST', '/cloud/move', { code, id, toCode }),
+  // スタジオの服・背景 1 点を、利用者の持ち物にする（素材フォルダからは消える）。already = その人は、もう同じ絵の服を持っていた
+  cloudGive: (kind: 'item' | 'background', id: string, toCode: string, dollId?: string) => send<{ name: string; already: boolean }>('POST', '/cloud/give', { kind, id, toCode, dollId }),
   cloudImageUrl: (code: string, id: string, size: 'thumb' | 'full' = 'thumb') => `${API_BASE}/cloud/image?${q({ code, id, size })}`,
   // 公開されている素材（ほかの PC やクラウドから公開された分）を取り込む
   sync: () => send<SyncResult>('POST', '/sync', {}),

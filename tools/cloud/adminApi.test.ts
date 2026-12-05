@@ -39,7 +39,7 @@ beforeEach(async () => {
   await files.put('users/x/my:1/a-thumb.png', Buffer.from('小'), 'image/png');
 });
 
-describe('PC のスタジオからの呼び出し（読むだけ）', () => {
+describe('PC のスタジオからの呼び出し', () => {
   it('users: 利用者の一覧（作った数・最後に頼んだ時刻・アカウント。最近使った人から）', async () => {
     deps.accounts = async (uids) => new Map(uids.filter((u) => u === 'u1').map((u) => [u, { kind: 'google' as const, email: 'a@example.test' }]));
     const { users, truncated } = (await handleAdmin(deps, { op: 'users' })) as { users: AdminUser[]; truncated: boolean };
@@ -86,7 +86,70 @@ describe('PC のスタジオからの呼び出し（読むだけ）', () => {
     await expect(handleAdmin(deps, { op: 'copy', userCode: 'BBBB2222', id: 'my:1' })).rejects.toBeInstanceOf(CloudError);
   });
 
-  it('知らない op は断る（書く操作は無い）', async () => {
+  it('move: 服・背景・写真 1 点を、ほかの利用者へ移す（セットの印を外して、いちばん前に。絵は動かさない）', async () => {
+    expect(await handleAdmin(deps, { op: 'move', userCode: 'AAAA1111', id: 'my:1', toCode: ' bbbb-2222 ' })).toEqual({ id: 'my:1', name: 'シャツ', toCode: 'BBBB2222' });
+    expect(await store.getItem('u1', 'my:1')).toBeNull();
+    const got = (await store.getItem('u2', 'my:1'))!;
+    expect(got).toMatchObject({ order: 5000, updatedAt: 5000, createdAt: 1500, paths: { 'files/a.webp': 'users/x/my:1/a.webp' } });
+    expect(got.set).toBeUndefined();
+    // 写真も移せる
+    await handleAdmin(deps, { op: 'move', userCode: 'AAAA1111', id: 'my:3', toCode: 'BBBB2222' });
+    expect((await store.listItems('u2')).map((i) => i.id).sort()).toEqual(['my:1', 'my:3']);
+    // 移した先から、その人のコードで絵を読める
+    expect(await handleAdmin(deps, { op: 'image', userCode: 'BBBB2222', id: 'my:1' })).toMatchObject({ type: 'image/png' });
+  });
+
+  it('move: 断るもの（同じ人・いない人・無い服・作っている途中・交換中・先が同じ服を持っている・先が移した人）', async () => {
+    const refuse = async (data: Record<string, unknown>, word: string) => expect(handleAdmin(deps, { op: 'move', userCode: 'AAAA1111', id: 'my:1', toCode: 'BBBB2222', ...data })).rejects.toThrow(word);
+    await refuse({ toCode: 'aaaa1111' }, '同じ利用者');
+    await refuse({ toCode: 'ZZZZ9999' }, 'いません');
+    await refuse({ id: 'my:none' }, '見つかりません');
+    await refuse({ toCode: undefined }, '形が正しく');
+    // 作っている途中（仕事が終わっていない）
+    await store.createJob('u1', { ...job('j9', 4500, ['working']), done: false });
+    await store.putItem('u1', itemDoc('my:j9-0-1', 'つくりかけ', 'トップス', 4500));
+    await refuse({ id: 'my:j9-0-1' }, '途中');
+    // 交換に出している
+    await store.putTrade({ id: 't1', status: 'open', a: { uid: 'u1', itemId: 'my:1' }, code: 'c', codeAt: 5000, createdAt: 5000 });
+    await store.setUserTrade('u1', 't1');
+    await refuse({}, '交換');
+    await store.setUserTrade('u1', null);
+    // 先が、もう同じ ID の服を持っている
+    await store.putItem('u2', itemDoc('my:1', 'べつ', 'トップス', 1));
+    await refuse({}, 'もう同じ服');
+    await store.deleteItem('u2', 'my:1');
+    // 先が、ほかのアカウントへ移した人
+    await store.markUser('u2', { movedTo: 'u3' });
+    await refuse({}, 'CCCC3333');
+    expect(await store.getItem('u1', 'my:1')).not.toBeNull();
+  });
+
+  it('give: スタジオの服 1 点を、利用者の持ち物にする（絵をそのまま置く。同じ絵は、2 回渡しても増えない）', async () => {
+    const image = { file: 'dolls/a/items/x.webp', canvasW: 10, canvasH: 10, box: { x: 1, y: 2, w: 3, h: 4 } };
+    const data = { op: 'give', userCode: 'bbbb2222', dollId: 'アニメ', item: { id: 'アニメ/トップス/シャツ', name: 'シャツ', category: 'トップス', image, thumb: 'dolls/a/items/x-thumb.png', layer: 7, set: 's', hidden: true, onlyFor: ['AAAA1111'] }, files: { 'dolls/a/items/x.webp': Buffer.from('大').toString('base64'), 'dolls/a/items/x-thumb.png': Buffer.from('小').toString('base64') } };
+    const first = (await handleAdmin(deps, data)) as { id: string; name: string; already: boolean };
+    expect(first).toMatchObject({ name: 'シャツ', already: false });
+    expect(first.id).toMatch(/^my:pc-[0-9a-f]{20}$/);
+    const got = (await store.getItem('u2', first.id))!;
+    expect(got).toMatchObject({ dollId: 'アニメ', createdAt: 5000, order: 5000, hue: 0, item: { id: first.id, name: 'シャツ', category: 'トップス', layer: 7, image: { ...image, file: 'files/0.webp' }, thumb: 'files/1.png' } });
+    // セット・出さない・限定の印は、持ち込まない
+    expect(got.item).not.toHaveProperty('set');
+    expect(got.item).not.toHaveProperty('hidden');
+    expect(got.item).not.toHaveProperty('onlyFor');
+    expect(got.paths['files/0.webp']).toMatch(/^users\/u2\/items\//);
+    expect((await files.get(got.paths['files/0.webp']))?.toString()).toBe('大');
+    expect((await files.get(got.paths['files/1.png']))?.toString()).toBe('小');
+    // もう 1 回: 増えない
+    expect(await handleAdmin(deps, data)).toEqual({ id: first.id, name: 'シャツ', already: true });
+    expect(await store.listItems('u2')).toHaveLength(1);
+    // 絵が欠けている・写真・先が移した人は、断る
+    await expect(handleAdmin(deps, { ...data, files: { 'dolls/a/items/x.webp': data.files['dolls/a/items/x.webp'] } })).rejects.toThrow('ありません');
+    await expect(handleAdmin(deps, { ...data, item: { ...data.item, category: POSE_CATEGORY } })).rejects.toBeInstanceOf(CloudError);
+    await store.markUser('u3', { movedTo: 'u2' });
+    await expect(handleAdmin(deps, { ...data, userCode: 'CCCC3333' })).rejects.toThrow('BBBB2222');
+  });
+
+  it('知らない op は断る（チケットを動かす操作は無い）', async () => {
     await expect(handleAdmin(deps, { op: 'giveTickets', userCode: 'AAAA1111', count: 5 })).rejects.toBeInstanceOf(CloudError);
     await expect(handleAdmin(deps, null)).rejects.toBeInstanceOf(CloudError);
   });

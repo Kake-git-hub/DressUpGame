@@ -126,7 +126,7 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const makeCode = () => Array.from({ length: 8 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
 export const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 // 置き場のパスには、記号を使わない
-const safe = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, '_');
+export const safe = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, '_');
 const jobPrefix = (uid: string, jobId: string, index: number) => `users/${uid}/jobs/${safe(jobId)}/${index}-`;
 // 顔を似せる写真（仕事が終わったら消す）
 const photoPath = (uid: string, jobId: string) => `users/${uid}/jobs/${safe(jobId)}/photo.png`;
@@ -143,7 +143,7 @@ export async function normalizePhoto(data: Buffer, side: number = PHOTO_SIDE): P
   }
 }
 const PHOTO_THEME = '写真の顔';
-const itemPrefix = (uid: string, itemId: string) => `users/${uid}/items/${safe(itemId)}/`;
+export const itemPrefix = (uid: string, itemId: string) => `users/${uid}/items/${safe(itemId)}/`;
 const plainName = (value: string, fallback: string) => value.replace(/[\\/]/g, '').trim().slice(0, NAME_MAX).trim() || fallback.slice(0, NAME_MAX);
 const undecided = (c: CandidateDoc) => c.status === 'waiting' || c.status === 'working' || c.status === 'done';
 
@@ -1287,7 +1287,7 @@ function jobRefs(itemId: string): { jobId: string; index: number }[] {
 // - 仕事は終わったが、その品目の「できた服」でない（前の回の残り物・できなかった品目の残り物）: 移さない
 //   （片付け = reap が、元の置き場の絵を消すので、移すと、絵の無い服になる。チケットも戻っている）
 // 「終わった」は、もとに戻らないので、読んだあとで変わっても、移してよいかは変わらない
-async function movable(deps: CoreDeps, from: string, item: ItemDoc): Promise<boolean> {
+export async function movable(deps: CoreDeps, from: string, item: ItemDoc): Promise<boolean> {
   for (const ref of jobRefs(item.id)) {
     const job = await deps.store.getJob(from, ref.jobId);
     if (!job) continue;
@@ -1389,7 +1389,7 @@ async function replacePrevious(deps: CoreDeps, uid: string): Promise<void> {
   }
 }
 // その服が、その人の生きている（時間切れでない）交換に出ているか
-async function inLiveTrade(deps: CoreDeps, uid: string, itemId: string, only?: 'joined'): Promise<boolean> {
+export async function inLiveTrade(deps: CoreDeps, uid: string, itemId: string, only?: 'joined'): Promise<boolean> {
   const id = (await deps.store.getUser(uid))?.trade;
   const t = id ? await deps.store.getTrade(id) : null;
   if (!t || !isLive(t) || timedOut(t, deps.now()) || (only && t.status !== only)) return false;

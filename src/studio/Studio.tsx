@@ -167,14 +167,14 @@ export function Studio() {
             <Generate key={doll.id} doll={doll} status={status} onChanged={reload} />
           </div>
         )}
-        {doll && activeTab === 'backgrounds' && <Backgrounds key={doll.id} doll={doll} manifest={manifest} onChanged={reload} focusId={focusId} />}
+        {doll && activeTab === 'backgrounds' && <Backgrounds key={doll.id} doll={doll} manifest={manifest} onChanged={reload} focusId={focusId} cloud={status.cloud} />}
         {/* 1 回開いたら、ほかのタブへ行っても、選んだ利用者とコピーの知らせを残す（開くまでは、サーバーに聞かない） */}
         {usersOpened && (
           <div hidden={activeTab !== 'users'}>
             <CloudPanel status={status} manifest={manifest} onChanged={reload} onOpen={openCopied} />
           </div>
         )}
-        {doll && activeTab === 'library' && <Library key={doll.id} doll={doll} onChanged={reload} focusId={focusId} />}
+        {doll && activeTab === 'library' && <Library key={doll.id} doll={doll} onChanged={reload} focusId={focusId} cloud={status.cloud} />}
       </main>
       {publishing && <Publish status={status} onClose={() => { setPublishing(false); void reload(); }} />}
     </div>

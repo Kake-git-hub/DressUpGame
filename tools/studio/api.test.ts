@@ -445,6 +445,48 @@ describe('服の追加', () => {
     expect((await copy('my:photo')).status).toBe(400);
     expect((await copy('my:broken')).status).toBe(422);
     expect((await ok<Content>('GET', '/api/content')).dolls[0].items.some((i) => i.name === 'こわれ')).toBe(false);
+
+    // スタジオの服・背景を、利用者に移す（give）: 絵ごとサーバーへ渡して、素材フォルダからは消す。利用者の服を、ほかの利用者へ移す（move）は、そのまま取り次ぐ
+    type Sent = { op: string; userCode: string; toCode?: string; id?: string; dollId?: string; item?: { name: string; category: string; image: { file: string; canvasW: number }; thumb: string; set?: unknown; hidden?: unknown; onlyFor?: unknown }; files?: Record<string, string> };
+    const sent: Sent[] = [];
+    let fail = false;
+    const giveFetch = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as Sent;
+      sent.push(body);
+      if (fail) return Response.json({ error: 'この利用者コードの利用者は、いません' }, { status: 400 });
+      return Response.json(body.op === 'move' ? { id: body.id, name: 'シャツ', toCode: 'EFGH6789' } : { id: 'my:pc-1', name: body.item!.name, already: false });
+    }) as unknown as typeof fetch;
+    const giver = new StudioApi({ contentDir: path.join(dir, 'content'), ai: { text: null, image: null }, budget, cloud: { url: 'https://cloud.test/studioAdmin', key: 'k'.repeat(24), fetch: giveFetch } });
+    const post = async (route: string, body: unknown) => {
+      const r = await giver.handle({ method: 'POST', path: route, query: new URLSearchParams(), host: 'localhost:5173', body: Buffer.from(JSON.stringify(body)) });
+      return { status: r.status, body: JSON.parse(String(r.body)) as { name?: string; already?: boolean; error?: string } };
+    };
+    await ok('PATCH', '/api/items', { id: item.id, onlyFor: ['ABCD2345'] });
+    // 渡せなければ、素材フォルダは変えない
+    fail = true;
+    expect((await post('/api/cloud/give', { kind: 'item', id: item.id, toCode: 'ZZZZ9999' })).status).toBe(502);
+    expect((await ok<Content>('GET', '/api/content')).dolls[0].items.some((i) => i.id === item.id)).toBe(true);
+    fail = false;
+    expect(await post('/api/cloud/give', { kind: 'item', id: item.id, toCode: 'EFGH6789' })).toEqual({ status: 200, body: { name: 'うみのシャツ', already: false } });
+    const gave = sent.at(-1)!;
+    expect(gave).toMatchObject({ op: 'give', userCode: 'EFGH6789', dollId, item: { name: 'うみのシャツ', category: 'トップス', image: { file: item.image.file } } });
+    expect(gave.item).not.toHaveProperty('onlyFor');
+    expect(gave.item).not.toHaveProperty('hidden');
+    expect(Buffer.from(gave.files![item.image.file], 'base64').equals(imageData)).toBe(true);
+    expect(Buffer.from(gave.files![item.thumb], 'base64').equals(thumbData)).toBe(true);
+    expect((await ok<Content>('GET', '/api/content')).dolls[0].items.some((i) => i.id === item.id)).toBe(false);
+    // 背景
+    const bg = (await ok<{ dolls: { backgrounds: { id: string; name: string; file: string }[] }[] }>('GET', '/api/content')).dolls[0].backgrounds.find((b) => b.name === 'すなはま')!;
+    expect((await post('/api/cloud/give', { kind: 'background', id: bg.id, toCode: 'EFGH6789' })).status).toBe(200);
+    expect(sent.at(-1)).toMatchObject({ op: 'give', dollId, item: { name: 'すなはま', category: '__background', image: { file: bg.file } } });
+    expect(sent.at(-1)!.item!.image.canvasW).toBeGreaterThan(0);
+    expect((await ok<Content>('GET', '/api/content')).dolls[0].backgrounds.some((b) => b.name === 'すなはま')).toBe(false);
+    expect((await post('/api/cloud/give', { kind: 'item', id: 'ない', toCode: 'EFGH6789' })).status).toBe(404);
+    expect((await post('/api/cloud/give', { kind: 'item', id: 'x', toCode: ' ' })).status).toBe(400);
+    // move
+    expect((await post('/api/cloud/move', { code: 'ABCD2345', id: 'my:1', toCode: 'EFGH6789' })).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'move', userCode: 'ABCD2345', id: 'my:1', toCode: 'EFGH6789' });
+    expect((await post('/api/cloud/move', { code: 'ABCD2345', id: 'my:1' })).status).toBe(400);
   }, 30_000);
   it('シルエットから作った服は、余白つきのキャンバスで処理され、ドールのキャンバスより上に描いた分も残る', async () => {
     const silhouette = (await call('GET', `/api/silhouette?doll=${dollId}`)).body as Buffer;

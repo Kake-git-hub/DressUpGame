@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import sharp from 'sharp';
 import type { Box } from '../../src/pipeline/alpha.ts';
 import type { Rgb } from '../../src/pipeline/keyColors.ts';
 import type { Manifest, ManifestDoll, ManifestImage, ManifestItem } from '../../src/content/manifest.ts';
@@ -33,6 +34,7 @@ import { headHide, isFaceCategory } from '../../src/pipeline/headHide.ts';
 import type { DollTemplate } from './processGenerated.ts';
 import { alphaToPng, pngToRgba, renderSilhouette, rgbaToPng } from './silhouette.ts';
 import { findStyle } from '../../src/studio/stylePresets.ts';
+import { BACKGROUND_CATEGORY } from '../../src/cloud/wire.ts';
 
 const run = promisify(execFile);
 
@@ -389,6 +391,38 @@ export class StudioApi {
     return { kind: 'clothes', id: item.id, name: item.name, dollId: got.dollId };
   }
 
+  // スタジオの服・背景 1 点を、利用者の持ち物にして（アプリのサーバーへ渡す）、素材フォルダからは消す。
+  // 渡してから消す（渡せなければ、素材フォルダは変えない）。背景は、利用者の「そのドールの背景」になる（共通の背景は、dollId で、どのドールのものにするかを決める）
+  private async giveToCloud(kind: 'item' | 'background', id: string, toCode: string, dollId?: string): Promise<{ name: string; already: boolean }> {
+    const manifest = await this.store.read();
+    const read = async (file: string) => (await fs.readFile(path.join(this.store.dir, file))).toString('base64');
+    const files: Record<string, string> = {};
+    let body: { dollId: string; item: Record<string, unknown> };
+    if (kind === 'item') {
+      const { doll, item } = this.findItem(manifest, id);
+      for (const file of [item.image.file, item.thumb, item.hide?.file, item.back?.file, item.backThumb, item.under?.file]) if (file) files[file] = await read(file);
+      // セット・ゲームに出さない・限定公開の印は、持っていかない
+      const rest: Record<string, unknown> = { ...item };
+      for (const key of ['set', 'hidden', 'onlyFor']) delete rest[key];
+      body = { dollId: doll.id, item: rest };
+    } else {
+      const owner = manifest.dolls.find((d) => d.backgrounds.some((b) => b.id === id));
+      const bg = (owner?.backgrounds ?? manifest.backgrounds).find((b) => b.id === id);
+      if (!bg) throw new HttpError(404, `背景「${id}」がありません`);
+      const doll = owner ?? manifest.dolls.find((d) => d.id === dollId);
+      if (!doll) throw new HttpError(400, '共通の背景は、どのドールの背景として渡すかを、dollId で指定してください');
+      const { width, height } = await sharp(path.join(this.store.dir, bg.file)).metadata();
+      if (!width || !height) throw new HttpError(422, '背景の絵を読めませんでした');
+      files[bg.file] = await read(bg.file);
+      files[bg.thumb] = await read(bg.thumb);
+      body = { dollId: doll.id, item: { name: bg.name, category: BACKGROUND_CATEGORY, image: { file: bg.file, canvasW: width, canvasH: height, box: { x: 0, y: 0, w: width, h: height } }, thumb: bg.thumb } };
+    }
+    const got = (await this.cloud({ op: 'give', userCode: toCode, ...body, files })) as { name?: unknown; already?: unknown };
+    if (kind === 'item') await this.store.deleteItem(id);
+    else await this.store.deleteBackground(id);
+    return { name: typeof got.name === 'string' ? got.name : String(body.item.name), already: got.already === true };
+  }
+
   // アプリのサーバー（関数 studioAdmin）を呼ぶ。合い鍵は、ここ（PC の中）から付ける。画面には渡さない
   private async cloud(body: Record<string, unknown>): Promise<unknown> {
     const cloud = this.options.cloud;
@@ -424,7 +458,7 @@ export class StudioApi {
           git: { ...(await this.gitStatus()), unusedFiles: await this.store.countUnusedFiles() },
           cloud: !!this.options.cloud,
         });
-      // アプリのサーバーにある、利用者と、利用者が作った服（読むだけ）
+      // アプリのサーバーにある、利用者と、利用者が作った服
       case 'GET /api/cloud/users':
         return json(await this.cloud({ op: 'users' }));
       case 'GET /api/cloud/items':
@@ -433,6 +467,17 @@ export class StudioApi {
         const b = this.body<{ code: string; id: string }>(req);
         if (typeof b.code !== 'string' || typeof b.id !== 'string') throw new HttpError(400, 'code と id を指定してください');
         return json(await this.copyFromCloud(b.code, b.id));
+      }
+      case 'POST /api/cloud/move': {
+        // 利用者の服・背景・写真 1 点を、ほかの利用者へ移す
+        const b = this.body<{ code: string; id: string; toCode: string }>(req);
+        if (typeof b.code !== 'string' || typeof b.id !== 'string' || typeof b.toCode !== 'string' || !b.toCode.trim()) throw new HttpError(400, 'code と id と toCode を指定してください');
+        return json(await this.cloud({ op: 'move', userCode: b.code, id: b.id, toCode: b.toCode }));
+      }
+      case 'POST /api/cloud/give': {
+        const b = this.body<{ kind: string; id: string; toCode: string; dollId?: string }>(req);
+        if ((b.kind !== 'item' && b.kind !== 'background') || typeof b.id !== 'string' || typeof b.toCode !== 'string' || !b.toCode.trim()) throw new HttpError(400, 'kind と id と toCode を指定してください');
+        return json(await this.giveToCloud(b.kind, b.id, b.toCode, typeof b.dollId === 'string' ? b.dollId : undefined));
       }
       case 'GET /api/cloud/image': {
         const image = (await this.cloud({ op: 'image', userCode: this.param(req, 'code'), id: this.param(req, 'id'), size: req.query.get('size') === 'full' ? 'full' : 'thumb' })) as { type?: unknown; data?: unknown };

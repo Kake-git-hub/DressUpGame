@@ -1,7 +1,9 @@
 /**
- * 「利用者の服」のタブ: アプリのサーバーにいる利用者と、その人がアプリで作った服・背景・写真（見るだけ）
+ * 「利用者の服」のタブ: アプリのサーバーにいる利用者と、その人がアプリで作った服・背景・写真。
+ * スタジオにコピーする・ほかの利用者へ移す（1 点ずつ）
  */
 import { useEffect, useMemo, useState } from 'react';
+import { normalizeCode } from '../content/manifest';
 import type { Manifest } from '../content/manifest';
 import { ApiError, api } from './api';
 import type { CloudItem, CloudUser, Status } from './api';
@@ -38,6 +40,30 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
       setCopyFailed((f) => ({ ...f, [item.id]: message(e) }));
     }
     setCopying(null);
+  };
+
+  // ほかの利用者へ移す: いま移している服、移し終えた知らせ、できなかった服（服の ID → 理由）
+  const [moving, setMoving] = useState<string | null>(null);
+  const [moved, setMoved] = useState<string | null>(null);
+  const [moveFailed, setMoveFailed] = useState<Record<string, string>>({});
+  const move = async (code: string, item: CloudItem) => {
+    const text = prompt(`「${item.name}」を移す先の利用者コード（1 人）。`, '');
+    if (text === null) return;
+    const toCode = normalizeCode(text);
+    if (!toCode) return;
+    const to = users?.find((u) => u.userCode === toCode);
+    if (!confirm(`${KIND_LABEL[item.kind]}「${item.name}」を、${code} から ${toCode}${to ? `（${who(to)}）` : ''} へ移します。\n${code} の持ち物からは無くなります。チケットは動きません。\nよいですか？`)) return;
+    setMoving(item.id);
+    setMoved(null);
+    setMoveFailed((f) => ({ ...f, [item.id]: '' }));
+    try {
+      const r = await api.cloudMove(code, item.id, toCode);
+      setItems((cur) => (cur && cur.code === code ? { code, list: cur.list.filter((x) => x.id !== item.id) } : cur));
+      setMoved(`「${r.name}」を ${r.toCode} へ移しました`);
+    } catch (e) {
+      setMoveFailed((f) => ({ ...f, [item.id]: message(e) }));
+    }
+    setMoving(null);
   };
 
   useEffect(() => {
@@ -101,7 +127,7 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
   return (
     <section data-testid="cloud-panel">
       <h2>利用者の服</h2>
-      <p className="hint">利用者がアプリで作って、いま持っている服・背景・写真です（消した服は出ません）。「スタジオにコピー」で、服・背景をスタジオの素材に写して、使い直せます（利用者の服は、そのまま残ります）。コピーした服は、その服のドールの「一覧」（背景は「背景」）に入ります。上の「ドール」の切り替えは、このタブの中身には関わりません。利用者コードは、「一覧」「背景」の「この人にだけ出す…」に使えます。</p>
+      <p className="hint">利用者がアプリで作って、いま持っている服・背景・写真です（消した服は出ません）。「スタジオにコピー」で、服・背景をスタジオの素材に写して、使い直せます（利用者の服は、そのまま残ります）。コピーした服は、その服のドールの「一覧」（背景は「背景」）に入ります。上の「ドール」の切り替えは、このタブの中身には関わりません。「ほかの利用者へ移す…」で、服・背景・写真を 1 点ずつ、ほかの利用者の持ち物に移せます（元の人からは無くなります。チケットは動きません）。利用者コードは、「一覧」「背景」の「この人にだけ出す…」「利用者に移す…」に使えます。</p>
       {error && (
         <p className="error" data-testid="cloud-error">
           {error} <button onClick={() => { setError(null); setAttempt((n) => n + 1); }}>もう一度</button>
@@ -150,6 +176,7 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
                 <h3 data-testid="cloud-items-title">
                   <code>{picked}</code> の服（{list.length} 点）
                 </h3>
+                {moved && <p className="hint" data-testid="cloud-moved">{moved}</p>}
                 {list.length === 0 && <p className="hint">いま持っている服は、ありません。</p>}
                 <div className="thumbs" data-testid="cloud-items">
                   {list.map((item) => (
@@ -180,6 +207,10 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
                             {copying === item.id ? 'コピー中…' : 'スタジオにコピー'}
                           </button>
                         ))}
+                      <button disabled={moving !== null || copying !== null} title="この 1 点を、ほかの利用者の持ち物に移します（この人からは無くなります）" onClick={() => void move(picked, item)} data-testid="cloud-move">
+                        {moving === item.id ? '移しています…' : 'ほかの利用者へ移す…'}
+                      </button>
+                      {moveFailed[item.id] && <span className="error" data-testid="cloud-move-error">移せませんでした: {moveFailed[item.id]}</span>}
                       {copyFailed[item.id] && <span className="error" data-testid="cloud-copy-error">コピーできませんでした: {copyFailed[item.id]}</span>}
                     </figure>
                   ))}

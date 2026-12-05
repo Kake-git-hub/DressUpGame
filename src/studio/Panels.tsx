@@ -37,6 +37,21 @@ function OnlyFor({ name, codes, disabled, onChange, testid }: { name: string; co
     </span>
   );
 }
+// スタジオの服・背景 1 点を、利用者の持ち物にする（利用者コードを書いて、確かめてから。スタジオの素材からは消える）
+function GiveTo({ name, what, disabled, onGive, testid }: { name: string; what: string; disabled?: boolean; onGive: (code: string) => void; testid: string }) {
+  const ask = () => {
+    const text = prompt(`「${name}」を移す先の利用者コード（1 人）。`, '');
+    if (text === null) return;
+    const code = normalizeCode(text);
+    if (!code) return;
+    if (confirm(`${what}「${name}」を、利用者 ${code} の持ち物にします。\nスタジオの素材からは消えます（公開すると、ほかの人のゲームからも消えます）。チケットは使いません。\nよいですか？`)) onGive(code);
+  };
+  return (
+    <button disabled={disabled} onClick={ask} title="書いた利用者コードの人の持ち物（アプリの「じぶんの」）にします。スタジオの素材からは消えます" data-testid={testid}>
+      利用者に移す…
+    </button>
+  );
+}
 const isLimited = (x: { onlyFor?: string[] }) => (x.onlyFor?.length ?? 0) > 0;
 const LIMITED_TITLE = '限定公開のあいだは、ほかの人には出ません。全員に出すときは、相手を空にしてから、このチェックを外します';
 const dropDraft = (id: string) => (d: Record<string, boolean>) => {
@@ -485,7 +500,8 @@ function BackgroundJob({ id, owner, onChanged }: { id: string; owner: string | n
 const SHARED = '__shared'; // コピー先: 全部のドール
 
 // focusId: 開いたときに、その背景を枠で知らせる（「利用者の服」でコピーした背景を見に来たとき）
-export function Backgrounds({ doll, manifest, onChanged, focusId }: Common & { manifest: Manifest; focusId?: string | null }) {
+export function Backgrounds({ doll, manifest, onChanged, focusId, cloud }: Common & { manifest: Manifest; focusId?: string | null; cloud?: boolean }) {
+  const [given, setGiven] = useState<string | null>(null);
   const [shared, setShared] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -577,6 +593,7 @@ export function Backgrounds({ doll, manifest, onChanged, focusId }: Common & { m
         {copied && <span className="hint" data-testid="bg-copied">{copied}</span>}
         <span className="hint">絵は同じものを使うので、増えません。コピー先にもう同じ背景があれば、そのままです。</span>
       </div>
+      {given && <p className="hint" data-testid="bg-given">{given}</p>}
       <div className="thumbs" data-testid="bg-list">
         {list.map((b) => (
           <figure key={b.id} data-testid="bg-item" data-bg-id={b.id} className={[b.id === focusId ? 'flash' : '', isLimited(b) ? 'limited' : isHidden(b) ? 'off' : ''].filter(Boolean).join(' ') || undefined}>
@@ -598,6 +615,21 @@ export function Backgrounds({ doll, manifest, onChanged, focusId }: Common & { m
                 void guard(() => api.updateBackground(b.id, { onlyFor: codes }));
               }}
             />
+            {cloud && (
+              <GiveTo
+                name={b.name}
+                what="背景"
+                disabled={busy}
+                testid="bg-give"
+                onGive={(code) => {
+                  setGiven(null);
+                  void guard(async () => {
+                    const r = await api.cloudGive('background', b.id, code, doll.id);
+                    setGiven(r.already ? `${code} は、もう「${r.name}」を持っていました（スタジオの素材からは消しました）` : `「${r.name}」を ${code} に移しました`);
+                  });
+                }}
+              />
+            )}
             <button disabled={busy} onClick={() => confirm(`背景「${b.name}」を消しますか？`) && void guard(() => api.deleteBackground(b.id))}>消す</button>
           </figure>
         ))}
@@ -629,7 +661,8 @@ function saveView(view: LibraryView) {
 }
 
 // focusId: 開いたときに、その服の所まで動かして、枠で知らせる（「利用者の服」でコピーした服を見に来たとき）
-export function Library({ doll, onChanged, focusId }: Common & { focusId?: string | null }) {
+export function Library({ doll, onChanged, focusId, cloud }: Common & { focusId?: string | null; cloud?: boolean }) {
+  const [given, setGiven] = useState<string | null>(null);
   const [view, setViewState] = useState<LibraryView>(() => (focusId ? 'detail' : readView()));
   const [focus, setFocus] = useState<string | null>(focusId ?? null); // ならべかえで押した服（くわしくで、その服へ）
   const setView = (next: LibraryView) => {
@@ -701,6 +734,7 @@ export function Library({ doll, onChanged, focusId }: Common & { focusId?: strin
     <section>
       {switcher}
       {error && <p className="error">{error}</p>}
+      {given && <p className="hint" data-testid="item-given">{given}</p>}
       {(doll.sets ?? []).length > 0 && (
         <div className="category" data-testid="library-sets">
           <div className="row">
@@ -894,6 +928,20 @@ export function Library({ doll, onChanged, focusId }: Common & { focusId?: strin
                       void guard(() => api.updateItem({ id: item.id, onlyFor: codes }));
                     }}
                   />
+                  {cloud && (
+                    <GiveTo
+                      name={item.name}
+                      what="服"
+                      testid="item-give"
+                      onGive={(code) => {
+                        setGiven(null);
+                        void guard(async () => {
+                          const r = await api.cloudGive('item', item.id, code);
+                          setGiven(r.already ? `${code} は、もう「${r.name}」を持っていました（スタジオの素材からは消しました）` : `「${r.name}」を ${code} に移しました`);
+                        });
+                      }}
+                    />
+                  )}
                   <button onClick={() => confirm(`「${item.name}」を消しますか？`) && void guard(() => api.deleteItem(item.id))}>消す</button>
                 </figure>
               ))}
