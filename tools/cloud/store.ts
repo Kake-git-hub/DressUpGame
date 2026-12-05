@@ -5,7 +5,7 @@
  * 「読んで、変えて、書く」が途中で割り込まれてはいけない操作（チケットを引く・進み具合を書き換える）は、
  * この形の 1 つの操作にまとめてある（本物は、取り引きで行う）。
  */
-import type { GroupPosePreset, GroupThemeId, HuntTarget, PhotoLookId, PoseId } from '../../src/cloud/wire.ts';
+import type { GroupPosePreset, GroupThemeId, HuntTarget, PhotoLookId, PoseId, WireFailure } from '../../src/cloud/wire.ts';
 import type { ItemFit } from '../../src/engine/fit.ts';
 import type { Box, ManifestItem } from '../../src/content/manifest.ts';
 
@@ -104,6 +104,9 @@ export interface SetRef {
   id: string;
   name: string;
 }
+// できなかった品目の記録（failures/{id}）。頼みの文と理由をためて、あとで調べる。利用者には見せない（管理者の ぶんせき だけ）
+export type FailureDoc = Omit<WireFailure, 'userCode'> & { uid: string };
+
 export interface JobDoc {
   id: string;
   dollId: string;
@@ -279,6 +282,9 @@ export interface CloudStore {
   listImageUsage(): Promise<{ key: string; count: number }[]>;
   // AI の使用量を足す（day の文書の、名前ごとの数に足す。aiUsage.ts）
   addAiUsage(day: string, adds: Record<string, number>): Promise<void>;
+  // できなかった品目の記録（調べもの用）。足す・新しい順に limit 件まで読む
+  addFailure(doc: FailureDoc): Promise<void>;
+  listFailures(limit: number): Promise<FailureDoc[]>;
   listAiUsage(): Promise<{ day: string; counts: Record<string, number> }[]>;
   // 支払い（limit 件まで）
   listPurchases(limit: number): Promise<PurchaseDoc[]>;

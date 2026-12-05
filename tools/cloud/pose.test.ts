@@ -14,6 +14,7 @@ import type { ImageAi, TextAi } from '../studio/ai.ts';
 import { DollAssets } from '../studio/dollAssets.ts';
 import { handleCall } from './api.ts';
 import { LOOK_INSPECT_LINES, lookLines } from './photoLook.ts';
+import { adminStats } from './analytics.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
 import { adoptUser, deleteItem, EXPIRE_MS, listItems, offerHandoff, PHOTO_MAX_BYTES, runJob, signIn, startJob, tendJob, tradeClaim, tradeJoin, tradeOpen, updateItem, workJob } from './studioCore.ts';
@@ -24,7 +25,7 @@ describe('ポーズの印と頼みの文', () => {
   it('ID は、決まった 10 個だけ（持って生まれた名前は通さない）。版と上限', () => {
     for (const id of [...POSE_PRESETS, 'random', 'custom']) expect(isPoseId(id)).toBe(true);
     for (const id of ['fly', '', 'toString', '__proto__', 'constructor', 1, null, undefined, {}]) expect(isPoseId(id)).toBe(false);
-    expect([SERVER_API, POSE_API, POSE_CATEGORY, POSE_TEXT_MAX, POSE_PICTURE_SIDE]).toEqual([16, 10, '__pose', 60, 1024]);
+    expect([SERVER_API, POSE_API, POSE_CATEGORY, POSE_TEXT_MAX, POSE_PICTURE_SIDE]).toEqual([17, 10, '__pose', 60, 1024]);
     expect(Object.keys(POSE_NAMES).sort()).toEqual([...POSE_PRESETS, 'random', 'custom'].sort());
   });
   it('決まったポーズは 8 つ（古いアプリのため）。すわる は、よこずわり。おまかせ は 24 で、重ならない・全身で動く（指先だけのしぐさは無い）。ひざをかかえる・下から見上げる・女の子と決めつける語は無い', () => {
@@ -332,6 +333,39 @@ describe('ポーズの絵を作る（runJob）', () => {
   it('点検そのものが失敗したら、届けない', () => failsWith(() => { failText = true; }, { image: 1 }));
   it('内容の決まりで 2 回断られたら、できなかった（点検は呼ばない）', () => failsWith(() => { blockImages = 2; }, { image: 2, text: 0 }));
   it('断り 1 回 ＋ 点検のやり直し 1 回でも、画像の呼び出しは 3 回まで', () => failsWith(() => { blockImages = 1; verdicts = [{ ok: false, reason: 'x' }, { ok: false, reason: 'x' }]; }, { image: 3 }));
+  it('できなかったら、その品目で AI に出した頼みの文・返事・理由を、記録に残す（できたときは、残さない）。ぶんせきに、利用者コードつきで出る', async () => {
+    await userWith('u1', 3);
+    await made('u1');
+    expect(store.failures.size).toBe(0);
+    // 点検で 2 回落ちる
+    verdicts = [{ ok: false, reason: '2 人いる', fix: 'Draw one character.' }, { ok: false, reason: '2 人いる' }];
+    const { jobId } = await startJob(deps, 'u1', await pose('random'));
+    await runJob(deps, 'u1', jobId);
+    const [failure] = await store.listFailures(10);
+    expect(failure).toMatchObject({ id: `${jobId}-0-1`, uid: 'u1', jobId, kind: 'pose', stage: 'make', name: 'おまかせ', categoryId: '__pose', pose: { id: 'random', variant: expect.any(Number) }, error: '2 人いる' });
+    expect(failure.calls.map((c) => [c.step, c.ok, c.images])).toEqual([['draw', true, 1], ['text', true, 2], ['draw', true, 1], ['text', true, 2]]);
+    expect(failure.calls[0].prompt).toBe(imagePrompts.at(-2));
+    expect(failure.calls[2].prompt).toContain('Draw one character.');
+    expect(failure.calls[1].reply).toContain('2 人いる');
+    // 内容の決まりで断られた・エラー
+    blockImages = 2;
+    const blocked = await startJob(deps, 'u1', await pose('peace'));
+    await runJob(deps, 'u1', blocked.jobId);
+    const second = (await store.listFailures(10)).find((f) => f.jobId === blocked.jobId)!;
+    expect(second.calls.map((c) => [c.step, c.ok, c.blocked])).toEqual([['draw', false, true], ['draw', false, true]]);
+    expect(second.calls[0].error).toBeTruthy();
+    // 記録を書けなくても、払い戻しまで進む
+    failImages = true;
+    store.addFailure = async () => Promise.reject(new Error('store down'));
+    const third = await startJob(deps, 'u1', await pose('peace'));
+    await runJob(deps, 'u1', third.jobId);
+    expect((await store.getJob('u1', third.jobId))!.candidates[0]).toMatchObject({ status: 'failed', refunded: true });
+    // ぶんせき（管理者）
+    deps.adminCodes = [(await signIn(deps, 'u1')).userCode];
+    const stats = await adminStats(deps, 'u1');
+    expect(stats.failures!.map((f) => [f.jobId, f.userCode])).toEqual(expect.arrayContaining([[jobId, deps.adminCodes[0]], [blocked.jobId, deps.adminCodes[0]]]));
+    expect(stats.failures![0]).not.toHaveProperty('uid');
+  });
   it('画像のエラー（500）は、やり直さない', () => failsWith(() => { failImages = true; }, { image: 1, text: 0 }));
   it('その日の上限に達していたら、絵を作らない', () => failsWith(() => { deps.limits.perDay = 0; }, { image: 0 }));
   it('内容の決まりで 1 回断られたら、同じ頼みで 1 回だけやり直して、できる', async () => {
@@ -454,7 +488,7 @@ describe('api: ポーズの頼み', () => {
     expect(job.candidates[0]).toMatchObject({ categoryId: '__pose', name: 'じゆうに', status: 'kept' });
     const { files: got } = (await handleCall(deps, 'u1', { op: 'itemFiles', id: job.candidates[0].itemId })) as { files: Record<string, string> };
     expect(Object.keys(got).sort()).toEqual(['files/pose-thumb.webp', 'files/pose.webp']);
-    expect(((await handleCall(deps, 'u1', { op: 'signIn' })) as { api: number }).api).toBe(16);
+    expect(((await handleCall(deps, 'u1', { op: 'signIn' })) as { api: number }).api).toBe(17);
   });
   it('api: 形がおかしければ断る（引かない）', async () => {
     await userWith('u1', 1);

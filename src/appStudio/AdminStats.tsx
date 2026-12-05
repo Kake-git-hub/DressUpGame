@@ -7,7 +7,7 @@ import { CloseX } from '../components/CloseX';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackendError } from '../cloud/backend';
 import type { CloudSession } from '../cloud/session';
-import type { StatsKind, WireStats, WireStatsAi, WireStatsAiStep, WireStatsDay, WireStatsUser } from '../cloud/wire';
+import type { StatsKind, WireFailure, WireStats, WireStatsAi, WireStatsAiStep, WireStatsDay, WireStatsUser } from '../cloud/wire';
 import './adminStats.css';
 
 const KIND_LABEL: Record<StatsKind, string> = { clothes: 'ふく', set: 'セット', face: 'かお（写真）', background: 'はいけい', pose: 'ポーズ', group: 'しゅうごう', hunt: 'さがしもの' };
@@ -171,6 +171,90 @@ function DayBars({ days, pick, title, testId }: { days: WireStatsDay[]; pick: (d
         })}
       </svg>
     </figure>
+  );
+}
+
+// できなかった品目の記録: どの頼み（ポーズの おまかせ の番号など）が多いか、と、1 件ずつの頼みの文・理由。
+// 「ぜんぶ コピー」で、JSON を そのまま 持ち出せる（調べもの用）
+const failureLabel = (f: WireFailure): string => {
+  if (f.pose) return `${f.name}${f.pose.id === 'random' ? ` #${f.pose.variant ?? 0}` : ''}${f.pose.look ? `（${f.pose.look}）` : ''}`;
+  if (f.group) return `${f.name}${f.group.pose?.id === 'random' ? ` #${f.group.pose.variant ?? 0}` : ''}${f.group.look ? `（${f.group.look}）` : ''}`;
+  return f.name;
+};
+function Failures({ failures, labelOf }: { failures: WireFailure[]; labelOf: (userCode: string) => string }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const json = useMemo(() => JSON.stringify(failures, null, 2), [failures]);
+  const href = useMemo(() => `data:application/json;charset=utf-8,${encodeURIComponent(json)}`, [json]);
+  // 多い順: 種類 + 頼み（ポーズは、おまかせの番号まで）
+  const groups = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const f of failures) {
+      const key = `${KIND_LABEL[f.kind]}・${f.stage === 'plan' ? '企画' : failureLabel(f)}`;
+      count.set(key, (count.get(key) ?? 0) + 1);
+    }
+    return [...count.entries()].sort((a, b) => b[1] - a[1]);
+  }, [failures]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(json);
+      setCopied('コピーしました');
+    } catch {
+      setCopied('コピーできませんでした（「ファイルに ほぞん」を つかってください）');
+    }
+  };
+  if (failures.length === 0) {
+    return (
+      <p className="studio-hint" data-testid="stats-failures-empty">
+        まだ ありません（サーバーを載せ直したあとに できなかった分から、ためます）。
+      </p>
+    );
+  }
+  return (
+    <>
+      <div className="studio-row">
+        <button type="button" onClick={() => void copy()} data-testid="stats-failures-copy">
+          ぜんぶ コピー（JSON）
+        </button>
+        <a className="stats-download" href={href} download="failures.json" data-testid="stats-failures-download">
+          ファイルに ほぞん
+        </a>
+        {copied && (
+          <span className="studio-hint" role="status">
+            {copied}
+          </span>
+        )}
+      </div>
+      <p className="studio-hint" data-testid="stats-failures-groups">
+        新しい順に {failures.length} 件。多いもの: {groups.slice(0, 8).map(([key, count]) => `${key} ×${count}`).join(' ／ ')}
+      </p>
+      <ul className="stats-recent stats-failures" data-testid="stats-failures">
+        {failures.map((f) => (
+          <li key={f.id} data-testid="stats-failure">
+            <details>
+              <summary>
+                <span className="stats-dim">{when(f.at)}</span> <b>{KIND_LABEL[f.kind]}</b> {f.stage === 'plan' ? '企画' : failureLabel(f)}
+                {f.theme ? `「${f.theme}」` : ''} <span className="stats-email">{labelOf(f.userCode)}</span>
+                <span className="stats-failure-error">{f.error}</span>
+              </summary>
+              {f.description && <p className="stats-dim">説明: {f.description}</p>}
+              {f.pose?.text && <p className="stats-dim">じゆうに: {f.pose.text}</p>}
+              <ol className="stats-calls">
+                {f.calls.map((call, i) => (
+                  <li key={i}>
+                    <b>
+                      {call.step === 'draw' ? '描く' : '文'}（絵 {call.images} 枚）: {call.ok ? '返事あり' : call.blocked ? '内容の決まりで断られた' : '失敗'}
+                    </b>
+                    {call.error && <div className="stats-failure-error">{call.error}</div>}
+                    {call.reply && <pre>{call.reply}</pre>}
+                    <pre>{call.prompt}</pre>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -360,6 +444,14 @@ export function AdminStats({ session, onClose }: { session: CloudSession; onClos
               ))}
               {recent.length === 0 && <li className="studio-hint">まだ ありません</li>}
             </ul>
+            <h3>つくれなかったもの</h3>
+            {stats.failures ? (
+              <Failures failures={stats.failures} labelOf={(code) => codeLabel.get(code) ?? code} />
+            ) : (
+              <p className="studio-hint" data-testid="stats-failures-old">
+                サーバーが古い版です（載せ直すと、できなかった頼みの文を ためます）。
+              </p>
+            )}
             <p className="studio-hint">はじめた日の早い利用者: {stats.users.length ? jstDay.format(Math.min(...stats.users.map((u) => u.createdAt || stats.at))) : '—'}</p>
           </>
         )}

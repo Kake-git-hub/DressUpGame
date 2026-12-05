@@ -2,7 +2,7 @@
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
 import { ADOPTED_MAX, CloudError } from './store.ts';
-import type { CloudFiles, CloudStore, Draw, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, TradeDoc, UserDoc } from './store.ts';
+import type { CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 
@@ -22,6 +22,7 @@ export class MemoryStore implements CloudStore {
   readonly ledger: (LedgerRow & { draws?: Draw[]; to?: string })[] = [];
   readonly usage = new Map<string, number>();
   readonly aiUsage = new Map<string, Record<string, number>>();
+  readonly failures = new Map<string, FailureDoc>();
   readonly refunds = new Set<string>();
   readonly handoffs = new Map<string, HandoffDoc>();
   readonly trades = new Map<string, TradeDoc>();
@@ -376,6 +377,12 @@ export class MemoryStore implements CloudStore {
   }
   async listAiUsage(): Promise<{ day: string; counts: Record<string, number> }[]> {
     return [...this.aiUsage.entries()].map(([day, counts]) => ({ day, counts: { ...counts } }));
+  }
+  async addFailure(doc: FailureDoc): Promise<void> {
+    this.failures.set(doc.id, clone(doc));
+  }
+  async listFailures(limit: number): Promise<FailureDoc[]> {
+    return [...this.failures.values()].sort((a, b) => b.at - a.at).slice(0, limit).map(clone);
   }
   async listPurchases(limit: number): Promise<PurchaseDoc[]> {
     return [...this.purchases.values()].slice(0, limit).map(clone);

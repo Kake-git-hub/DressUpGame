@@ -29,12 +29,14 @@ import type { HuntTarget } from '../../src/cloud/wire.ts';
 import { cleanTheme, generateHunt, HUNT_NAME } from './hunt.ts';
 import { drawHuntLots, pickHuntTheme } from './huntLots.ts';
 import { AiTally, kindOf } from './aiUsage.ts';
+import { failureError, recordAi } from './failureLog.ts';
+import type { CallLog } from './failureLog.ts';
 import { customGroupPose, customGroupTheme, generateGroup, groupOmakaseLine, GROUP_POSE_PROMPTS, GROUP_THEME_PROMPTS, pickGroupVariant, recentGroupVariants } from './group.ts';
 import type { GroupStyle } from './group.ts';
 import { cleanLook, restyled } from './photoLook.ts';
 import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
 import type { WireStatsAccount, WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
-import type { CandidateDoc, CloudFiles, CloudStore, ItemDoc, JobDoc, LayerKind, SetRef, TradeDoc, TradeEndReason } from './store.ts';
+import type { CandidateDoc, CloudFiles, CloudStore, FailureDoc, ItemDoc, JobDoc, LayerKind, SetRef, TradeDoc, TradeEndReason } from './store.ts';
 
 // 公開されている素材（一覧と、ドールの型）
 export interface PublicContent {
@@ -861,7 +863,31 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
     try {
       const doll = await dollOf(deps, first.dollId).catch(() => null);
       // AI の使用量を数える（ぶんせき用。文の AI は、点検と、断られた説明文の書き直し）
-      const { text, image } = tally.meter(deps.ai, kindOf(first), 'check');
+      // その品目で AI に出した頼みの文と返事を控える（できなかったときだけ、記録に残す。failureLog.ts）
+      const log: CallLog = { calls: [] };
+      const { text, image } = recordAi(tally.meter(deps.ai, kindOf(first), 'check'), log);
+      // できなかった記録を書く（書けなくても、進める）
+      const noteFailure = async (stage: FailureDoc['stage'], id: string, c: CandidateDoc, error: string) => {
+        const job = first;
+        const doc: FailureDoc = {
+          id,
+          at: deps.now(),
+          uid,
+          jobId,
+          kind: kindOf(job),
+          stage,
+          name: c.name,
+          categoryId: c.categoryId,
+          theme: job.theme,
+          styleId: job.styleId,
+          ...(job.pose ? { pose: { id: job.pose.id, variant: job.pose.variant, ...(job.pose.text ? { text: job.pose.text } : {}), ...(job.pose.look ? { look: job.pose.look } : {}) } } : {}),
+          ...(job.group ? { group: { count: job.group.itemIds.length, ...(job.group.pose ? { pose: job.group.pose } : {}), ...(job.group.theme ? { theme: job.group.theme } : {}), ...(job.group.look ? { look: job.group.look } : {}) } } : {}),
+          ...(c.description ? { description: c.description } : {}),
+          error,
+          calls: log.calls,
+        };
+        await deps.store.addFailure(doc).catch(() => undefined);
+      };
       // 画像を 1 枚作る前: 利用者ごとの上限（1 人が、みんなの分を使い切らないように。管理者にはかけない）と、サーバー全体の上限。
       // 上限をかけない人の分も、ぶんせきのために数える
       const spend = async () => {
@@ -879,10 +905,13 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
         try {
           if (!doll) throw new CloudError('refused', 'このドールは、いまは使えません');
           if (!text) throw new CloudError('unknown', 'サーバーの準備ができていません');
-          plan = await makePlan(deps, uid, first, doll, photo, tally.meter(deps.ai, kindOf(first), 'plan').text!);
+          plan = await makePlan(deps, uid, first, doll, photo, recordAi(tally.meter(deps.ai, kindOf(first), 'plan'), log).text!);
         } catch (error) {
           why = (error as Error).message;
         }
+        // 企画を作れなかった・セットで企画に入らなかった品目があれば、頼みの文を記録に残す
+        const unplanned = first.candidates.filter((c) => (c.status === 'waiting' || c.status === 'working') && !plan.items.some((i) => i.category === c.categoryId));
+        if (unplanned.length > 0) await noteFailure('plan', `${jobId}-plan`, unplanned[0], why ? failureError(why) : `企画に入りませんでした（${unplanned.map((c) => c.categoryId).join('・')}）`);
         // 企画を書く。企画の無い品目（企画を作れなかった・セットで返ってこなかった）は、できなかった扱い（あとで払い戻す）
         const out: { ok: boolean; next: CandidateDoc | null } = { ok: false, next: null };
         const written = await deps.store.updateJob(uid, jobId, (job) => {
@@ -939,6 +968,7 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
         let change: Partial<CandidateDoc>;
         let ok = false;
         let savedId: string | null = null;
+        log.calls = [];
         // 前の回が、服を保存したまま止まっていたら（落ちた・結果を書けなかった）、その服を片付ける
         await reap(c.index, (c.tries ?? 1) - 1);
         try {
@@ -1005,6 +1035,7 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
           // 保存の途中で失敗したら、書きかけを消す
           if (savedId) await deleteItem(deps, uid, savedId, true).catch(() => undefined);
           change = { status: 'failed', notes: [`作れませんでした（${(error as Error).message}）。チケットは戻しました`], refunded: false };
+          await noteFailure('make', `${jobId}-${c.index}-${c.tries ?? 1}`, c, failureError(error));
         }
         // 保存した服が、仕事に「できた服」として書かれているか（書かれていなければ、残さない）
         const unclaimed = async (): Promise<boolean> => {

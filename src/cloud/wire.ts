@@ -24,7 +24,8 @@ import type { SetRef, StudioUser } from './backend';
 //   14 = 集合写真のポーズとテーマ（target { kind: 'group', itemIds, pose?, poseText?, theme?, themeText? }。どちらも無ければ、13 までと同じ絵）
 //   15 = さがしものの絵（op: 'startJob' の target { kind: 'hunt' } と theme。さがしものゲーム（別のアプリ）が頼む。できた絵は、カテゴリが HUNT_CATEGORY の品目で、
 //        お題（hunt.targets）が付く。op: 'huntItems' と { op: 'jobs', hunt: true } でだけ届き、きせかえのアプリには見せない）
-export const SERVER_API = 16;
+//   17 = できなかった記録（サーバーの中で、できなかった品目の頼みの文と理由をためる。ぶんせき（adminStats）の failures に出す。アプリは、17 を要らない）
+export const SERVER_API = 17;
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）
@@ -298,6 +299,34 @@ export interface WireStatsAi {
   rows: WireStatsAiRow[]; // 数のある 種類 × 段階 だけ
   usd: number; // 料金のめやすの合計（USD）
 }
+// できなかった品目の記録（調べもの用。管理者だけ）。calls = その品目で AI を呼んだ順（頼みの文と、返事・失敗の理由）
+export interface WireFailureCall {
+  step: 'draw' | 'text'; // draw = 絵を描く AI、text = 文の AI（企画・点検・書き直し）
+  prompt: string; // 頼みの文（長いものは、切ってある）
+  images: number; // 一緒に渡した絵の枚数
+  ok: boolean;
+  blocked?: boolean; // 内容の決まりで断られた
+  error?: string; // 失敗の理由
+  reply?: string; // 文の AI の返事（JSON。点検なら、落とした理由が入っている）
+}
+export interface WireFailure {
+  id: string;
+  at: number;
+  userCode: string;
+  jobId: string;
+  kind: StatsKind;
+  stage: 'plan' | 'make'; // plan = 企画を作れなかった、make = 絵を作れなかった（点検で落ちた・断られた・保存できなかった）
+  name: string; // 品目の名前（ポーズは「おまかせ」など）
+  categoryId: string;
+  theme: string;
+  styleId: string;
+  // ポーズ・集合写真の頼み（おまかせは variant = くじの番号）
+  pose?: { id: string; variant?: number; text?: string; look?: string };
+  group?: { count: number; pose?: { id: string; variant?: number; text?: string }; theme?: { id: string; text?: string }; look?: string };
+  description?: string; // 企画の説明文（服・背景）
+  error: string; // 利用者に出た「作れませんでした」の理由
+  calls: WireFailureCall[];
+}
 export interface WireStats {
   at: number;
   today: string;
@@ -329,6 +358,7 @@ export interface WireStats {
   recent: WireStatsJob[]; // 新しい順、100 件まで
   truncated: boolean; // 数が多すぎて、全部は読めなかった
   ai?: WireStatsAi; // AI の使用量（これを数える前のサーバーには、無い）
+  failures?: WireFailure[]; // できなかった品目の記録（新しい順。v0.66.0 より前のサーバーには無い）
 }
 
 // 写真の画風（v0.64.0）に要るサーバーの版。これより古いサーバーには、画風のタイルを出さない・look を送らない

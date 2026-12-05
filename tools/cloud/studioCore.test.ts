@@ -169,6 +169,12 @@ describe('生成を始める', () => {
     expect(job.planning).toBeUndefined();
     expect(job.candidates.map((c) => [c.status, c.refunded])).toEqual([['failed', true], ['failed', true]]);
     expect(job.candidates[0].notes[0]).toMatch(/企画を作れませんでした.*チケットは戻しました/);
+    // 頼みの文と理由は、記録に残る（1 件）
+    const failures = await store.listFailures(10);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toMatchObject({ id: `${jobId}-plan`, kind: 'set', stage: 'plan', theme: 'うみ', error: expect.stringContaining('boom') });
+    expect(failures[0].calls.at(-1)).toMatchObject({ step: 'text', ok: false });
+    expect(failures[0].calls.at(-1)!.prompt).toContain('Theme: うみ');
     expect(imageCalls).toBe(0);
     expect((await signIn(deps, 'u1')).tickets).toBe(3);
     // もう一度呼んでも、二重には戻さない

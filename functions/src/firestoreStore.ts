@@ -19,7 +19,7 @@
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
-import type { CloudStore, Draw, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import type { CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 
@@ -499,6 +499,14 @@ export class FirestoreStore implements CloudStore {
       day: decodeURIComponent(doc.id.slice('ai-'.length)),
       counts: Object.fromEntries(Object.entries(doc.data()).flatMap(([key, value]) => (typeof value === 'number' ? [[key, value]] : []))),
     }));
+  }
+  async addFailure(doc: FailureDoc): Promise<void> {
+    // failures/{id}（同じ品目の同じ回は、同じ名前。やり直しで書いても 1 件）
+    await this.db.collection('failures').doc(docId(doc.id)).set(doc);
+  }
+  async listFailures(limit: number): Promise<FailureDoc[]> {
+    const snap = await this.db.collection('failures').orderBy('at', 'desc').limit(limit).get();
+    return snap.docs.map((doc) => doc.data() as FailureDoc);
   }
   async listPurchases(limit: number): Promise<PurchaseDoc[]> {
     const snap = await this.db.collection('purchases').limit(limit).get();

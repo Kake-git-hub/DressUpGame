@@ -17,6 +17,7 @@ export const STATS_JOBS_MAX = 5000;
 export const STATS_PURCHASES_MAX = 2000;
 export const STATS_DAYS = 14;
 export const STATS_RECENT = 100;
+import { FAILURES_SHOWN } from './failureLog.ts';
 const DAY_MS = 86_400_000;
 
 export { kindOf };
@@ -36,6 +37,8 @@ export async function adminStats(deps: CoreDeps, uid: string): Promise<WireStats
     // AI の使用量を読めなくても、ほかの数は出す
     deps.store.listAiUsage().catch(() => []),
   ]);
+  // できなかった記録を読めなくても、ほかの数は出す
+  const failures = await deps.store.listFailures(FAILURES_SHOWN).catch(() => []);
   const truncated = users.length >= STATS_USERS_MAX || jobs.length >= STATS_JOBS_MAX || purchases.length >= STATS_PURCHASES_MAX;
   const accounts = deps.accounts ? await deps.accounts(users.map((u) => u.uid)).catch(() => new Map<string, WireStatsAccount>()) : new Map<string, WireStatsAccount>();
   const codeOf = new Map(users.map((u) => [u.uid, u.user.userCode]));
@@ -179,5 +182,6 @@ export async function adminStats(deps: CoreDeps, uid: string): Promise<WireStats
       .slice(0, STATS_RECENT),
     truncated,
     ai: summarizeAi(aiDays),
+    failures: failures.map(({ uid: who, ...rest }) => ({ ...rest, userCode: codeOf.get(who) ?? '' })),
   };
 }

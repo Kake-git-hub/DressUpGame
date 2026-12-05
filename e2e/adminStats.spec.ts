@@ -69,6 +69,15 @@ test('管理者: 利用者ごとの頼んだ回数・画像の呼び出し・チ
   await expect(page.getByTestId('stats-job')).toContainText('you@example.com');
   await page.getByTestId('stats-unpick').click();
   await expect(page.getByTestId('stats-job')).toHaveCount(2);
+
+  // できなかった記録（見本 1 件）: 多いもの・理由。開くと、頼みの文と、点検の返事
+  await expect(page.getByTestId('stats-failure')).toHaveCount(1);
+  await expect(page.getByTestId('stats-failures-groups')).toContainText('ポーズ・おまかせ #7 ×1');
+  await expect(page.getByTestId('stats-failure')).toContainText('ふくの いろが かわっています');
+  await page.getByTestId('stats-failure').locator('summary').click();
+  await expect(page.getByTestId('stats-failure')).toContainText('Draw the SAME character');
+  await expect(page.getByTestId('stats-failure')).toContainText('Keep the outfit colours.');
+  await expect(page.getByTestId('stats-failures-download')).toHaveAttribute('download', 'failures.json');
   // AI の使用量（種類ごとの 1 点あたり・トークンの内訳）
   await expect(page.getByTestId('stats-ai-usd')).toHaveText('$0.8392');
   const clothes = page.locator('[data-testid="stats-ai-kind"][data-kind="clothes"]');

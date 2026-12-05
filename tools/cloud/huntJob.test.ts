@@ -103,7 +103,7 @@ async function make(uid: string, theme?: string): Promise<ItemDoc> {
 
 describe('さがしものの絵を始める', () => {
   it('版は 15', () => {
-    expect([SERVER_API, HUNT_API, HUNT_CATEGORY, HUNT_MAX, HUNT_TARGETS]).toEqual([16, 15, '__hunt', 30, 10]);
+    expect([SERVER_API, HUNT_API, HUNT_CATEGORY, HUNT_MAX, HUNT_TARGETS]).toEqual([17, 15, '__hunt', 30, 10]);
   });
   it('チケットが無ければ、断る（AI を呼ばない）', async () => {
     await userWith('u1', 0);

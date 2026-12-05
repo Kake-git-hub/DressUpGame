@@ -1109,6 +1109,27 @@ function fakeStats(state: State, now: number): WireStats {
     users,
     recent,
     truncated: false,
+    // できなかった記録の見本（決まった値）
+    failures: [
+      {
+        id: 'sample-0-1',
+        at: now - 3_600_000,
+        userCode: state.user.userCode,
+        jobId: 'sample',
+        kind: 'pose',
+        stage: 'make',
+        name: 'おまかせ',
+        categoryId: POSE_CATEGORY,
+        theme: '',
+        styleId: '',
+        pose: { id: 'random', variant: 7 },
+        error: 'ふくの いろが かわっています',
+        calls: [
+          { step: 'draw', prompt: 'Draw the SAME character as a lively illustration in a natural pose: …', images: 1, ok: true },
+          { step: 'text', prompt: 'Two images are attached. …', images: 2, ok: true, reply: '{"ok":false,"reason":"ふくの いろが かわっています","fix":"Keep the outfit colours."}' },
+        ],
+      },
+    ],
     // 見本の数（決まった値）
     ai: {
       from: statsDay(now - 2 * DAY_MS),
