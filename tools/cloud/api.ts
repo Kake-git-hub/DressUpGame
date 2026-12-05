@@ -175,7 +175,7 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       const wanted = target(d.target);
       // 集合写真は、ドールを選ばない（写真のドールを使う）。dollId は、空でもよい
       const dollId = wanted.kind === 'group' || wanted.kind === 'hunt' ? (typeof d.dollId === 'string' && d.dollId.length <= 200 ? d.dollId : '') : str(d.dollId);
-      const started = await startJob(deps, uid, { dollId, theme: typeof d.theme === 'string' ? d.theme : '', styleId: typeof d.styleId === 'string' ? d.styleId : '', target: wanted, photo, picture, ...(d.poseText !== undefined ? { poseText: d.poseText } : {}) });
+      const started = await startJob(deps, uid, { dollId, theme: typeof d.theme === 'string' ? d.theme : '', styleId: typeof d.styleId === 'string' ? d.styleId : '', target: wanted, photo, picture, ...(d.poseText !== undefined ? { poseText: d.poseText } : {}), ...(typeof d.color === 'string' ? { color: d.color.slice(0, 40) } : {}) });
       return { ...started, user: await user() };
     }
     case 'savePhoto': {

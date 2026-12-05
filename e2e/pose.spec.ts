@@ -80,6 +80,8 @@ test('カメラ → おまかせ → 頼む → 届く → アルバム → ほ�
 
 // ポーズの絵を 1 枚作る（ゲームの画面から）。届いた演出を閉じるところまで
 async function makePose(page: Page, id: string) {
+  // 前の写真のチケットを切ったあとは、ホームにいる（v0.67.0）: 遊ぶ画面へもどる
+  if (await page.getByTestId('home-screen').isVisible()) await play(page);
   await page.getByTestId('screenshot-button').click();
   await expect(page.getByTestId('pose-screen')).toBeVisible();
   await choose(page, id);
@@ -344,6 +346,7 @@ test('ポーズの絵は、ゲームのメニュー・クローゼット・こ�
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
   await page.getByTestId('reveal-close').click();
   await expect(page.getByTestId('reveal')).toHaveCount(0);
+  await play(page); // チケットを切ったあとは、ホームにいる（v0.67.0）
   const poseName = (await fakeState(page))!.items.find((item) => item.name !== MINE)!.name;
   // ゲームのメニュー: カテゴリのボタンに、ポーズ・そのほかは無い。トップスには、ふつうの服だけ
   const categories = page.locator('.palette-section button');

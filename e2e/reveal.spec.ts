@@ -129,6 +129,7 @@ test('セットの一部ができなかったら、同じ画面に知らせが�
   await expect(reveal(page)).toHaveAttribute('data-kind', 'arrived');
   await expect(page.getByTestId('reveal-failed')).toHaveText('ボトムスは つくれませんでした。チケットは もどしました');
   await page.getByTestId('reveal-close').click();
+  await openStudio(page); // チケットを切ったあとは、ホームにいる（v0.67.0）
   // チケットは、できなかった 1 枚だけ戻っている
   await expect(page.getByTestId('studio-tickets')).toContainText('のこり 4 枚');
 

@@ -137,7 +137,7 @@ export interface StudioBackend {
   // 返ってきたあとは、アプリを閉じても、サーバーが最後まで進める。できた服は、自動で自分の服になる
   // 集合写真の頼み（target.kind = 'group'）は、自分のポーズの絵の ID を 2〜4 つ（絵は送らない。dollId・theme・styleId は見ない）
   // ポーズの頼みは、着せた姿の絵（picture = PNG の base64。data: の前置きなし）を付ける。poseText は、じゆうにのときだけ
-  startJob(input: { dollId: string; theme: string; styleId: string; target: StudioTarget; picture?: string; poseText?: string }): Promise<{ jobId: string; cost: number }>;
+  startJob(input: { dollId: string; theme: string; styleId: string; target: StudioTarget; picture?: string; poseText?: string; color?: string }): Promise<{ jobId: string; cost: number }>;
   // 背景を作れるか（つないだサーバーの版が BG_API 以上か）。作れないサーバーでは、「はいけい」を出さない
   canMakeBackground(): Promise<boolean>;
   // ポーズを作れるか（つないだサーバーの版が POSE_API 以上か）。作れないサーバーでは、ポーズの入り口を出さない
@@ -152,6 +152,8 @@ export interface StudioBackend {
   canGroupStyle(): Promise<boolean>;
   // 写真の画風（target.look。v0.64.0）を知っているサーバーか。古いサーバーには、画風のタイルを出さない・look を送らない
   canPhotoLook(): Promise<boolean>;
+  // 「つくる」のメインカラー（startJob の color。v0.67.0）を知っているサーバーか。古いサーバーには、色のボタンを出さない・color を送らない
+  canMainColor(): Promise<boolean>;
   // 進み具合を知らせる。返り値を呼ぶと、知らせを止める
   watchJob(jobId: string, listener: (job: StudioJob) => void): () => void;
   // まだ見ていない仕事（作りかけ + 終わって、結果をまだ見ていないもの）。新しい順

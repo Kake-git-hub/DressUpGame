@@ -144,6 +144,10 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
     await page.getByTestId('studio-make').click();
     await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかいました（のこり 1 まい）', { timeout: 10_000 });
     await page.getByTestId('order-ok').click();
+    // チケットを切ったあとの OK で、ホームにもどる（v0.67.0）。続きは、開き直して見る
+    await expect(page.getByTestId('app-studio')).toHaveCount(0);
+    await expect(page.getByTestId('home-create')).toBeVisible();
+    await openStudio(page);
     await expect(page.getByTestId('studio-tickets')).toContainText('のこり 1 枚');
     await expect(page.getByTestId('studio-job')).toHaveCount(1);
     // アプリは、「進める」を呼ばない（サーバーの列が進める）。進み具合を聞くだけ

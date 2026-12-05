@@ -1023,6 +1023,10 @@ function App() {
             setStudioOpen(true);
           }}
           onClose={() => setPoseOpen(false)}
+          onOrdered={() => {
+            setPoseOpen(false);
+            setOnHome(true);
+          }}
         />
       </Suspense>
     </StudioBoundary>
@@ -1066,6 +1070,10 @@ function App() {
               setAlbumOpen(false);
               setOnHome(true);
               setStudioOpen(true);
+            }}
+            onOrdered={() => {
+              setAlbumOpen(false);
+              setOnHome(true);
             }}
           />
         ) : (
