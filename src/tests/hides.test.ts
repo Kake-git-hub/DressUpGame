@@ -2,7 +2,7 @@
  * 服が隠す所: ドールから消す分と、ほかの服（靴より下の靴下など）から消す分
  */
 import { describe, expect, it } from 'vitest';
-import { hidesFor } from '../engine/hides';
+import { activeHides, hidesFor } from '../engine/hides';
 import type { EquippedItem } from '../types';
 
 const DOLL = { w: 1024, h: 1024 };
@@ -86,5 +86,27 @@ describe('hidesFor', () => {
     const result = hidesFor([sock(), item('トップス', 4)], null, DOLL);
     expect(result.doll).toEqual([]);
     expect(result.items.size).toBe(0);
+  });
+});
+
+describe('丸ごと入れ替える隠す所（hide.whole。カテゴリを変えたときに、サーバーが付けたもの）', () => {
+  const whole = { ...hide, whole: true as const };
+  it('動かしても・大きさや傾きを変えても・調整中でも、ドールからは消す', () => {
+    for (const moved of [{ adjustOffsetX: 4 }, { adjustOffsetY: -3 }, { adjustScale: 1.1 }, { adjustRotation: 5 }]) {
+      expect(activeHides([shoe({ hide: whole, ...moved })], null)).toEqual([whole]);
+      expect(hidesFor([shoe({ hide: whole, ...moved })], null, DOLL).doll).toEqual([whole]);
+    }
+    expect(activeHides([shoe({ hide: whole })], 'くつ')).toEqual([whole]);
+    expect(hidesFor([shoe({ hide: whole })], 'くつ', DOLL).doll).toEqual([whole]);
+  });
+  it('印の無い隠す所は、いままでどおり、動かすと消さない', () => {
+    expect(activeHides([shoe({ adjustOffsetX: 4 })], null)).toEqual([]);
+  });
+  it('ドールの後ろに回した服は、丸ごとでも消さない', () => {
+    expect(activeHides([shoe({ hide: whole, layerAdjust: -100 })], null)).toEqual([]);
+  });
+  it('ほかの服（くつの下の靴下）から消すのは、いままでどおり、動かしていないときだけ', () => {
+    expect(hidesFor([sock(), shoe({ hide: whole, adjustOffsetX: 4 })], null, DOLL).items.size).toBe(0);
+    expect(hidesFor([sock(), shoe({ hide: whole })], null, DOLL).items.has('ソックス')).toBe(true);
   });
 });

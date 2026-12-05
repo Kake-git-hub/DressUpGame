@@ -399,3 +399,15 @@ describe('resolveContentUrl', () => {
     ]);
   });
 });
+
+describe('丸ごと入れ替える隠す所（hideWhole）', () => {
+  it('itemToClothing: 印を、服の hide.whole に移す（無ければ、付けない）', async () => {
+    const { itemToClothing } = await import('../content/loadContent');
+    const category = { id: 'かお', label: 'かお', layer: 10, menuOrder: 1, overlap: false, movable: false };
+    const hide = { file: 'h.webp', canvasW: 1024, canvasH: 1024, box: { x: 1, y: 2, w: 3, h: 4 } };
+    const base = { id: 'a', name: 'a', category: 'かお', image: { file: 'a.webp', canvasW: 1024, canvasH: 1024, box: { x: 0, y: 0, w: 10, h: 10 } }, thumb: 't.webp', hide };
+    const url = (file: string) => `u/${file}`;
+    expect(itemToClothing('d', category, { ...base, hideWhole: true }, url, [])[0].hide).toEqual({ url: 'u/h.webp', box: hide.box, whole: true });
+    expect(itemToClothing('d', category, base, url, [])[0].hide).toEqual({ url: 'u/h.webp', box: hide.box });
+  });
+});

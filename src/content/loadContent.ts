@@ -69,7 +69,7 @@ export function itemToClothing(
       canvasW: item.image.canvasW,
       canvasH: item.image.canvasH,
       box: item.image.box,
-      ...(item.hide ? { hide: { url: url(item.hide.file), box: item.hide.box } } : {}),
+      ...(item.hide ? { hide: { url: url(item.hide.file), box: item.hide.box, ...(item.hideWhole ? { whole: true } : {}) } } : {}),
       ...(item.under ? { under: { url: url(item.under.file), canvasW: item.under.canvasW, canvasH: item.under.canvasH, box: item.under.box } } : {}),
       ...(item.back ? { backItemId: backItemId(item.id) } : {}),
       // セットの印（うしろがみの分には付けない。髪と一緒に付くので）
