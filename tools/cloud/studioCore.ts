@@ -220,7 +220,7 @@ async function planWidth(deps: CoreDeps, text: TextAi, uid: string, doll: Manife
 }
 
 /**
- * 生成を始める: 入力を確かめ、企画を作り、チケットを引いて、順番待ちの仕事を作る。絵は、まだ作らない（runJob）。
+ * 生成を始める: 入力を確かめ、チケットを引いて、順番待ちの仕事を作る。企画と絵は、まだ作らない（runJob）。
  */
 export async function startJob(
   deps: CoreDeps,
@@ -251,46 +251,17 @@ export async function startJob(
   if (input.photo && !(faceLabel && isFaceCategory(faceLabel))) throw new CloudError('refused', '写真は、顔を作るときだけ使えます');
   const photo = input.photo ? await normalizePhoto(input.photo) : null;
   if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
-  // 企画の文の AI の使用量を数える（ぶんせき用。種類は、analytics の kindOf と同じ分け方）
-  const tally = new AiTally();
-  const text = tally.meter(deps.ai, target.kind === 'background' ? 'background' : target.kind === 'set' ? 'set' : photo ? 'face' : 'clothes', 'plan').text!;
-  const saveUsage = () => tally.flush(deps.store, dayOf(deps.now()));
 
-  // 足りないと分かっているなら、企画（文章の AI）も呼ばない（チケットの無い人に、作者の費用で AI を使わせない）
   const need = background ? 1 : wanted.length;
   if (!user.admin && user.tickets < need) throw new CloudError('no-tickets', `チケットが足りません（のこり ${user.tickets} 枚、必要 ${need} 枚）`);
 
-  // テーマの細かさに合わせた幅（写真に似せる顔・背景には、足さない）。チケットが足りると分かってから呼ぶ
-  const wide = photo || background ? null : await planWidth(deps, text, uid, doll, theme, target, wanted);
-  const extra = wide?.extra.length ? { extra: wide.extra } : {};
-
-  // 企画（文章の AI）。ここで失敗しても、チケットは引いていない
+  // 企画（文章の AI）は、ここでは作らない（待たせないように、チケットを引いたあと、runJob が絵の前に作る）。
+  // 品目は、頼まれたカテゴリごとに 1 点。名前は、企画ができるまで、カテゴリの名前
   const style = findStyle(input.styleId);
-  let items: PlannedItem[];
-  let setName: string | null = null;
-  try {
-    if (target.kind === 'background') {
-      // そのドールの、いまある自分の背景と、同じ名前にしない（読めなくても、作れる）
-      const existing = (await deps.store.listItems(uid).catch(() => [])).filter((i) => isBackground(i) && i.dollId === doll.id).map((i) => i.item.name);
-      const planned = await planBackgrounds(text, { theme, count: 1, existing });
-      items = planned.map((p) => ({ category: BACKGROUND_CATEGORY, name: p.name, description: p.description, colors: [] }));
-    } else if (target.kind === 'set') {
-      const planned = await planSet(text, doll, { theme, categories: wanted, style: style.prompt, ...extra });
-      items = planned.items;
-      setName = planned.name;
-    } else {
-      items = await planItems(text, doll, { theme: photo && !typed ? 'a face that looks like the person in the photo' : theme, count: 1, categories: wanted, style: style.prompt, ...(photo ? { photo } : {}), ...extra });
-    }
-  } catch (error) {
-    await saveUsage();
-    throw new CloudError('unknown', `企画を作れませんでした（${(error as Error).message}）`);
-  }
-  await saveUsage();
-  if (items.length === 0) throw new CloudError('unknown', '企画を作れませんでした。テーマを変えて、もう一度ためしてください');
-
   const jobId = deps.newId();
-  const cost = items.length;
-  // 写真は、絵を作る呼び出し（runJob）で使うので、置き場に入れておく（仕事が終わったら消す）
+  const cost = need;
+  const slots = background ? [{ id: BACKGROUND_CATEGORY, name: 'はいけい' }] : wanted.map((id) => ({ id, name: doll.categories.find((c) => c.id === id)?.label ?? id }));
+  // 写真は、企画と、絵を作る呼び出し（runJob）で使うので、置き場に入れておく（仕事が終わったら消す）
   if (photo) await deps.files.put(photoPath(uid, jobId), photo, 'image/png');
   const now = deps.now();
   const job: JobDoc = {
@@ -298,7 +269,7 @@ export async function startJob(
     dollId: doll.id,
     theme,
     styleId: style.id,
-    ...(setName !== null ? { set: { id: `my:set-${jobId}`, name: setName } } : {}),
+    ...(target.kind === 'set' ? { set: { id: `my:set-${jobId}`, name: fallbackSetName(theme) } } : {}),
     done: false,
     tickets: cost,
     createdAt: now,
@@ -307,8 +278,8 @@ export async function startJob(
     queuedAt: now,
     ...(user.admin ? { free: true } : {}),
     ...(photo ? { photo: photoPath(uid, jobId) } : {}),
-    ...(wide ? { width: wide.width } : {}),
-    candidates: items.map((item, index): CandidateDoc => ({ index, name: item.name, categoryId: item.category, description: item.description, colors: item.colors, status: 'waiting', notes: [] })),
+    planning: true,
+    candidates: slots.map((slot, index): CandidateDoc => ({ index, name: slot.name, categoryId: slot.id, description: '', colors: [], status: 'waiting', notes: [] })),
   };
   await chargeAndQueue(deps, uid, user.admin, job, cost, photo ? photoPath(uid, jobId) : null);
   return { jobId, cost };
@@ -555,6 +526,37 @@ async function groupPictures(deps: CoreDeps, uid: string, itemIds: string[]): Pr
   return pictures;
 }
 
+// 企画ができるまでの、セットの名前（企画の AI が名前を返さなかったときと同じ形）
+const fallbackSetName = (theme: string) => `${theme.replace(/[\\/]/g, '').trim().slice(0, 16).trim()}のセット`;
+
+/**
+ * 企画（文章の AI）を作る: チケットを引いたあと、runJob が、絵の前に呼ぶ。作れなかったら、投げる（runJob が、全部を払い戻す）。
+ * 返り値の items に無いカテゴリは、作れなかった品目（セットで、AI が返さなかったもの）。
+ */
+async function makePlan(deps: CoreDeps, uid: string, job: JobDoc, doll: ManifestDoll, photo: Buffer | null, text: TextAi): Promise<{ items: PlannedItem[]; setName: string | null; width: JobDoc['width'] | null }> {
+  const wanted = job.candidates.map((c) => c.categoryId);
+  const background = wanted.includes(BACKGROUND_CATEGORY);
+  const target: Target = background ? { kind: 'background' } : job.set ? { kind: 'set', categoryIds: wanted } : { kind: 'category', categoryId: wanted[0] };
+  const theme = job.theme;
+  // テーマの細かさに合わせた幅（写真に似せる顔・背景には、足さない）
+  const wide = photo || background ? null : await planWidth(deps, text, uid, doll, theme, target, wanted);
+  const extra = wide?.extra.length ? { extra: wide.extra } : {};
+  const style = findStyle(job.styleId);
+  if (target.kind === 'background') {
+    // そのドールの、いまある自分の背景と、同じ名前にしない（読めなくても、作れる）
+    const existing = (await deps.store.listItems(uid).catch(() => [])).filter((i) => isBackground(i) && i.dollId === doll.id).map((i) => i.item.name);
+    const planned = await planBackgrounds(text, { theme, count: 1, existing });
+    return { items: planned.map((p) => ({ category: BACKGROUND_CATEGORY, name: p.name, description: p.description, colors: [] })), setName: null, width: null };
+  }
+  if (target.kind === 'set') {
+    const planned = await planSet(text, doll, { theme, categories: wanted, style: style.prompt, ...extra });
+    return { items: planned.items, setName: planned.name, width: wide?.width ?? null };
+  }
+  // 写真だけ（テーマを書いていない）なら、写真の顔に似せる
+  const items = await planItems(text, doll, { theme: photo && theme === PHOTO_THEME ? 'a face that looks like the person in the photo' : theme, count: 1, categories: wanted, style: style.prompt, ...(photo ? { photo } : {}), ...extra });
+  return { items, setName: null, width: wide?.width ?? null };
+}
+
 // できた絵を、自分の服として保存する（髪の前後の分け方・くつの中の肌・サムネイルは、PC のスタジオと同じ処理）
 async function saveItem(
   deps: CoreDeps,
@@ -711,13 +713,14 @@ async function adoptLegacy(deps: CoreDeps, uid: string, jobId: string): Promise<
 }
 
 /**
- * 生成を進める: 順番待ちの品目を 1 点ずつ作り、できたら、その場で自分の服として保存する。時間がかかる（1 点で 30 秒〜1 分）。
+ * 生成を進める: 企画がまだなら、まず企画を作る（作れなかったら、全部を払い戻す）。順番待ちの品目を 1 点ずつ作り、できたら、その場で自分の服として保存する。時間がかかる（1 点で 30 秒〜1 分）。
  * 同時に 2 回呼ばれても、絵は 1 回しか作らない。途中で止まった仕事は、呼び直すと続きから進む。
  * 返り値: 'done' = 終わった、'busy' = ほかの呼び出しが進めている、'more' = 持ち時間切れで、残りがある
  */
 export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promise<'done' | 'busy' | 'more'> {
-  const first = await deps.store.getJob(uid, jobId);
-  if (!first) throw new CloudError('refused', 'この仕事は見つかりません');
+  const found = await deps.store.getJob(uid, jobId);
+  if (!found) throw new CloudError('refused', 'この仕事は見つかりません');
+  let first: JobDoc = found; // 企画を作ったら、作ったあとの仕事に入れ替える
   const runner = deps.newId(); // この呼び出しの印
   const started = Date.now();
   const budget = deps.runBudgetMs ?? 480_000;
@@ -867,6 +870,70 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
         await deps.store.spendImage(`${day}:${uid}`, perUser);
         await deps.store.spendImage(day, deps.limits.perDay);
       };
+      // 企画がまだなら、ここで作る（チケットは、もう引いてある）。受け持ちの印（runner）を持っている間に作るので、二重には作らない
+      if (first.planning) first = (await deps.store.getJob(uid, jobId)) ?? first;
+      if (first.planning) {
+        const holding: CandidateDoc = current;
+        let plan: Awaited<ReturnType<typeof makePlan>> = { items: [], setName: null, width: null };
+        let why = '';
+        try {
+          if (!doll) throw new CloudError('refused', 'このドールは、いまは使えません');
+          if (!text) throw new CloudError('unknown', 'サーバーの準備ができていません');
+          plan = await makePlan(deps, uid, first, doll, photo, tally.meter(deps.ai, kindOf(first), 'plan').text!);
+        } catch (error) {
+          why = (error as Error).message;
+        }
+        // 企画を書く。企画の無い品目（企画を作れなかった・セットで返ってこなかった）は、できなかった扱い（あとで払い戻す）
+        const out: { ok: boolean; next: CandidateDoc | null } = { ok: false, next: null };
+        const written = await deps.store.updateJob(uid, jobId, (job) => {
+          out.ok = false;
+          out.next = null;
+          if (!job.planning) {
+            // 取り引きのやり直し（確定の返事が届かなかった）: 前の回で、もう書いてある
+            if (job.runner === runner || (job.done && job.runner === undefined)) {
+              out.ok = true;
+              const working = job.runner === runner ? job.candidates.find((c) => c.status === 'working') : undefined;
+              out.next = working ? { ...working } : null;
+            }
+            return null;
+          }
+          // 追い越されていたら、何も書かない
+          if (!mine(job, holding.index)) return null;
+          const used = new Set<PlannedItem>();
+          job.candidates = job.candidates.map((c) => {
+            if (c.status !== 'waiting' && c.status !== 'working') return { ...c };
+            const item = plan.items.find((i) => i.category === c.categoryId && !used.has(i));
+            if (item) {
+              used.add(item);
+              return { ...c, name: item.name, description: item.description, colors: item.colors };
+            }
+            job.tickets = Math.max(0, job.tickets - 1);
+            return { ...c, status: 'failed' as const, notes: [`作れませんでした（${why ? `企画を作れませんでした: ${why}` : '企画を作れませんでした'}）。チケットは戻しました`], refunded: false };
+          });
+          if (job.set && plan.setName) job.set = { ...job.set, name: plan.setName };
+          if (plan.width) job.width = plan.width;
+          delete job.planning;
+          out.ok = true;
+          const working = job.candidates.find((c) => c.status === 'working');
+          // 受け持っていた品目が、できなかった扱いになったら、次の 1 点を受け持つ
+          out.next = working ? { ...working } : pick(job);
+          if (!out.next) {
+            job.done = true;
+            delete job.runner;
+          }
+          job.heartbeat = deps.now();
+          return job;
+        });
+        if (out.ok) {
+          first = written;
+          current = out.next;
+          // できなかった分は、チケットを戻す（failed と書いたあと）
+          await settleRefunds(deps, uid, jobId);
+        } else {
+          result = 'busy';
+          current = null;
+        }
+      }
       while (current) {
         const c: CandidateDoc = current;
         let change: Partial<CandidateDoc>;

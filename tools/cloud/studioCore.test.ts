@@ -141,9 +141,61 @@ describe('生成を始める', () => {
     const job = (await store.getJob('u1', jobId))!;
     expect(job).toMatchObject({ dollId, done: false, tickets: 1 });
     expect(job.candidates).toHaveLength(1);
-    expect(job.candidates[0]).toMatchObject({ index: 0, categoryId: 'トップス', name: 'うみのトップス', status: 'waiting' });
+    // 企画は、まだ（名前は、カテゴリの名前）
+    expect(job.planning).toBe(true);
+    expect(job.candidates[0]).toMatchObject({ index: 0, categoryId: 'トップス', name: 'トップス', description: '', status: 'waiting' });
     expect(imageCalls).toBe(0); // 始めるだけでは、絵は作らない
+    expect(textCalls).toBe(0); // 企画（文章の AI）も、呼ばない（待たせない）
   });
+  it('企画は、チケットを引いたあと、絵の前に作る（名前・説明が入り、企画まちの印が消える）', async () => {
+    await userWith('u1', 2);
+    const { jobId } = await startJob(deps, 'u1', oneTop());
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    const job = (await store.getJob('u1', jobId))!;
+    expect(job.planning).toBeUndefined();
+    expect(job.done).toBe(true);
+    expect(job.candidates[0]).toMatchObject({ name: 'うみのトップス', description: 'A red トップス.', colors: ['#c81e28'], status: 'kept' });
+    expect((await listItems(deps, 'u1'))[0].item.name).toBe('うみのトップス');
+    expect((await signIn(deps, 'u1')).tickets).toBe(1);
+  }, 60_000);
+  it('企画を作れなかったら、絵は作らず、全部を払い戻して終わる', async () => {
+    await userWith('u1', 3);
+    deps.ai = { image: fakeImage, text: { json: async () => Promise.reject(new AiError('Gemini API のエラー（500）: boom')) } };
+    const { jobId } = await startJob(deps, 'u1', { dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'set', categoryIds: ['トップス', 'アクセサリー'] } });
+    expect((await signIn(deps, 'u1')).tickets).toBe(1);
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    const job = (await store.getJob('u1', jobId))!;
+    expect(job).toMatchObject({ done: true, tickets: 0 });
+    expect(job.planning).toBeUndefined();
+    expect(job.candidates.map((c) => [c.status, c.refunded])).toEqual([['failed', true], ['failed', true]]);
+    expect(job.candidates[0].notes[0]).toMatch(/企画を作れませんでした.*チケットは戻しました/);
+    expect(imageCalls).toBe(0);
+    expect((await signIn(deps, 'u1')).tickets).toBe(3);
+    // もう一度呼んでも、二重には戻さない
+    await runJob(deps, 'u1', jobId);
+    expect((await signIn(deps, 'u1')).tickets).toBe(3);
+  });
+  it('同時に 2 回進めても、企画は 1 回しか作らない', async () => {
+    await userWith('u1', 1);
+    const plans: string[] = [];
+    deps.ai = { image: fakeImage, text: { json: async (input) => (/Number of items to plan/.test(input.prompt) && plans.push(input.prompt), fakeText.json(input)) } };
+    const { jobId } = await startJob(deps, 'u1', oneTop());
+    const results = await Promise.all([runJob(deps, 'u1', jobId), runJob(deps, 'u1', jobId)]);
+    expect(results.sort()).toEqual(['busy', 'done']);
+    expect(plans).toHaveLength(1);
+    expect(await listItems(deps, 'u1')).toHaveLength(1);
+  }, 60_000);
+  it('企画まちの印の無い仕事（前の版が作った、企画ずみの仕事）は、企画を作り直さない', async () => {
+    await userWith('u1', 1);
+    const { jobId } = await startJob(deps, 'u1', oneTop());
+    await store.updateJob('u1', jobId, (job) => {
+      delete job.planning;
+      job.candidates[0] = { ...job.candidates[0], name: 'まえのふく', description: 'An old plan.' };
+      return job;
+    });
+    await runJob(deps, 'u1', jobId);
+    expect((await store.getJob('u1', jobId))!.candidates[0]).toMatchObject({ name: 'まえのふく', status: 'kept' });
+  }, 60_000);
   it('チケットが足りないときは断り、何も引かない・作らない', async () => {
     await userWith('u1', 0);
     expect(code(await startJob(deps, 'u1', oneTop()).catch((e) => e))).toBe('no-tickets');
@@ -156,15 +208,23 @@ describe('生成を始める', () => {
     expect(textCalls).toBe(before);
     expect((await signIn(deps, 'u1')).tickets).toBe(2);
   });
-  it('セット: 企画に入った点数だけ引く（企画が落としたカテゴリの分は引かない）', async () => {
+  it('セット: 頼んだ点数を引く。企画が落としたカテゴリの分は、企画のあとで払い戻す', async () => {
     await userWith('u1', 5);
     const { jobId, cost } = await startJob(deps, 'u1', { dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'set', categoryIds: ['トップス', 'ボトムス', 'アクセサリー'] } });
-    expect(cost).toBe(2); // 偽の企画は、ボトムスを返さない
+    expect(cost).toBe(3);
+    expect((await signIn(deps, 'u1')).tickets).toBe(2);
+    const before = (await store.getJob('u1', jobId))!;
+    expect(before.set).toEqual({ id: `my:set-${jobId}`, name: 'うみのセット' }); // 企画ができるまでは、テーマから
+    expect(before.candidates.map((c) => [c.categoryId, c.name])).toEqual([['トップス', 'トップス'], ['ボトムス', 'ボトムス'], ['アクセサリー', 'アクセサリー']]);
+    await runJob(deps, 'u1', jobId);
     const job = (await store.getJob('u1', jobId))!;
-    expect(job.set).toEqual({ id: `my:set-${jobId}`, name: 'うみのセット' });
-    expect(job.candidates.map((c) => c.categoryId)).toEqual(['トップス', 'アクセサリー']);
+    // 偽の企画は、ボトムスを返さない
+    expect(job.candidates.map((c) => [c.categoryId, c.status])).toEqual([['トップス', 'kept'], ['ボトムス', 'failed'], ['アクセサリー', 'kept']]);
+    expect(job.candidates[1]).toMatchObject({ refunded: true });
+    expect(job).toMatchObject({ done: true, tickets: 2 });
     expect((await signIn(deps, 'u1')).tickets).toBe(3);
-  });
+    expect((await listItems(deps, 'u1')).every((i) => i.set?.name === 'うみのセット')).toBe(true);
+  }, 60_000);
   it('入力の確かめ: テーマ（1〜60 文字）、ドール、カテゴリ、セットの数（2〜6）', async () => {
     await userWith('u1', 9);
     const start = (change: object) => startJob(deps, 'u1', { ...oneTop(), ...change } as never).catch((e) => code(e));
@@ -1062,7 +1122,7 @@ describe('顔写真から顔を作る', () => {
   it('写真を小さな PNG にして預かり、企画と絵を作る AI に渡す。テーマは無くてもよい。終わったら写真を消す', async () => {
     await userWith('u1', 1);
     const { jobId } = await startJob(deps, 'u1', face(await photoJpeg()));
-    expect(planImages).toEqual([1]);
+    expect(planImages).toEqual([]); // 企画は、まだ
     const job = (await store.getJob('u1', jobId))!;
     expect(job.theme).toBe('写真の顔');
     expect(job.photo).toBe(`users/u1/jobs/${jobId}/photo.png`);
@@ -1072,6 +1132,7 @@ describe('顔写真から顔を作る', () => {
     expect(Math.max(meta.width!, meta.height!)).toBe(768);
 
     await runJob(deps, 'u1', jobId);
+    expect(planImages).toEqual([1]);
     expect(genImages[0]).toBe(2);
     expect(genPrompts[0]).toMatch(/resemble the person in the photo/);
     expect((await store.getJob('u1', jobId))!.done).toBe(true);
@@ -1080,9 +1141,9 @@ describe('顔写真から顔を作る', () => {
   it('写真が無ければ、顔はいつもどおり（ドールの頭だけを渡す）', async () => {
     await userWith('u1', 1);
     const { jobId } = await startJob(deps, 'u1', face(null, 'にっこり'));
-    expect(planImages).toEqual([0]);
     expect((await store.getJob('u1', jobId))!.photo).toBeUndefined();
     await runJob(deps, 'u1', jobId);
+    expect(planImages).toEqual([0]);
     expect(genImages[0]).toBe(1);
   });
   it('写真は顔のカテゴリ 1 点のときだけ。画像でない・大きすぎるものは断る。断ったときは、チケットを引かない', async () => {
@@ -1688,13 +1749,26 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
   // 測る AI の返事: 軸ごとの true（書かなければ false）と topics。'shape' = 形のこわれた返事、'throw' = 失敗、'hang' = 返ってこない
   let measured: Record<string, unknown> | 'shape' | 'throw' | 'hang';
   let planPrompts: string[]; // 企画（品目を考える）の頼みの文
+  let measures: number; // 測る AI を呼んだ回数
   const set3 = () => ({ dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'set' as const, categoryIds: ['トップス', 'アクセサリー'] } });
   const candidate = (over: Partial<CandidateDoc>): CandidateDoc => ({ index: 0, name: 'ふく', categoryId: 'トップス', description: 'A top.', colors: [], status: 'kept', notes: [], ...over });
   const jobOf = (id: string, over: Partial<JobDoc>, candidates: CandidateDoc[]): JobDoc => ({ id, dollId: 'd1', theme: 'うみ', styleId: 'anime', done: true, tickets: 1, createdAt: 0, heartbeat: 0, v: 2, candidates, ...over });
 
+  // 頼んで、企画まで進める（企画は、チケットを引いたあと、runJob が作る）。絵は、すぐ失敗させる（速くするため）。
+  // そのままだと「できなかった服」になり、最近の服に数えられないので、作っている途中（順番待ち）の形にもどす
+  async function planOnly(uid: string, input: Parameters<typeof startJob>[2]) {
+    const started = await startJob(deps, uid, input);
+    failImages = true;
+    await runJob(deps, uid, started.jobId);
+    failImages = false;
+    await store.updateJob(uid, started.jobId, (job) => ({ ...job, done: false, candidates: job.candidates.map((c) => ({ ...c, status: 'waiting' as const })) }));
+    return started;
+  }
+
   beforeEach(() => {
     measured = { topics: [] };
     planPrompts = [];
+    measures = 0;
     deps.random = () => 0;
     deps.ai = {
       image: fakeImage,
@@ -1703,6 +1777,7 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
           const props = (input.schema.properties ?? {}) as Record<string, unknown>;
           if ('topics' in props) {
             textCalls++;
+            measures++;
             if (measured === 'throw') throw new Error('boom');
             if (measured === 'hang') return new Promise<T>(() => {});
             if (measured === 'shape') return { items: [] } as T;
@@ -1724,7 +1799,7 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
   it('ひろいテーマ: くじのヒントを足して企画し、仕事に width を残す', async () => {
     await userWith('u1', 2);
     measured = { topics: ['spring'] };
-    const { jobId } = await startJob(deps, 'u1', oneTop());
+    const { jobId } = await planOnly('u1', oneTop());
     expect(planPrompts.at(-1)).toMatch(/Design hints/);
     const job = (await store.getJob('u1', jobId))!;
     expect(job.width!.level).toBe('wide');
@@ -1735,9 +1810,9 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
   });
   it('細かいテーマ: くじなし。「そのとおりに」を足す。最近の服は添えない', async () => {
     await userWith('u1', 3);
-    await startJob(deps, 'u1', oneTop()); // 1 着め（ひろい）
+    await planOnly('u1', oneTop()); // 1 着め（ひろい）
     measured = { colour: true, decoration: true };
-    const { jobId } = await startJob(deps, 'u1', oneTop());
+    const { jobId } = await planOnly('u1', oneTop());
     expect(planPrompts.at(-1)).toMatch(/Follow it exactly/);
     expect(planPrompts.at(-1)).not.toMatch(/Design hints|clearly different/);
     expect((await store.getJob('u1', jobId))!.width).toEqual({ level: 'tight', hints: [] });
@@ -1745,33 +1820,33 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
   it('ふつうのテーマ（1 つだけ決まっている）: ヒントは 1〜2 個。決まっている軸からは引かない', async () => {
     await userWith('u1', 2);
     measured = { colour: true };
-    const { jobId } = await startJob(deps, 'u1', oneTop());
+    const { jobId } = await planOnly('u1', oneTop());
     const job = (await store.getJob('u1', jobId))!;
     expect(job.width!.level).toBe('normal');
     expect(job.width!.hints.length).toBeGreaterThanOrEqual(1);
     expect(job.width!.hints.length).toBeLessThanOrEqual(2);
     expect(planPrompts.at(-1)).not.toMatch(/^- colour:/m);
   });
-  it('2 着め: 同じドール・同じカテゴリの、前の服（順番待ちでも）の説明を添えて「違うものに」', async () => {
+  it('2 着め: 同じドール・同じカテゴリの、前の服（企画ができていれば）の説明を添えて「違うものに」', async () => {
     await userWith('u1', 3);
-    await startJob(deps, 'u1', oneTop());
+    await planOnly('u1', oneTop());
     expect(planPrompts.at(-1)).not.toMatch(/clearly different/i);
-    await startJob(deps, 'u1', oneTop());
+    await planOnly('u1', oneTop());
     expect(planPrompts.at(-1)).toContain('- A red トップス.');
     expect(planPrompts.at(-1)).toMatch(/clearly different/i);
   });
   it('ほかの人の服・ほかのカテゴリの服は、添えない', async () => {
     await userWith('u1', 3);
     await userWith('u2', 3);
-    await startJob(deps, 'u2', oneTop());
-    await startJob(deps, 'u1', { ...oneTop(), target: { kind: 'category', categoryId: 'くつ' } });
-    await startJob(deps, 'u1', oneTop());
+    await planOnly('u2', oneTop());
+    await planOnly('u1', { ...oneTop(), target: { kind: 'category', categoryId: 'くつ' } });
+    await planOnly('u1', oneTop());
     expect(planPrompts.at(-1)).not.toMatch(/- A red|clearly different/);
   });
   it('セット: セット用の軸で測り、前のセットの「名前: 1 点めの説明」を添える', async () => {
     await userWith('u1', 6);
-    await startJob(deps, 'u1', set3());
-    const { jobId } = await startJob(deps, 'u1', set3());
+    await planOnly('u1', set3());
+    const { jobId } = await planOnly('u1', set3());
     expect(planPrompts.at(-1)).toContain('- うみのセット: A red トップス.');
     expect((await store.getJob('u1', jobId))!.width!.level).toBe('wide');
   });
@@ -1804,28 +1879,28 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
     const seen: string[] = [];
     for (const broken of ['shape', 'throw', 'hang'] as const) {
       measured = broken;
-      const { jobId } = await startJob(deps, 'u1', oneTop());
+      const { jobId } = await planOnly('u1', oneTop());
       seen.push(planPrompts.at(-1)!);
       expect((await store.getJob('u1', jobId))!.width).toEqual({ level: 'none', hints: [] });
     }
     expect(seen[1]).toBe(seen[0]);
     expect(seen[2]).toBe(seen[0]);
     expect(seen[0]).not.toMatch(/Design hints|Follow it exactly|clearly different/);
-    expect((await signIn(deps, 'u1')).tickets).toBe(2);
+    expect(store.ledger.filter((l) => l.reason.startsWith('job:')).map((l) => l.count)).toEqual([-1, -1, -1]);
   });
   it('最近の服を読めなくても、作れる（ヒントだけで企画する）', async () => {
     await userWith('u1', 2);
     vi.spyOn(store, 'listJobs').mockRejectedValueOnce(new Error('store down'));
-    const { jobId } = await startJob(deps, 'u1', oneTop());
+    const { jobId } = await planOnly('u1', oneTop());
     expect(planPrompts.at(-1)).toMatch(/Design hints/);
     expect((await store.getJob('u1', jobId))!.width!.level).toBe('wide');
   });
   it('写真から顔を作るとき: 測らない（文の AI は、企画の 1 回だけ）。width は付かない', async () => {
     await userWith('u1', 2);
     const photo = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: '#d0a080' } }).jpeg().toBuffer();
-    const before = textCalls;
-    const { jobId } = await startJob(deps, 'u1', { dollId, theme: '', styleId: 'anime', target: { kind: 'category', categoryId: 'かお' }, photo });
-    expect(textCalls - before).toBe(1);
+    const { jobId } = await planOnly('u1', { dollId, theme: '', styleId: 'anime', target: { kind: 'category', categoryId: 'かお' }, photo });
+    expect(measures).toBe(0);
+    expect(planPrompts).toHaveLength(1);
     expect((await store.getJob('u1', jobId))!.width).toBeUndefined();
   });
   it('チケットが足りないときは、測る AI も呼ばない', async () => {
@@ -1841,26 +1916,26 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
     for (let i = 0; i < 30; i++) {
       let seed = i * 7919 + 1;
       deps.random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-      const { jobId } = await startJob(deps, 'u1', { dollId: boy, theme: 'はる', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' } });
+      const { jobId } = await planOnly('u1', { dollId: boy, theme: 'はる', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' } });
       all.push(...(await store.getJob('u1', jobId))!.width!.hints);
     }
     expect(all.length).toBeGreaterThanOrEqual(60);
     expect(all.join(' ')).not.toMatch(/リボン|フリル|レース|パール|ピンク|チュール/);
     // 品目を考える AI にも、男の子のドールだと伝える（伝えないと、スカートやツインテールを考える）
     expect(planPrompts.at(-1)).toMatch(/boy doll/i);
-  });
+  }, 60_000);
   it('おとこのこ のドール: 測れなかったときも、男の子のドールだとは伝える（くじ・最近の服は添えない）', async () => {
     const boy = (await new ContentStore(dir).addDoll({ name: 'おとこのこ', data: await dollPng() })).id;
     await userWith('u1', 2);
     measured = 'throw';
-    const { jobId } = await startJob(deps, 'u1', { dollId: boy, theme: 'はる', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' } });
+    const { jobId } = await planOnly('u1', { dollId: boy, theme: 'はる', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' } });
     expect(planPrompts.at(-1)).toMatch(/boy doll/i);
     expect(planPrompts.at(-1)).not.toMatch(/Design hints|clearly different/);
     expect((await store.getJob('u1', jobId))!.width).toEqual({ level: 'none', hints: [] });
   });
   it('おとこのこ でないドールには、ドールの行を添えない', async () => {
     await userWith('u1', 1);
-    await startJob(deps, 'u1', oneTop());
+    await planOnly('u1', oneTop());
     expect(planPrompts.at(-1)).not.toMatch(/boy doll/i);
   });
 });

@@ -147,9 +147,21 @@ describe('背景を始める（startJob）', () => {
     expect(job).toMatchObject({ dollId, done: false, tickets: 1, styleId: 'anime' });
     expect(job.set).toBeUndefined();
     expect(job.width).toBeUndefined();
-    expect(job.candidates).toEqual([expect.objectContaining({ index: 0, categoryId: BACKGROUND_CATEGORY, name: 'はいけい1', description: 'A calm beach at noon.', status: 'waiting' })]);
+    // 企画は、まだ（チケットを引いたあと、runJob が作る。v0.65.0）
+    expect(job.planning).toBe(true);
+    expect(job.candidates).toEqual([expect.objectContaining({ index: 0, categoryId: BACKGROUND_CATEGORY, name: 'はいけい', description: '', status: 'waiting' })]);
     expect(imageCalls).toBe(0);
-    expect(textCalls).toBe(1); // 企画の 1 回だけ（幅を測る呼び出しは、しない）
+    expect(textCalls).toBe(0);
+  });
+  it('企画は、絵の前に 1 回だけ作る（幅を測る呼び出しは、しない）', async () => {
+    await userWith('u1', 2);
+    const { jobId } = await startJob(deps, 'u1', bg());
+    await runJob(deps, 'u1', jobId);
+    const job = (await store.getJob('u1', jobId))!;
+    expect(job.planning).toBeUndefined();
+    expect(job.width).toBeUndefined();
+    expect(job.candidates).toEqual([expect.objectContaining({ index: 0, categoryId: BACKGROUND_CATEGORY, name: 'はいけい1', description: 'A calm beach at noon.', status: 'kept' })]);
+    expect(textCalls).toBe(1);
     expect(prompts[0]).toContain('Theme: うみ');
   });
   it('チケットが足りないときは、AI を呼ばない（企画も絵も）。何も引かない・作らない', async () => {
@@ -194,8 +206,9 @@ describe('背景を始める（startJob）', () => {
     const first = await made('u1');
     await made('u1', otherDollId);
     await cloth('u1', 'my:x-0-1');
-    await startJob(deps, 'u1', bg());
-    const line = prompts.at(-1)!.split('\n').find((l) => l.startsWith('Existing background names'))!;
+    const { jobId } = await startJob(deps, 'u1', bg());
+    await runJob(deps, 'u1', jobId);
+    const line = prompts.filter((l) => l.includes('Existing background names')).at(-1)!.split('\n').find((l) => l.startsWith('Existing background names'))!;
     expect(line).toContain(first.item.name);
     expect(line).not.toContain('はいけい2');
     expect(line).not.toContain('ふく');
