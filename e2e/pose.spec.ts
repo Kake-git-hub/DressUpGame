@@ -105,8 +105,8 @@ test('アルバム: 2 枚あると、ボタン・キー・マウスのスライ�
   await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
   await expect(page.getByTestId('album-prev')).toHaveCount(0);
   const first = await shownId(page);
-  // 縦のスクロールは、ブラウザに任せる
-  expect(await picture.evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-y');
+  // なぞる・つまむ（ズーム。v0.69.0）は、こちらで受ける（大きい画面は、縦に動かない）
+  expect(await picture.evaluate((el) => getComputedStyle(el).touchAction)).toBe('none');
   // ボタン
   await page.getByTestId('album-next').click();
   await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
