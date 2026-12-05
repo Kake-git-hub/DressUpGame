@@ -16,7 +16,7 @@ const top = { dollId: 'doll', theme: 'うみ', styleId: 'anime', target: { kind:
 // 偽のサーバー: 呼び出しを覚え、決めた答えを返す
 // api: サーバーの版（null なら、返事に入れない = 前の版のサーバー）
 function fakeServer(api: number | null = 2) {
-  const user: StudioUser = { userCode: 'ABCD2345', tickets: 3, free: 3, lots: [], admin: false };
+  const user: StudioUser = { userCode: 'ABCD2345', tickets: 3, free: 3, lots: [], admin: false, albumMax: 20 };
   const jobs = new Map<string, WireJob>();
   const calls: Record<string, unknown>[] = [];
   const state = { fail: null as BackendError | null };
@@ -49,6 +49,13 @@ function fakeServer(api: number | null = 2) {
             user.tickets -= 1;
             jobs.set('j1', { id: 'j1', dollId: String(data.dollId), done: false, tickets: 1, createdAt: 1, candidates: [{ index: 0, name: 'うみのふく', categoryId: 'トップス', status: 'waiting', notes: [] }] });
             return { jobId: 'j1', cost: 1, user: { ...user } };
+          case 'albumMore':
+            // 本物と同じ決まり: have が合うときだけ、1 枚引いて 5 枚ふやす
+            if (data.have === (user.albumMax - 20) / 5) {
+              user.tickets -= 1;
+              user.albumMax += 5;
+            }
+            return { user: { ...user } };
           case 'job':
             if (!job) throw new BackendError('refused', 'この仕事は見つかりません');
             return { job: structuredClone(job), user: { ...user } };
@@ -130,9 +137,29 @@ describe('本物の裏側', () => {
     const backend = createRemoteBackend(server.transport);
     const seen: number[] = [];
     backend.onUser((u) => seen.push(u.tickets));
-    expect(await backend.signIn()).toEqual({ userCode: 'ABCD2345', tickets: 3, free: 3, lots: [], admin: false });
+    expect(await backend.signIn()).toEqual({ userCode: 'ABCD2345', tickets: 3, free: 3, lots: [], admin: false, albumMax: 20 });
     await backend.startJob(top);
     expect(seen).toEqual([3, 2]);
+  });
+
+  it('アルバムの枚数をふやす（v0.69.0）: 版 19 から。いまの回数（have）を付けて呼び、上限が変わったら知らせる。古いサーバーは old-server（呼ばない）。albumMax の無い返事は 20 と読む', async () => {
+    const server = fakeServer(19);
+    const backend = createRemoteBackend(server.transport);
+    const seen: number[] = [];
+    backend.onUser((u) => seen.push(u.albumMax));
+    expect(await backend.canAlbumMore()).toBe(true);
+    expect(await backend.addAlbumRoom()).toMatchObject({ tickets: 2, albumMax: 25 });
+    expect(await backend.addAlbumRoom()).toMatchObject({ tickets: 1, albumMax: 30 });
+    expect([seen, server.calls.filter((c) => c.op === 'albumMore')]).toEqual([[20, 25, 30], [{ op: 'albumMore', have: 0 }, { op: 'albumMore', have: 1 }]]);
+
+    const old = fakeServer(18);
+    const before = createRemoteBackend(old.transport);
+    expect(await before.canAlbumMore()).toBe(false);
+    expect(((await before.addAlbumRoom().catch((e: unknown) => e)) as BackendError).code).toBe('old-server');
+    expect(old.calls.some((c) => c.op === 'albumMore')).toBe(false);
+
+    const bare: StudioTransport = { auth: old.transport.auth, call: async <T,>() => ({ user: { userCode: 'A', tickets: 1, admin: false }, api: 18 }) as T };
+    expect((await createRemoteBackend(bare).signIn()).albumMax).toBe(20);
   });
 
   it('古いサーバー（api が 2 より小さい・無い）では、old-server で断る', async () => {

@@ -10,7 +10,7 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { ADOPT_API, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
 import type { PayRefusal, TradeRefusal, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
@@ -58,9 +58,9 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
   const took = <T extends { user?: WireUser }>(answer: T): T => {
     const wire = answer.user;
     // 古いサーバーの返事には、free・lots が無い（全部、配った分として扱う）
-    const next = wire && { ...wire, free: wire.free ?? wire.tickets, lots: wire.lots ?? [] };
-    if (next && (!user || user.userCode !== next.userCode || user.tickets !== next.tickets || user.free !== next.free || JSON.stringify(user.lots) !== JSON.stringify(next.lots) || user.admin !== next.admin)) {
-      user = { userCode: next.userCode, tickets: next.tickets, free: next.free, lots: next.lots, admin: next.admin };
+    const next = wire && { ...wire, free: wire.free ?? wire.tickets, lots: wire.lots ?? [], albumMax: wire.albumMax ?? ALBUM_MAX };
+    if (next && (!user || user.userCode !== next.userCode || user.tickets !== next.tickets || user.free !== next.free || JSON.stringify(user.lots) !== JSON.stringify(next.lots) || user.admin !== next.admin || user.albumMax !== next.albumMax)) {
+      user = { userCode: next.userCode, tickets: next.tickets, free: next.free, lots: next.lots, admin: next.admin, albumMax: next.albumMax };
       const snapshot = user;
       userListeners.forEach((listener) => listener({ ...snapshot }));
     }
@@ -243,6 +243,14 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     canGroupStyle: () => atLeast(GROUP_STYLE_API),
     canPhotoLook: () => atLeast(PHOTO_LOOK_API),
     canMainColor: () => atLeast(MAIN_COLOR_API),
+    canAlbumMore: () => atLeast(ALBUM_MORE_API),
+    async addAlbumRoom() {
+      if (!(await backend.canAlbumMore())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      // have = いま見ている、ふやした回数（返事が届かず、もう一度押されても、サーバーは 2 枚めを引かない）
+      const have = Math.round(((await me()).albumMax - ALBUM_MAX) / ALBUM_STEP);
+      took(await transport.call<{ user: WireUser }>({ op: 'albumMore', have }));
+      return me();
+    },
     canSavePhoto: () => atLeast(ASIS_API),
     async savePhoto(input) {
       if (!(await backend.canSavePhoto())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);

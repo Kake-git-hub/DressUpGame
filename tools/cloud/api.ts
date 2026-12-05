@@ -11,7 +11,7 @@ import { SERVER_API } from '../../src/cloud/wire.ts';
 import { normalizeFit } from '../../src/engine/fit.ts';
 import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
-import { isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets } from './studioCore.ts';
+import { albumMore, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 
 
@@ -183,6 +183,11 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       const picture = Buffer.from(str(d.picture, Math.ceil((PHOTO_MAX_BYTES * 4) / 3) + 4), 'base64');
       const item = await savePhoto(deps, uid, { dollId: str(d.dollId), picture });
       return { item: itemView(item) };
+    }
+    case 'albumMore': {
+      // アルバムの枚数をふやす（チケット 1 枚で 5 枚）。have = アプリが見ている、ふやした回数
+      if (typeof d.have !== 'number' || !Number.isInteger(d.have) || d.have < 0 || d.have > 1_000_000) throw refused();
+      return { user: await albumMore(deps, uid, d.have) };
     }
     case 'job': {
       const job = await deps.store.getJob(uid, str(d.jobId, 100));

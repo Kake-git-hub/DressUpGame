@@ -42,7 +42,7 @@ interface Setup {
 }
 
 function setup(options: Setup = {}) {
-  let user: StudioUser = { userCode: 'AAAA', tickets: options.tickets ?? 0, free: options.tickets ?? 0, lots: [], admin: options.admin ?? false };
+  let user: StudioUser = { userCode: 'AAAA', tickets: options.tickets ?? 0, free: options.tickets ?? 0, lots: [], admin: options.admin ?? false, albumMax: 20 };
   let state = { user: (options.noUser ? undefined : user) as StudioUser | undefined, jobs: [] as unknown[] };
   const listeners = new Set<() => void>();
   let info = options.info ?? GUEST;

@@ -2,6 +2,9 @@
  * アルバム: ポーズで作った絵の一覧と、大きく見る画面（左右にスライドで次々に見る・ダウンロード・きょうゆう・けす）。子どもも使う画面なので、文は出さない。
  * 「とうこう」（v0.55.0）: 大きい画面から、見ている写真を、このアプリの URL と一緒に X・Instagram へ（services/postPicture）。
  * 「しゅうごうしゃしん」（v0.54.0）: 一覧で写真を 2〜4 枚選んで（1 枚 = 1 人）、みんなが写った 1 枚を頼む（下の帯 = GroupOrder）。集合写真は、選べない。
+ * 「＋5」（v0.69.0）: 枚数の横。チケット 1 枚で、上限が 5 枚ふえる（ずっと残る）。確かめの札（と、askAdult なら保護者の確認）を通す。
+ * 「えらんで けす」（v0.69.0）: 一覧で写真をいくつも選んで、まとめて消す（集合写真も選べる）。
+ * ズーム（v0.69.0）: 大きい画面で、2 本指でつまむ・ダブルタップ・ホイール。拡大中は、なぞると絵の中を動く（次の絵へは、等倍にもどしてから）。
  * 見るだけなら、つながっていなくてもよい（端末の控えから出す）。けすのは、サーバーが先。
  * スライドは pointer events（指もマウスも同じ）。縦のスクロールは、touch-action: pan-y でブラウザに任せる。
  */
@@ -16,7 +19,10 @@ import { shareUrl } from '../home/share';
 import { postToInstagram, postToX, stampPicture } from '../services/postPicture';
 import type { PostResult } from '../services/postPicture';
 import { canSharePicture, downloadPicture, savePicture, toPng } from '../services/savePicture';
-import { ALBUM_MAX, GROUP_MAX, GROUP_MIN } from '../cloud/wire';
+import { ALBUM_MAX, ALBUM_STEP, GROUP_MAX, GROUP_MIN } from '../cloud/wire';
+import { AdultGate } from '../appStudio/AdultGate';
+import { clampZoom, NO_ZOOM, ZOOM_TAP, zoomAt } from './zoom';
+import type { Zoom } from './zoom';
 import { albumItems } from './albumView';
 import { makingSlots } from '../cloud/making';
 import { MakingTile } from '../components/MakingRing';
@@ -49,6 +55,9 @@ const TAP_PX = 8;
 const COMMIT_RATIO = 0.2;
 const FLICK_MS = 300;
 const FLICK_PX = 30;
+// ダブルタップの決まり: この間に、この近さで、2 回押す
+const DOUBLE_MS = 300;
+const DOUBLE_PX = 30;
 const REAL_POST = { x: postToX, instagram: postToInstagram, stamp: stampPicture };
 // 投稿のあとに出す、ひとこと（共有の窓を閉じたときは、何も出さない）
 const POST_HINT: Record<'x' | 'instagram', Record<PostResult, string>> = {
@@ -68,8 +77,28 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   // 集合写真: picking = 写真を選んでいる間。picked = 選んだ写真の ID（選んだ順）
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  // まとめて消す: selecting = 消す写真を選んでいる間。marked = 選んだ写真の ID。sweeping = 確かめの札を出している
+  const [selecting, setSelecting] = useState(false);
+  const [marked, setMarked] = useState<string[]>([]);
+  const [sweeping, setSweeping] = useState(false);
+  // 枚数をふやす: canMore = ふやせるサーバーか。adding = 確かめの札。gate = 保護者の確認
+  const [canMore, setCanMore] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [gate, setGate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // ズーム: zoom = いまの絵の倍率とずれ。gesturing = つまんでいる・動かしている間（動きを付けない）
+  const [zoom, setZoomState] = useState<Zoom>(NO_ZOOM);
+  const [gesturing, setGesturing] = useState(false);
+  const zoomRef = useRef<Zoom>(NO_ZOOM);
+  const setZoom = (next: Zoom) => {
+    zoomRef.current = next;
+    setZoomState(next);
+  };
+  const fingers = useRef(new Map<number, { x: number; y: number }>()); // 絵の上にある指（つまむのに使う）
+  const pinch = useRef<{ dist: number; mx: number; my: number; from: Zoom } | null>(null);
+  const pan = useRef<{ x: number; y: number; id: number; from: Zoom; moved: boolean } | null>(null);
+  const lastTap = useRef<{ x: number; y: number; at: number } | null>(null);
   // スライド: dx = 絵の列の横の動き（px）。dragging = 指・マウスで動かしている間。settling = となりの絵がすべって入っている間
   const [dx, setDx] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -123,6 +152,78 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     setPicked([]);
   };
 
+  // まとめて消す: 消えた写真は、選んだ中からも外す
+  const shownIds = useMemo(() => new Set(pictures.map((item) => item.id)), [pictures]);
+  const doomed = useMemo(() => marked.filter((id) => shownIds.has(id)), [marked, shownIds]);
+  const toggleMark = (id: string) => setMarked(doomed.includes(id) ? doomed.filter((x) => x !== id) : [...doomed, id]);
+  const stopSelecting = () => {
+    setSelecting(false);
+    setMarked([]);
+    setSweeping(false);
+    setError(null);
+  };
+  // 1 枚ずつ、サーバー → 端末の控え の順に消す。途中で失敗したら、そこで止める（消せた分は消えたまま、残りは選んだまま）
+  const sweep = async () => {
+    if (busy || doomed.length === 0) return;
+    setBusy(true);
+    setError(null);
+    let failed: unknown = null;
+    try {
+      for (const id of doomed) {
+        await session.backend.deleteMyItem(id);
+        await library.remove(id);
+      }
+    } catch (e) {
+      failed = e;
+    }
+    try {
+      setItems(await library.all());
+      await onLibraryChanged();
+    } catch (e) {
+      failed = failed ?? e;
+    }
+    setBusy(false);
+    setSweeping(false);
+    if (failed) setError(messageOf(failed));
+    else stopSelecting();
+  };
+
+  // 枚数をふやす（チケット 1 枚で ALBUM_STEP 枚）
+  const ready = state.status === 'ready';
+  const user = state.user;
+  const albumMax = user?.albumMax ?? ALBUM_MAX;
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    session.backend.canAlbumMore().then(
+      (ok) => alive && setCanMore(ok),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [session, ready]);
+  const canPay = Boolean(user && (user.admin || user.tickets >= 1));
+  const addRoom = async () => {
+    if (busy || !canPay) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await session.backend.addAlbumRoom();
+      setAdding(false);
+    } catch (e) {
+      // 返事が届かなかったときは、ふえたかどうかを、聞き直す
+      if (!(e instanceof BackendError) || e.uncertain) void session.refresh();
+      setError(messageOf(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const stopAdding = () => {
+    setAdding(false);
+    setError(null);
+  };
+
   const index = openId ? pictures.findIndex((item) => item.id === openId) : -1;
   const open = index >= 0 ? pictures[index] : null;
   const prev = index > 0 ? pictures[index - 1] : null;
@@ -137,6 +238,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     setDragging(false);
     setInstant(false);
     setDx(0);
+    resetZoom();
     setOpenId(null);
     setAsking(false);
     setPosting(false);
@@ -145,6 +247,27 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   };
 
   const windowWidth = () => windowRef.current?.getBoundingClientRect().width || window.innerWidth;
+  // 絵の窓の大きさと、その中心（画面の上の位置）
+  const windowBox = () => {
+    const rect = windowRef.current?.getBoundingClientRect();
+    const w = rect?.width || window.innerWidth;
+    const h = rect?.height || window.innerHeight;
+    return { w, h, cx: (rect?.left ?? 0) + w / 2, cy: (rect?.top ?? 0) + h / 2 };
+  };
+  const resetZoom = useCallback(() => {
+    fingers.current.clear();
+    pinch.current = null;
+    pan.current = null;
+    lastTap.current = null;
+    setGesturing(false);
+    zoomRef.current = NO_ZOOM;
+    setZoomState(NO_ZOOM);
+  }, []);
+  // (x, y)（画面の上の位置）を中心に、倍率を scale にする
+  const zoomTo = (scale: number, x: number, y: number) => {
+    const box = windowBox();
+    setZoom(zoomAt(zoomRef.current, scale, x - box.cx, y - box.cy, box.w, box.h));
+  };
   // delta = +1 なら次、-1 なら前の絵へ、すべって入る（はしでは動かない。作業中・すべっている間は止まる）
   const slide = useCallback(
     (delta: 1 | -1) => {
@@ -152,6 +275,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
       if (!target || busy || settling.current) return;
       settling.current = true;
       setDragging(false);
+      resetZoom(); // 次の絵は、等倍から
       setDx(-delta * windowWidth());
       timers.current.push(
         window.setTimeout(() => {
@@ -167,7 +291,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
         }, SETTLE_MS),
       );
     },
-    [next, prev, busy],
+    [next, prev, busy, resetZoom],
   );
   // ← →（キーボード）
   useEffect(() => {
@@ -180,14 +304,85 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     return () => window.removeEventListener('keydown', onKey);
   }, [open, slide]);
 
+  // ホイールで拡大・縮小（ページを動かさないように、じかに聞く）
+  const zooming = open !== null;
+  useEffect(() => {
+    const el = windowRef.current;
+    if (!zooming || !el) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      if (settling.current) return;
+      zoomTo(zoomRef.current.scale * Math.exp(-event.deltaY * 0.002), event.clientX, event.clientY);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- zoomTo は、ref と窓だけを見る
+  }, [zooming]);
+
+  const capture = (event: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId); // 絵の外に出ても、追いかける
+    } catch {
+      /* 取れなくても、動かせる */
+    }
+  };
   const clampDx = (value: number) => (value < 0 && !next ? 0 : value > 0 && !prev ? 0 : value);
   // 絵の上、または「‹」「›」の上から始めたときだけ、スライドの候補にする（下のボタンの列は、対象外）
   const onDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (busy || settling.current || drag.current || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (busy || settling.current || (event.pointerType === 'mouse' && event.button !== 0)) return;
     if (!(event.target as Element).closest('.album-big-picture, .album-arrow')) return;
+    if ((event.target as Element).closest('.album-big-picture')) {
+      fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const [a, b] = [...fingers.current.values()];
+      if (b) {
+        // 2 本めの指: つまむ（スライド・動かすのは、やめる）
+        pinch.current = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, from: zoomRef.current };
+        pan.current = null;
+        drag.current = null;
+        lastTap.current = null;
+        swiped.current = true;
+        setDragging(false);
+        setDx(0);
+        setGesturing(true);
+        capture(event);
+        return;
+      }
+      if (zoomRef.current.scale > 1) {
+        // 拡大中の 1 本: 絵の中を動かす（次の絵へは進まない）
+        pan.current = { x: event.clientX, y: event.clientY, id: event.pointerId, from: zoomRef.current, moved: false };
+        return;
+      }
+    } else if (zoomRef.current.scale > 1) return; // 拡大中の「‹」「›」は、押すだけ
+    if (drag.current) return; // もう 1 本の指で、なぞっている
     drag.current = { x: event.clientX, y: event.clientY, id: event.pointerId, at: Date.now(), moved: false };
   };
   const onMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (fingers.current.has(event.pointerId)) fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pinch.current) {
+      const [a, b] = [...fingers.current.values()];
+      if (!b) return;
+      const box = windowBox();
+      const from = pinch.current;
+      const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      // つまみ始めた点を中心に拡大して、指の真ん中が動いた分だけ、ずらす
+      const scaled = zoomAt(from.from, (from.from.scale * Math.hypot(a.x - b.x, a.y - b.y)) / from.dist, from.mx - box.cx, from.my - box.cy, box.w, box.h);
+      setZoom(clampZoom({ scale: scaled.scale, x: scaled.x + (mx - from.mx), y: scaled.y + (my - from.my) }, box.w, box.h));
+      return;
+    }
+    const held = pan.current;
+    if (held && held.id === event.pointerId) {
+      const [mx, my] = [event.clientX - held.x, event.clientY - held.y];
+      if (!held.moved) {
+        if (Math.hypot(mx, my) < TAP_PX) return;
+        held.moved = true;
+        swiped.current = true;
+        setGesturing(true);
+        capture(event);
+      }
+      const box = windowBox();
+      setZoom(clampZoom({ scale: held.from.scale, x: held.from.x + mx, y: held.from.y + my }, box.w, box.h));
+      return;
+    }
     const start = drag.current;
     if (!start || start.id !== event.pointerId) return;
     const moved = event.clientX - start.x;
@@ -196,19 +391,43 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
       start.moved = true;
       swiped.current = true;
       setDragging(true);
-      try {
-        event.currentTarget.setPointerCapture?.(event.pointerId); // 絵の外に出ても、追いかける
-      } catch {
-        /* 取れなくても、動かせる */
-      }
+      capture(event);
     }
     setDx(clampDx(moved));
   };
+  // 絵を 2 回続けて押したら、押した所を中心に拡大（もう拡大していれば、等倍へ）
+  const tapped = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!(event.target as Element).closest('.album-big-picture') || settling.current) return;
+    const now = Date.now();
+    const before = lastTap.current;
+    if (before && now - before.at < DOUBLE_MS && Math.hypot(event.clientX - before.x, event.clientY - before.y) < DOUBLE_PX) {
+      lastTap.current = null;
+      if (zoomRef.current.scale > 1) setZoom(NO_ZOOM);
+      else zoomTo(ZOOM_TAP, event.clientX, event.clientY);
+    } else lastTap.current = { x: event.clientX, y: event.clientY, at: now };
+  };
   const onUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    fingers.current.delete(event.pointerId);
+    if (pinch.current) {
+      // つまむのを終える（残った指では、動かさない。ほぼ等倍なら、等倍にもどす）
+      pinch.current = null;
+      setGesturing(false);
+      if (zoomRef.current.scale < 1.05) setZoom(NO_ZOOM);
+      timers.current.push(window.setTimeout(() => (swiped.current = false), 0));
+      return;
+    }
+    const held = pan.current;
+    if (held && held.id === event.pointerId) {
+      pan.current = null;
+      setGesturing(false);
+      if (held.moved) timers.current.push(window.setTimeout(() => (swiped.current = false), 0));
+      else tapped(event);
+      return;
+    }
     const start = drag.current;
     if (!start || start.id !== event.pointerId) return;
     drag.current = null;
-    if (!start.moved) return; // 押しただけ（ボタンなら、そのままクリックになる）
+    if (!start.moved) return tapped(event); // 押しただけ（ボタンなら、そのままクリックになる）
     timers.current.push(window.setTimeout(() => (swiped.current = false), 0));
     const moved = clampDx(event.clientX - start.x);
     setDragging(false);
@@ -218,6 +437,14 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     else setDx(0); // 足りなければ、もどる
   };
   const onCancel = (event: React.PointerEvent<HTMLDivElement>) => {
+    fingers.current.delete(event.pointerId);
+    if (pinch.current || pan.current?.id === event.pointerId) {
+      pinch.current = null;
+      pan.current = null;
+      setGesturing(false);
+      timers.current.push(window.setTimeout(() => (swiped.current = false), 0));
+      return;
+    }
     if (drag.current?.id !== event.pointerId) return; // べつの指の取り消しでは、止めない
     if (drag.current?.moved) timers.current.push(window.setTimeout(() => (swiped.current = false), 0));
     drag.current = null;
@@ -274,6 +501,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
       setItems(await library.all());
       await onLibraryChanged();
       // 消したら、次の絵（無ければ前、1 枚も無ければ一覧）へ
+      resetZoom();
       setOpenId((next ?? prev)?.id ?? null);
       setAsking(false);
       setError(null);
@@ -286,22 +514,34 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   };
 
   return (
-    <div className="album-overlay" data-testid="album" data-picking={picking ? 'true' : undefined}>
+    <div className="album-overlay" data-testid="album" data-picking={picking || selecting ? 'true' : undefined}>
       <div className="album-panel">
         <header className="album-header">
           <h2>
-            <span aria-hidden="true">{picking ? '👥' : '📷'}</span> {picking ? 'しゅうごうしゃしん' : 'アルバム'}
-            {/* 何枚あるか（上限は ALBUM_MAX 枚。そのまま・ポーズ・集合写真を合わせて） */}
-            {!picking && items !== null && (
-              <span className="album-total" data-testid="album-total" data-full={pictures.length >= ALBUM_MAX ? 'true' : undefined}>
-                {pictures.length} / {ALBUM_MAX}
+            <span aria-hidden="true">{picking ? '👥' : selecting ? '🗑' : '📷'}</span> {picking ? 'しゅうごうしゃしん' : selecting ? 'えらんで けす' : 'アルバム'}
+            {/* 何枚あるか（上限は、その人の albumMax。そのまま・ポーズ・集合写真を合わせて） */}
+            {!picking && !selecting && items !== null && (
+              <span className="album-total" data-testid="album-total" data-full={pictures.length >= albumMax ? 'true' : undefined}>
+                {pictures.length} / {albumMax}
               </span>
+            )}
+            {/* 枚数をふやす（チケット 1 枚で 5 枚。ふやせるサーバーに、つながっているときだけ） */}
+            {!picking && !selecting && items !== null && ready && user && canMore && (
+              <button type="button" className="album-more" onClick={() => (setError(null), setAdding(true))} aria-label={`${ALBUM_STEP} まい ふやす`} data-testid="album-more">
+                ＋{ALBUM_STEP}
+              </button>
             )}
           </h2>
           {/* 集合写真の入り口（選べる写真が 2 枚より少ないときは、出さない） */}
-          {!picking && pickable.size >= GROUP_MIN && (
+          {!picking && !selecting && pickable.size >= GROUP_MIN && (
             <button type="button" className="album-group-open" onClick={() => setPicking(true)} data-testid="album-group">
               <span aria-hidden="true">👥</span> しゅうごうしゃしん
+            </button>
+          )}
+          {/* まとめて消す の入り口 */}
+          {!picking && !selecting && pictures.length >= 1 && (
+            <button type="button" className="album-select-open" onClick={() => (setError(null), setSelecting(true))} data-testid="album-select">
+              <span aria-hidden="true">🗑</span> えらんで けす
             </button>
           )}
           <button type="button" className="album-close" onClick={onClose} aria-label="とじる" data-testid="album-close">
@@ -325,9 +565,9 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                 key={item.id}
                 type="button"
                 className="album-item"
-                onClick={() => (picking ? togglePick(item.id) : setOpenId(item.id))}
-                disabled={picking && (!pickable.has(item.id) || (chosen.length >= GROUP_MAX && !chosen.includes(item.id)))}
-                aria-pressed={picking ? chosen.includes(item.id) : undefined}
+                onClick={() => (selecting ? toggleMark(item.id) : picking ? togglePick(item.id) : setOpenId(item.id))}
+                disabled={(selecting && busy) || (picking && (!pickable.has(item.id) || (chosen.length >= GROUP_MAX && !chosen.includes(item.id))))}
+                aria-pressed={selecting ? doomed.includes(item.id) : picking ? chosen.includes(item.id) : undefined}
                 data-testid="album-item"
                 data-item={item.id}
                 data-group={isGroupItem(item) ? 'true' : undefined}
@@ -337,6 +577,11 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                 {picking && chosen.includes(item.id) && (
                   <span className="album-pick" data-testid="album-pick">
                     {chosen.indexOf(item.id) + 1}
+                  </span>
+                )}
+                {selecting && doomed.includes(item.id) && (
+                  <span className="album-pick album-check" data-testid="album-check">
+                    ✓
                   </span>
                 )}
                 {fresh.has(item.id) && (
@@ -352,6 +597,98 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
 
       {picking && <GroupOrder session={session} picked={chosen} askAdult={askAdult} onOpenStudio={onOpenStudio} onCancel={stopPicking} onDone={() => { stopPicking(); onOrdered?.(); }} art={art} />}
 
+      {/* まとめて消す の帯と、確かめの札 */}
+      {selecting && (
+        <div className="album-group-bar" data-testid="album-select-bar">
+          <div className="album-group-info">
+            <span className="album-group-count" data-testid="album-select-count">
+              <span aria-hidden="true">🗑</span> {doomed.length} まい
+            </span>
+            {error && !sweeping && (
+              <span className="album-error" data-testid="album-select-error">
+                {error}
+              </span>
+            )}
+          </div>
+          <div className="album-actions">
+            <button type="button" className="danger" disabled={busy || doomed.length === 0} onClick={() => (setError(null), setSweeping(true))} data-testid="album-select-delete">
+              けす
+            </button>
+            <button type="button" disabled={busy} onClick={stopSelecting} data-testid="album-select-cancel">
+              やめる
+            </button>
+          </div>
+        </div>
+      )}
+      {selecting && sweeping && (
+        <div className="album-confirm album-float" data-testid="album-select-confirm">
+          <div className="album-confirm-card">
+            <div className="album-confirm-thumbs">
+              {pictures
+                .filter((item) => doomed.includes(item.id))
+                .slice(0, 6)
+                .map((item) => (
+                  <BlobImage key={item.id} blob={item.files[item.item.thumb]} alt="" />
+                ))}
+            </div>
+            <p>
+              えらんだ {doomed.length} まいの しゃしんを けしますか？
+              <br />
+              （もとに もどせません）
+            </p>
+            <div className="album-confirm-row">
+              <button type="button" className="danger" disabled={busy} onClick={() => void sweep()} data-testid="album-select-yes">
+                けす
+              </button>
+              <button type="button" disabled={busy} onClick={() => setSweeping(false)} data-testid="album-select-no">
+                やめる
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 枚数をふやす の確かめ（保護者の確認の間は、札を隠す） */}
+      {adding && !gate && user && (
+        <div className="album-confirm album-float" data-testid="album-more-card">
+          <div className="album-confirm-card">
+            <p className="album-more-title">
+              <span aria-hidden="true">🎫</span> チケット 1 まいで、
+              <br />
+              アルバムを {ALBUM_STEP} まい ふやします
+            </p>
+            <p className="album-more-change" data-testid="album-more-change">
+              {albumMax} まい → <b>{albumMax + ALBUM_STEP} まい</b>
+            </p>
+            <p className="album-more-tickets" data-testid="album-more-tickets">
+              {user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} 枚` : `🎫 のこり ${user.tickets} 枚`}
+            </p>
+            {error && (
+              <p className="album-error" data-testid="album-more-error">
+                {error}
+              </p>
+            )}
+            <div className="album-confirm-row">
+              <button type="button" className="primary" disabled={busy || !canPay} onClick={() => (askAdult ? setGate(true) : void addRoom())} data-testid="album-more-yes">
+                🎫 1 ふやす
+              </button>
+              <button type="button" disabled={busy} onClick={stopAdding} data-testid="album-more-no">
+                やめる
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {gate && (
+        <AdultGate
+          onCancel={() => setGate(false)}
+          onPass={() => {
+            setGate(false);
+            void addRoom();
+          }}
+        />
+      )}
+
       {open && (
         <div className="album-big" data-testid="album-big" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onClickCapture={onClickCapture}>
           {/* けす は、左上（下のボタンと、押しまちがえないように） */}
@@ -365,12 +702,17 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
           <p className="album-count" data-testid="album-count">
             {index + 1} / {pictures.length}
           </p>
-          <div className="album-big-picture" data-testid="album-big-image" data-item={open.id} ref={windowRef}>
+          <div className="album-big-picture" data-testid="album-big-image" data-item={open.id} data-zoom={zoom.scale.toFixed(2)} ref={windowRef}>
             <div className="album-track" data-testid="album-track" data-dragging={dragging ? 'true' : undefined} style={{ transform: `translateX(${dx}px)`, transition: dragging || instant ? 'none' : `transform ${SETTLE_MS}ms ease-out` }}>
               {/* 前・いま・次の 3 枚を、同じ列に並べる（切り替わっても、絵は作り直さない） */}
               {[prev, open, next].map((item, i) =>
                 item ? (
-                  <div className={`album-pane${i === 0 ? ' prev' : i === 2 ? ' next' : ''}`} key={item.id}>
+                  <div
+                    className={`album-pane${i === 0 ? ' prev' : i === 2 ? ' next' : ''}`}
+                    key={item.id}
+                    // いまの絵だけ、拡大する（つまんでいる・動かしている間は、動きを付けない）
+                    style={i === 1 && zoom.scale > 1 ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`, transition: gesturing ? 'none' : undefined } : undefined}
+                  >
                     <BlobImage blob={item.files[item.item.image.file]} alt="" />
                   </div>
                 ) : null,

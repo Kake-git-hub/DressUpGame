@@ -14,7 +14,7 @@ import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
-import { ALBUM_FULL, ALBUM_MAX, ASIS_NAME, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import { albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import type { GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
@@ -34,6 +34,7 @@ export interface FakeOptions {
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
   noFit?: boolean; // はじめの位置が、サーバーが古い版のときの動き（old-server）
   noBackground?: boolean; // 背景を作れない、古い版のサーバーのときの動き（「はいけい」を出さない。作ろうとすると old-server）
+  noAlbumMore?: boolean; // アルバムの枚数をふやせない、古い版のサーバーのときの動き（「＋5」を出さない）
   noAsIs?: boolean; // 「そのまま」をアルバムに入れられない、古い版のサーバーのときの動き（old-server。アプリは、端末に保存する）
   noGroup?: boolean; // 集合写真を作れない、古い版のサーバーのときの動き（作ろうとすると old-server）
   noMainColor?: boolean; // メインカラーを知らない、古い版（17）のサーバーのときの動き（選んで頼むと old-server）
@@ -292,11 +293,12 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     if (typeof look !== 'string') throw new BackendError('refused', '呼び出しの形が正しくありません');
     return isPhotoLookId(look) && look !== 'same' ? { look } : {};
   };
+  const noAlbumMore = () => options.noAlbumMore === true || options.oldServer === true;
   const noAsIs = () => options.noAsIs === true || options.oldServer === true;
   // アルバムの枚数（できた絵と、作っている途中のもの）。本物（studioCore.albumCount）と同じ数え方
   const albumCount = () => state.items.filter(isPose).length + state.jobs.filter((job) => !job.done).reduce((n, job) => n + job.candidates.filter((c) => isPose(c) && (c.status === 'waiting' || c.status === 'working')).length, 0);
   const albumRoom = () => {
-    if (albumCount() >= ALBUM_MAX) throw new BackendError('refused', ALBUM_FULL);
+    if (albumCount() >= state.user.albumMax) throw new BackendError('refused', albumFull(state.user.albumMax));
   };
   const fail = new Set(options.failCategories ?? []);
   const userListeners = new Set<(user: StudioUser) => void>();
@@ -308,7 +310,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const saved = JSON.parse(raw ?? 'null') as State | null;
       if (saved && saved.user && Array.isArray(saved.jobs) && Array.isArray(saved.items)) {
         const { free, lots } = readWallet(saved.user);
-        return { ...saved, user: { ...saved.user, free, lots }, seen: Array.isArray(saved.seen) ? saved.seen : [] };
+        return { ...saved, user: { ...saved.user, free, lots, albumMax: typeof saved.user.albumMax === 'number' ? saved.user.albumMax : ALBUM_MAX }, seen: Array.isArray(saved.seen) ? saved.seen : [] };
       }
     } catch {
       // 読めなければ、最初から
@@ -321,7 +323,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     const free = options.tickets ?? 5;
     const now = Date.now();
     const lots = (options.fakeLots ?? []).map((l) => ({ count: l.count, left: l.count, expiresAt: now + l.daysLeft * DAY_MS }));
-    return { user: { userCode: newCode(), tickets: free + lots.reduce((n, l) => n + l.left, 0), ticketsWritten: free + lots.reduce((n, l) => n + l.left, 0), free, lots, admin: options.admin ?? false }, jobs: [], items: [], seen: [], counter: 0 };
+    return { user: { userCode: newCode(), tickets: free + lots.reduce((n, l) => n + l.left, 0), ticketsWritten: free + lots.reduce((n, l) => n + l.left, 0), free, lots, admin: options.admin ?? false, albumMax: ALBUM_MAX }, jobs: [], items: [], seen: [], counter: 0 };
   };
   const claimMs = options.partner?.claimAfterMs ?? 1500;
   const acceptMs = options.partner?.acceptAfterMs ?? 1000;
@@ -480,7 +482,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         adopt(parked);
       } else if (readHandoff()) {
         // 合い言葉の写しがあるのに、置いてある世界が無い = 空のアカウント。写しの世界は、adopt が持ってくる
-        adopt({ user: { userCode: newCode(), tickets: 0, free: 0, lots: [], admin: false, ticketsWritten: 0 }, jobs: [], items: [], seen: [], counter: 0 });
+        adopt({ user: { userCode: newCode(), tickets: 0, free: 0, lots: [], admin: false, albumMax: ALBUM_MAX, ticketsWritten: 0 }, jobs: [], items: [], seen: [], counter: 0 });
       }
       setGoogle(true);
     },
@@ -491,7 +493,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         // 置けなければ、ここで失敗にする（置かずに入れ替えると、世界が無くなる）
         throw { code: 'auth/network-request-failed' };
       }
-      adopt({ user: { userCode: newCode(), tickets: 0, free: 0, lots: [], admin: false, ticketsWritten: 0 }, jobs: [], items: [], seen: [], counter: 0 });
+      adopt({ user: { userCode: newCode(), tickets: 0, free: 0, lots: [], admin: false, albumMax: ALBUM_MAX, ticketsWritten: 0 }, jobs: [], items: [], seen: [], counter: 0 });
       setGoogle(false);
     },
     isGoogle: () => google,
@@ -741,6 +743,21 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       save();
       return toInfo(saved);
     },
+    async canAlbumMore() {
+      online();
+      return !noAlbumMore();
+    },
+    async addAlbumRoom() {
+      online();
+      if (noAlbumMore()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      refresh();
+      if (!state.user.admin && state.user.tickets < 1) throw new BackendError('no-tickets', `チケットが足りません（のこり ${state.user.tickets} 枚、必要 1 枚）`);
+      state = { ...state, user: { ...state.user, albumMax: state.user.albumMax + ALBUM_STEP } };
+      if (state.user.admin) notifyUser();
+      else spend(1);
+      save();
+      return { ...state.user };
+    },
     async canGroup() {
       online();
       return !noGroup();
@@ -860,7 +877,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const have = new Set(state.items.map((i) => i.id));
       const added = handoff.world.items.filter((i) => !have.has(i.id));
       const tickets = handoff.world.user.tickets;
-      state = { ...state, items: [...state.items, ...added] };
+      // アルバムをふやした分も、一緒に移る（本物の moveTickets と同じ）
+      state = { ...state, items: [...state.items, ...added], user: { ...state.user, albumMax: state.user.albumMax + Math.max(0, (handoff.world.user.albumMax ?? ALBUM_MAX) - ALBUM_MAX) } };
       try {
         localStorage.removeItem(HANDOFF_KEY);
       } catch {
