@@ -36,6 +36,7 @@ export interface FakeOptions {
   noBackground?: boolean; // 背景を作れない、古い版のサーバーのときの動き（「はいけい」を出さない。作ろうとすると old-server）
   noAsIs?: boolean; // 「そのまま」をアルバムに入れられない、古い版のサーバーのときの動き（old-server。アプリは、端末に保存する）
   noGroup?: boolean; // 集合写真を作れない、古い版のサーバーのときの動き（作ろうとすると old-server）
+  noMainColor?: boolean; // メインカラーを知らない、古い版（17）のサーバーのときの動き（選んで頼むと old-server）
   noPhotoLook?: boolean; // 写真の画風を知らない、古い版（15）のサーバーのときの動き（選んで頼むと old-server）
   noGroupStyle?: boolean; // 集合写真のポーズ・テーマを知らない、古い版（13）のサーバーのときの動き（選んで頼むと old-server）
   noPose?: boolean; // ポーズを作れない、古い版のサーバーのときの動き（ポーズの入り口を出さない。作ろうとすると old-server）
@@ -283,6 +284,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const noGroup = () => options.noGroup === true || options.oldServer === true;
   const noGroupStyle = () => noGroup() || options.noGroupStyle === true;
   const noPhotoLook = () => noGroupStyle() || options.noPhotoLook === true;
+  const noMainColor = () => noPhotoLook() || options.noMainColor === true;
   // 写真の画風（サーバーと同じ決まり）: 文字でなければ断る。知らない id・そのまま は、覚えない
   const lookOf = (look: unknown): { look?: PhotoLookId } => {
     if (look === undefined) return {};
@@ -640,9 +642,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       userListeners.add(listener);
       return () => userListeners.delete(listener);
     },
-    async startJob({ dollId, theme, target, picture, poseText }) {
+    async startJob({ dollId, theme, target, picture, poseText, color }) {
       online();
       refresh();
+      if (color !== undefined && noMainColor()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // ポーズ: テーマは見ない。文はサーバー（studioCore.startPoseJob）と同じ
       let pose: FakeJob['pose'];
       if (target.kind === 'pose') {
@@ -749,6 +752,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async canPhotoLook() {
       online();
       return !noPhotoLook();
+    },
+    async canMainColor() {
+      online();
+      return !noMainColor();
     },
     watchJob(jobId, listener) {
       const set = jobListeners.get(jobId) ?? new Set();

@@ -75,6 +75,10 @@ test('1 点作る: 注文の演出 → チケットの演出（のこりが 1 �
   await expect(show).toContainText('もう とじても だいじょうぶ。');
   await page.getByTestId('order-ok').click();
   await expect(show).toHaveCount(0);
+  // チケットを切ったあとの OK で、ホームにもどる（v0.67.0）。続きは、開き直して見る
+  await expect(page.getByTestId('app-studio')).toHaveCount(0);
+  await expect(page.getByTestId('home-create')).toBeVisible();
+  await openStudio(page);
   await expect(page.getByTestId('studio-tickets')).toContainText('のこり 4 枚');
   await expect(jobs(page)).toHaveCount(1);
   await expect(page.getByTestId('studio-making')).not.toContainText('この画面を閉じても');
@@ -115,7 +119,10 @@ test('注文の演出の間は、後ろのボタンを押せない。連打し�
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 10_000 });
   await page.getByTestId('order-ok').click();
-  await expect(page.getByTestId('app-studio')).toBeVisible();
+  // チケットを切ったあとの OK で、ホームにもどる（v0.67.0）。続きは、開き直して見る
+  await expect(page.getByTestId('app-studio')).toHaveCount(0);
+  await expect(page.getByTestId('home-create')).toBeVisible();
+  await openStudio(page);
   await expect(jobs(page)).toHaveCount(1);
   const state = (await fakeState(page))!;
   expect(state.jobs).toHaveLength(1);
@@ -138,6 +145,10 @@ test('セット: 入れるものを選ぶと、その数だけチケットを使
   await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 2 まい つかいました（のこり 3 まい）', { timeout: 10_000 });
   await expect(page.getByTestId('order-ticket')).toHaveCount(2);
   await page.getByTestId('order-ok').click();
+  // チケットを切ったあとの OK で、ホームにもどる（v0.67.0）。続きは、開き直して見る
+  await expect(page.getByTestId('app-studio')).toHaveCount(0);
+  await expect(page.getByTestId('home-create')).toBeVisible();
+  await openStudio(page);
   await expect(jobs(page)).toContainText('セット「うみのセット」');
   await expect(jobs(page)).toHaveCount(0, { timeout: 15_000 });
   await dismissReveal(page);
@@ -208,6 +219,10 @@ test('縦画面でも、ホームから開けて、同じように作れる（�
   expect(ok.x).toBeGreaterThanOrEqual(0);
   expect(ok.x + ok.width).toBeLessThanOrEqual(390);
   await page.getByTestId('order-ok').click();
+  // チケットを切ったあとの OK で、ホームにもどる（v0.67.0）。続きは、開き直して見る
+  await expect(page.getByTestId('app-studio')).toHaveCount(0);
+  await expect(page.getByTestId('home-create')).toBeVisible();
+  await openStudio(page);
   await expect(jobs(page)).toHaveCount(1);
 });
 

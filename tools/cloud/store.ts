@@ -134,6 +134,8 @@ export interface JobDoc {
   width?: { level: 'tight' | 'normal' | 'wide' | 'none'; hints: string[] };
   // 企画（品目の名前・説明・色、セットの名前）が、まだ（v0.65.0）。runJob が、絵の前に作って、この印を消す。それまで、品目の名前はカテゴリの名前・説明は空
   planning?: true;
+  // メインカラー（v0.67.0。mainColors.ts の id）。企画のときに「この色を主役に」と足す。無ければ、おまかせ
+  color?: string;
   candidates: CandidateDoc[];
 }
 // 自分の服。item の中の絵の名前（files/…）は、paths で置き場のパスに引ける。

@@ -231,6 +231,56 @@ describe('つくる', () => {
     expect(screen.getByTestId('studio-problem').textContent).toContain('開き直してください');
   });
 
+  // テーマの段まで進む（ドールの段・なにをの段は、そのまま）
+  async function toTheme() {
+    await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
+    next();
+    next();
+    fireEvent.change(screen.getByTestId('studio-theme'), { target: { value: 'うみ' } });
+  }
+  it('チケットを切ったあとの OK で、この画面を閉じる（ホームへ。v0.67.0。同じ注文を続けて作らないように）', async () => {
+    let closed = 0;
+    open({}, { onClose: () => closed++ });
+    await toTheme();
+    next();
+    next();
+    fireEvent.click(screen.getByTestId('studio-make'));
+    await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('ticket'), { timeout: 4000 });
+    expect(closed).toBe(0);
+    fireEvent.click(screen.getByTestId('order-ok'));
+    expect(closed).toBe(1);
+  });
+  it('メインカラー（v0.67.0）: テーマの例の下に色のボタン。選ぶと、さいごの段に出て、color を付けて頼む。おまかせなら付けない', async () => {
+    const backend = createFakeBackend({ image: async () => new Blob(['x']), planMs: 0 });
+    const calls: unknown[] = [];
+    const real = backend.startJob.bind(backend);
+    backend.startJob = async (input) => {
+      calls.push(input);
+      return real(input);
+    };
+    const session = createSession({ backend, library, onLibraryChanged: () => undefined });
+    render(<AppStudio session={session} library={library} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} />);
+    await toTheme();
+    await waitFor(() => expect(screen.getByTestId('studio-colors')).toBeTruthy());
+    expect(screen.getAllByTestId('studio-color').map((b) => b.dataset.value)).toEqual(['', 'pink', 'red', 'orange', 'yellow', 'green', 'lightblue', 'blue', 'purple', 'brown', 'white', 'black']);
+    expect(pressed('studio-colors')).toEqual([null]); // おまかせ（aria-label は無い）
+    tap('studio-colors', 'あお');
+    expect(pressed('studio-colors')).toEqual(['あお']);
+    next();
+    next();
+    expect(screen.getByTestId('studio-summary-color').textContent).toBe('メインカラー: あお');
+    fireEvent.click(screen.getByTestId('studio-make'));
+    expect(screen.getByTestId('order-slip').textContent).toContain('「うみ」 ・ あお'); // 伝票（注文を伝えている間）
+    await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('ticket'), { timeout: 4000 });
+    expect(calls).toEqual([{ dollId: 'girl', theme: 'うみ', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' }, color: 'blue' }]);
+  });
+  it('メインカラー: 古いサーバー（版 17）には、色のボタンを出さない', async () => {
+    open({ noMainColor: true });
+    await toTheme();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByTestId('studio-colors')).toBeNull();
+  });
+
   // 「作る」の返事が失敗したとき
   async function orderWith(error: unknown) {
     const backend = createFakeBackend({ image: async () => new Blob(['x']), planMs: 0 });
