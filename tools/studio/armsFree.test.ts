@@ -8,7 +8,7 @@ import { estimateBodyParts } from '../../src/pipeline/bodyParts.ts';
 import type { BodyParts } from '../../src/pipeline/bodyParts.ts';
 import type { ImageAi, TextAi } from './ai.ts';
 import { Budget } from './budget.ts';
-import { NO_ARMS_NOTE, armsFree, generateCandidate, withoutForearms } from './generate.ts';
+import { NO_ARMS_NOTE, armsChoice, armsFree, decideArmsFree, generateCandidate, withoutForearms } from './generate.ts';
 import type { Candidate } from './generate.ts';
 import { dollTemplateFromImage } from './processGenerated.ts';
 import type { DollTemplate } from './processGenerated.ts';
@@ -47,6 +47,33 @@ describe('armsFree: どの服を、ひじから先の無い型紙で描くか', 
     // 作り直しのコメント（日本語）で長そでを頼んだら、腕のある型紙に戻す
     expect(armsFree('ドレス', 'A sleeveless pink gown.\nRequested changes:\n- ながそでにして')).toBe(false);
     expect(armsFree('トップス', 'A sleeveless top.')).toBe(false);
+  });
+});
+
+describe('decideArmsFree: そでの長さが書いていないドレスは、文の AI に聞く', () => {
+  const answering = (long: unknown) => {
+    const prompts: string[] = [];
+    const ai: TextAi = { json: async <T>(input: { prompt: string }) => (prompts.push(input.prompt), { long }) as T };
+    return { ai, prompts };
+  };
+  it('言葉で決まるもの（スカート・そでなし・長そで・ドレスでない服）は、聞かない', async () => {
+    const { ai, prompts } = answering(false);
+    expect(await decideArmsFree(ai, 'スカート', 'A long pleated piece.')).toBe(true);
+    expect(await decideArmsFree(ai, 'ドレス', 'A sleeveless gown.')).toBe(true);
+    expect(await decideArmsFree(ai, 'ドレス', 'A gown with long sleeves.')).toBe(false);
+    expect(await decideArmsFree(ai, 'トップス', 'A red top.')).toBe(false);
+    expect(prompts).toHaveLength(0);
+  });
+  it('書いていない・日本語で書いたドレスは、聞いて決める（ひじより長くなければ、腕の無い型紙）', async () => {
+    expect(armsChoice('ドレス', 'ピンクの ふわふわの おひめさまドレス')).toBe('ask');
+    const short = answering(false);
+    expect(await decideArmsFree(short.ai, 'ドレス', 'ピンクの ふわふわの おひめさまドレス')).toBe(true);
+    expect(short.prompts[0]).toContain('ピンクの ふわふわの おひめさまドレス');
+    expect(await decideArmsFree(answering(true).ai, 'ドレス', 'A warm winter dress.')).toBe(false);
+  });
+  it('聞けなかった・答えが変なら、いままでどおり（腕のある型紙）', async () => {
+    expect(await decideArmsFree(answering(undefined).ai, 'ドレス', 'A pink gown.')).toBe(false);
+    expect(await decideArmsFree({ json: async () => { throw new Error('down'); } }, 'ドレス', 'A pink gown.')).toBe(false);
   });
 });
 

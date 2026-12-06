@@ -402,10 +402,39 @@ const SKIRT_WORDS = /\b(skirt|tutu|petticoat)\b/i;
 const LEG_WORDS = /\b(pants|trousers|shorts|jeans|leggings|culottes|overalls)\b/i;
 const SHORT_SLEEVE = /sleeveless|strapless|short[- ]sleeve|puff(ed|y)?[- ]sleeve|cap[- ]sleeve|flutter[- ]sleeve|spaghetti|shoulder strap|thin strap|halter|off[- ]the[- ]shoulder|off[- ]shoulder|camisole|pinafore|そでなし|袖なし|ノースリーブ|はんそで|半そで|半袖|パフスリーブ/i;
 const LONG_SLEEVE = /long[- ]sleeve|long,? \w+ sleeves|three[- ]quarter|elbow[- ]length|bell[- ]sleeve|bishop|kimono|furisode|wrist|cuff|cape|cloak|shawl|coat|robe|glove|ながそで|長そで|長袖|しちぶ|七分|きもの|着物/i;
-export function armsFree(categoryLabel: string, description: string): boolean {
-  if (SKIRT_LABEL.test(categoryLabel)) return true;
-  if (BOTTOMS_LABEL.test(categoryLabel)) return SKIRT_WORDS.test(description) && !LEG_WORDS.test(description);
-  return DRESS_LABEL.test(categoryLabel) && SHORT_SLEEVE.test(description) && !LONG_SLEEVE.test(description);
+// 'free' = ひじから先の無い型紙で、'keep' = いままでどおり、'ask' = 説明文に、そでの長さが書いていないドレス（文の AI に聞く）
+export function armsChoice(categoryLabel: string, description: string): 'free' | 'keep' | 'ask' {
+  if (SKIRT_LABEL.test(categoryLabel)) return 'free';
+  if (BOTTOMS_LABEL.test(categoryLabel)) return SKIRT_WORDS.test(description) && !LEG_WORDS.test(description) ? 'free' : 'keep';
+  if (!DRESS_LABEL.test(categoryLabel) || LONG_SLEEVE.test(description)) return 'keep';
+  return SHORT_SLEEVE.test(description) ? 'free' : 'ask';
+}
+export const armsFree = (categoryLabel: string, description: string): boolean => armsChoice(categoryLabel, description) === 'free';
+const SLEEVES_SCHEMA = {
+  type: 'object',
+  properties: { long: { type: 'boolean' } },
+  required: ['long'],
+  additionalProperties: false,
+};
+// 説明文の言葉で決まらないドレス（そでの長さを書いていない・日本語で書いた）は、文の AI に、そでが ひじより長いかを聞く。
+// 聞けなかった・答えが変なら、いままでどおり（腕のある型紙）
+export async function decideArmsFree(text: TextAi, categoryLabel: string, description: string): Promise<boolean> {
+  const choice = armsChoice(categoryLabel, description);
+  if (choice !== 'ask') return choice === 'free';
+  try {
+    const result = await text.json<{ long?: unknown }>({
+      system: 'You read the description of a dress for a paper-doll dress-up game. Reply with JSON only.',
+      prompt: [
+        `Description of the dress (may be written in Japanese): ${description}`,
+        'Would this dress, drawn the way such a dress usually looks, have sleeves, a cape, a shawl or attached gloves that cover the arms at or below the elbow?',
+        '- long: true if it would (long sleeves, three-quarter sleeves, wide hanging sleeves, a kimono, a coat-like or robe-like dress, a cape). false if it is sleeveless, strapless, has straps, or has short sleeves that end above the elbow. If the description does not say, answer for the most typical version of such a dress.',
+      ].join('\n'),
+      schema: SLEEVES_SCHEMA,
+    });
+    return result.long === false;
+  } catch {
+    return false;
+  }
 }
 // 型紙から、ひじから先（腕の箱・手の箱の中のドール）を消す
 export function withoutForearms(doll: DollTemplate, parts: BodyParts): DollTemplate {
@@ -680,6 +709,7 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
   const frame = accessory ? null : frameKind(label);
   const hi = ctx.hi ?? { template: ctx.template, scale: 1 };
   const { canvasW, canvasH } = ctx.template;
+  const freeFor: { description?: string; free: boolean } = { free: false }; // ひじから先の無い型紙で描くか（説明文ごとに、1 回だけ決める）
   let rewritten = false; // 断られて説明文を書き直したか（1 回まで）
   let rewriteNote: string[] = []; // 書き直したことを、最後まで候補の注記に残す
   let redoNote: string[] = []; // 検品で不合格になり、指示を添えて作り直したこと
@@ -768,7 +798,11 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
         const keys = chooseKeyColors([...planned, ...avoid]);
         const { torso } = ctx.data.parts;
         // そでの短いドレス・スカートは、ひじから先の無い型紙で（腕・手の形に欠けさせない）
-        const free = !!ctx.freeArms && armsFree(label, item.description);
+        if (ctx.freeArms && freeFor.description !== item.description) {
+          freeFor.free = await decideArmsFree(ctx.text, label, item.description);
+          freeFor.description = item.description;
+        }
+        const free = !!ctx.freeArms && freeFor.free;
         const template = free ? withoutForearms(ctx.template, ctx.data.parts) : ctx.template;
         const { armLeft, armRight, handLeft, handRight, ...body } = ctx.data.parts;
         const silhouette = await renderSilhouette(template, keys.silhouette, keys.background, undefined, torso.x + torso.w / 2);
