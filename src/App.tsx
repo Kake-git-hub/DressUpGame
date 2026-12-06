@@ -1098,6 +1098,12 @@ function App() {
             onLibraryChanged={refreshMyItems}
             clothing={allClothing}
             layout={layout}
+            askAdult={ASK_ADULT}
+            onOrdered={() => {
+              // チケットを切ったら、ホームへ（続けて作りまちがえないように。v0.67.0 と同じ）
+              setClosetOpen(false);
+              setOnHome(true);
+            }}
           />
         ) : (
           <div className="studio-loading">よみこみちゅう…</div>

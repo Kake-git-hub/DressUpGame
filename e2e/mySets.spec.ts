@@ -16,7 +16,7 @@ async function openCategory(page: Page, category: string) {
   await expect(menu(page, 'もどる')).toBeVisible();
 }
 const mine = (page: Page) => page.locator('[data-testid="set-tile"][data-mine="true"]');
-const outfit = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('dressup_outfit') ?? '[]') as Record<string, unknown>[]).map(({ equipOrder: _order, ...rest }) => rest));
+const outfit = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('dressup_outfit') ?? '[]') as Record<string, unknown>[]).map((e) => { const rest = { ...e }; delete rest.equipOrder; return rest; }));
 const serverSets = (page: Page) => page.evaluate(() => ((JSON.parse(localStorage.getItem('dressup_fake_backend') ?? 'null') as { outfits?: { name: string; entries: { id: string }[] }[] } | null)?.outfits ?? []).map((o) => o.name));
 
 test('「＋」で、着ている服を位置ごとセットに登録 → タップで、同じ位置で着る。アカウント（裏側）にも入り、読み込み直しても残る。上書き・消すも', async ({ page }) => {

@@ -1,13 +1,17 @@
 /**
- * クローゼットの、服 1 点の画面: 名前・しゅるい（カテゴリ）・既定の色・並び・消す
+ * クローゼットの、服 1 点の画面: 名前・しゅるい（カテゴリ）・既定の色・並び・消す・リメイク
+ *
+ * リメイク（v0.71.0）: この服をもとに、なおしたい所（コメント）を書いて、チケット 1 枚で、新しい 1 点を作ってもらう（もとの服は残る）。
  *
  * 直す・消すは、サーバーを先に変え、通ったら端末の控えを変える（通らなければ、何も変えずに知らせる）。
  */
 import { CloseX } from '../components/CloseX';
 import { mergeInfo } from './mergeInfo';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BackendError, HUE_MAX, HUE_MIN, NAME_MAX, isBackgroundItem } from '../cloud/backend';
-import type { MyItem, StudioBackend } from '../cloud/backend';
+import { BackendError, HUE_MAX, HUE_MIN, NAME_MAX, isBackgroundItem, isPoseItem } from '../cloud/backend';
+import type { MyItem, StudioBackend, StudioUser } from '../cloud/backend';
+import { REMAKE_COMMENT_MAX } from '../cloud/wire';
+import { AdultGate } from '../appStudio/AdultGate';
 import { useItemLayers } from '../cloud/itemLayers';
 import type { Library } from '../cloud/library';
 import { BlobImage, Stage } from '../cloud/Stage';
@@ -33,6 +37,15 @@ interface Props {
   // 移した先に合わせた「入れ替え」（ドールの頭・手足の先を隠す）は、サーバーが自動で付け外しする（ここには、何も出さない）
   categories?: ManifestCategory[];
   categoryReady?: boolean | null;
+  // リメイク（v0.71.0）。ready = サーバーが使えるか（true のときだけ、ボタンを出す）
+  remake?: {
+    ready: boolean | null;
+    user: StudioUser | null; // チケットの残り
+    askAdult: boolean; // 頼む前に、保護者の確認を毎回出すか（App の ASK_ADULT）
+    track: (jobId: string) => void; // 始めた仕事を、すぐ見はじめる
+    refresh: () => void; // 返事が届かなかったとき: チケットと仕事を、聞き直す
+    onOrdered: () => void; // チケットを切ったあとの OK（クローゼットを閉じて、ホームへ）
+  };
 }
 
 // 色のスライダーを動かし終えてから、保存するまでの間（動かしている間は、保存しない）
@@ -41,7 +54,7 @@ const NO_CATEGORIES: ManifestCategory[] = [];
 const stageSize = () => Math.max(140, Math.min(260, Math.floor(Math.min(window.innerWidth * 0.5, window.innerHeight * 0.36))));
 
 
-export function ClosetItem({ item, doll, group, face = false, online, backend, library, onChanged, onGone, onClose, fitReady = null, onEditFit, categories = NO_CATEGORIES, categoryReady = null }: Props) {
+export function ClosetItem({ item, doll, group, face = false, online, backend, library, onChanged, onGone, onClose, fitReady = null, onEditFit, categories = NO_CATEGORIES, categoryReady = null, remake }: Props) {
   const [name, setName] = useState(item.item.name);
   const [hue, setHue] = useState(item.hue);
   const [busy, setBusy] = useState(false);
@@ -171,6 +184,39 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
       onClose();
     });
 
+  // リメイク: null = 出していない、write = コメントを書く札、gate = 保護者の確認、ordering = 頼んでいる、done = チケットを切った
+  const [remaking, setRemaking] = useState<null | 'write' | 'gate' | 'ordering' | 'done'>(null);
+  const [comment, setComment] = useState('');
+  const [remakeError, setRemakeError] = useState<string | null>(null);
+  const [remakeCost, setRemakeCost] = useState<{ cost: number; left: number; admin: boolean } | null>(null);
+  const ordering = useRef(false); // 2 回続けて押されても、注文は 1 回
+  const canPay = Boolean(remake?.user && (remake.user.admin || remake.user.tickets >= 1));
+  const orderRemake = async () => {
+    if (!remake || ordering.current) return;
+    ordering.current = true;
+    setRemaking('ordering');
+    setRemakeError(null);
+    try {
+      saveHue.current(); // まだ保存していない色を、先に送る
+      const { jobId, cost } = await backend.startJob({ dollId: '', theme: '', styleId: '', target: { kind: 'remake', itemId: item.id, comment: comment.trim() } });
+      // ここからは、閉じても、サーバーが最後まで作る
+      remake.track(jobId);
+      const after = remake.user;
+      setRemakeCost({ cost, left: Math.max(0, (after?.tickets ?? 0) - (after?.admin ? 0 : cost)), admin: after?.admin ?? false });
+      if (alive.current) setRemaking('done');
+    } catch (e) {
+      // 返事が届かなかったときは、頼めたかどうかを、聞き直す
+      if (!(e instanceof BackendError) || e.uncertain) remake.refresh();
+      if (alive.current) {
+        setRemakeError(e instanceof Error ? e.message : String(e));
+        setRemaking('write');
+      }
+    } finally {
+      ordering.current = false;
+    }
+  };
+  const canRemake = Boolean(remake && remake.ready === true && !background && !isPoseItem(item));
+
   const index = group.findIndex((g) => g.id === item.id);
   const locked = busy || !online;
   const known = categories.some((category) => category.id === item.item.category);
@@ -277,6 +323,16 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
               )}
             </div>
           )}
+          {canRemake && (
+            <div className="closet-field">
+              <span>リメイク</span>
+              <div className="closet-row">
+                <button type="button" disabled={locked} onClick={() => (setRemakeError(null), setRemaking('write'))} data-testid="closet-remake">
+                  ✨ この ふくを もとに つくりなおす
+                </button>
+              </div>
+            </div>
+          )}
           {item.set && <p className="closet-set">セット「{item.set.name}」</p>}
           {error && (
             <p className="closet-error" data-testid="closet-error">
@@ -284,6 +340,62 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
             </p>
           )}
         </div>
+
+        {/* リメイクの札（保護者の確認の間は、隠す） */}
+        {remake && (remaking === 'write' || remaking === 'ordering') && (
+          <div className="closet-confirm closet-remake-card" data-testid="closet-remake-card">
+            <div className="closet-confirm-thumb">
+              <BlobImage blob={item.files[item.item.thumb]} alt="" hue={hue} keepSkin={face} dollId={item.dollId} />
+            </div>
+            <p className="closet-remake-title">「{item.item.name}」を もとに、あたらしい ふくを つくります</p>
+            <label className="closet-remake-comment">
+              <span>なおしたい ところ（かかなくても つくれます）</span>
+              <textarea
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                maxLength={REMAKE_COMMENT_MAX}
+                rows={3}
+                disabled={remaking === 'ordering'}
+                placeholder="れい: そでを みじかく。リボンを おおきく"
+                data-testid="closet-remake-comment"
+              />
+            </label>
+            <p className="closet-remake-note">もとの ふくは、そのまま のこります。</p>
+            {remake.user && (
+              <p className="closet-remake-tickets" data-testid="closet-remake-tickets">
+                {remake.user.admin ? `管理者（制限なし）・🎫 のこり ${remake.user.tickets} 枚` : `🎫 のこり ${remake.user.tickets} 枚`}
+              </p>
+            )}
+            {remakeError && (
+              <p className="closet-error" data-testid="closet-remake-error">
+                {remakeError}
+              </p>
+            )}
+            <div className="closet-row">
+              <button type="button" className="primary" disabled={remaking === 'ordering' || !online || !canPay} onClick={() => (remake.askAdult ? setRemaking('gate') : void orderRemake())} data-testid="closet-remake-go">
+                {remaking === 'ordering' ? 'ちゅうもん しています…' : '🎫 1 つくりなおす'}
+              </button>
+              <button type="button" disabled={remaking === 'ordering'} onClick={() => setRemaking(null)} data-testid="closet-remake-cancel">
+                やめる
+              </button>
+            </div>
+          </div>
+        )}
+        {remake && remaking === 'gate' && <AdultGate onCancel={() => setRemaking('write')} onPass={() => void orderRemake()} />}
+        {remake && remaking === 'done' && (
+          <div className="closet-confirm closet-remake-card" data-testid="closet-remake-done">
+            <p className="closet-remake-title">
+              <span aria-hidden="true">🎫</span> チケットを {remakeCost?.cost ?? 1} まい つかいました
+            </p>
+            <p>できたら、クローゼットに とどきます。</p>
+            {remakeCost && <p className="closet-remake-tickets">{remakeCost.admin ? '管理者（制限なし）' : `🎫 のこり ${remakeCost.left} 枚`}</p>}
+            <div className="closet-row">
+              <button type="button" className="primary" onClick={remake.onOrdered} data-testid="closet-remake-ok">
+                OK
+              </button>
+            </div>
+          </div>
+        )}
 
         {confirming && (
           <div className="closet-confirm" data-testid="closet-confirm">
