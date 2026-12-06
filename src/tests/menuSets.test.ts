@@ -57,3 +57,17 @@ describe('setsIndex（メニューで「セット」をカテゴリの何番め�
     expect(setsIndex([0, 1, 2], 9)).toBe(3);
   });
 });
+
+describe('userMenuSets（じぶんのセット）', () => {
+  const outfit = (id: string, dollId: string, ids: string[]) => ({ id: `uset:${id}`, dollId, name: id, updatedAt: 1, entries: ids.map((x, i) => ({ id: x, equipOrder: i, adjustOffsetX: 5 })) });
+  it('このドールのセットだけ。いま無い服は、とばす。1 点も無いセットは、出さない。うしろがみは絵に入れない（着せる並びには入る）', async () => {
+    const { userMenuSets } = await import('../components/menuSets');
+    const items = [item('top', 5), item('skirt', 3), item('hair', 8), item('back', -1, undefined, { frontItemId: 'hair' })];
+    const sets = userMenuSets([outfit('a', 'd1', ['top', 'skirt', 'gone']), outfit('b', 'd2', ['top']), outfit('c', 'd1', ['gone']), outfit('d', 'd1', ['hair', 'back'])], items, 'd1');
+    expect(sets.map((s) => s.id)).toEqual(['uset:a', 'uset:d']);
+    expect(sets[0].items.map((i) => i.id)).toEqual(['skirt', 'top']); // 重なりの小さい順
+    expect(sets[0].outfit!.map((e) => e.id)).toEqual(['top', 'skirt']);
+    expect(sets[1].items.map((i) => i.id)).toEqual(['hair']);
+    expect(sets[1].outfit!.map((e) => e.id)).toEqual(['hair', 'back']);
+  });
+});

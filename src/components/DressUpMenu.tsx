@@ -34,7 +34,12 @@ interface DressUpMenuProps {
   itemRows?: number;
   itemTile?: number; // 縦画面の、服の絵の一辺（px）
   // セット（同じテーマで一度に作った服の集まり）をドールへ運んだとき。パーツを全部着せる
-  onSetDrop?: (items: ClothingItemData[]) => void;
+  // set は、運んだセット（じぶんのセットは set.outfit に、覚えた位置がある）
+  onSetDrop?: (items: ClothingItemData[], set?: MenuSet) => void;
+  // じぶんのセット（v0.71.0。このドールのもの。ふつうのセットより先に並べる）
+  userSets?: MenuSet[];
+  // セットの一覧のいちばん左の「＋」（着ている服を、セットに登録・上書きする札を開く）。あれば、「セット」を、セットが 1 つも無くても出す
+  onSetAdd?: () => void;
   // メニューでの「セット」の位置（素材の一覧のドールの setsOrder。カテゴリの並び順と同じ数え方）。無ければ先頭
   setsOrder?: number;
   // 作っている途中の服（カテゴリの名前ごと）と背景（v0.58.0）。できたら入る所（一覧の先頭）に、進み具合の円を出す
@@ -47,6 +52,7 @@ export interface MenuMaking {
 }
 const NO_MAKING: MenuMaking = { clothes: {}, backgrounds: [] };
 const NO_SLOTS: MakingSlot[] = [];
+const NO_SETS: MenuSet[] = [];
 
 // メニューの「セット」。カテゴリの名前とは別物（同じ名前のカテゴリがあっても混ざらない）
 const SET_CATEGORY = '__set';
@@ -73,6 +79,8 @@ export function DressUpMenu({
   itemRows = 1,
   itemTile = DEFAULT_PORTRAIT_TILE,
   onSetDrop,
+  userSets,
+  onSetAdd,
   setsOrder,
   making = NO_MAKING,
 }: DressUpMenuProps) {
@@ -129,11 +137,13 @@ export function DressUpMenu({
   const categories = useMemo(() => Array.from(groupedItems.keys()), [groupedItems]);
 
   // セット: 入っているセットごとにまとめる（1 点がいくつものセットに入っていてもよい）
-  const sets = useMemo(() => menuSets(items), [items]);
+  const sets = useMemo(() => [...(userSets ?? NO_SETS), ...menuSets(items)], [items, userSets]);
+  // 「セット」を出すか（セットがある、または、「＋」がある）
+  const showSets = sets.length > 0 || !!onSetAdd;
   // 「セット」を、並べたカテゴリの何番めの前に出すか
   const setsAt = useMemo(() => setsIndex(categories.map((c) => groupedItems.get(c)?.[0]?.categoryOrder ?? 999), setsOrder), [categories, groupedItems, setsOrder]);
   // カテゴリの並びに「セット」を入れたもの（セットがあるときだけ）
-  const menuOrder = useMemo(() => (sets.length > 0 ? [...categories.slice(0, setsAt), SET_CATEGORY, ...categories.slice(setsAt)] : categories), [categories, sets.length, setsAt]);
+  const menuOrder = useMemo(() => (showSets ? [...categories.slice(0, setsAt), SET_CATEGORY, ...categories.slice(setsAt)] : categories), [categories, showSets, setsAt]);
   const isSetWorn = (set: MenuSet) => set.items.every((i) => equippedIds.has(i.id));
   const dropSet = onSetDrop ?? (() => {});
   
@@ -151,6 +161,7 @@ export function DressUpMenu({
         menuOrder={menuOrder}
         sets={sets}
         onSetDrop={dropSet}
+        onSetAdd={onSetAdd}
         equippedIds={equippedIds}
         equippedTypes={equippedTypes}
         itemRows={itemRows}
@@ -228,7 +239,7 @@ export function DressUpMenu({
   }
 
   // セットの一覧（横画面）
-  if (selectedCategoryLandscape === SET_CATEGORY && sets.length > 0) {
+  if (selectedCategoryLandscape === SET_CATEGORY && showSets) {
     return (
       <div style={styles.outerContainer}>
         <div style={styles.container}>
@@ -237,6 +248,7 @@ export function DressUpMenu({
           </button>
           <ScrollList>
             <div style={styles.scrollContent}>
+              {onSetAdd && <SetAddTile onClick={onSetAdd} />}
               {sets.map((set) => (
                 <DraggableSet key={set.id} set={set} isWorn={isSetWorn(set)} onDrop={dropSet} onRemove={onItemRemove} dropTargetId={dropTargetId} onDragMove={onDragMove} onDragEnd={onDragEnd} />
               ))}
@@ -341,11 +353,15 @@ export function DressUpMenu({
                 onClick={() => setSelectedCategoryLandscape(SET_CATEGORY)}
               >
                 <div style={styles.categoryThumbnail}>
-                  <div style={styles.setMosaic}>
-                    {sets[0].items.slice(0, 4).map((item) => (
-                      <img key={item.id} src={item.thumbnailUrl || item.imageUrl} alt="" style={styles.setMosaicImage} draggable={false} loading="lazy" />
-                    ))}
-                  </div>
+                  {sets[0] ? (
+                    <div style={styles.setMosaic}>
+                      {sets[0].items.slice(0, 4).map((item) => (
+                        <img key={item.id} src={item.thumbnailUrl || item.imageUrl} alt="" style={styles.setMosaicImage} draggable={false} loading="lazy" />
+                      ))}
+                    </div>
+                  ) : (
+                    <span style={styles.setAddMark} aria-hidden="true">＋</span>
+                  )}
                   {sets.some(isSetWorn) && <div style={styles.categoryEquippedBadge}>✓</div>}
                 </div>
                 <span style={styles.categoryButtonLabel}>{SET_LABEL}</span>
@@ -407,6 +423,7 @@ interface PortraitMenuProps {
   groupedItems: Map<string, ClothingItemData[]>;
   menuOrder: string[]; // カテゴリの並びに「セット」（SET_CATEGORY）を入れたもの
   sets: MenuSet[];
+  onSetAdd?: () => void;
   onSetDrop: (items: ClothingItemData[]) => void;
   equippedIds: Set<string>;
   equippedTypes: Set<string>;
@@ -433,6 +450,7 @@ function PortraitMenu({
   menuOrder,
   sets,
   onSetDrop,
+  onSetAdd,
   equippedIds,
   equippedTypes,
   itemRows,
@@ -460,7 +478,7 @@ function PortraitMenu({
   const selected =
     chosen === PORTRAIT_BACKGROUND && hasBackgrounds
       ? PORTRAIT_BACKGROUND
-      : chosen === SET_CATEGORY && sets.length > 0
+      : chosen === SET_CATEGORY && (sets.length > 0 || !!onSetAdd)
         ? SET_CATEGORY
         : chosen !== null && chosen !== SET_CATEGORY && groupedItems.has(chosen)
           ? chosen
@@ -509,7 +527,7 @@ function PortraitMenu({
             onClick={() => setChosen(SET_CATEGORY)}
           >
             <span className="portrait-category-thumb">
-              {sets[0].items[0] && <img src={sets[0].items[0].thumbnailUrl || sets[0].items[0].imageUrl} alt="" draggable={false} loading="lazy" />}
+              {sets[0]?.items[0] ? <img src={sets[0].items[0].thumbnailUrl || sets[0].items[0].imageUrl} alt="" draggable={false} loading="lazy" /> : <span style={styles.setAddMark} aria-hidden="true">＋</span>}
             </span>
             <span className="portrait-category-label">{SET_LABEL}</span>
           </button>
@@ -558,9 +576,12 @@ function PortraitMenu({
             ))}
           </>
         ) : selected === SET_CATEGORY ? (
-          sets.map((set) => (
+          <>
+          {onSetAdd && <SetAddTile onClick={onSetAdd} size={itemTile} />}
+          {sets.map((set) => (
             <DraggableSet key={set.id} set={set} isWorn={isSetWorn(set)} onDrop={onSetDrop} onRemove={onItemRemove} dropTargetId={dropTargetId} onDragMove={onDragMove} onDragEnd={onDragEnd} size={itemTile} scrollRow />
-          ))
+          ))}
+          </>
         ) : (
           <>
           {selected !== null && makingOf(selected).map((slot) => <MakingTile key={slot.key} slot={slot} size={itemTile} />)}
@@ -765,7 +786,7 @@ const DraggableSet = memo(function DraggableSet({
 }: {
   set: MenuSet;
   isWorn: boolean; // パーツを全部着ている
-  onDrop: (items: ClothingItemData[]) => void;
+  onDrop: (items: ClothingItemData[], set?: MenuSet) => void;
   onRemove?: (items: ClothingItemData[]) => void; // 全部着ているときにタップすると、パーツを全部脱がせる
   dropTargetId: string;
   onDragMove?: (item: ClothingItemData, position: Position) => void;
@@ -778,9 +799,9 @@ const DraggableSet = memo(function DraggableSet({
     dropTargetId,
     menuSelector: '.palette-section',
     tapApplies: false,
-    onDrop: () => onDrop(set.items),
+    onDrop: () => onDrop(set.items, set),
     // タップ: 全部着ていなければ全部着る。全部着ていれば、全部脱がせる
-    onTap: isWorn ? (onRemove ? () => onRemove(set.items) : undefined) : () => onDrop(set.items),
+    onTap: isWorn ? (onRemove ? () => onRemove(set.items) : undefined) : () => onDrop(set.items, set),
     // 指に付いてくる絵は、先頭のパーツ
     onMove: onDragMove && set.items[0] ? (position) => onDragMove(set.items[0], position) : undefined,
     onEnd: onDragEnd,
@@ -792,6 +813,7 @@ const DraggableSet = memo(function DraggableSet({
       style={{ ...styles.itemButton, ...(isWorn ? styles.itemButtonEquipped : {}), ...drag.dragStyle(size) }}
       data-draggable=""
       data-testid="set-tile"
+      data-mine={set.outfit ? 'true' : undefined}
       data-worn={isWorn ? 'true' : 'false'}
       title={set.name}
       {...drag.handlers}
@@ -808,6 +830,22 @@ const DraggableSet = memo(function DraggableSet({
     </div>
   );
 });
+
+// セットの一覧のいちばん左の「＋」: 着ている服を、セットに登録・上書きする札を開く（運べない。押すだけ）
+function SetAddTile({ onClick, size }: { onClick: () => void; size?: number }) {
+  return (
+    <button
+      type="button"
+      style={{ ...styles.itemButton, ...styles.setAddTile, ...(size ? { width: `${size}px`, height: `${size}px`, flex: 'none' } : {}) }}
+      onClick={onClick}
+      aria-label="セットに とうろく"
+      title="セットに とうろく"
+      data-testid="set-add"
+    >
+      <span style={styles.setAddMark} aria-hidden="true">＋</span>
+    </button>
+  );
+}
 
 // 背景アイテム用ドラッグコンポーネント（メモ化で再レンダリング軽減）
 const DraggableBackground = memo(function DraggableBackground({
@@ -1038,6 +1076,18 @@ const styles: Record<string, CSSProperties> = {
     width: `${ITEM_SIZE}px`,
     height: `${ITEM_SIZE}px`,
     flexShrink: 0,
+  },
+  setAddTile: {
+    border: '2px dashed #ff9ec4',
+    backgroundColor: '#fff5f8',
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+  },
+  setAddMark: {
+    fontSize: '2rem',
+    fontWeight: 'bold',
+    lineHeight: 1,
+    color: '#ff69b4',
   },
   itemButtonEquipped: {
     border: '2px solid #ff69b4',
