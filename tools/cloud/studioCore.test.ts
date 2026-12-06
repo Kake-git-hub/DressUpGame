@@ -2013,6 +2013,39 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
   });
 });
 
+describe('腕・手の形に欠けない服（v0.72.0）', () => {
+  it('スカートは、ひじから先の無い型紙で描かせて、できた服に armsFree の印が付く。トップスには付かない', async () => {
+    const prompts: string[] = [];
+    deps.ai = {
+      text: {
+        async json<T>(input: { prompt: string; schema: Record<string, unknown> }): Promise<T> {
+          const props = (input.schema.properties ?? {}) as Record<string, unknown>;
+          if ('ok' in props) return { ok: true, reason: 'よい' } as T;
+          const category = input.prompt.includes('- ボトムス') ? 'ボトムス' : 'トップス';
+          return { items: [{ category, name: `うみの${category}`, description: category === 'ボトムス' ? 'A red frilly skirt.' : 'A red sleeveless top.', colors: ['#c81e28'] }] } as T;
+        },
+      },
+      image: {
+        async generate(input) {
+          prompts.push(input.prompt);
+          return fakeImage.generate(input);
+        },
+      },
+    };
+    await userWith('u1', 2);
+    for (const categoryId of ['ボトムス', 'トップス']) {
+      const { jobId } = await startJob(deps, 'u1', { ...oneTop(), target: { kind: 'category' as const, categoryId } });
+      await runJob(deps, 'u1', jobId);
+    }
+    const items = await listItems(deps, 'u1');
+    const flag = (category: string) => items.find((i) => i.item.category === category)?.item.armsFree;
+    expect(items).toHaveLength(2);
+    expect(flag('ボトムス')).toBe(true);
+    expect(flag('トップス')).toBeUndefined();
+    expect(prompts.filter((p) => p.includes('without its forearms and hands'))).toHaveLength(1);
+  }, 60_000);
+});
+
 describe('リメイク（v0.71.0）: 自分の服を、もとの絵とコメントで作り直す', () => {
   let seenText: { prompt: string; images: number }[];
   let seenImage: { prompt: string; images: Buffer[] }[];

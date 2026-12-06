@@ -38,6 +38,9 @@ export interface ManifestItem {
   // hide が、ドールのその部分（頭・手の先・足の先）を丸ごと入れ替えるもの（v0.70.1）: 服を動かしても、隠したままにする。
   // 利用者がクローゼットでカテゴリを変えたときに、サーバーが付ける。無ければ、いままでどおり（動かすと、隠さない）
   hideWhole?: boolean;
+  // ひじから先の無い型紙で描いた服（v0.72.0。そでの短いドレス・スカート）: 腕・手の形に欠けていない。
+  // あそぶ画面で、手を服の前に出す（服を、腕の形に消して描く）か、後ろにするかを選べる
+  armsFree?: boolean;
   // ドールの下（後ろ）に描く分。髪の「後ろ髪」など。image のほうはドールの上に描く（前髪）
   back?: ManifestImage;
   // うしろがみ（back）のサムネイル。無ければ back の絵そのものを使う
@@ -220,6 +223,7 @@ function doll(v: unknown, path: string): ManifestDoll {
     if (r.overlap !== undefined) item.overlap = bool(r.overlap, `${p}.overlap`);
     if (r.hide !== undefined) item.hide = image(r.hide, `${p}.hide`);
     if (r.hideWhole === true && item.hide) item.hideWhole = true;
+    if (r.armsFree === true) item.armsFree = true;
     if (r.back !== undefined) item.back = image(r.back, `${p}.back`);
     if (r.backThumb !== undefined) item.backThumb = str(r.backThumb, `${p}.backThumb`);
     if (r.under !== undefined) item.under = image(r.under, `${p}.under`);

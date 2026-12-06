@@ -249,6 +249,8 @@ function pngSize(base64: string): [number, number] | null {
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const colorOf = (index: number) => COLORS[index % COLORS.length];
 // 品目ごとに、ドールのキャンバスの上の位置を少しずつ変える（重なって見えなくならないように）
+// 本物は、そでの短いドレス・スカートを、ひじから先の無い型紙で描く（手を、前にも後ろにもできる）。偽物は、カテゴリか名前に「ドレス・スカート」のある服に、印を付ける
+const ARMS_FREE = /ドレス|ワンピース|スカート/;
 const boxOf = (index: number) => ({ x: (CANVAS - SIZE.w) / 2, y: 300 + ((index * 150) % 450), w: SIZE.w, h: SIZE.h });
 const newWord = () => Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 const newCode = () => Array.from({ length: 8 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
@@ -516,7 +518,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     // 集合写真は、本物と同じく、絵の名前で見分ける（横長）
     item: saved.group
       ? { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: GROUP_FILE, canvasW: 640, canvasH: 480, box: { x: 0, y: 0, w: 640, h: 480 } }, thumb: 'thumb' }
-      : { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: 'image', canvasW: CANVAS, canvasH: CANVAS, box: isBg(saved) || isPose(saved) ? { x: 0, y: 0, w: CANVAS, h: CANVAS } : boxOf(saved.index) }, thumb: 'thumb' },
+      : { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: 'image', canvasW: CANVAS, canvasH: CANVAS, box: isBg(saved) || isPose(saved) ? { x: 0, y: 0, w: CANVAS, h: CANVAS } : boxOf(saved.index) }, thumb: 'thumb', ...(ARMS_FREE.test(`${saved.categoryId} ${saved.name}`) ? { armsFree: true } : {}) },
     ...(saved.set ? { set: saved.set } : {}),
     createdAt: saved.createdAt,
     hue: saved.hue,

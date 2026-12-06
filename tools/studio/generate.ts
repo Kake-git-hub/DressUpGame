@@ -81,6 +81,7 @@ export interface Candidate {
   hide?: Buffer; // 差し替え式の品目（くつ・てぶくろ）: 着ているあいだドールを隠す所（PNG、白で不透明な所）
   front?: Buffer; // 髪: 前髪としてドールの上に描く範囲（PNG、不透明な所）。png は髪の全体
   under?: Buffer; // くつ: 靴の中に見える足の肌（PNG）。ドールのすぐ上、ほかの服の下に描く
+  armsFree?: boolean; // ひじから先の無い型紙で描いた（腕・手の形に欠けていない）。あそぶ画面で、手を前にも後ろにもできる
   warnings: ProcessWarning[];
   notes: string[]; // 検品で気づいたこと・失敗の理由（日本語）
 }
@@ -164,6 +165,9 @@ const PHOTO_PLAN_RULES = [
   'Do not describe hair, glasses, accessories, clothing, the background, the head shape or the skin colour. Do not guess or mention their name, age, ethnicity or identity.',
 ];
 
+// ドレスは、そでの長さで型紙を変える（armsFree）ので、説明文に、そでの長さを書かせる
+const SLEEVE_RULE =
+  '  For a dress or one-piece, always state the sleeve length in the description with one of these exact phrases: "sleeveless", "short sleeves", "puff sleeves" or "long sleeves".';
 // extra: 頼みの文の最後に足す行（アプリの「つくる」が、テーマの細かさに合わせたヒントを渡す。themeWidth.ts）。無ければ、頼みの文は変わらない
 const withExtra = (lines: string[], extra: string[] | undefined): string => (extra?.length ? [...lines, '', ...extra] : lines).join('\n');
 
@@ -210,6 +214,7 @@ export async function planItems(
       '- category: one of the allowed ids. Spread the items across categories so that complete outfits can be made, unless the theme asks for something specific.',
       '- name: a short, friendly Japanese name in hiragana/katakana only (no kanji), at most 12 characters, unique within this plan.',
       '- description: one or two English sentences for the image model describing only this item: shape, material, colours, decorations. Do not mention the doll, the body, the background or other items.',
+      SLEEVE_RULE,
       '- colors: 2 to 4 hex colours (#rrggbb) that the item will mainly use, including dark shadow tones if the item is dark.',
       '',
       'Special categories:',
@@ -292,6 +297,7 @@ export async function planSet(
       '- category: the id it was planned for.',
       '- name: a short, friendly Japanese name in hiragana/katakana only (no kanji), at most 12 characters, unique within this set.',
       '- description: one or two English sentences for the image model describing only this item: shape, material, colours, decorations. Do not mention the doll, the body, the background or other items.',
+      SLEEVE_RULE,
       '- colors: 2 to 4 hex colours (#rrggbb) that the item will mainly use, including dark shadow tones if the item is dark.',
     ], input.extra),
     schema: SET_SCHEMA,
@@ -384,6 +390,42 @@ export const FRONT_VIEW_RULES = [
 ];
 const FRONT_VIEW_CHECK =
   '- it is not drawn straight from the front like the doll: it is turned to one side (three-quarter view), tilted or rotated, so that its centre line (zipper, buttons, collar opening, brooch, front pocket, visor, crest) is clearly off the centre line of the doll\'s head and body, or one side is clearly wider than the other although the description does not ask for an asymmetric design;';
+
+// ---- 腕・手の形に欠けない服（v0.72.0） ----
+// スカートの広い服は、ドールの手が服の前に描かれて、切り抜くと腕・手の形に欠ける。
+// 「腕の上に描いて」と頼んでも、腕が型紙にあるかぎり、AI はよけて描く（試し: docs/superpowers/specs/2026-12-06-hands-spike）ので、
+// そでが、ひじより短い服は、ひじから先の無い型紙で描かせる。長そでは、そでが腕に合わなくなるので、いままでどおり
+const SKIRT_LABEL = /スカート|skirt/i;
+const BOTTOMS_LABEL = /ボトムス|bottom/i;
+const DRESS_LABEL = /ドレス|ワンピース|dress/i;
+const SKIRT_WORDS = /\b(skirt|tutu|petticoat)\b/i;
+const LEG_WORDS = /\b(pants|trousers|shorts|jeans|leggings|culottes|overalls)\b/i;
+const SHORT_SLEEVE = /sleeveless|strapless|short[- ]sleeve|puff(ed|y)?[- ]sleeve|cap[- ]sleeve|flutter[- ]sleeve|spaghetti|shoulder strap|thin strap|halter|off[- ]the[- ]shoulder|off[- ]shoulder|camisole|pinafore|そでなし|袖なし|ノースリーブ|はんそで|半そで|半袖|パフスリーブ/i;
+const LONG_SLEEVE = /long[- ]sleeve|long,? \w+ sleeves|three[- ]quarter|elbow[- ]length|bell[- ]sleeve|bishop|kimono|furisode|wrist|cuff|cape|cloak|shawl|coat|robe|glove|ながそで|長そで|長袖|しちぶ|七分|きもの|着物/i;
+export function armsFree(categoryLabel: string, description: string): boolean {
+  if (SKIRT_LABEL.test(categoryLabel)) return true;
+  if (BOTTOMS_LABEL.test(categoryLabel)) return SKIRT_WORDS.test(description) && !LEG_WORDS.test(description);
+  return DRESS_LABEL.test(categoryLabel) && SHORT_SLEEVE.test(description) && !LONG_SLEEVE.test(description);
+}
+// 型紙から、ひじから先（腕の箱・手の箱の中のドール）を消す
+export function withoutForearms(doll: DollTemplate, parts: BodyParts): DollTemplate {
+  const rgba = new Uint8ClampedArray(doll.rgba);
+  const mask = new Uint8Array(doll.mask);
+  for (const b of [parts.armLeft, parts.armRight, parts.handLeft, parts.handRight]) {
+    const x1 = Math.min(doll.canvasW, Math.round(b.x + b.w));
+    const y1 = Math.min(doll.canvasH, Math.round(b.y + b.h));
+    for (let y = Math.max(0, Math.round(b.y)); y < y1; y++) {
+      for (let x = Math.max(0, Math.round(b.x)); x < x1; x++) {
+        const p = y * doll.canvasW + x;
+        rgba[p * 4 + 3] = 0;
+        mask[p] = 0;
+      }
+    }
+  }
+  return { ...doll, rgba, mask };
+}
+export const NO_ARMS_NOTE =
+  'About the arms: the mannequin is shown without its forearms and hands on purpose. Do not draw arms or hands. Draw the whole item complete and unbroken, with no gap, hole or notch where an arm or a hand would be. If the item has sleeves, they are short and end above the elbow.';
 
 export function itemPrompt(item: PlannedItem, categoryLabel: string, style: string, silhouette: Rgb, background: Rgb, feedback: string | null, upper: boolean, guide = false): string {
   return [
@@ -552,6 +594,9 @@ export interface GenerateContext {
   photo?: Buffer; // 顔の品目を似せる人の顔写真（PNG）。顔のカテゴリでだけ使う
   // リメイク（v0.71.0）: この品目の「前の版」の絵（PNG）。あれば、どの頼みにも、絵の最後に足して、BASE_NOTE を足す
   base?: Buffer;
+  // そでの短いドレス・スカートを、ひじから先の無い型紙で描かせる（armsFree）。できた服に印を付けて保存できる所（アプリの「つくる」）だけが立てる。
+  // PC のスタジオは、まだ印を保存しないので、立てない（いままでどおり）
+  freeArms?: boolean;
 }
 
 // リメイク: 「前の版」の絵を見せるときに、頼みの文の最後に足す段落
@@ -576,6 +621,7 @@ export async function describeItem(text: TextAi, input: { picture: Buffer; label
       `The image shows one item of the category "${input.label}" (its Japanese name is "${input.name}") on a plain background.`,
       'Give:',
       '- description: two or three English sentences describing only this item: its shape, length, material, colours, patterns and decorations, in enough detail to redraw the same item. Do not mention the doll, the body, the background or other items.',
+      SLEEVE_RULE,
       '- colors: 2 to 4 hex colours (#rrggbb) that the item mainly uses, including dark shadow tones if the item is dark.',
       NO_NAMES,
     ].join('\n'),
@@ -660,6 +706,7 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
     let hide: Uint8Array | null = null;
     let front: Uint8Array | null = null; // 髪: 前髪の範囲
     let under: Uint8ClampedArray | null = null; // くつ: 靴の中に見える肌
+    let armless = false; // ひじから先の無い型紙で描いた
     try {
       if (isFaceCategory(label)) {
         // 顔: 本物の頭の拡大図に描かせて、元の図との違いを取り出す
@@ -721,10 +768,16 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
       } else {
         const keys = chooseKeyColors([...planned, ...avoid]);
         const { torso } = ctx.data.parts;
-        const silhouette = await renderSilhouette(ctx.template, keys.silhouette, keys.background, undefined, torso.x + torso.w / 2);
+        // そでの短いドレス・スカートは、ひじから先の無い型紙で（腕・手の形に欠けさせない）
+        const free = !!ctx.freeArms && armsFree(label, item.description);
+        const template = free ? withoutForearms(ctx.template, ctx.data.parts) : ctx.template;
+        const { armLeft, armRight, handLeft, handRight, ...body } = ctx.data.parts;
+        const silhouette = await renderSilhouette(template, keys.silhouette, keys.background, undefined, torso.x + torso.w / 2);
         await ctx.budget.spend();
-        const generated = await ctx.image.generate(withBase(ctx, { prompt: itemPrompt(item, label, ctx.style, keys.silhouette, keys.background, feedback, false, true), images: [silhouette] }));
-        result = await processGenerated(generated, ctx.template, { silhouetteColor: keys.silhouette, parts: Object.values(ctx.data.parts) });
+        const prompt = itemPrompt(item, label, ctx.style, keys.silhouette, keys.background, feedback, false, true);
+        const generated = await ctx.image.generate(withBase(ctx, { prompt: free ? `${prompt}\n${NO_ARMS_NOTE}` : prompt, images: [silhouette] }));
+        result = await processGenerated(generated, template, { silhouetteColor: keys.silhouette, parts: Object.values(free ? body : { ...body, armLeft, armRight, handLeft, handRight }) });
+        armless = free;
         if (result.warnings.some((w) => w.code === 'color-too-close')) avoid.push(keys.silhouette, keys.background);
       }
     } catch (error) {
@@ -760,6 +813,8 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
     candidate.hide = hide ? await alphaToPng(hide, result.width, result.height) : undefined;
     candidate.front = front ? await alphaToPng(front, result.width, result.height) : undefined;
     candidate.under = under ? await rgbaToPng(under, result.width, result.height) : undefined;
+    if (armless) candidate.armsFree = true;
+    else delete candidate.armsFree;
     candidate.warnings = [...result.warnings];
     candidate.notes = [...rewriteNote, ...redoNote];
 

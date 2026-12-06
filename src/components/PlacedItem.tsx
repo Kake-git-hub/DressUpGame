@@ -9,7 +9,7 @@ import type { Box, DollData, DollTransform, EquippedItem } from '../types';
 import { eraseHides } from '../engine/hides';
 import type { Hide } from '../engine/hides';
 import { isFaceLabel } from '../pipeline/recolor';
-import { itemOrigin, itemPivotOnCanvas } from './placement';
+import { cutOut, itemOrigin, itemPivotOnCanvas } from './placement';
 import type { CanvasGeometry, ItemLook } from './placement';
 
 // 切り抜き画像を、元キャンバスの中での位置に置いて表示する。
@@ -27,7 +27,7 @@ export function PlacedImage({ src, alt, canvasW, canvasH, box, unit, hue, dark, 
   keepSkin?: boolean; // 顔の絵: 肌は色を変えない（HueCanvas と同じ）
   dollId?: string; // 顔の絵の、ドールの ID（HueCanvas と同じ）
   onPixels?: (pixels: Uint8ClampedArray | null) => void; // 元の絵の画素（HueCanvas と同じ）
-  clip?: Hide[]; // ほかの服が隠す所（この絵のキャンバス上の位置）。色相を変えていないときだけ効く
+  clip?: Hide[]; // この絵から消す所（この絵のキャンバス上の位置）: ほかの服が隠す所・手を前に出す服の、腕の形
   testId?: string;
 }) {
   const placed: CSSProperties = {
@@ -45,7 +45,7 @@ export function PlacedImage({ src, alt, canvasW, canvasH, box, unit, hue, dark, 
       ) : hue === undefined ? (
         <img src={src} alt={alt} draggable={false} style={placed} />
       ) : (
-        <HueCanvas src={src} hue={hue} dark={dark} onDark={onDark} keepSkin={keepSkin} dollId={dollId} onPixels={onPixels} style={placed} testId={testId} />
+        <HueCanvas src={src} hue={hue} dark={dark} onDark={onDark} keepSkin={keepSkin} dollId={dollId} onPixels={onPixels} style={{ ...placed, ...cutOut(clip, box, unit) }} testId={testId} />
       )}
     </div>
   );

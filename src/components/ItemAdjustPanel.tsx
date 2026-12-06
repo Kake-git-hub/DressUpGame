@@ -13,7 +13,8 @@ import type { CanvasGeometry } from './placement';
 import type { DollData, EquippedItem, DollTransform } from '../types';
 import { DEFAULT_DOLL_TRANSFORM } from '../types';
 import type { ItemAdjustment } from '../hooks/useDressUp';
-import { activeHides, hidesFor } from '../engine/hides';
+import { activeHides, armClip, hidesFor } from '../engine/hides';
+import { useArmMask } from '../engine/armMask';
 import { RAINBOW_TRACK, hueTrack, trackCss } from '../pipeline/hueTrack';
 import { isFaceLabel, skinTone } from '../pipeline/recolor';
 import type { Rgb } from '../pipeline/recolor';
@@ -200,6 +201,7 @@ export function ItemAdjustPanel({
   const [scale, setScale] = useState(item?.adjustScale ?? 1.0);
   const [rotation, setRotation] = useState(item?.adjustRotation ?? 0);
   const [layerAdjust, setLayerAdjust] = useState(item?.layerAdjust ?? 0);
+  const [handsBack, setHandsBack] = useState(item?.handsBack ?? 0); // 1 = 手を、この服の後ろに（armsFree の服だけ）
   const [colorHue, setColorHue] = useState(item?.colorHue ?? 0);
   // 「リセット」の戻す先: クローゼットで決めた既定の色・はじめの位置（無ければ、もとの色・位置）。位置はキャンバスの px
   const defaultHue = item?.defaultHue ?? 0;
@@ -294,11 +296,12 @@ export function ItemAdjustPanel({
       setScale(defaultFit?.scale ?? 1.0);
       setRotation(defaultFit?.rotation ?? 0);
       setLayerAdjust(0);
+      setHandsBack(0);
       setColorHue(defaultHue);
-      // 重なりの順番はその場でキャンバスに反映する
-      onAdjustRef.current({ layerAdjust: 0 });
+      // 重なりの順番・手の前後は、その場でキャンバスに反映する
+      onAdjustRef.current({ layerAdjust: 0, ...(item?.armsFree ? { handsBack: 0 } : {}) });
     }
-  }, [isDollMode, defaultHue, defaultFit]);
+  }, [isDollMode, defaultHue, defaultFit, item?.armsFree]);
 
   // 髪は、前髪と対のうしろがみを一緒に動かす: 位置・大きさ・向き・色は、対の相手にも同じ値を入れる（重なりの順番は別々）
   const partner = item ? partnerOf(equippedItems, item.id) : null;
@@ -331,7 +334,7 @@ export function ItemAdjustPanel({
   const current = item
     ? equippedItems.map((i) =>
         i.id === item.id
-          ? { ...item, layerAdjust }
+          ? { ...item, layerAdjust, handsBack }
           : i.id === partner?.id
             ? { ...i, adjustOffsetX: offsetX, adjustOffsetY: offsetY, adjustScale: scale, adjustRotation: rotation, colorHue }
             : i,
@@ -604,7 +607,11 @@ export function ItemAdjustPanel({
   });
 
   // 服・ドール 1 枚を描く（調整画面の上の重ね・虫めがねの中）。main = 上の重ね（色の帯の画素を読む・テストの名前）
-  const clipById = item ? hidesFor(current, item.id, { w: doll?.canvasW ?? 1024, h: doll?.canvasH ?? 1024 }).items : null;
+  const dollCanvas = { w: doll?.canvasW ?? 1024, h: doll?.canvasH ?? 1024 };
+  const arm = useArmMask(doll, equippedItems.some((i) => i.armsFree));
+  const clipById = item ? hidesFor(current, item.id, dollCanvas, arm).items : null;
+  // 調整中の服: 手を前に出す服は、動かしていないあいだ、腕の形に消して見せる
+  const ownClip = item ? armClip({ ...item, adjustOffsetX: offsetX, adjustOffsetY: offsetY, adjustScale: scale, adjustRotation: rotation, layerAdjust, handsBack }, dollCanvas, arm) : [];
   const renderSheet = (sheet: Sheet, geometry: CanvasGeometry, zIndex: number, main: boolean) => {
     if (!item || !scene) return null;
     if (sheet.kind === 'doll') {
@@ -612,9 +619,9 @@ export function ItemAdjustPanel({
     }
     if (sheet.item.id === item.id) {
       return main ? (
-        <PlacedItem key={item.id} item={item} look={scene.look} geometry={geometry} dollTransform={dollTransform} zIndex={zIndex} alwaysHue dark={pairDark} onDark={reportDark(item.id)} onPixels={setItemPixels} showUnder testId="adjust-preview" />
+        <PlacedItem key={item.id} item={item} look={scene.look} geometry={geometry} dollTransform={dollTransform} zIndex={zIndex} alwaysHue dark={pairDark} onDark={reportDark(item.id)} onPixels={setItemPixels} showUnder clip={ownClip} testId="adjust-preview" />
       ) : (
-        <PlacedItem key={item.id} item={item} look={scene.look} geometry={geometry} dollTransform={dollTransform} zIndex={zIndex} alwaysHue dark={pairDark ?? darkById[item.id]} showUnder testId="loupe-preview" />
+        <PlacedItem key={item.id} item={item} look={scene.look} geometry={geometry} dollTransform={dollTransform} zIndex={zIndex} alwaysHue dark={pairDark ?? darkById[item.id]} showUnder clip={ownClip} testId="loupe-preview" />
       );
     }
     if (sheet.item.id === partner?.id) {
@@ -1042,6 +1049,24 @@ export function ItemAdjustPanel({
           <span className="item-adjust-reset-icon" aria-hidden="true">↺</span>
           <span className="item-adjust-reset-label">リセット</span>
         </button>
+        {/* 手の前後（ひじから先の無い型紙で描いた服だけ）: 手を、この服の前に出す・後ろにする */}
+        {!isDollMode && !fitMode && item?.armsFree && (
+          <button
+            className="item-adjust-reset-btn-small item-adjust-hands-btn"
+            onClick={() => {
+              const next = handsBack === 1 ? 0 : 1;
+              setHandsBack(next);
+              onAdjustRef.current({ handsBack: next });
+            }}
+            title="ての まえ・うしろ"
+            aria-pressed={handsBack !== 1}
+            data-testid="adjust-hands"
+            data-hands={handsBack === 1 ? 'back' : 'front'}
+          >
+            <span className="item-adjust-reset-icon" aria-hidden="true">✋</span>
+            <span className="item-adjust-reset-label">{handsBack === 1 ? 'て うしろ' : 'て まえ'}</span>
+          </button>
+        )}
         {/* 色相スライダー（アイテムモードのみ） */}
         {!isDollMode && !fitMode && (
           <div 

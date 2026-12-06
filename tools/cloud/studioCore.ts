@@ -674,7 +674,7 @@ async function saveItem(
   job: JobDoc,
   doll: ManifestDoll,
   itemId: string,
-  source: { category: string; name: string; png: Buffer; hide?: Buffer | null; shape?: Buffer | null; front?: Buffer | null; under?: Buffer | null },
+  source: { category: string; name: string; png: Buffer; hide?: Buffer | null; shape?: Buffer | null; front?: Buffer | null; under?: Buffer | null; armsFree?: boolean },
   notes: string[],
 ): Promise<ItemDoc> {
   const input = await deps.content.assets.itemInput(doll, {
@@ -698,6 +698,7 @@ async function saveItem(
     ...(encoded.back ? { back: encoded.back } : {}),
     ...(encoded.backThumb ? { backThumb: encoded.backThumb } : {}),
     ...(encoded.under ? { under: encoded.under } : {}),
+    ...(source.armsFree ? { armsFree: true } : {}),
   };
   const paths: Record<string, string> = {};
   for (const [file, data] of writer.files) {
@@ -1122,6 +1123,7 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
                 style: first.remake ? '' : findStyle(first.styleId).prompt,
                 hi: await deps.content.assets.hiTemplate(doll),
                 maxAttempts: deps.limits.maxAttempts,
+                freeArms: true,
                 ...(photo ? { photo } : {}),
                 ...(base ? { base } : {}),
               },
@@ -1129,7 +1131,7 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
             );
             const png = candidate.png;
             if (!png || candidate.status === 'failed') throw new Error(candidate.notes.join(' ') || '絵を作れませんでした');
-            made = { notes: candidate.notes, save: (itemId) => saveItem(deps, uid, first, doll, itemId, { category: c.categoryId, name: c.name, png, hide: candidate.hide, shape: candidate.shape, front: candidate.front, under: candidate.under }, candidate.notes) };
+            made = { notes: candidate.notes, save: (itemId) => saveItem(deps, uid, first, doll, itemId, { category: c.categoryId, name: c.name, png, hide: candidate.hide, shape: candidate.shape, front: candidate.front, under: candidate.under, armsFree: candidate.armsFree }, candidate.notes) };
           }
           // 追い越されていたら、服にしない（引き継いだ呼び出しが、同じ品目を作っている・作り終えている）
           const now = await deps.store.getJob(uid, jobId);

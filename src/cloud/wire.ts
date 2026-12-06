@@ -46,6 +46,7 @@ export interface OutfitEntry {
   adjustScale?: number;
   adjustRotation?: number;
   layerAdjust?: number;
+  handsBack?: number;
   colorHue?: number;
   setLayer?: number;
 }
@@ -61,7 +62,7 @@ export const OUTFIT_ENTRIES_MAX = 40; // 1 個のセットの服の数
 export const OUTFIT_NAME_MAX = 20;
 export const OUTFIT_ID_PREFIX = 'uset:';
 export const OUTFIT_FULL = `セットが いっぱいです（${OUTFIT_MAX} こ）。いらない セットを けしてから、ためしてね`;
-const OUTFIT_NUMBERS = ['adjustOffsetX', 'adjustOffsetY', 'adjustScale', 'adjustRotation', 'layerAdjust', 'colorHue', 'setLayer'] as const;
+const OUTFIT_NUMBERS = ['adjustOffsetX', 'adjustOffsetY', 'adjustScale', 'adjustRotation', 'layerAdjust', 'handsBack', 'colorHue', 'setLayer'] as const;
 // 送られてきた（保存してあった）セットの形を確かめて、知っている項目だけにする。形が違えば null
 export function normalizeOutfit(value: unknown): Omit<UserOutfit, 'updatedAt'> | null {
   if (typeof value !== 'object' || value === null) return null;
