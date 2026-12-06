@@ -14,8 +14,8 @@ import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
-import { albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
-import type { GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
+import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import type { GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -32,6 +32,8 @@ export interface FakeOptions {
   stashed?: boolean; // false なら、「もう使われている」と断られたときの証明が、返らなかったことにする
   silentFail?: boolean; // 画面なしの行き来（prompt=none）を、Google が interaction_required で断ったことにする
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
+  noRemake?: boolean; // リメイクを知らない、古い版（20）のサーバーのときの動き（「リメイク」を出さない。頼むと old-server）
+  noOutfits?: boolean; // じぶんのセットを知らない、古い版（20）のサーバーのときの動き（old-server）
   noCategory?: boolean; // カテゴリを変えるのが、サーバーが古い版のときの動き（old-server）
   noFit?: boolean; // はじめの位置が、サーバーが古い版のときの動き（old-server）
   noBackground?: boolean; // 背景を作れない、古い版のサーバーのときの動き（「はいけい」を出さない。作ろうとすると old-server）
@@ -160,6 +162,7 @@ interface State {
   counter: number;
   purchases?: FakePurchase[];
   welcomed?: boolean; // ようこその枚数を、もう知らせた
+  outfits?: UserOutfit[]; // じぶんのセット
 }
 
 async function defaultImage(color: string): Promise<Blob> {
@@ -286,6 +289,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const noGroup = () => options.noGroup === true || options.oldServer === true;
   const noGroupStyle = () => noGroup() || options.noGroupStyle === true;
   const noPhotoLook = () => noGroupStyle() || options.noPhotoLook === true;
+  const noRemake = () => options.noRemake === true || options.oldServer === true;
+  const noOutfits = () => options.noOutfits === true || options.oldServer === true;
   const noMainColor = () => noPhotoLook() || options.noMainColor === true;
   // 写真の画風（サーバーと同じ決まり）: 文字でなければ断る。知らない id・そのまま は、覚えない
   const lookOf = (look: unknown): { look?: PhotoLookId } => {
@@ -684,7 +689,16 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         albumRoom();
         group = { itemIds: [...ids], ...style, ...look };
       }
-      const text = group ? GROUP_NAME : pose ? POSE_NAMES[pose.id] : theme.trim();
+      // リメイク: 自分の服（背景・写真でない）を、同じカテゴリ・同じ名前で、もう 1 点。文はサーバー（studioCore.startRemakeJob）と同じ
+      let remade: SavedItem | undefined;
+      if (target.kind === 'remake') {
+        if (noRemake()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+        if (target.comment.replace(/\s+/g, ' ').trim().length > REMAKE_COMMENT_MAX) throw new BackendError('refused', `コメントは ${REMAKE_COMMENT_MAX} 文字までで入力してください`);
+        remade = state.items.find((i) => i.id === target.itemId);
+        if (!remade) throw new BackendError('refused', 'この服は見つかりません');
+        if (isBg(remade) || isPose(remade)) throw new BackendError('refused', 'この絵は、リメイクできません');
+      }
+      const text = remade ? remade.name : group ? GROUP_NAME : pose ? POSE_NAMES[pose.id] : theme.trim();
       if (!pose && !group && (!text || text.length > THEME_MAX)) throw new BackendError('refused', `テーマは 1〜${THEME_MAX} 文字で入力してください`);
       if (target.kind === 'set' && (target.categoryIds.length < SET_MIN || target.categoryIds.length > SET_MAX)) {
         throw new BackendError('refused', `セットに入れるものは ${SET_MIN}〜${SET_MAX} 個にしてください`);
@@ -697,15 +711,15 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       if (planMs > 0) await new Promise((resolve) => setTimeout(resolve, planMs));
       if (!state.user.admin && state.user.tickets < cost) throw new BackendError('no-tickets', `チケットが足りません（のこり ${state.user.tickets} 枚、必要 ${cost} 枚）`);
       const id = `fake-${++state.counter}`;
-      const categories = target.kind === 'set' ? target.categoryIds : [target.kind === 'background' ? BACKGROUND_CATEGORY : target.kind === 'pose' || target.kind === 'group' ? POSE_CATEGORY : target.categoryId];
+      const categories = target.kind === 'set' ? target.categoryIds : [target.kind === 'background' ? BACKGROUND_CATEGORY : target.kind === 'pose' || target.kind === 'group' ? POSE_CATEGORY : target.kind === 'remake' ? remade!.categoryId : target.categoryId];
       // ポーズの品目の名前は、ポーズの呼び名そのまま
-      const nameOf = (categoryId: string) => (pose || group ? text : `${text}の${categoryId === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : categoryId}`).slice(0, NAME_MAX);
+      const nameOf = (categoryId: string) => (pose || group || remade ? text : `${text}の${categoryId === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : categoryId}`).slice(0, NAME_MAX);
       const candidates = categories.map((categoryId, index): StudioCandidate => ({ index, name: nameOf(categoryId), categoryId, status: index === 0 ? 'working' : 'waiting', notes: [] }));
       const now = Date.now();
       const job: FakeJob = {
         id,
         // 集合写真は、1 枚めの写真のドール（本物と同じ）
-        dollId: group ? (state.items.find((i) => i.id === group.itemIds[0])?.dollId ?? dollId) : dollId,
+        dollId: remade ? remade.dollId : group ? (state.items.find((i) => i.id === group.itemIds[0])?.dollId ?? dollId) : dollId,
         ...(target.kind === 'set' ? { set: { id: `my:set-${id}`, name: `${text}のセット`.slice(0, NAME_MAX) } } : {}),
         done: false,
         candidates,
@@ -848,6 +862,38 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async canChangeCategory() {
       online();
       return !(options.noCategory || options.oldServer);
+    },
+    async canRemake() {
+      online();
+      return !noRemake();
+    },
+    async canOutfits() {
+      online();
+      return !noOutfits();
+    },
+    async listOutfits() {
+      online();
+      if (noOutfits()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      return [...(state.outfits ?? [])].sort(byOutfitOrder);
+    },
+    async saveOutfit(value) {
+      online();
+      if (noOutfits()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      const outfit = normalizeOutfit(value);
+      if (!outfit) throw new BackendError('refused', '呼び出しの形が正しくありません');
+      const current = state.outfits ?? [];
+      const rest = current.filter((o) => o.id !== outfit.id);
+      if (rest.length === current.length && current.length >= OUTFIT_MAX) throw new BackendError('refused', OUTFIT_FULL);
+      state.outfits = [...rest, { ...outfit, updatedAt: Date.now() }];
+      save();
+      return [...state.outfits].sort(byOutfitOrder);
+    },
+    async deleteOutfit(id) {
+      online();
+      if (noOutfits()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      state.outfits = (state.outfits ?? []).filter((o) => o.id !== id);
+      save();
+      return [...state.outfits].sort(byOutfitOrder);
     },
     async orderMyItems(ids) {
       online();

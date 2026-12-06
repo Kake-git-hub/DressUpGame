@@ -8,7 +8,7 @@ import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
 import { BACKGROUND_CATEGORY, GROUP_FILE, POSE_CATEGORY } from './wire';
-import type { GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, TradeRefusal, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
+import type { GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
 
 export interface StudioUser {
   userCode: string; // 作者に伝えると、チケットや服を届けてもらえる短い文字列
@@ -19,8 +19,9 @@ export interface StudioUser {
   albumMax: number; // アルバムの上限（ALBUM_MAX + ふやした分。古いサーバーなら ALBUM_MAX）
 }
 
+// remake（v0.71.0）= 自分の服 1 点を、もとの絵とコメントで作り直して、新しい 1 点にする（dollId・theme・styleId は見ない）
 // 何を作るか: カテゴリを 1 つ選んで 1 点、カテゴリをいくつか選んでセット、そのドール用の背景を 1 枚、または、着せた姿を、ポーズをつけて 1 枚
-export type StudioTarget = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId; look?: PhotoLookId } | { kind: 'group'; itemIds: string[]; pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string; look?: PhotoLookId };
+export type StudioTarget = { kind: 'category'; categoryId: string } | { kind: 'remake'; itemId: string; comment: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId; look?: PhotoLookId } | { kind: 'group'; itemIds: string[]; pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string; look?: PhotoLookId };
 
 // 背景の印（仕事の品目の categoryId・できた背景の item.category）と、画面に出す名前
 export { BACKGROUND_CATEGORY };
@@ -176,6 +177,14 @@ export interface StudioBackend {
   updateMyItem(id: string, change: { name?: string; hue?: number; fit?: ItemFit | null; category?: string }): Promise<MyItemInfo>;
   // カテゴリを変えられるか（つないだサーバーの版が CATEGORY_API 以上か）
   canChangeCategory(): Promise<boolean>;
+  // リメイクできるか（つないだサーバーの版が REMAKE_API 以上か）。できないサーバーでは、「リメイク」を出さない
+  canRemake(): Promise<boolean>;
+  // ---- じぶんのセット（v0.71.0）。サーバーが OUTFIT_API 未満なら、どれも BackendError('old-server')。どれも、変えたあとの一覧（新しい順）を返す ----
+  canOutfits(): Promise<boolean>;
+  listOutfits(): Promise<UserOutfit[]>;
+  // 足す（同じ ID は上書き）。updatedAt は、サーバーが付ける
+  saveOutfit(outfit: Omit<UserOutfit, 'updatedAt'>): Promise<UserOutfit[]>;
+  deleteOutfit(id: string): Promise<UserOutfit[]>;
   // はじめの位置を使えるか（つないだサーバーの版が FIT_API 以上か）
   canFit(): Promise<boolean>;
   // 並び順を変える（ids の先頭ほど、先に並ぶ）。返り値は、変えた服
