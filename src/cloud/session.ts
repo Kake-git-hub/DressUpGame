@@ -13,6 +13,7 @@ import type { BackendErrorCode, StudioBackend, StudioJob, StudioUser } from './b
 import type { Library } from './library';
 import { diag } from '../services/diag';
 import { syncLibrary } from './sync';
+import { syncMySets } from './mySets';
 
 export interface SessionState {
   status: 'idle' | 'connecting' | 'ready' | 'problem'; // idle = まだつないでいない
@@ -37,6 +38,7 @@ export interface CloudSession {
   markSeen(itemId: string): void; // NEW の印を消す
   markNew(itemId: string): void; // NEW の印を付ける（交換でもらった服など）
   clearWelcome(): void; // ようこその知らせを見た
+  syncSets(): Promise<void>; // じぶんのセットを、いますぐ合わせる（つながっていなければ、つなぐ。失敗しても投げない）
   readonly backend: StudioBackend;
 }
 
@@ -123,6 +125,8 @@ export function createSession(deps: {
         if (full) {
           const failed = await sync(user.userCode);
           if (failed > 0) set({ storeFailed: true });
+          // じぶんのセットも合わせる（送れていない変更を送り、サーバーの一覧で控えを入れ替える）。できなくても、ほかは進める
+          await syncMySets(backend, storage).catch(() => undefined);
         }
         const open = await backend.openJobs();
         // サーバーに印を付けられなかった分は、付け直す（この端末では、もう出さない）
@@ -241,6 +245,11 @@ export function createSession(deps: {
       }
       set({ jobs: state.jobs.filter((job) => job.id !== jobId), arrivals: state.arrivals.filter((job) => job.id !== jobId) });
       await backend.ackJob(jobId).catch(() => undefined);
+    },
+    async syncSets() {
+      // つないだとき（connect の中の合わせ）に、セットも合わせている。もうつながっていれば、セットだけ合わせる
+      if (state.status !== 'ready') return connect();
+      await syncMySets(backend, storage).catch(() => undefined);
     },
     clearWelcome() {
       if (state.welcome !== null) set({ welcome: null });

@@ -5,6 +5,7 @@
  *   users/{uid}/ledger/{自動}   チケットの台帳（増減と理由）
  *   users/{uid}/jobs/{jobId}    生成の仕事（進み具合）
  *   users/{uid}/items/{itemId}  自分の服
+ *   users/{uid}/meta/outfits    じぶんのセット（{ list }。v0.71.0）
  *   userCodes/{利用者コード}    利用者コード → uid（重ならないようにするため）
  *   system/ai-{日付}            その日の AI の使用量（トークン。種類 × 段階ごと。ぶんせきで読む）
  *   system/usage-{日付}         その日に作った画像の枚数（usage-{日付}:{uid} = その人の分。ぶんせきでも読む）
@@ -23,6 +24,7 @@ import type { CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, J
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
+import type { UserOutfit } from '../../src/cloud/wire.ts';
 
 // 文書の名前に使えない形（/、.、..、__x__）を避ける
 const docId = (id: string) => encodeURIComponent(id).replace(/\./g, '%2E').replace(/^__/, '%5F%5F');
@@ -237,6 +239,26 @@ export class FirestoreStore implements CloudStore {
   async listItems(uid: string): Promise<ItemDoc[]> {
     const snap = await this.user(uid).collection('items').orderBy('createdAt', 'asc').get(); // 全部（途中で切ると、アプリが「消えた」とみなして端末の控えを消してしまう）
     return snap.docs.map((doc) => doc.data() as ItemDoc);
+  }
+  private outfits(uid: string): DocumentReference {
+    return this.user(uid).collection('meta').doc('outfits');
+  }
+  async getOutfits(uid: string): Promise<UserOutfit[]> {
+    const snap = await this.outfits(uid).get();
+    const list = snap.exists ? (snap.data() as { list?: unknown }).list : undefined;
+    return Array.isArray(list) ? (list as UserOutfit[]) : [];
+  }
+  async updateOutfits(uid: string, change: (list: UserOutfit[]) => UserOutfit[] | null): Promise<UserOutfit[]> {
+    return this.db.runTransaction(async (tx) => {
+      const ref = this.outfits(uid);
+      const snap = await tx.get(ref);
+      const list = snap.exists ? (snap.data() as { list?: unknown }).list : undefined;
+      const current = Array.isArray(list) ? (list as UserOutfit[]) : [];
+      const next = change(structuredClone(current));
+      if (!next) return current;
+      tx.set(ref, { list: next });
+      return next;
+    });
   }
   async deleteItem(uid: string, itemId: string): Promise<boolean> {
     try {

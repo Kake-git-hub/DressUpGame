@@ -40,6 +40,7 @@ export interface ItemAdjustment {
   adjustScale?: number;    // スケール（1.0がデフォルト）
   adjustRotation?: number; // 回転（度）
   layerAdjust?: number;    // レイヤー調整（+で手前、-で奥）
+  handsBack?: number;      // 1 = 手を、この服の後ろに。0 = 前
   colorHue?: number;       // 色相調整（-180〜180度）
 }
 
@@ -170,6 +171,7 @@ export function useDressUp(
               adjustScale: adjustment.adjustScale ?? item.adjustScale,
               adjustRotation: adjustment.adjustRotation ?? item.adjustRotation,
               layerAdjust: adjustment.layerAdjust ?? item.layerAdjust,
+              ...(adjustment.handsBack !== undefined ? { handsBack: adjustment.handsBack } : {}),
               colorHue: adjustment.colorHue ?? item.colorHue,
             };
           }

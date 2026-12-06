@@ -10,9 +10,9 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { CATEGORY_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { CATEGORY_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
-import type { PayRefusal, TradeRefusal, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
+import type { PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
 export interface StudioTransport {
   // サーバーの関数 studio を呼ぶ。失敗は BackendError
@@ -220,6 +220,8 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       if (t.kind === 'group' && (t.pose !== undefined || t.theme !== undefined || t.poseText !== undefined || t.themeText !== undefined) && !(await backend.canGroupStyle())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // 写真の画風は、版 16 から（古いサーバーは、黙って無視するので、呼ばずに断る）
       if ((t.kind === 'pose' || t.kind === 'group') && t.look !== undefined && !(await backend.canPhotoLook())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      // リメイクは、版 21 から
+      if (input.target.kind === 'remake' && !(await backend.canRemake())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // メインカラーは、版 18 から（古いサーバーは、黙って無視するので、呼ばずに断る）
       if (input.color !== undefined && !(await backend.canMainColor())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // 絵と文は、ポーズの頼みのときだけ付ける（服の頼みの形は、いままでどおり）
@@ -304,6 +306,20 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       return toInfo(item);
     },
     canChangeCategory: () => atLeast(CATEGORY_API),
+    canRemake: () => atLeast(REMAKE_API),
+    canOutfits: () => atLeast(OUTFIT_API),
+    async listOutfits() {
+      if (!(await backend.canOutfits())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      return (await transport.call<{ outfits: UserOutfit[] }>({ op: 'outfits' })).outfits;
+    },
+    async saveOutfit(outfit) {
+      if (!(await backend.canOutfits())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      return (await transport.call<{ outfits: UserOutfit[] }>({ op: 'outfitSave', outfit })).outfits;
+    },
+    async deleteOutfit(id) {
+      if (!(await backend.canOutfits())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      return (await transport.call<{ outfits: UserOutfit[] }>({ op: 'outfitDelete', id })).outfits;
+    },
     async canFit() {
       if (serverApi === null) {
         try {

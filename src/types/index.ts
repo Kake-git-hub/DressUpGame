@@ -258,6 +258,8 @@ export interface ClothingItemData {
   hide?: { url: string; box: Box; whole?: boolean };
   // ドールのすぐ上、ほかの服の下に描く分（くつの中に見える足の肌など）。服と同じように動き、色は変えない
   under?: { url: string; canvasW: number; canvasH: number; box: Box };
+  // ひじから先の無い型紙で描いた服（そでの短いドレス・スカート）。手を、服の前にも後ろにもできる（engine/hides.ts）
+  armsFree?: boolean;
   // 対になる「うしろがみ」の ID（前髪だけが持つ）。着せると、対のうしろがみも一緒に付く
   backItemId?: string;
   // 対になる前髪の ID（うしろがみだけが持つ）。メニューには出さず、位置・大きさ・向き・色は前髪とそろえる
@@ -292,6 +294,7 @@ export interface EquippedItem extends ClothingItemData {
   adjustScale?: number;    // 1.0が等倍
   adjustRotation?: number; // 回転（度）
   layerAdjust?: number;    // レイヤー調整値（一時的な前後変更）
+  handsBack?: number;      // 1 = 手を、この服の後ろにする（armsFree の服だけ。無ければ、手が前）
   // 色（colorHue）は ClothingItemData のもの（着たあとは、調整画面で変えた色）
 }
 

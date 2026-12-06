@@ -28,7 +28,68 @@ import type { SetRef, StudioUser } from './backend';
 //   18 = 「つくる」のメインカラー（op: 'startJob' の color。mainColors.ts の id。無ければ・知らない id なら、17 までと同じ）
 //   19 = アルバムの枚数をふやす（op: 'albumMore'。チケット 1 枚で ALBUM_STEP 枚。利用者の albumMax）
 //   20 = 自分の服のカテゴリを変える（op: 'updateItem' の category。移した先に合わせて、サーバーが、隠す所（服の hide）を付け外しする）
-export const SERVER_API = 20;
+//   21 = リメイク（op: 'startJob' の target { kind: 'remake', itemId, comment }。自分の服を、もとの絵とコメントで作り直して、新しい 1 点にする）と、
+//        じぶんのセット（op: 'outfits'・'outfitSave'・'outfitDelete'。着ている服と位置を、利用者ごとに覚える）
+export const SERVER_API = 21;
+// リメイク（v0.71.0）に要るサーバーの版。コメントの長さの上限（tools/studio/generate.ts の MAX_COMMENT と同じ）
+export const REMAKE_API = 21;
+export const REMAKE_COMMENT_MAX = 300;
+// じぶんのセット（v0.71.0）に要るサーバーの版
+export const OUTFIT_API = 21;
+// じぶんのセット 1 個: 着ている服（服の ID・着た順・位置・大きさ・向き・重なり・色。位置は、ドールの絵の px）と、名前。
+// entries は、端末の「着ている服の保存」（services/outfitStorage.ts の SavedOutfitEntry）と同じ形
+export interface OutfitEntry {
+  id: string;
+  equipOrder: number;
+  adjustOffsetX?: number;
+  adjustOffsetY?: number;
+  adjustScale?: number;
+  adjustRotation?: number;
+  layerAdjust?: number;
+  handsBack?: number;
+  colorHue?: number;
+  setLayer?: number;
+}
+export interface UserOutfit {
+  id: string; // 端末が付ける（`uset:` で始まる）。同じ ID で送ると、上書き
+  dollId: string;
+  name: string;
+  entries: OutfitEntry[];
+  updatedAt: number; // サーバーが最後に書いた時刻（端末で作って、まだ送れていないものは、端末の時刻）
+}
+export const OUTFIT_MAX = 50; // 1 人のセットの数
+export const OUTFIT_ENTRIES_MAX = 40; // 1 個のセットの服の数
+export const OUTFIT_NAME_MAX = 20;
+export const OUTFIT_ID_PREFIX = 'uset:';
+export const OUTFIT_FULL = `セットが いっぱいです（${OUTFIT_MAX} こ）。いらない セットを けしてから、ためしてね`;
+const OUTFIT_NUMBERS = ['adjustOffsetX', 'adjustOffsetY', 'adjustScale', 'adjustRotation', 'layerAdjust', 'handsBack', 'colorHue', 'setLayer'] as const;
+// 送られてきた（保存してあった）セットの形を確かめて、知っている項目だけにする。形が違えば null
+export function normalizeOutfit(value: unknown): Omit<UserOutfit, 'updatedAt'> | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.id !== 'string' || !v.id.startsWith(OUTFIT_ID_PREFIX) || v.id.length > 80) return null;
+  if (typeof v.dollId !== 'string' || v.dollId.length === 0 || v.dollId.length > 200) return null;
+  if (typeof v.name !== 'string') return null;
+  const name = v.name.trim();
+  if (name.length === 0 || name.length > OUTFIT_NAME_MAX) return null;
+  if (!Array.isArray(v.entries) || v.entries.length === 0 || v.entries.length > OUTFIT_ENTRIES_MAX) return null;
+  const entries: OutfitEntry[] = [];
+  for (const raw of v.entries) {
+    if (typeof raw !== 'object' || raw === null) return null;
+    const r = raw as Record<string, unknown>;
+    if (typeof r.id !== 'string' || r.id.length === 0 || r.id.length > 300) return null;
+    if (typeof r.equipOrder !== 'number' || !Number.isFinite(r.equipOrder)) return null;
+    const entry: OutfitEntry = { id: r.id, equipOrder: r.equipOrder };
+    for (const key of OUTFIT_NUMBERS) {
+      const n = r[key];
+      if (typeof n === 'number' && Number.isFinite(n)) entry[key] = n;
+    }
+    entries.push(entry);
+  }
+  return { id: v.id, dollId: v.dollId, name, entries };
+}
+// 新しい順（同じなら ID）
+export const byOutfitOrder = (a: UserOutfit, b: UserOutfit): number => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）

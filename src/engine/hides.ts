@@ -26,6 +26,17 @@ export function activeHides(items: EquippedItem[], adjustingItemId: string | nul
   return items.filter((item) => hidesDoll(item, adjustingItemId)).map((item) => item.hide!);
 }
 
+/**
+ * 手を前に出す服（armsFree で、「手を後ろ」にしていない）から消す、ひじから先の形（v0.72.0）。
+ *  arm: ドールの、ひじから先の形（engine/armMask.ts。ドールのキャンバス上の位置）。無ければ、消さない。
+ * 動かした・大きさや傾きを変えた服と、ドールの後ろに回した服からは、消さない（形がずれる・手のほうが前にある）。
+ * 調整中かどうかは見ない（調整画面は、動かしていないあいだ、これで消して見せる）
+ */
+export function armClip(item: EquippedItem, dollCanvas: { w: number; h: number }, arm: Hide | null): Hide[] {
+  if (!arm || !item.armsFree || item.handsBack === 1 || isBehindDoll(item) || !inPlace(item, null)) return [];
+  return [{ url: arm.url, box: { ...arm.box, x: arm.box.x + (item.canvasW - dollCanvas.w) / 2, y: arm.box.y + (item.canvasH - dollCanvas.h) / 2 } }];
+}
+
 // 同じ手足の服か（くつと靴下、手袋どうし）。カテゴリ名で見る
 const sameLimb = (a: EquippedItem, b: EquippedItem): boolean => {
   const limbs = defaultLimbs(b.type);
@@ -40,7 +51,7 @@ const sameLimb = (a: EquippedItem, b: EquippedItem): boolean => {
  *         箱は、その服のキャンバス上の位置に直してある（服のキャンバスは、ドールのキャンバスのまわりに余白を足したもの）。
  *         動かした・調整中の服からは消さない（消す形が服とずれるため）
  */
-export function hidesFor(items: EquippedItem[], adjustingItemId: string | null, dollCanvas: { w: number; h: number }): { doll: Hide[]; items: Map<string, Hide[]> } {
+export function hidesFor(items: EquippedItem[], adjustingItemId: string | null, dollCanvas: { w: number; h: number }, arm: Hide | null = null): { doll: Hide[]; items: Map<string, Hide[]> } {
   const hiders = items.filter((item) => !!item.hide && !isBehindDoll(item) && inPlace(item, adjustingItemId));
   const clipped = new Map<string, Hide[]>();
   for (const target of items) {
@@ -50,6 +61,7 @@ export function hidesFor(items: EquippedItem[], adjustingItemId: string | null, 
     const masks = hiders
       .filter((hider) => hider.id !== target.id && effectiveLayer(target) < effectiveLayer(hider) && sameLimb(target, hider))
       .map((hider) => ({ url: hider.hide!.url, box: { ...hider.hide!.box, x: hider.hide!.box.x + dx, y: hider.hide!.box.y + dy } }));
+    masks.push(...armClip(target, dollCanvas, arm));
     if (masks.length > 0) clipped.set(target.id, masks);
   }
   return { doll: activeHides(items, adjustingItemId), items: clipped };

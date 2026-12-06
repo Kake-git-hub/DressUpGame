@@ -713,9 +713,14 @@ textarea {
   top: 0;
   background: #ff5a7a;
 }
-.sticker-rotate {
+.sticker-reset {
   right: 0;
   top: 0;
+  background: #5b9bd5;
+}
+.sticker-rotate {
+  left: 0;
+  bottom: 0;
   background: #9370db;
   cursor: grab;
 }
@@ -1610,4 +1615,115 @@ textarea {
   top: calc(var(--top-inset) + 10px);
   right: 10px;
   z-index: 330;
+}
+
+/* じぶんのセットの札（v0.71.0）: あそぶ画面の「＋」で開く。登録・上書き・消す */
+.set-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--top-inset, 0px) + 16px) 16px 16px;
+  background: rgba(0, 0, 0, 0.35);
+}
+.set-sheet {
+  position: relative;
+  width: min(380px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 22px 18px 18px;
+  background: #fff;
+  border-radius: 24px;
+  color: #444;
+}
+.set-sheet-title {
+  margin: 0 48px 6px 0;
+  font-size: 19px;
+}
+.set-sheet-lead {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.set-sheet-new {
+  display: flex;
+  gap: 8px;
+}
+.set-sheet-new input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 16px;
+  border: 2px solid #f0d6e6;
+  border-radius: 12px;
+}
+.set-sheet button {
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: bold;
+  color: #6d6275;
+  background: #fff;
+  border: 2px solid #f0d6e6;
+  border-radius: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.set-sheet button.primary {
+  color: #fff;
+  background: #ff69b4;
+  border-color: #ff69b4;
+}
+.set-sheet button.danger {
+  color: #fff;
+  background: #e5484d;
+  border-color: #e5484d;
+}
+.set-sheet button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.set-sheet-error {
+  margin: 10px 0 0;
+  font-size: 14px;
+  font-weight: bold;
+  color: #c62828;
+}
+.set-sheet-sub {
+  margin: 16px 0 6px;
+  font-size: 14px;
+  color: #8a7d92;
+}
+.set-sheet-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.set-sheet-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.set-sheet-name {
+  flex: 1;
+  min-width: 80px;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+.set-sheet-actions,
+.set-sheet-ask {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: bold;
 }

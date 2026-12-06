@@ -1,12 +1,30 @@
 /**
  * メニューの「セット」: 服を、入っているセットごとにまとめる（純粋関数）
  */
+import type { OutfitEntry, UserOutfit } from '../cloud/wire';
 import type { ClothingItemData } from '../types';
 
 export interface MenuSet {
   id: string;
   name: string;
   items: ClothingItemData[];
+  // じぶんのセット（v0.71.0）: 覚えた服と位置。あれば、着せるときは、この並びで丸ごと着せる（items は、メニューの絵と「着ているか」に使う）
+  outfit?: OutfitEntry[];
+}
+
+/**
+ * じぶんのセットを、メニューのセットにする。このドールのセットだけ。いま無い服は、とばす。1 点も無いセットは、出さない。
+ * items は、うしろがみ（frontItemId のあるもの）を入れない（前髪と一緒に着る。ふつうのセットと同じ）。並びは、重なりの小さい順
+ */
+export function userMenuSets(outfits: UserOutfit[], items: ClothingItemData[], dollId: string): MenuSet[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const layer = (i: ClothingItemData) => i.setLayer ?? i.layerOrder ?? i.baseZIndex ?? 0;
+  return outfits.flatMap((outfit): MenuSet[] => {
+    if (outfit.dollId !== dollId) return [];
+    const entries = outfit.entries.filter((entry) => byId.has(entry.id));
+    const shown = entries.map((entry) => byId.get(entry.id)!).filter((item) => !item.frontItemId).sort((a, b) => layer(a) - layer(b));
+    return shown.length > 0 ? [{ id: outfit.id, name: outfit.name, items: shown, outfit: entries }] : [];
+  });
 }
 
 /**

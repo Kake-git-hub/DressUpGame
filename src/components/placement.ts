@@ -1,7 +1,9 @@
 /**
  * 服を、Pixi のキャンバスに描かれるのと同じ位置に重ねるための計算（PixiEngine と同じ計算）
  */
-import type { DollTransform, EquippedItem } from '../types';
+import type { CSSProperties } from 'react';
+import type { Hide } from '../engine/hides';
+import type { Box, DollTransform, EquippedItem } from '../types';
 
 // キャンバスと画面の対応（PixiEngine と同じ計算に使う値）
 export interface CanvasGeometry {
@@ -71,4 +73,26 @@ export function itemOrigin(item: EquippedItem, look: ItemLook, g: CanvasGeometry
     y = g.bgCenterY + ((dollTransform.y - 50) / 100) * g.bgSize;
   }
   return { x: g.left + (x + look.offsetX) * g.scaleX, y: g.top + (y + look.offsetY) * g.scaleY };
+}
+
+// 色を変えて描く絵（canvas）から、clip の所を消す CSS（マスクの重ね: 全体 − 消す所）。消す所が無ければ、何も付けない
+export function cutOut(clip: Hide[] | undefined, box: Box, unit: number): CSSProperties {
+  if (!clip?.length) return {};
+  const full = 'linear-gradient(#000, #000)';
+  const image = [full, ...clip.map((h) => `url("${h.url}")`)].join(', ');
+  const position = ['0 0', ...clip.map((h) => `${(h.box.x - box.x) * unit}px ${(h.box.y - box.y) * unit}px`)].join(', ');
+  const size = ['100% 100%', ...clip.map((h) => `${h.box.w * unit}px ${h.box.h * unit}px`)].join(', ');
+  return {
+    maskImage: image,
+    maskPosition: position,
+    maskSize: size,
+    maskRepeat: 'no-repeat',
+    // いちばん上（全体）から、下に重ねた「消す所」を引く
+    maskComposite: ['subtract', ...clip.map(() => 'add')].join(', '),
+    WebkitMaskImage: image,
+    WebkitMaskPosition: position,
+    WebkitMaskSize: size,
+    WebkitMaskRepeat: 'no-repeat',
+    WebkitMaskComposite: ['source-out', ...clip.map(() => 'source-over')].join(', '),
+  };
 }

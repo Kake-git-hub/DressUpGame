@@ -50,7 +50,12 @@ import {
   saveCurrentBackgroundId,
   loadCurrentBackgroundId,
 } from './services/stateStorage';
-import { saveOutfit, loadOutfit, isOutfitFromBeforeHairParts } from './services/outfitStorage';
+import { saveOutfit, loadOutfit, isOutfitFromBeforeHairParts, toSavedOutfit, fromSavedOutfit } from './services/outfitStorage';
+import { newMySetId, pendingMySets, readMySets, removeMySet, saveMySet, subscribeMySets } from './cloud/mySets';
+import { OUTFIT_ENTRIES_MAX } from './cloud/wire';
+import { userMenuSets } from './components/menuSets';
+import type { MenuSet } from './components/menuSets';
+import { SetSheet } from './components/SetSheet';
 import { playDressUpSound } from './services/sound';
 import type { ClothingItemData, DollData, BackgroundData, DollTransform, Position } from './types';
 import { DEFAULT_DOLL_TRANSFORM } from './types';
@@ -115,6 +120,8 @@ const dropReturnWithoutStudio = (): void => {
 const sessionAtStart = (): boolean => {
   if (!STUDIO_MODE) return false;
   if (bootsAtStart(STUDIO_MODE)) return true;
+  // じぶんのセットの、まだ送れていない変更があれば、用意して送る
+  if (pendingMySets() > 0) return true;
   try {
     return hasReturn(window.sessionStorage);
   } catch {
@@ -741,8 +748,18 @@ function App() {
   // セットをドロップした時の処理: それまでの服を脱がせ、パーツを全部、重なりの小さい順に 1 点ずつ着せる。
   // 光るのは着せた全部、音は 1 回
   const handleSetDrop = useCallback(
-    (parts: ClothingItemData[]) => {
+    (parts: ClothingItemData[], set?: MenuSet) => {
       if (parts.length === 0) return;
+      // じぶんのセット: それまでの服を脱がせて、覚えた位置・色・重なりで、丸ごと着せる（もう無い服は、とばす）
+      if (set?.outfit) {
+        const worn = fromSavedOutfit(set.outfit, allClothing);
+        diag.note('set', `mine parts=${worn.length}`);
+        restoreEquipped(worn);
+        dragPreviewRef.current?.hide();
+        setFlash((prev) => ({ ids: worn.map((item) => item.id), count: (prev?.count ?? 0) + 1 }));
+        playDressUpSound();
+        return;
+      }
       // セットは、それまで着ていた服を全部脱がせてから着せる（前の服と重ねない）
       diag.note('set', `parts=${parts.length}`, parts.map((item) => item.type).join(','));
       resetAll();
@@ -751,8 +768,42 @@ function App() {
       setFlash((prev) => ({ ids: parts.map((item) => item.id), count: (prev?.count ?? 0) + 1 }));
       playDressUpSound();
     },
-    [equipItem, resetAll, allClothing]
+    [equipItem, resetAll, allClothing, restoreEquipped]
   );
+
+  // じぶんのセット（v0.71.0）: 端末の控え（すぐ出す）。変えたら、アカウントへ送る（つなぎ役が無ければ、用意する）
+  const mySets = useSyncExternalStore(subscribeMySets, readMySets);
+  const dollSets = useMemo(() => mySets.filter((set) => set.dollId === currentDoll?.id), [mySets, currentDoll]);
+  const userSets = useMemo(() => userMenuSets(mySets, filteredClothing, currentDoll?.id ?? ''), [mySets, filteredClothing, currentDoll]);
+  const [setSheetOpen, setSetSheetOpen] = useState(false);
+  const [setSheetError, setSetSheetError] = useState<string | null>(null);
+  const openSetSheet = useCallback(() => {
+    setSetSheetError(null);
+    setSetSheetOpen(true);
+  }, []);
+  // 送れていない変更があれば、つなぎ役ができたとき・変えたときに送る
+  useEffect(() => {
+    if (session && pendingMySets() > 0) void session.syncSets();
+  }, [session, mySets]);
+  // いま着ている服を、セットとして覚える（id があれば上書き。名前は、上書きなら元のまま）
+  const keepSet = useCallback(
+    (id: string | null, name: string) => {
+      if (!currentDoll) return;
+      try {
+        saveMySet({ id: id ?? newMySetId(), dollId: currentDoll.id, name, entries: toSavedOutfit(equippedItems).slice(0, OUTFIT_ENTRIES_MAX) });
+        setSetSheetOpen(false);
+        // アカウントへ送るために、つなぎ役を用意する（まだ無ければ）
+        setSessionAsked(true);
+      } catch (error) {
+        setSetSheetError((error as Error).message);
+      }
+    },
+    [currentDoll, equippedItems],
+  );
+  const dropSet = useCallback((id: string) => {
+    removeMySet(id);
+    setSessionAsked(true);
+  }, []);
 
   // メニューで、着ている服のタイルをタップしたとき: 脱がせる（髪は、対のうしろがみも一緒に。セットは、パーツを全部）
   const handleMenuRemove = useCallback(
@@ -1047,6 +1098,12 @@ function App() {
             onLibraryChanged={refreshMyItems}
             clothing={allClothing}
             layout={layout}
+            askAdult={ASK_ADULT}
+            onOrdered={() => {
+              // チケットを切ったら、ホームへ（続けて作りまちがえないように。v0.67.0 と同じ）
+              setClosetOpen(false);
+              setOnHome(true);
+            }}
           />
         ) : (
           <div className="studio-loading">よみこみちゅう…</div>
@@ -1295,6 +1352,8 @@ function App() {
               itemRows={layout.itemRows}
               itemTile={layout.itemTile}
               onSetDrop={handleSetDrop}
+              userSets={userSets}
+              onSetAdd={STUDIO_MODE ? openSetSheet : undefined}
               setsOrder={currentDoll?.setsOrder}
               making={menuMaking}
             />
@@ -1352,6 +1411,18 @@ function App() {
 
       {revealLayer}
       {poseLayer}
+      {setSheetOpen && (
+        <SetSheet
+          sets={dollSets}
+          canSave={equippedItems.length > 0}
+          defaultName={`セット ${dollSets.length + 1}`}
+          error={setSheetError}
+          onRegister={(name) => keepSet(null, name)}
+          onOverwrite={(id) => keepSet(id, dollSets.find((set) => set.id === id)?.name ?? 'セット')}
+          onDelete={dropSet}
+          onClose={() => setSetSheetOpen(false)}
+        />
+      )}
       {noticeLayer}
 
       {/* アイテムドラッグ中のプレビュー（サムネイル表示） */}

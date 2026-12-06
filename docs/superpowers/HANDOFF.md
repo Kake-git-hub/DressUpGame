@@ -1,4 +1,4 @@
-# 引き継ぎ（2026-12-05 時点、v0.70.1）
+# 引き継ぎ（2026-12-06 時点、v0.72.0）
 
 **0 章が、いまの状態。** 1 章から下は、v0.28.0（2026-11-20）までの記録で、0 章と食い違う所は 0 章が正しい。
 
@@ -9,7 +9,30 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-AC. v0.70.0・v0.70.1: クローゼットで、服の「しゅるい」（カテゴリ）を変える（2026-12-05。いちばん新しい）
+## 0-AE. v0.72.0: 腕・手の形に欠けない服／手の前後（2026-12-06。いちばん新しい）
+
+- **作者の頼み**: 試し（0-AD）を見せて、「3（そでの長さで振り分ける）で進めて」。設計: `docs/superpowers/specs/2026-12-06-v0.72.0-hands-front-design.md`。
+- **生成**（サーバー。版の数は 21 のまま）: `generate.ts` の `armsFree`（スカート・スカートのボトムス・そでの短いドレス）→ `withoutForearms` の型紙 + `NO_ARMS_NOTE` → 候補と服に `armsFree: true`。`GenerateContext.freeArms` を立てるのは `studioCore.ts`（アプリの「つくる」）だけ。**PC のスタジオは、いままでどおり**（印を保存する道を作っていない）。
+- **あそぶ**: 手を前に出す = 服を、ドールの「ひじから先」の形（`engine/armMask.ts`）に消して描く（`hides.ts` の `armClip` → `hidesFor`）。調整画面の「✋ て まえ／て うしろ」（`adjust-hands`）→ `EquippedItem.handsBack`（1 = うしろ。着ている服の保存・じぶんのセットに入る）。調整中の服は、CSS のマスク（`placement.ts` の `cutOut`）。
+- **こちらで決めたこと**: はじめは「まえ」。動かした・大きさや向きを変えた服は、消さない（手は後ろ）。長そでのドレスは対象外。そでの長さは、説明文の言葉で見分ける（企画に、決まった言い方で書かせる `SLEEVE_RULE`。分からなければ、いままでどおり）。
+- **確かめたこと**: ユニットテスト（`tools/studio/armsFree.test.ts`、`studioCore.test.ts` の「腕・手の形に欠けない服」、`src/tests/armsFront.test.ts`）・型・lint。ユニットテストは全部（1983 件）。**e2e は、全部は回していない**（直列で 30 分を超えたので、作者の「長過ぎる」で止めた）: 関係する 8 つの spec（`handsFront`・`mySets`・`remake`・`dressup`・`loupe`・`fit`・`closet`・`home`。114 件）だけを `--workers=3` で回して、通った（3 分）。v0.71.0 の分も同じ。
+- **見た目で確かめていないこと**: e2e のドールは四角い板で、腕が無いので、「て まえ」で服が腕の形に消える見た目は、画面では見ていない（切り替え・保存・マスクが付くことだけ）。
+- **確かめていないこと**: 本物のサーバーでの通し（企画 → 腕の無い型紙 → 服 → あそぶで手の前後）。本物の AI は、試しの 5 枚だけ（腕の無い型紙で、スカートが欠けないこと）。企画の AI が、そでの長さを決まった言い方で書くか。ドールごとの型紙（`templates.json` を人が直したもの）と、アプリの見積もりの腕の箱が、ずれていないか。
+- 画像生成: 0 回（試しの分は 0-AD）。
+
+## 0-AD. v0.70.2・v0.71.0: 調整の枠のつまみ／リメイク／じぶんのセット（2026-12-06）
+
+- **作者の頼み**: 「リメイクボタンを作って」「回転ボタンは左下にして、右上にリセットボタン」「今着てるアイテムたちを、セット登録、セット上書きするボタンを、セットアイテムサムネの一番左にプラスマークで」。案を見せて、「セットはアカウント紐づけ。それ以外は OK」。**なぜ要るかは、聞いていない**。設計: `docs/superpowers/specs/2026-12-06-v0.71.0-remake-and-my-sets-design.md`、計画: `docs/superpowers/plans/2026-12-06-v0.71.0-remake-and-my-sets.md`。
+- **v0.70.2**: `ItemAdjustPanel.tsx` の回すつまみを左下（`handleAt(-1, 1)`）、右上に `sticker-reset`（`handleResetAll`）。サーバーは変えていない。
+- **リメイク**（`SERVER_API` 21 = `REMAKE_API`）: `startJob` の target `{ kind: 'remake', itemId, comment }`。`studioCore.ts` の `startRemakeJob`（チケット 1 枚）→ `makePlan` が、元の絵（`remakePicture`。白い地・髪はうしろがみを重ねる）を文の AI に見せて説明を書かせ（`describeItem`）、コメントを足す → `generateCandidate` に `ctx.base`（元の絵）を渡し、どの頼みにも、絵の最後に足して `BASE_NOTE` を付ける。できた服は新しい 1 点（元は残る。名前は同じ）。元の服が途中で消えたら、作れなかった扱い（払い戻し）。アプリは `ClosetItem.tsx` の `closet-remake`（`canRemake()` のときだけ）→ 頼んだら、クローゼットを閉じてホームへ。
+- **じぶんのセット**（`OUTFIT_API` 21）: `UserOutfit { id, dollId, name, entries, updatedAt }`。op `outfits`・`outfitSave`（同じ ID は上書き）・`outfitDelete`。置き場 `users/{uid}/meta/outfits`（`{ list }`）。上限 50 個・40 点・名前 20 字。引き継ぎ（`drain`）で移る。アプリは `src/cloud/mySets.ts`（控え `dressup_my_sets` = `{ list, queue }`。まず控えに書いて、列を送り、サーバーの一覧で入れ替える）、`session.ts` の `syncSets`、`DressUpMenu.tsx` の `set-add`、`SetSheet.tsx`。着るときは `fromSavedOutfit` → `restoreEquipped`（もう無い服は、とばす）。「セット」のカテゴリは、「つくる」を出す端末では、いつも出る。
+- **こちらで決めたこと**: 版は、どちらも 21。リメイクは、セットの印・色・はじめの位置を引き継がない。セットの控えは、利用者ごとに分けない。セットの並べ替え・名前だけの変更は、付けていない。
+- **確かめたこと**: ユニットテスト（`studioCore.test.ts` の「リメイク」「じぶんのセット」、`mySets.test.ts`、`menuSets.test.ts`）・型・lint・e2e（`mySets.spec.ts`・`remake.spec.ts`。偽物のサーバー）。
+- **確かめていないこと**: 本物のサーバー・本物の AI では、動かしていない（リメイクの絵が、元とどれくらい似るか・コメントがどれくらい効くか）。**サーバーの載せ直しが要る**（`docs/firebase-setup.md` 2-30）。エミュレーターのテスト（`functions/test`）は、回していない。
+- **手をくり抜かない型紙の試し**（`docs/superpowers/specs/2026-12-06-hands-spike/README.md`。絵つき）: 作者「穴を埋めるとデザインがおかしくなりがちなので、最初から穴を空けない方法は」。本物の AI で、腕を「線だけ」「別の色」「ひじから先を消す」の 3 通り。**効いたのは、消す型紙だけ**（スカートが欠けない）。ただし長そでは、腕に合わない（まっすぐ下に描く）。**まだ作っていない**（作者に結果を見せて、返事待ち）。あそぶ側は、腕の層を服の上に重ねて「まえ／うしろ」を切り替える案。
+- 画像生成: 6 回（上の試し 5 枚 + つなぎの確かめ 1 枚。1K）。リメイク・セットのテストでは 0 回。
+
+## 0-AC. v0.70.0・v0.70.1: クローゼットで、服の「しゅるい」（カテゴリ）を変える（2026-12-05）
 
 - **作者の頼み**: 「ユーザーもアイテムのカテゴリ変更できるようにして。手足顔の入れ替えはデフォルトでオンにしてユーザーには見えないように」。作りの案を見せて、「ok」。**なぜ要るかは、聞いていない**。設計: `docs/superpowers/specs/2026-12-05-v0.70.0-closet-category-design.md`。
 - **作り**（`SERVER_API` 20 = `CATEGORY_API`）:

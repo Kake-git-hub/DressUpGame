@@ -32,6 +32,9 @@ export interface ClosetProps {
   // はじめの位置を決める画面に使う: ゲームの服（自分の服を重ねたもの）と、画面の配置
   clothing?: ClothingItemData[];
   layout?: Layout;
+  // リメイク（v0.71.0）: 頼む前に、保護者の確認を出すか。チケットを切ったあとの OK（クローゼットを閉じて、ホームへ。無ければ、閉じるだけ）
+  askAdult?: boolean;
+  onOrdered?: () => void;
 }
 
 // 交換の画面（「こうかん」を押したときに読み込む。カメラの部品もここに入る）
@@ -39,7 +42,9 @@ const TradeRoot = lazy(() => import('../trade'));
 
 const NO_CATEGORIES: ManifestCategory[] = [];
 
-export function Closet({ session, library, dolls, categoriesByDoll, currentDollId, onClose, onLibraryChanged, clothing, layout }: ClosetProps) {
+export function Closet({ session, library, dolls, categoriesByDoll, currentDollId, onClose, onLibraryChanged, clothing, layout, askAdult = false, onOrdered }: ClosetProps) {
+  // リメイク: サーバーが使えるか（つながったら聞く）
+  const [remakeReady, setRemakeReady] = useState<boolean | null>(null);
   // はじめの位置: サーバーが使えるか（つながったら聞く）と、決めている服
   const [fitReady, setFitReady] = useState<boolean | null>(null);
   const [fitting, setFitting] = useState<MyItem | null>(null);
@@ -102,6 +107,17 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
       alive = false;
     };
   }, [online, categoryReady, session]);
+  useEffect(() => {
+    if (!online || remakeReady !== null) return;
+    let alive = true;
+    session.backend.canRemake().then(
+      (ok) => alive && setRemakeReady(ok),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [online, remakeReady, session]);
   // 決める画面に出す服（髪は、前髪とうしろがみ）
   const fitParts = (mine: MyItem): ClothingItemData[] => (clothing ?? []).filter((c) => c.id === mine.item.id || c.frontItemId === mine.item.id);
   const fitDoll = fitting ? dolls.find((doll) => doll.id === fitting.dollId) : undefined;
@@ -222,6 +238,17 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           fitReady={fitReady}
           categories={categoriesByDoll[open.dollId]}
           categoryReady={categoryReady}
+          remake={{
+            ready: remakeReady,
+            user: state.user,
+            askAdult,
+            track: (jobId) => session.track(jobId),
+            refresh: () => void session.refresh(),
+            onOrdered: () => {
+              setOpenId(null);
+              (onOrdered ?? onClose)();
+            },
+          }}
           onEditFit={layout && fitParts(open).length > 0 ? () => setFitting(open) : undefined}
         />
       )}

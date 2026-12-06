@@ -13,6 +13,7 @@ export interface SavedOutfitEntry {
   adjustScale?: number;
   adjustRotation?: number;
   layerAdjust?: number;
+  handsBack?: number; // 1 = 手を、この服の後ろに
   colorHue?: number;
   setLayer?: number; // セットとして着せたときの重ね順
 }
@@ -32,6 +33,7 @@ const ADJUST_KEYS = [
   'adjustScale',
   'adjustRotation',
   'layerAdjust',
+  'handsBack',
   'colorHue',
   'setLayer',
 ] as const;

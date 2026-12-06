@@ -372,3 +372,43 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+
+/* リメイクの札（v0.71.0）: 服 1 点の画面の上に重ねる */
+.closet-remake-card {
+  gap: 8px;
+  overflow: auto;
+  justify-content: flex-start;
+  z-index: 6;
+}
+.closet-remake-card .closet-confirm-thumb {
+  width: 96px;
+  height: 96px;
+  flex: none;
+}
+.closet-remake-title {
+  font-size: 17px;
+  font-weight: bold;
+}
+.closet-remake-comment {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  text-align: left;
+}
+.closet-remake-comment textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 16px;
+  border: 2px solid #f0d6e6;
+  border-radius: 12px;
+  resize: vertical;
+}
+.closet-remake-note,
+.closet-remake-tickets {
+  font-size: 14px;
+  color: #6d6275;
+}

@@ -10,7 +10,7 @@ import { AiError } from '../studio/ai.ts';
 import { DollAssets } from '../studio/dollAssets.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
-import { ackJob, adoptUser, deleteItem, drain, drainAdopted, EXPIRE_MS, QUEUE_WAIT_MS, REQUEUE_MS, listItems, normalizePhoto, offerHandoff, openJobs, orderItems, recentDescriptions, runJob, settleRefunds, signIn, startJob, sweep, tendJob, TRADE_CODE_MS, TRADE_CLAIMED_MS, TRADE_JOINED_MS, TRADE_OPEN_MS, TRADE_PER_DAY, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, workJob } from './studioCore.ts';
+import { ackJob, adoptUser, deleteItem, deleteOutfit, listOutfits, saveOutfit, drain, drainAdopted, EXPIRE_MS, QUEUE_WAIT_MS, REQUEUE_MS, listItems, normalizePhoto, offerHandoff, openJobs, orderItems, recentDescriptions, runJob, settleRefunds, signIn, startJob, sweep, tendJob, TRADE_CODE_MS, TRADE_CLAIMED_MS, TRADE_JOINED_MS, TRADE_OPEN_MS, TRADE_PER_DAY, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, workJob } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 import type { CandidateDoc, ItemDoc, JobDoc } from './store.ts';
 
@@ -2010,5 +2010,193 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
     await userWith('u1', 1);
     await planOnly('u1', oneTop());
     expect(planPrompts.at(-1)).not.toMatch(/boy doll/i);
+  });
+});
+
+describe('腕・手の形に欠けない服（v0.72.0）', () => {
+  it('スカートは、ひじから先の無い型紙で描かせて、できた服に armsFree の印が付く。トップスには付かない', async () => {
+    const prompts: string[] = [];
+    deps.ai = {
+      text: {
+        async json<T>(input: { prompt: string; schema: Record<string, unknown> }): Promise<T> {
+          const props = (input.schema.properties ?? {}) as Record<string, unknown>;
+          if ('ok' in props) return { ok: true, reason: 'よい' } as T;
+          const category = input.prompt.includes('- ボトムス') ? 'ボトムス' : 'トップス';
+          return { items: [{ category, name: `うみの${category}`, description: category === 'ボトムス' ? 'A red frilly skirt.' : 'A red sleeveless top.', colors: ['#c81e28'] }] } as T;
+        },
+      },
+      image: {
+        async generate(input) {
+          prompts.push(input.prompt);
+          return fakeImage.generate(input);
+        },
+      },
+    };
+    await userWith('u1', 2);
+    for (const categoryId of ['ボトムス', 'トップス']) {
+      const { jobId } = await startJob(deps, 'u1', { ...oneTop(), target: { kind: 'category' as const, categoryId } });
+      await runJob(deps, 'u1', jobId);
+    }
+    const items = await listItems(deps, 'u1');
+    const flag = (category: string) => items.find((i) => i.item.category === category)?.item.armsFree;
+    expect(items).toHaveLength(2);
+    expect(flag('ボトムス')).toBe(true);
+    expect(flag('トップス')).toBeUndefined();
+    expect(prompts.filter((p) => p.includes('without its forearms and hands'))).toHaveLength(1);
+  }, 60_000);
+});
+
+describe('リメイク（v0.71.0）: 自分の服を、もとの絵とコメントで作り直す', () => {
+  let seenText: { prompt: string; images: number }[];
+  let seenImage: { prompt: string; images: Buffer[] }[];
+  const made = async (): Promise<ItemDoc> => {
+    const { jobId } = await startJob(deps, 'u1', oneTop());
+    await runJob(deps, 'u1', jobId);
+    return (await listItems(deps, 'u1'))[0];
+  };
+  const remake = (itemId: string, comment = 'そでを みじかく') => startJob(deps, 'u1', { dollId: '', theme: '', styleId: '', target: { kind: 'remake', itemId, comment } });
+  beforeEach(() => {
+    seenText = [];
+    seenImage = [];
+    deps.ai = {
+      text: {
+        async json<T>(input: { system: string; prompt: string; images?: Buffer[]; schema: Record<string, unknown> }): Promise<T> {
+          seenText.push({ prompt: input.prompt, images: input.images?.length ?? 0 });
+          const props = (input.schema.properties ?? {}) as Record<string, unknown>;
+          if ('colors' in props && !('items' in props)) return { description: 'A red short top with a ribbon.', colors: ['#c81e28'] } as T;
+          return fakeText.json<T>(input);
+        },
+      },
+      image: {
+        async generate(input) {
+          seenImage.push({ prompt: input.prompt, images: input.images });
+          return fakeImage.generate(input);
+        },
+      },
+    };
+  });
+
+  it('チケットを 1 枚引いて、もとの服と同じカテゴリ・名前の 1 点の仕事ができる', async () => {
+    await userWith('u1', 3);
+    const item = await made();
+    const { jobId, cost } = await remake(item.id);
+    expect(cost).toBe(1);
+    expect((await signIn(deps, 'u1')).tickets).toBe(1);
+    const job = (await store.getJob('u1', jobId))!;
+    expect(job).toMatchObject({ dollId, planning: true, remake: { itemId: item.id, comment: 'そでを みじかく' } });
+    expect(job.candidates).toMatchObject([{ index: 0, name: item.item.name, categoryId: 'トップス', status: 'waiting' }]);
+  }, 60_000);
+
+  it('断る: 無い服・ほかの人の服・長いコメント・足りないチケット（どれも、引かない）', async () => {
+    await userWith('u1', 2);
+    await userWith('u2', 2);
+    const item = await made();
+    expect(await remake('my:none').catch(code)).toBe('refused');
+    expect(await startJob(deps, 'u2', { dollId: '', theme: '', styleId: '', target: { kind: 'remake', itemId: item.id, comment: '' } }).catch(code)).toBe('refused');
+    expect(await remake(item.id, 'あ'.repeat(301)).catch(code)).toBe('refused');
+    expect((await signIn(deps, 'u1')).tickets).toBe(1);
+    await remake(item.id, '');
+    expect(await remake(item.id).catch(code)).toBe('no-tickets');
+  }, 60_000);
+
+  it('背景・写真は、リメイクできない', async () => {
+    await userWith('u1', 2);
+    const item = await made();
+    await store.updateItem('u1', item.id, (i) => ({ ...i, item: { ...i.item, category: '__background' } }));
+    expect(await remake(item.id).catch(code)).toBe('refused');
+    await store.updateItem('u1', item.id, (i) => ({ ...i, item: { ...i.item, category: '__pose' } }));
+    expect(await remake(item.id).catch(code)).toBe('refused');
+    expect((await signIn(deps, 'u1')).tickets).toBe(1);
+  }, 60_000);
+
+  it('作る: 文の AI に、もとの絵を見せて説明を書かせ、コメントを足す。絵の AI に、もとの絵を最後に足して見せる。新しい 1 点になり、もとは残る', async () => {
+    await userWith('u1', 3);
+    const item = await made();
+    seenText = [];
+    seenImage = [];
+    const { jobId } = await remake(item.id);
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    // 企画: もとの絵 1 枚
+    expect(seenText[0].images).toBe(1);
+    expect(seenText[0].prompt).toContain('トップス');
+    const job = (await store.getJob('u1', jobId))!;
+    expect(job.planning).toBeUndefined();
+    expect(job.candidates[0].description).toContain('A red short top with a ribbon.');
+    expect(job.candidates[0].description).toContain('- そでを みじかく');
+    // 絵: 型紙 + もとの絵。頼みの文に「前の版」の段落と、コメント
+    expect(seenImage).toHaveLength(1);
+    expect(seenImage[0].images).toHaveLength(2);
+    expect((await sharp(seenImage[0].images[1]).metadata()).format).toBe('png');
+    expect(seenImage[0].prompt).toContain('earlier version of this same item');
+    expect(seenImage[0].prompt).toContain('そでを みじかく');
+    expect(seenImage[0].prompt).not.toContain('Art style:');
+    // 新しい 1 点（もとは残る。名前は同じ）
+    const items = await listItems(deps, 'u1');
+    expect(items.map((i) => i.id).sort()).toEqual([item.id, `my:${jobId}-0-1`].sort());
+    expect(items.find((i) => i.id !== item.id)!.item).toMatchObject({ name: item.item.name, category: 'トップス' });
+    expect((await signIn(deps, 'u1')).tickets).toBe(1);
+  }, 60_000);
+
+  it('もとの服が、作る前に消えていたら、作れなかった扱いで、チケットが戻る', async () => {
+    await userWith('u1', 3);
+    const item = await made();
+    const { jobId } = await remake(item.id);
+    await deleteItem(deps, 'u1', item.id);
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    const job = (await store.getJob('u1', jobId))!;
+    expect(job.done).toBe(true);
+    expect(job.candidates[0].status).toBe('failed');
+    expect((await signIn(deps, 'u1')).tickets).toBe(2);
+    expect(await listItems(deps, 'u1')).toHaveLength(0);
+  }, 60_000);
+});
+
+describe('じぶんのセット（v0.71.0）', () => {
+  const outfit = (id: string, name = 'おでかけ') => ({ id: `uset:${id}`, dollId: 'd1', name, entries: [{ id: 'top', equipOrder: 0, adjustOffsetX: 3, junk: 'x' }, { id: 'my:a', equipOrder: 1, colorHue: 40 }] });
+  it('足す（知らない項目は落とす）・同じ ID は上書き・消す。一覧は、新しい順', async () => {
+    await signIn(deps, 'u1');
+    expect(await listOutfits(deps, 'u1')).toEqual([]);
+    const a = await saveOutfit(deps, 'u1', outfit('a'));
+    expect(a).toEqual([{ id: 'uset:a', dollId: 'd1', name: 'おでかけ', entries: [{ id: 'top', equipOrder: 0, adjustOffsetX: 3 }, { id: 'my:a', equipOrder: 1, colorHue: 40 }], updatedAt: clock }]);
+    clock += 1000;
+    await saveOutfit(deps, 'u1', outfit('b', 'パーティー'));
+    expect((await listOutfits(deps, 'u1')).map((o) => o.id)).toEqual(['uset:b', 'uset:a']);
+    clock += 1000;
+    // 同じ返事が届かず、もう一度送られても、2 個にならない
+    await saveOutfit(deps, 'u1', outfit('a', 'あたらしい'));
+    const again = await saveOutfit(deps, 'u1', outfit('a', 'あたらしい'));
+    expect(again.map((o) => [o.id, o.name])).toEqual([['uset:a', 'あたらしい'], ['uset:b', 'パーティー']]);
+    expect((await deleteOutfit(deps, 'u1', 'uset:b')).map((o) => o.id)).toEqual(['uset:a']);
+    expect((await deleteOutfit(deps, 'u1', 'uset:b')).map((o) => o.id)).toEqual(['uset:a']);
+    // ほかの人には見えない
+    expect(await listOutfits(deps, 'u2')).toEqual([]);
+  });
+  it('形が違えば断る（ID の頭・空の名前・長い名前・服が 0 点・41 点）', async () => {
+    const bad = [
+      { ...outfit('a'), id: 'a' },
+      { ...outfit('a'), name: '  ' },
+      { ...outfit('a'), name: 'あ'.repeat(21) },
+      { ...outfit('a'), entries: [] },
+      { ...outfit('a'), entries: Array.from({ length: 41 }, (_, i) => ({ id: `i${i}`, equipOrder: i })) },
+      { ...outfit('a'), entries: [{ id: 'x' }] },
+      null,
+    ];
+    for (const value of bad) expect(await saveOutfit(deps, 'u1', value).catch(code)).toBe('refused');
+    expect(await listOutfits(deps, 'u1')).toEqual([]);
+  });
+  it('50 個まで。51 個めは断る（上書きは、できる）', async () => {
+    for (let i = 0; i < 50; i++) await saveOutfit(deps, 'u1', outfit(`s${i}`));
+    expect(await saveOutfit(deps, 'u1', outfit('more')).catch(code)).toBe('refused');
+    expect(await saveOutfit(deps, 'u1', outfit('s3', 'なおした'))).toHaveLength(50);
+  });
+  it('引き継ぎ（drain）で、移す先に足されて、元は空になる（同じ ID は、先のものを残す）', async () => {
+    await signIn(deps, 'anon');
+    await signIn(deps, 'acct');
+    await saveOutfit(deps, 'anon', outfit('a', 'もと'));
+    await saveOutfit(deps, 'anon', outfit('b'));
+    await saveOutfit(deps, 'acct', outfit('a', 'さき'));
+    await drain(deps, 'anon', 'acct');
+    expect((await listOutfits(deps, 'acct')).map((o) => [o.id, o.name]).sort()).toEqual([['uset:a', 'さき'], ['uset:b', 'おでかけ']]);
+    expect(await listOutfits(deps, 'anon')).toEqual([]);
   });
 });

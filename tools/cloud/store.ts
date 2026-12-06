@@ -5,7 +5,7 @@
  * 「読んで、変えて、書く」が途中で割り込まれてはいけない操作（チケットを引く・進み具合を書き換える）は、
  * この形の 1 つの操作にまとめてある（本物は、取り引きで行う）。
  */
-import type { GroupPosePreset, GroupThemeId, HuntTarget, PhotoLookId, PoseId, WireFailure } from '../../src/cloud/wire.ts';
+import type { GroupPosePreset, GroupThemeId, HuntTarget, PhotoLookId, PoseId, UserOutfit, WireFailure } from '../../src/cloud/wire.ts';
 import type { ItemFit } from '../../src/engine/fit.ts';
 import type { Box, ManifestItem } from '../../src/content/manifest.ts';
 
@@ -137,6 +137,8 @@ export interface JobDoc {
   planning?: true;
   // メインカラー（v0.67.0。mainColors.ts の id）。企画のときに「この色を主役に」と足す。無ければ、おまかせ
   color?: string;
+  // リメイク（v0.71.0）: この服（自分の服）の絵をもとに、コメントの直しを入れて、新しい 1 点を作る
+  remake?: { itemId: string; comment: string };
   candidates: CandidateDoc[];
 }
 // 自分の服。item の中の絵の名前（files/…）は、paths で置き場のパスに引ける。
@@ -220,6 +222,12 @@ export interface CloudStore {
   listItems(uid: string): Promise<ItemDoc[]>; // 作った順
   // 消せたら true（もう無ければ false。交換で別の人へ動いた服の絵を、うっかり消さないため）
   deleteItem(uid: string, itemId: string): Promise<boolean>;
+
+  // ── じぶんのセット（v0.71.0。利用者ごとに、一覧を 1 つ）──
+  getOutfits(uid: string): Promise<UserOutfit[]>;
+  // 一覧を、読んで書き換える（割り込まれない）。change が null を返したら、書かない。返り値は、書いたあとの一覧。
+  // updateJob と同じく、change は 2 回以上呼ばれることがある
+  updateOutfits(uid: string, change: (list: UserOutfit[]) => UserOutfit[] | null): Promise<UserOutfit[]>;
 
   // ── 引き継ぎ（2 台めの端末の、匿名の利用者のチケットと服を、アカウントへ移す）──
   // どれも、確定の返事が届かずに、もう一度呼ばれてよい（2 回めは、何も変えない）
