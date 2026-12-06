@@ -4,6 +4,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import { dismissReveal, openHome, openStudio, order, play, wear } from './helpers';
 
+const menu = (page: Page, text: string) => page.locator('.palette-section button', { hasText: text }).first();
+async function openCategory(page: Page, category: string) {
+  await menu(page, category).click();
+  await expect(menu(page, 'もどる')).toBeVisible();
+}
 const saved = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('dressup_outfit') ?? '[]') as { id: string; handsBack?: number }[]).filter((e) => e.id.startsWith('my:')).map((e) => e.handsBack ?? null));
 const mask = (page: Page) => page.getByTestId('adjust-preview').evaluate((el) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage);
 
@@ -15,6 +20,7 @@ test('スカート（腕の無い型紙の服）: 調整画面に「て まえ�
   await dismissReveal(page);
   await page.getByTestId('studio-close').click();
   await play(page);
+  await openCategory(page, 'ボトムス');
   await wear(page, 'スカートのボトムス');
   await page.locator('.tool-button').first().click();
   await expect(page.getByTestId('sticker-frame')).toBeVisible();
@@ -47,6 +53,7 @@ test('ふつうの服（トップス）には、「て まえ／うしろ」は�
   await dismissReveal(page);
   await page.getByTestId('studio-close').click();
   await play(page);
+  await openCategory(page, 'トップス');
   await wear(page, 'うみのトップス');
   await page.locator('.tool-button').first().click();
   await expect(page.getByTestId('sticker-frame')).toBeVisible();

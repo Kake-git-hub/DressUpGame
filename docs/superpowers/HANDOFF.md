@@ -15,7 +15,8 @@
 - **生成**（サーバー。版の数は 21 のまま）: `generate.ts` の `armsFree`（スカート・スカートのボトムス・そでの短いドレス）→ `withoutForearms` の型紙 + `NO_ARMS_NOTE` → 候補と服に `armsFree: true`。`GenerateContext.freeArms` を立てるのは `studioCore.ts`（アプリの「つくる」）だけ。**PC のスタジオは、いままでどおり**（印を保存する道を作っていない）。
 - **あそぶ**: 手を前に出す = 服を、ドールの「ひじから先」の形（`engine/armMask.ts`）に消して描く（`hides.ts` の `armClip` → `hidesFor`）。調整画面の「✋ て まえ／て うしろ」（`adjust-hands`）→ `EquippedItem.handsBack`（1 = うしろ。着ている服の保存・じぶんのセットに入る）。調整中の服は、CSS のマスク（`placement.ts` の `cutOut`）。
 - **こちらで決めたこと**: はじめは「まえ」。動かした・大きさや向きを変えた服は、消さない（手は後ろ）。長そでのドレスは対象外。そでの長さは、説明文の言葉で見分ける（企画に、決まった言い方で書かせる `SLEEVE_RULE`。分からなければ、いままでどおり）。
-- **確かめたこと**: ユニットテスト（`tools/studio/armsFree.test.ts`、`studioCore.test.ts` の「腕・手の形に欠けない服」、`src/tests/armsFront.test.ts`）・型・lint・e2e（`handsFront.spec.ts`）。
+- **確かめたこと**: ユニットテスト（`tools/studio/armsFree.test.ts`、`studioCore.test.ts` の「腕・手の形に欠けない服」、`src/tests/armsFront.test.ts`）・型・lint。ユニットテストは全部（1983 件）。**e2e は、全部は回していない**（直列で 30 分を超えたので、作者の「長過ぎる」で止めた）: 関係する 8 つの spec（`handsFront`・`mySets`・`remake`・`dressup`・`loupe`・`fit`・`closet`・`home`。114 件）だけを `--workers=3` で回して、通った（3 分）。v0.71.0 の分も同じ。
+- **見た目で確かめていないこと**: e2e のドールは四角い板で、腕が無いので、「て まえ」で服が腕の形に消える見た目は、画面では見ていない（切り替え・保存・マスクが付くことだけ）。
 - **確かめていないこと**: 本物のサーバーでの通し（企画 → 腕の無い型紙 → 服 → あそぶで手の前後）。本物の AI は、試しの 5 枚だけ（腕の無い型紙で、スカートが欠けないこと）。企画の AI が、そでの長さを決まった言い方で書くか。ドールごとの型紙（`templates.json` を人が直したもの）と、アプリの見積もりの腕の箱が、ずれていないか。
 - 画像生成: 0 回（試しの分は 0-AD）。
 
