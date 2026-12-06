@@ -6,7 +6,7 @@
 import { useState, useMemo, useCallback, useEffect, useRef, memo } from 'react';
 import type { CSSProperties } from 'react';
 import type { ClothingItemData, ClothingType, DollData, BackgroundData, Position } from '../types';
-import { menuSets, setsIndex } from './menuSets';
+import { menuSets, mergeSets, setsIndex } from './menuSets';
 import type { MenuSet } from './menuSets';
 import type { MakingSlot } from '../cloud/making';
 import { MakingRing, MakingTile } from './MakingRing';
@@ -137,7 +137,8 @@ export function DressUpMenu({
   const categories = useMemo(() => Array.from(groupedItems.keys()), [groupedItems]);
 
   // セット: 入っているセットごとにまとめる（1 点がいくつものセットに入っていてもよい）
-  const sets = useMemo(() => [...(userSets ?? NO_SETS), ...menuSets(items)], [items, userSets]);
+  // もとからあるセットに上書きしたものは、その場所に出す
+  const sets = useMemo(() => mergeSets(userSets ?? NO_SETS, menuSets(items)), [items, userSets]);
   // 「セット」を出すか（セットがある、または、「＋」がある）
   const showSets = sets.length > 0 || !!onSetAdd;
   // 「セット」を、並べたカテゴリの何番めの前に出すか

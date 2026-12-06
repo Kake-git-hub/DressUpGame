@@ -1,6 +1,7 @@
 /**
  * メニューの「セット」: 服を、入っているセットごとにまとめる（純粋関数）
  */
+import { OUTFIT_ID_PREFIX, OUTFIT_NAME_MAX } from '../cloud/wire';
 import type { OutfitEntry, UserOutfit } from '../cloud/wire';
 import type { ClothingItemData } from '../types';
 
@@ -54,3 +55,40 @@ export function menuSets(items: ClothingItemData[]): MenuSet[] {
 // 位置が無ければ先頭。あれば、それより小さい並び順のカテゴリの後ろ（同じなら、セットが先）
 export const setsIndex = (categoryOrders: number[], setsOrder?: number): number =>
   setsOrder === undefined ? 0 : categoryOrders.filter((order) => order < setsOrder).length;
+
+/**
+ * もとからあるセット（つくった・もらった・公開のセット）への上書き（v0.72.4）
+ *
+ * もとのセットそのものは変えられない（公開の素材・服に付いた印）ので、「そのセットの代わり」のじぶんのセットを、決まった ID で覚える。
+ * メニューでは、もとのセットの場所に、代わりのセットを出す（mergeSets）。代わりのセットを消すと、もとのセットにもどる。
+ * ID は、もとのセットの ID から作る（サーバーの決まり: `uset:` で始まり 80 字まで）
+ */
+export function overrideId(setId: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < setId.length; i++) {
+    const c = setId.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b + c, 0x85ebca6b) >>> 0;
+    b = (b ^ (b >>> 13)) >>> 0;
+  }
+  return `${OUTFIT_ID_PREFIX}for-${a.toString(36)}-${b.toString(36)}-${setId.length.toString(36)}`;
+}
+// 上書きのセットの名前（もとのセットの名前。長ければ切る）
+export const overrideName = (name: string): string => name.trim().slice(0, OUTFIT_NAME_MAX) || 'セット';
+
+/**
+ * メニューに出すセットの並び: じぶんのセット（新しい順）→ もとからあるセット。
+ * もとからあるセットに、代わりのじぶんのセットがあれば、その場所に代わりを出して、前の並びからは外す
+ */
+export function mergeSets(userSets: MenuSet[], readySets: MenuSet[]): MenuSet[] {
+  const byId = new Map(userSets.map((set) => [set.id, set]));
+  const replaced = new Set<string>();
+  const ready = readySets.map((set) => {
+    const mine = byId.get(overrideId(set.id));
+    if (!mine) return set;
+    replaced.add(mine.id);
+    return mine;
+  });
+  return [...userSets.filter((set) => !replaced.has(set.id)), ...ready];
+}

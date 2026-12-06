@@ -53,7 +53,7 @@ import {
 import { saveOutfit, loadOutfit, isOutfitFromBeforeHairParts, toSavedOutfit, fromSavedOutfit } from './services/outfitStorage';
 import { newMySetId, pendingMySets, readMySets, removeMySet, saveMySet, subscribeMySets } from './cloud/mySets';
 import { OUTFIT_ENTRIES_MAX } from './cloud/wire';
-import { userMenuSets } from './components/menuSets';
+import { menuSets, overrideId, overrideName, userMenuSets } from './components/menuSets';
 import type { MenuSet } from './components/menuSets';
 import { SetSheet } from './components/SetSheet';
 import { playDressUpSound } from './services/sound';
@@ -775,6 +775,15 @@ function App() {
   const mySets = useSyncExternalStore(subscribeMySets, readMySets);
   const dollSets = useMemo(() => mySets.filter((set) => set.dollId === currentDoll?.id), [mySets, currentDoll]);
   const userSets = useMemo(() => userMenuSets(mySets, filteredClothing, currentDoll?.id ?? ''), [mySets, filteredClothing, currentDoll]);
+  // もとからあるセット（つくった・もらった・公開のセット）と、その代わりに覚えたじぶんのセット（上書き。v0.72.4）
+  const readySets = useMemo(() => {
+    const mine = new Set(dollSets.map((set) => set.id));
+    return menuSets(filteredClothing).map((set) => ({ id: set.id, name: set.name, overwritten: mine.has(overrideId(set.id)) }));
+  }, [filteredClothing, dollSets]);
+  const plainSets = useMemo(() => {
+    const overrides = new Set(readySets.map((set) => overrideId(set.id)));
+    return dollSets.filter((set) => !overrides.has(set.id));
+  }, [dollSets, readySets]);
   const [setSheetOpen, setSetSheetOpen] = useState(false);
   const [setSheetError, setSetSheetError] = useState<string | null>(null);
   const openSetSheet = useCallback(() => {
@@ -1413,9 +1422,12 @@ function App() {
       {poseLayer}
       {setSheetOpen && (
         <SetSheet
-          sets={dollSets}
+          sets={plainSets}
+          ready={readySets}
+          onOverwriteReady={(setId) => keepSet(overrideId(setId), overrideName(readySets.find((set) => set.id === setId)?.name ?? 'セット'))}
+          onRestoreReady={(setId) => dropSet(overrideId(setId))}
           canSave={equippedItems.length > 0}
-          defaultName={`セット ${dollSets.length + 1}`}
+          defaultName={`セット ${plainSets.length + 1}`}
           error={setSheetError}
           onRegister={(name) => keepSet(null, name)}
           onOverwrite={(id) => keepSet(id, dollSets.find((set) => set.id === id)?.name ?? 'セット')}

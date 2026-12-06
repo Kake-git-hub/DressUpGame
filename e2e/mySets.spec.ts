@@ -124,3 +124,46 @@ test('スマホの縦でも、「＋」がセットの行のいちばん左に�
   await expect(mine(page)).toHaveCount(1);
   await expect(mine(page)).toHaveAttribute('title', 'セット 1');
 });
+
+test('もとからあるセットにも、上書きできる: その場所に、じぶんの服のセットが出る。「もとに もどす」で、もとのセット', async ({ page }) => {
+  await openHome(page);
+  await play(page);
+  await openCategory(page, 'セット');
+  const tiles = page.getByTestId('set-tile');
+  await expect(tiles).toHaveCount(1);
+  await expect(tiles).toHaveAttribute('title', 'あかみどり');
+  await expect(mine(page)).toHaveCount(0);
+  // 青いトップスだけを着て、「あかみどり」に上書き
+  await openCategory(page, 'トップス');
+  await wear(page, 'blue');
+  await expectPixel(page, DOLL_X, TOP_Y, BLUE);
+  await openCategory(page, 'セット');
+  await page.getByTestId('set-add').click();
+  const row = page.getByTestId('set-sheet-ready');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('あかみどり');
+  await page.getByTestId('set-sheet-ready-overwrite').click();
+  await page.getByTestId('set-sheet-ready-yes').click();
+  await expect(page.getByTestId('set-sheet')).toHaveCount(0);
+  // セットは 1 つのまま。名前は同じで、中身は、じぶんの服（着ている）
+  await expect(tiles).toHaveCount(1);
+  await expect(mine(page)).toHaveAttribute('title', 'あかみどり');
+  await expect(mine(page)).toHaveAttribute('data-worn', 'true');
+  await expect.poll(() => serverSets(page)).toEqual(['あかみどり']);
+  // 読み込み直しても、上書きのまま。じぶんのセットの一覧には、出ない（もとからあるセットの行に、印）
+  await page.reload();
+  await play(page);
+  await openCategory(page, 'セット');
+  await expect(mine(page)).toHaveCount(1);
+  await page.getByTestId('set-add').click();
+  await expect(page.getByTestId('set-sheet-row')).toHaveCount(0);
+  await expect(page.getByTestId('set-sheet-ready')).toHaveAttribute('data-overwritten', 'true');
+  // もとに もどす
+  await page.getByTestId('set-sheet-ready-restore').click();
+  await page.getByTestId('set-sheet-ready-yes').click();
+  await page.getByTestId('set-sheet-close').click();
+  await expect(tiles).toHaveCount(1);
+  await expect(mine(page)).toHaveCount(0);
+  await expect(tiles).toHaveAttribute('title', 'あかみどり');
+  await expect.poll(() => serverSets(page)).toEqual([]);
+});
