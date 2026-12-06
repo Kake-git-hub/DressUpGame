@@ -74,6 +74,7 @@ interface View {
   hasHide: boolean;
   hasFront?: boolean;
   hasUnder?: boolean;
+  armsFree?: boolean;
 }
 
 type Rgba = { data: Uint8ClampedArray; width: number; height: number };
@@ -180,6 +181,7 @@ async function save(contentDir: string, dollId: string, outDir: string, picks: s
       hide: await read(`${i}-hide.png`),
       shape: front ? undefined : await read(`${i}-shape.png`),
       front,
+      armsFree: c.armsFree === true,
       under: await read(`${i}-under.png`),
       replaceId: existing.find((e) => e.category === c.item.category && e.name === c.item.name)?.id,
     });

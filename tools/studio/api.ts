@@ -527,12 +527,12 @@ export class StudioApi {
       }
 
       case 'POST /api/items': {
-        const b = this.body<{ dollId: string; category: string; name: string; png: string; replaceId?: string; hide?: string; shape?: string; front?: string; under?: string; set?: { id: string; name: string } }>(req);
+        const b = this.body<{ dollId: string; category: string; name: string; png: string; replaceId?: string; hide?: string; shape?: string; front?: string; under?: string; set?: { id: string; name: string }; armsFree?: boolean }>(req);
         if (typeof b.png !== 'string') throw new HttpError(400, 'png を指定してください');
         const set = b.set === undefined ? undefined : this.setInput(b.set);
         const { doll } = await this.doll(b.dollId);
         const layer = (value: unknown) => (typeof value === 'string' && value ? Buffer.from(value, 'base64') : null);
-        const input = await this.assets.itemInput(doll, { category: b.category, name: b.name, png: Buffer.from(b.png, 'base64'), hide: layer(b.hide), shape: layer(b.shape), front: layer(b.front), under: layer(b.under), replaceId: b.replaceId, set });
+        const input = await this.assets.itemInput(doll, { category: b.category, name: b.name, png: Buffer.from(b.png, 'base64'), hide: layer(b.hide), shape: layer(b.shape), front: layer(b.front), under: layer(b.under), replaceId: b.replaceId, set, ...(typeof b.armsFree === 'boolean' ? { armsFree: b.armsFree } : {}) });
         return json(await this.store.addItem(b.dollId, input));
       }
       case 'POST /api/items/split-hair': {
@@ -745,7 +745,7 @@ export class StudioApi {
         const style = findStyle(b.styleId).prompt;
         const hi = await this.hiTemplate(doll);
         const job = this.startJob('items', doll.id, items.map((item): Candidate => ({ item, status: 'waiting', attempts: 0, warnings: [], notes: [] })), (c) =>
-          generateCandidate({ text, image, budget: this.options.budget, doll, template, data, style, hi, maxAttempts: this.maxAttempts }, c as Candidate),
+          generateCandidate({ text, image, budget: this.options.budget, doll, template, data, style, hi, maxAttempts: this.maxAttempts, freeArms: true }, c as Candidate),
         );
         if (set) job.set = set;
         return json({ id: job.id });
@@ -789,6 +789,7 @@ export class StudioApi {
             hasHide: 'hide' in c && !!c.hide,
             hasFront: 'front' in c && !!c.front,
             hasUnder: 'under' in c && !!c.under,
+            armsFree: 'armsFree' in c && c.armsFree === true,
           })),
         });
       }

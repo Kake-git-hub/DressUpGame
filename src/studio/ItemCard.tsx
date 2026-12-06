@@ -36,6 +36,8 @@ export interface CardSource {
   frontUrl?: string | null;
   // くつ: 靴の中に見える足の肌。ドールのすぐ上、服の下に描く
   underUrl?: string | null;
+  // ひじから先の無い型紙で描いた服か（作った候補だけが持つ。保存する服に、印として残す）
+  armsFree?: boolean;
   warnings: Warning[];
   notes: string[];
 }
@@ -544,7 +546,7 @@ export function ItemCard({ doll, source, onSaved, onDiscard, onRedo, set, ref, o
         const shapeBlob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, 'image/png'));
         if (shapeBlob) shape = await blobToBase64(shapeBlob);
       }
-      await api.addItem({ dollId: doll.id, category, name: name.trim(), png: await blobToBase64(blob), replaceId, hide: hideBlob ? await blobToBase64(hideBlob) : undefined, shape, front, under, ...(set ? { set } : {}) });
+      await api.addItem({ dollId: doll.id, category, name: name.trim(), png: await blobToBase64(blob), replaceId, hide: hideBlob ? await blobToBase64(hideBlob) : undefined, shape, front, under, ...(set ? { set } : {}), ...(source.armsFree !== undefined ? { armsFree: source.armsFree } : {}) });
       onSaved();
       return true;
     } catch (e) {
