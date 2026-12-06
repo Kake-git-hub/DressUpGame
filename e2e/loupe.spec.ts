@@ -46,7 +46,7 @@ test('虫めがね: ドールの下にあり、左に重なりの一覧（下を
   expect(Math.abs(picker.y + picker.height - (L.y + L.height))).toBeLessThanOrEqual(2); // 下がそろう
   // 中の服と枠。つまみは大きい（56px）
   await expect(page.getByTestId('loupe-preview')).toBeVisible();
-  for (const id of ['loupe-sticker-remove', 'loupe-sticker-rotate', 'loupe-sticker-scale']) {
+  for (const id of ['loupe-sticker-remove', 'loupe-sticker-reset', 'loupe-sticker-rotate', 'loupe-sticker-scale']) {
     const h = await box(page, id);
     expect(Math.round(h.width), id).toBe(56);
   }

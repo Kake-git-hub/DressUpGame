@@ -636,7 +636,7 @@ export function ItemAdjustPanel({
     );
   };
 
-  // シールのような枠: 左上 × で脱がせる、右上で回す、右下で大きさ。unit = 元キャンバスの 1px の画面の px、cx・cy = 服の中心（画面の px）
+  // シールのような枠: 左上 × で脱がせる、右上でリセット、左下で回す、右下で大きさ。unit = 元キャンバスの 1px の画面の px、cx・cy = 服の中心（画面の px）
   const renderFrame = (unit: number, cx: number, cy: number, prefix: string) => {
     if (!item) return null;
     const { box } = item;
@@ -664,9 +664,20 @@ export function ItemAdjustPanel({
             ×
           </button>
         )}
+        <button
+          className="sticker-handle sticker-reset"
+          style={{ transform: handleAt(1, -1) }}
+          {...stopGesture}
+          onClick={handleResetAll}
+          title="リセット"
+          aria-label="もとに もどす"
+          data-testid={`${prefix}sticker-reset`}
+        >
+          ↺
+        </button>
         <div
           className="sticker-handle sticker-rotate"
-          style={{ transform: handleAt(1, -1) }}
+          style={{ transform: handleAt(-1, 1) }}
           {...stopGesture}
           onPointerDown={(e) => startHandle(e, 'rotate', cx, cy)}
           onPointerMove={moveHandle}

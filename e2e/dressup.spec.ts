@@ -700,9 +700,8 @@ test('調整の枠: 右上のつまみで回せる（大きさは変わらない
   await dragItemToDoll(page, 'トップス', 'red');
   await expectPixel(page, DOLL_X, TOP_Y, RED);
   await page.locator('.tool-button').first().click();
-  await expect(page.getByTestId('sticker-reset')).toHaveCount(0); // 枠には、もどすつまみは無い
   const frameBefore = (await page.getByTestId('sticker-frame').boundingBox())!;
-  // 右上のつまみを、服の中心のまわりに 90 度（時計まわり）まわす
+  // 左下のつまみを、服の中心のまわりに 90 度（時計まわり）まわす
   const handle = centerOf((await page.getByTestId('sticker-rotate').boundingBox())!);
   const cx = DOLL_X;
   const cy = imgY(380);
@@ -1339,7 +1338,7 @@ test('角のつまみは、枠の外側にある（服に重ねない）。ス�
   const check = (size: number) => expect(() => measure(size)).toPass({ timeout: 5000 });
   const measure = async (size: number) => {
     const frame = (await page.getByTestId('sticker-frame').boundingBox())!;
-    for (const [id, sx, sy] of [['sticker-remove', -1, -1], ['sticker-rotate', 1, -1], ['sticker-scale', 1, 1]] as const) {
+    for (const [id, sx, sy] of [['sticker-remove', -1, -1], ['sticker-reset', 1, -1], ['sticker-rotate', -1, 1], ['sticker-scale', 1, 1]] as const) {
       const box = (await page.getByTestId(id).boundingBox())!;
       expect([Math.round(box.width), Math.round(box.height)], `${id} の大きさ`).toEqual([size, size]);
       const c = centerOf(box);
@@ -1370,7 +1369,7 @@ test('スマホで、画面の端に近い服（くつ）でも、つまみを�
   await page.getByTestId('portrait-tools').locator('.tool-button').click();
   await expect(page.getByTestId('sticker-frame')).toBeVisible();
   const bar = (await page.locator('.item-adjust-top-buttons').boundingBox())!;
-  for (const id of ['sticker-remove', 'sticker-rotate', 'sticker-scale']) {
+  for (const id of ['sticker-remove', 'sticker-reset', 'sticker-rotate', 'sticker-scale']) {
     const box = (await page.getByTestId(id).boundingBox())!;
     expect(box.x, `${id} の左`).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, `${id} の右`).toBeLessThanOrEqual(390);
@@ -1711,7 +1710,7 @@ test.describe('縦画面', () => {
         expect(b.y + b.height, `${name} の下`).toBeLessThanOrEqual(h + 0.5);
       }
       for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) expect(apart(parts[names[i]], parts[names[j]]), `${names[i]} と ${names[j]}`).toBe(true);
-      for (const handle of ['sticker-remove', 'sticker-rotate', 'sticker-scale']) {
+      for (const handle of ['sticker-remove', 'sticker-reset', 'sticker-rotate', 'sticker-scale']) {
         const hb = await boxOf(page, `[data-testid="${handle}"]`);
         for (const name of names) expect(apart(hb, parts[name]), `${handle} と ${name}`).toBe(true);
       }

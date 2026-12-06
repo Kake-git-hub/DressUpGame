@@ -713,9 +713,14 @@ textarea {
   top: 0;
   background: #ff5a7a;
 }
-.sticker-rotate {
+.sticker-reset {
   right: 0;
   top: 0;
+  background: #5b9bd5;
+}
+.sticker-rotate {
+  left: 0;
+  bottom: 0;
   background: #9370db;
   cursor: grab;
 }
