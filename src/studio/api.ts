@@ -76,6 +76,7 @@ export interface JobCandidate {
   hasHide?: boolean; // 差し替え式の品目（くつ・てぶくろ）: 着ているあいだドールを隠す所がある
   hasFront?: boolean; // 髪: 前髪の範囲がある（本物のドールに描かせた髪）
   hasUnder?: boolean; // くつ: 靴の中に見える肌の絵がある
+  armsFree?: boolean; // ひじから先の無い型紙で描いた（そでの短いドレス・スカート）。保存する服に、印として残す
 }
 // セット（同じテーマで一度に作った服の集まり）
 export interface SetRef {
@@ -128,7 +129,7 @@ export const api = {
   status: () => get<Status>('/status'),
   content: () => get<Manifest>('/content'),
   process: async (dollId: string, file: Blob) => (await (await request('POST', `/process?${q({ doll: dollId })}`, file)).json()) as ProcessResult,
-  addItem: (input: { dollId: string; category: string; name: string; png: string; replaceId?: string; hide?: string; shape?: string; front?: string; under?: string; set?: SetRef }) => send<ManifestItem>('POST', '/items', input),
+  addItem: (input: { dollId: string; category: string; name: string; png: string; replaceId?: string; hide?: string; shape?: string; front?: string; under?: string; set?: SetRef; armsFree?: boolean }) => send<ManifestItem>('POST', '/items', input),
   // set: null で全部のセットから外す。セットの ID でそのセットにも入れる（ほかのセットはそのまま）。{ name } で新しいセットを作って入れる。
   // leaveSet: そのセットだけから外す。layer: null でカテゴリの重ね順に戻す
   updateItem: (change: { id: string; name?: string; category?: string; layer?: number | null; set?: null | string | { name: string }; leaveSet?: string; hidden?: boolean; onlyFor?: string[] }) => send<ManifestItem>('PATCH', '/items', change),

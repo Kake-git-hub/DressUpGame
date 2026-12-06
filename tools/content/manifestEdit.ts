@@ -64,6 +64,8 @@ export interface ItemInput {
   thumbFrom?: Pixels; // サムネイルにする絵（無ければ rgba）
   backThumbFrom?: Pixels; // うしろがみのサムネイルにする絵（back があるときだけ使う）
   under?: Pixels | null; // ドールのすぐ上に描く分（くつの中の肌など。rgba と同じ大きさ）。null・無しなら持たない
+  // ひじから先の無い型紙で描いた服か（ManifestItem.armsFree）。差し替え（replaceId）で指定が無ければ、今の印を残す
+  armsFree?: boolean;
   // セット（同じテーマで一度に作った服の集まり）。その ID のセットがドールに無ければ作る。
   // 差し替え（replaceId）のときは、指定が無ければ今の印を残す
   set?: { id: string; name: string };
@@ -238,6 +240,8 @@ export class ContentStore {
         existing.thumb = encoded.thumb;
         if (hide) existing.hide = hide;
         else delete existing.hide;
+        if (input.armsFree === true) existing.armsFree = true;
+        else if (input.armsFree === false) delete existing.armsFree;
         if (setId) setItemSets(existing, [...itemSetIds(existing), setId]);
         return existing;
       }
@@ -251,6 +255,7 @@ export class ContentStore {
         ...(back ? { back } : {}),
         ...(backThumb ? { backThumb } : {}),
         ...(under ? { under } : {}),
+        ...(input.armsFree ? { armsFree: true } : {}),
         ...(setId ? { set: setId } : {}),
       };
       doll.items.push(item);
@@ -287,6 +292,7 @@ export class ContentStore {
         ...(source.back ? { back: await image(source.back) } : {}),
         ...(source.backThumb ? { backThumb: await put(source.backThumb) } : {}),
         ...(source.under ? { under: await image(source.under) } : {}),
+        ...(source.armsFree ? { armsFree: true } : {}),
       };
       doll.items.push(item);
       return item;

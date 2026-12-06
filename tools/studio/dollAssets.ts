@@ -159,7 +159,7 @@ export class DollAssets {
    */
   async itemInput(
     doll: ManifestDoll,
-    input: { category: string; name: string; png: Buffer; hide?: Buffer | null; shape?: Buffer | null; front?: Buffer | null; under?: Buffer | null; replaceId?: string; set?: { id: string; name: string } },
+    input: { category: string; name: string; png: Buffer; hide?: Buffer | null; shape?: Buffer | null; front?: Buffer | null; under?: Buffer | null; replaceId?: string; set?: { id: string; name: string }; armsFree?: boolean },
   ): Promise<ItemInput> {
     let image: Image;
     let hide: Uint8Array | null = null;
@@ -207,6 +207,6 @@ export class DollAssets {
     const layers = await this.hairLayers(doll, input.category, image, false, shape, front);
     // くつのサムネイルは、靴の中の肌も入れた絵から作る（靴の開きが透けて見えないように）
     const thumbFrom = under && !layers.thumbFrom ? withUnder(image.rgba, under) : layers.thumbFrom;
-    return { category: input.category, name: input.name, ...layers, thumbFrom, under, replaceId: input.replaceId, hide, ...(input.set ? { set: input.set } : {}) };
+    return { category: input.category, name: input.name, ...layers, thumbFrom, under, replaceId: input.replaceId, hide, ...(input.set ? { set: input.set } : {}), ...(input.armsFree !== undefined ? { armsFree: input.armsFree } : {}) };
   }
 }

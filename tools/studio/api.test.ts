@@ -242,6 +242,16 @@ describe('髪（前髪と後ろ髪）', () => {
     expect(top.back).toBeUndefined();
   }, 30_000);
 
+  it('armsFree（ひじから先の無い型紙で描いた服）を送ると、服に印が残る。差し替えで指定が無ければ残り、false なら外れる', async () => {
+    const png = await hairPng();
+    type Flagged = { id: string; armsFree?: boolean };
+    const made = await ok<Flagged>('POST', '/api/items', { dollId, category: 'トップス', name: 'すかーと', png, armsFree: true });
+    expect(made.armsFree).toBe(true);
+    expect((await ok<Flagged>('POST', '/api/items', { dollId, category: 'トップス', name: 'すかーと', png, replaceId: made.id })).armsFree).toBe(true);
+    expect((await ok<Flagged>('POST', '/api/items', { dollId, category: 'トップス', name: 'すかーと', png, replaceId: made.id, armsFree: false })).armsFree).toBeUndefined();
+    expect((await ok<Flagged>('POST', '/api/items', { dollId, category: 'トップス', name: 'ふつう', png })).armsFree).toBeUndefined();
+  }, 30_000);
+
   it('前の範囲（front）を一緒に送ると、それで前髪・後ろ髪に分かれ、うしろがみのサムネイルが付く', async () => {
     await addHairCategory();
     const png = await hairPng();
