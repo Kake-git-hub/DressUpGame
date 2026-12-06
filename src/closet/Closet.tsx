@@ -44,7 +44,8 @@ const NO_CATEGORIES: ManifestCategory[] = [];
 
 export function Closet({ session, library, dolls, categoriesByDoll, currentDollId, onClose, onLibraryChanged, clothing, layout, askAdult = false, onOrdered }: ClosetProps) {
   // リメイク: サーバーが使えるか（つながったら聞く）
-  const [remakeReady, setRemakeReady] = useState<boolean | null>(null);
+  // null = 確かめている途中、'unknown' = 確かめられなかった（服を開き直すと、もう一度確かめる）
+  const [remakeReady, setRemakeReady] = useState<boolean | null | 'unknown'>(null);
   // はじめの位置: サーバーが使えるか（つながったら聞く）と、決めている服
   const [fitReady, setFitReady] = useState<boolean | null>(null);
   const [fitting, setFitting] = useState<MyItem | null>(null);
@@ -112,12 +113,16 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
     let alive = true;
     session.backend.canRemake().then(
       (ok) => alive && setRemakeReady(ok),
-      () => undefined,
+      (error) => {
+        console.warn('リメイクが使えるかを、確かめられませんでした:', error);
+        if (alive) setRemakeReady('unknown');
+      },
     );
     return () => {
       alive = false;
     };
   }, [online, remakeReady, session]);
+
   // 決める画面に出す服（髪は、前髪とうしろがみ）
   const fitParts = (mine: MyItem): ClothingItemData[] => (clothing ?? []).filter((c) => c.id === mine.item.id || c.frontItemId === mine.item.id);
   const fitDoll = fitting ? dolls.find((doll) => doll.id === fitting.dollId) : undefined;
@@ -234,7 +239,11 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
             setOpenId(null);
             void session.refresh().then(reload);
           }}
-          onClose={() => setOpenId(null)}
+          onClose={() => {
+            setOpenId(null);
+            // 確かめられなかったら、次に服を開いたときに、もう一度
+            setRemakeReady((ready) => (ready === 'unknown' ? null : ready));
+          }}
           fitReady={fitReady}
           categories={categoriesByDoll[open.dollId]}
           categoryReady={categoryReady}

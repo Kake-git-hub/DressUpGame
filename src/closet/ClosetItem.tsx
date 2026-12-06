@@ -39,7 +39,7 @@ interface Props {
   categoryReady?: boolean | null;
   // リメイク（v0.71.0）。ready = サーバーが使えるか（true のときだけ、ボタンを出す）
   remake?: {
-    ready: boolean | null;
+    ready: boolean | null | 'unknown';
     user: StudioUser | null; // チケットの残り
     askAdult: boolean; // 頼む前に、保護者の確認を毎回出すか（App の ASK_ADULT）
     track: (jobId: string) => void; // 始めた仕事を、すぐ見はじめる
@@ -331,6 +331,15 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
                   ✨ この ふくを もとに つくりなおす
                 </button>
               </div>
+            </div>
+          )}
+          {/* サーバーが古い・確かめられなかったときは、だまって消さずに、理由を出す */}
+          {remake && !canRemake && !background && !isPoseItem(item) && online && remake.ready !== null && (
+            <div className="closet-field">
+              <span>リメイク</span>
+              <p className="closet-note" data-testid="closet-remake-old">
+                {remake.ready === false ? 'リメイクは、まだ つかえません（サーバーが ふるい はんです）' : 'リメイクが つかえるか、たしかめられませんでした。もういちど ひらいてね'}
+              </p>
             </div>
           )}
           {item.set && <p className="closet-set">セット「{item.set.name}」</p>}

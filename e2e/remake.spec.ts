@@ -53,7 +53,7 @@ test('リメイク: コメントを書いて頼む → チケット 1 枚 → �
   await expect(items(page).nth(1)).toContainText('うみのトップス');
 });
 
-test('リメイク: チケットが無いときは、押せない。サーバーが古いときは、ボタンが出ない', async ({ page }) => {
+test('リメイク: チケットが無いときは、押せない。サーバーが古いときは、ボタンの代わりに、理由が出る', async ({ page }) => {
   await openHome(page, { tickets: 1 });
   await makeTop(page);
   await openCloset(page);
@@ -70,4 +70,6 @@ test('リメイク: チケットが無いときは、押せない。サーバー
   await expect(page.getByTestId('closet-name')).toBeVisible();
   await expect(page.getByTestId('closet-fit')).toBeEnabled();
   await expect(page.getByTestId('closet-remake')).toHaveCount(0);
+  // だまって消さずに、理由を出す
+  await expect(page.getByTestId('closet-remake-old')).toContainText('サーバーが ふるい');
 });
