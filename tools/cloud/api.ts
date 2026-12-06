@@ -11,7 +11,7 @@ import { SERVER_API } from '../../src/cloud/wire.ts';
 import { normalizeFit } from '../../src/engine/fit.ts';
 import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
-import { albumMore, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets } from './studioCore.ts';
+import { albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 
 
@@ -236,6 +236,13 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     case 'deleteItem':
       await deleteItem(deps, uid, str(d.id, 100));
       return { ok: true };
+    // じぶんのセット（v0.71.0）。どれも、変えたあとの一覧を返す
+    case 'outfits':
+      return { outfits: await listOutfits(deps, uid) };
+    case 'outfitSave':
+      return { outfits: await saveOutfit(deps, uid, d.outfit) };
+    case 'outfitDelete':
+      return { outfits: await deleteOutfit(deps, uid, str(d.id, 100)) };
     // 交換（2 台で、服を 1 点ずつ入れ替える）
     case 'tradeOpen':
       return await tradeOpen(deps, uid, str(d.itemId, 100));

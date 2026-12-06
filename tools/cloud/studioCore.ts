@@ -25,7 +25,8 @@ import { CloudError } from './store.ts';
 import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
 import { albumFull, albumMaxOf, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
-import type { PhotoLookId, PoseId } from '../../src/cloud/wire.ts';
+import type { PhotoLookId, PoseId, UserOutfit } from '../../src/cloud/wire.ts';
+import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX } from '../../src/cloud/wire.ts';
 import { HUNT_CATEGORY, HUNT_FILE, HUNT_MAX, HUNT_THUMB } from '../../src/cloud/wire.ts';
 import type { HuntTarget } from '../../src/cloud/wire.ts';
 import { cleanTheme, generateHunt, HUNT_NAME } from './hunt.ts';
@@ -1474,6 +1475,8 @@ export async function drain(deps: CoreDeps, from: string, to: string): Promise<{
     if (!(await movable(deps, from, item))) continue;
     if (await deps.store.moveItem(from, to, item.id)) items++;
   }
+  // じぶんのセットも移す（移せなくても、チケットと服は移っている。次に呼ばれたとき、もう一度）
+  await moveOutfits(deps, from, to).catch(() => undefined);
   return { tickets, items };
 }
 
@@ -1492,6 +1495,45 @@ export async function drainAdopted(deps: CoreDeps, uid: string): Promise<void> {
     if (source?.movedTo !== uid) continue;
     await drain(deps, from, uid).catch(() => undefined);
   }
+}
+
+// ── じぶんのセット（v0.71.0）: 着ている服と位置を、利用者ごとに覚える ──
+export async function listOutfits(deps: CoreDeps, uid: string): Promise<UserOutfit[]> {
+  return (await deps.store.getOutfits(uid)).sort(byOutfitOrder);
+}
+// 足す（同じ ID は上書き）。形が違えば断る。新しく足すときに、上限なら断る
+export async function saveOutfit(deps: CoreDeps, uid: string, value: unknown): Promise<UserOutfit[]> {
+  const outfit = normalizeOutfit(value);
+  if (!outfit) throw new CloudError('refused', '呼び出しの形が正しくありません');
+  const now = deps.now();
+  let full = false;
+  const list = await deps.store.updateOutfits(uid, (current) => {
+    full = false;
+    const rest = current.filter((o) => o.id !== outfit.id);
+    if (rest.length === current.length && current.length >= OUTFIT_MAX) {
+      full = true;
+      return null;
+    }
+    return [...rest, { ...outfit, updatedAt: now }];
+  });
+  if (full) throw new CloudError('refused', OUTFIT_FULL);
+  return list.sort(byOutfitOrder);
+}
+// 消す（もう無くても、そのまま）
+export async function deleteOutfit(deps: CoreDeps, uid: string, id: string): Promise<UserOutfit[]> {
+  const list = await deps.store.updateOutfits(uid, (current) => (current.some((o) => o.id === id) ? current.filter((o) => o.id !== id) : null));
+  return list.sort(byOutfitOrder);
+}
+// 引き継ぎ: from のセットを、to に足して（同じ ID は、to のものを残す。上限まで）、from を空にする。何度呼ばれてもよい
+async function moveOutfits(deps: CoreDeps, from: string, to: string): Promise<void> {
+  const source = await deps.store.getOutfits(from);
+  if (source.length === 0) return;
+  await deps.store.updateOutfits(to, (current) => {
+    const have = new Set(current.map((o) => o.id));
+    const added = source.filter((o) => !have.has(o.id)).slice(0, Math.max(0, OUTFIT_MAX - current.length));
+    return added.length > 0 ? [...current, ...added] : null;
+  });
+  await deps.store.updateOutfits(from, (current) => (current.length > 0 ? [] : null));
 }
 
 // ── 交換（2 台で、服を 1 点ずつ入れ替える。設計書 3・5・6 章）──

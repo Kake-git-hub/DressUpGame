@@ -6,6 +6,7 @@ import type { CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
+import type { UserOutfit } from '../../src/cloud/wire.ts';
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 // 台帳の行（draws = 引いた所、to = 戻した所）
@@ -190,6 +191,21 @@ export class MemoryStore implements CloudStore {
   }
   async deleteItem(uid: string, itemId: string): Promise<boolean> {
     return this.items.delete(`${uid}/${itemId}`);
+  }
+  readonly outfits = new Map<string, UserOutfit[]>(); // uid → じぶんのセット
+  async getOutfits(uid: string): Promise<UserOutfit[]> {
+    return clone(this.outfits.get(uid) ?? []);
+  }
+  async updateOutfits(uid: string, change: (list: UserOutfit[]) => UserOutfit[] | null): Promise<UserOutfit[]> {
+    for (;;) {
+      const before = JSON.stringify(this.outfits.get(uid) ?? []);
+      const next = change(JSON.parse(before) as UserOutfit[]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (JSON.stringify(this.outfits.get(uid) ?? []) !== before) continue;
+      if (!next) return JSON.parse(before) as UserOutfit[];
+      this.outfits.set(uid, clone(next));
+      return clone(next);
+    }
   }
   // 引き継ぎの操作は、どれも、間に待ちを入れない（読んで書くまでが、割り込まれない = 本物の 1 つの取り引き）
   private mustUser(uid: string): UserDoc {
