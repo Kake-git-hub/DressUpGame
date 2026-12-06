@@ -17,7 +17,7 @@ import { swapHide, swapKind } from '../../src/pipeline/swapKind.ts';
 import { encodeItemImages } from '../content/manifestEdit.ts';
 import type { AiClients, ImageAi, TextAi } from '../studio/ai.ts';
 import type { DollAssets } from '../studio/dollAssets.ts';
-import { generateBackground, generateCandidate, planBackgrounds, planItems, planSet } from '../studio/generate.ts';
+import { describeItem, generateBackground, generateCandidate, MAX_COMMENT, planBackgrounds, planItems, planSet, withComment } from '../studio/generate.ts';
 import { axesFor, drawAlways, dollLines, drawHints, levelOf, measureTheme, MEASURE_TIMEOUT_MS, widthKind, widthLines } from '../studio/themeWidth.ts';
 import type { BackgroundCandidate, Candidate, PlannedItem } from '../studio/generate.ts';
 import { isFaceCategory } from '../studio/processFace.ts';
@@ -77,7 +77,7 @@ export interface UserView {
   albumMax: number; // アルバムの上限（ALBUM_MAX + ふやした分）
 }
 // background = そのドール用の背景を 1 枚（チケット 1 枚）／ pose = いまの姿を、ポーズの絵に 1 枚（チケット 1 枚）／ group = 自分のポーズの絵 2〜4 枚から、集合写真を 1 枚（チケット 1 枚）
-export type Target = { kind: 'category'; categoryId: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId; look?: string } | { kind: 'hunt' } | { kind: 'group'; itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string };
+export type Target = { kind: 'category'; categoryId: string } | { kind: 'remake'; itemId: string; comment: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId; look?: string } | { kind: 'hunt' } | { kind: 'group'; itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string };
 // 自分の背景か（服と同じ置き場に、背景のカテゴリで入っている）
 export const isBackground = (item: Pick<ItemDoc, 'item'>): boolean => item.item.category === BACKGROUND_CATEGORY;
 // ポーズの絵か
@@ -235,6 +235,7 @@ export async function startJob(
 ): Promise<{ jobId: string; cost: number }> {
   const user = await signIn(deps, uid);
   if (input.target?.kind === 'hunt') return startHuntJob(deps, uid, user, input);
+  if (input.target?.kind === 'remake') return startRemakeJob(deps, uid, user, input.target);
   if (input.target?.kind === 'group') return startGroupJob(deps, uid, user, input as typeof input & { target: Extract<Target, { kind: 'group' }> });
   if (input.target?.kind === 'pose') return startPoseJob(deps, uid, user, input as typeof input & { target: { kind: 'pose'; poseId: PoseId; look?: string } });
   // ポーズの絵は、ポーズの頼みでしか使わない
@@ -312,6 +313,80 @@ async function chargeAndQueue(deps: CoreDeps, uid: string, admin: boolean, job: 
   }
   // 列に入れる。入れられなくても、仕事はできている（進み具合を聞かれたとき・見回りが、入れ直す。入れられなかった印を付けて、早めに）
   await deps.enqueue(uid, jobId).catch(() => deps.store.updateJob(uid, jobId, (current) => (current.queueFailed ? null : { ...current, queueFailed: true })).catch(() => undefined));
+}
+
+// リメイク（v0.71.0）の仕事のテーマ（ぶんせきの一覧に出る）
+export const REMAKE_THEME = 'リメイク';
+// リメイクできる服か（自分の服で、背景・写真・さがしものでなく、ドールとカテゴリが、いまも使える）。できなければ、理由つきで断る
+async function remakable(deps: CoreDeps, uid: string, itemId: string): Promise<{ item: ItemDoc; doll: ManifestDoll }> {
+  const item = typeof itemId === 'string' ? await deps.store.getItem(uid, itemId) : null;
+  if (!item) throw new CloudError('refused', 'この服は見つかりません');
+  if (isBackground(item) || isPose(item) || isHunt(item)) throw new CloudError('refused', 'この絵は、リメイクできません');
+  const doll = await dollOf(deps, item.dollId);
+  const category = doll.categories.find((c) => c.id === item.item.category);
+  if (!category || isBackHairCategory(category.label)) throw new CloudError('refused', 'この服は、リメイクできません');
+  return { item, doll };
+}
+
+// リメイクを始める: 服とコメントを確かめ、チケットを 1 枚引いて、順番待ちの仕事を作る（もとの絵の説明は、runJob が絵の前に作る）
+async function startRemakeJob(deps: CoreDeps, uid: string, user: UserView, target: { itemId: string; comment: string }): Promise<{ jobId: string; cost: number }> {
+  const comment = typeof target.comment === 'string' ? target.comment.replace(/\s+/g, ' ').trim() : '';
+  if (comment.length > MAX_COMMENT) throw new CloudError('refused', `コメントは ${MAX_COMMENT} 文字までで入力してください`);
+  const { item, doll } = await remakable(deps, uid, target.itemId);
+  if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
+  if (!user.admin && user.tickets < 1) throw new CloudError('no-tickets', `チケットが足りません（のこり ${user.tickets} 枚、必要 1 枚）`);
+  const jobId = deps.newId();
+  const now = deps.now();
+  const job: JobDoc = {
+    id: jobId,
+    dollId: doll.id,
+    theme: REMAKE_THEME,
+    styleId: findStyle('').id,
+    done: false,
+    tickets: 1,
+    createdAt: now,
+    heartbeat: now,
+    v: 2,
+    queuedAt: now,
+    ...(user.admin ? { free: true } : {}),
+    planning: true,
+    remake: { itemId: item.id, comment },
+    candidates: [{ index: 0, name: item.item.name, categoryId: item.item.category, description: '', colors: [], status: 'waiting', notes: [] }],
+  };
+  await chargeAndQueue(deps, uid, user.admin, job, 1, null);
+  return { jobId, cost: 1 };
+}
+
+// リメイクのもとの絵: 服の絵（髪は、うしろがみを下に重ねる）を、白い地の PNG にする（長い辺 768 まで）。服か絵が無ければ null
+const REMAKE_SIDE = 768;
+export async function remakePicture(deps: CoreDeps, uid: string, itemId: string): Promise<Buffer | null> {
+  const item = await deps.store.getItem(uid, itemId);
+  if (!item) return null;
+  const load = async (image: ManifestItem['image'] | undefined) => {
+    const path = image ? item.paths[image.file] : undefined;
+    const data = path ? await deps.files.get(path) : null;
+    return image && data ? { image, data } : null;
+  };
+  const front = await load(item.item.image);
+  if (!front) return null;
+  const layers = [await load(item.item.back), front].filter((l): l is NonNullable<typeof l> => l !== null);
+  // 重ねた全体の箱（元キャンバスの上）
+  const x0 = Math.min(...layers.map((l) => l.image.box.x));
+  const y0 = Math.min(...layers.map((l) => l.image.box.y));
+  const x1 = Math.max(...layers.map((l) => l.image.box.x + l.image.box.w));
+  const y1 = Math.max(...layers.map((l) => l.image.box.y + l.image.box.h));
+  const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.06);
+  const width = Math.max(1, Math.round(x1 - x0) + pad * 2);
+  const height = Math.max(1, Math.round(y1 - y0) + pad * 2);
+  const parts = await Promise.all(
+    layers.map(async (l) => ({
+      input: await sharp(l.data).resize(Math.max(1, Math.round(l.image.box.w)), Math.max(1, Math.round(l.image.box.h)), { fit: 'fill' }).png().toBuffer(),
+      left: Math.round(l.image.box.x - x0) + pad,
+      top: Math.round(l.image.box.y - y0) + pad,
+    })),
+  );
+  const flat = await sharp({ create: { width, height, channels: 3, background: '#ffffff' } }).composite(parts).png().toBuffer();
+  return sharp(flat).resize(REMAKE_SIDE, REMAKE_SIDE, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
 }
 
 // ポーズを始める: 絵とポーズを確かめ、チケットを 1 枚引いて、順番待ちの仕事を作る（企画の AI は呼ばない）。どこで断っても、引かない・預からない
@@ -556,6 +631,15 @@ const fallbackSetName = (theme: string) => `${theme.replace(/[\\/]/g, '').trim()
  * 返り値の items に無いカテゴリは、作れなかった品目（セットで、AI が返さなかったもの）。
  */
 async function makePlan(deps: CoreDeps, uid: string, job: JobDoc, doll: ManifestDoll, photo: Buffer | null, text: TextAi): Promise<{ items: PlannedItem[]; setName: string | null; width: JobDoc['width'] | null }> {
+  if (job.remake) {
+    // リメイク: 企画は、もとの絵を見て書いた説明 + コメント。もとの服が消えていたら、作れない
+    const picture = await remakePicture(deps, uid, job.remake.itemId);
+    if (!picture) throw new CloudError('refused', 'もとの服が見つかりません');
+    const c = job.candidates[0];
+    const label = doll.categories.find((x) => x.id === c.categoryId)?.label ?? c.categoryId;
+    const seen = await describeItem(text, { picture, label, name: c.name });
+    return { items: [{ category: c.categoryId, name: c.name, description: withComment(seen.description, job.remake.comment), colors: seen.colors }], setName: null, width: null };
+  }
   const wanted = job.candidates.map((c) => c.categoryId);
   const background = wanted.includes(BACKGROUND_CATEGORY);
   const target: Target = background ? { kind: 'background' } : job.set ? { kind: 'set', categoryIds: wanted } : { kind: 'category', categoryId: wanted[0] };
@@ -879,6 +963,8 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
   if (got.kind === 'item') {
     let current: CandidateDoc | null = got.candidate;
     const photo = first.photo ? await deps.files.get(first.photo) : null;
+    // リメイク: もとの絵（絵の AI に「前の版」として見せる）。読めなければ、見せずに作る（説明文には、もう入っている）
+    const base = first.remake ? await remakePicture(deps, uid, first.remake.itemId).catch(() => null) : null;
     // 作っている間は、「動いている」の合図を書き続ける（1 点に長くかかっても、止まったとみなされて二重に作られないように）
     const beat = setInterval(() => {
       void deps.store.updateJob(uid, jobId, (job) => (job.done || job.runner !== runner ? null : { ...job, heartbeat: deps.now() })).catch(() => undefined);
@@ -1031,10 +1117,12 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
                 doll,
                 template: await deps.content.assets.workTemplate(doll),
                 data: await deps.content.assets.workData(doll),
-                style: findStyle(first.styleId).prompt,
+                // リメイクは、絵柄を文で指定しない（もとの絵の絵柄に合わせる）
+                style: first.remake ? '' : findStyle(first.styleId).prompt,
                 hi: await deps.content.assets.hiTemplate(doll),
                 maxAttempts: deps.limits.maxAttempts,
                 ...(photo ? { photo } : {}),
+                ...(base ? { base } : {}),
               },
               candidate,
             );

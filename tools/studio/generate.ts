@@ -550,6 +550,42 @@ export interface GenerateContext {
   hi?: { template: DollTemplate; scale: number };
   maxAttempts?: number;
   photo?: Buffer; // 顔の品目を似せる人の顔写真（PNG）。顔のカテゴリでだけ使う
+  // リメイク（v0.71.0）: この品目の「前の版」の絵（PNG）。あれば、どの頼みにも、絵の最後に足して、BASE_NOTE を足す
+  base?: Buffer;
+}
+
+// リメイク: 「前の版」の絵を見せるときに、頼みの文の最後に足す段落
+export const BASE_NOTE =
+  'The last image shows an earlier version of this same item, for reference only. Redraw the same item: keep its art style, overall design, colours, materials and decorations the same, and change only what the description (and the requested changes in it) asks for. Do not copy its position, size or background; follow the instructions above for where and how to draw.';
+// ctx.base があれば、絵と段落を足す
+const withBase = (ctx: GenerateContext, input: { prompt: string; images: Buffer[] }): { prompt: string; images: Buffer[] } =>
+  ctx.base ? { prompt: `${input.prompt}\n\n${BASE_NOTE}`, images: [...input.images, ctx.base] } : input;
+
+const DESCRIBE_SCHEMA = {
+  type: 'object',
+  properties: { description: { type: 'string' }, colors: { type: 'array', items: { type: 'string' } } },
+  required: ['description', 'colors'],
+  additionalProperties: false,
+};
+
+// リメイク: いまある品目の絵を見て、画像 AI への説明文（英語）と、おもな色を書く
+export async function describeItem(text: TextAi, input: { picture: Buffer; label: string; name: string }): Promise<{ description: string; colors: string[] }> {
+  const result = await text.json<{ description: string; colors: string[] }>({
+    system: 'You describe items of a paper-doll dress-up game played by young children in Japan, so that an image model can draw the same item again. Reply with JSON only.',
+    prompt: [
+      `The image shows one item of the category "${input.label}" (its Japanese name is "${input.name}") on a plain background.`,
+      'Give:',
+      '- description: two or three English sentences describing only this item: its shape, length, material, colours, patterns and decorations, in enough detail to redraw the same item. Do not mention the doll, the body, the background or other items.',
+      '- colors: 2 to 4 hex colours (#rrggbb) that the item mainly uses, including dark shadow tones if the item is dark.',
+      NO_NAMES,
+    ].join('\n'),
+    images: [input.picture],
+    schema: DESCRIBE_SCHEMA,
+  });
+  const description = typeof result.description === 'string' ? result.description.trim().slice(0, MAX_DESCRIPTION) : '';
+  if (!description) throw new AiError('もとの絵の説明を作れませんでした');
+  const colors = Array.isArray(result.colors) ? result.colors.filter((c): c is string => typeof c === 'string').slice(0, 6) : [];
+  return { description, colors };
 }
 
 const REWRITE_SCHEMA = {
@@ -630,7 +666,7 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
         const crop = faceCrop(ctx.data.parts.head, ctx.template.canvasW, ctx.template.canvasH);
         const reference = await renderHeadCloseup(ctx.template, crop, FACE_BACKGROUND);
         await ctx.budget.spend();
-        const generated = await ctx.image.generate({ prompt: facePrompt(item, label, ctx.style, feedback, !!ctx.photo), images: ctx.photo ? [reference, ctx.photo] : [reference] });
+        const generated = await ctx.image.generate(withBase(ctx, { prompt: facePrompt(item, label, ctx.style, feedback, !!ctx.photo), images: ctx.photo ? [reference, ctx.photo] : [reference] }));
         result = await processFace(generated, reference, ctx.template, crop, FACE_BACKGROUND, ctx.data.parts.head);
       } else if (frame === 'hair') {
         // 髪: 本物の上半身の拡大図（顔なし）に描かせて、元の図との違いを取り出す
@@ -639,7 +675,7 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
         const background = chooseBackground([...planned, ...avoid, skin, [255, 255, 255]]);
         const reference = await renderFrame(hi.template, hi.scale, [tile], background, null);
         await ctx.budget.spend();
-        const generated = await ctx.image.generate({ prompt: hairPrompt(item, label, ctx.style, background, feedback), images: [reference] });
+        const generated = await ctx.image.generate(withBase(ctx, { prompt: hairPrompt(item, label, ctx.style, background, feedback), images: [reference] }));
         const hair = await processHair(generated, reference, await tileTemplate(hi.template, hi.scale, tile), tile, canvasW, canvasH, background, toTile(ctx.data.parts.torso, tile).y);
         result = hair;
         front = hair.front;
@@ -651,7 +687,7 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
         const background = chooseBackground([...planned, ...avoid, skin, [255, 255, 255]]);
         const reference = await renderFrame(hi.template, hi.scale, tiles, background, null);
         await ctx.budget.spend();
-        const generated = await ctx.image.generate({ prompt: swapPrompt(item, label, ctx.style, background, frame, feedback), images: [reference] });
+        const generated = await ctx.image.generate(withBase(ctx, { prompt: swapPrompt(item, label, ctx.style, background, frame, feedback), images: [reference] }));
         if (frame === 'feet') {
           const shoe = await processShoe(generated, reference, ctx.template, tiles, swapZones(frame, ctx.data.parts), background);
           result = shoe;
@@ -667,7 +703,7 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
         // アクセサリー: ドールに合わせず、単体で真ん中に大きく描かせて、胴の真ん中に置く（位置は、遊ぶ人が直す）
         const background = chooseBackground([...planned, ...avoid, [255, 255, 255]]);
         await ctx.budget.spend();
-        const generated = await ctx.image.generate({ prompt: accessoryPrompt(item, label, ctx.style, background, feedback), images: [] });
+        const generated = await ctx.image.generate(withBase(ctx, { prompt: accessoryPrompt(item, label, ctx.style, background, feedback), images: [] }));
         const { torso } = ctx.data.parts;
         result = await processStandalone(generated, ctx.template, background, { x: torso.x + torso.w / 2, y: torso.y + torso.h / 2 });
         if (result.warnings.some((w) => w.code === 'color-too-close')) avoid.push(background);
@@ -678,7 +714,7 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
         const head = toTile(ctx.data.parts.head, tile);
         const silhouette = await renderFrame(hi.template, hi.scale, [tile], keys.background, keys.silhouette, tile.to.x + head.x + head.w / 2);
         await ctx.budget.spend();
-        const generated = await ctx.image.generate({ prompt: itemPrompt(item, label, ctx.style, keys.silhouette, keys.background, feedback, true, true), images: [silhouette] });
+        const generated = await ctx.image.generate(withBase(ctx, { prompt: itemPrompt(item, label, ctx.style, keys.silhouette, keys.background, feedback, true, true), images: [silhouette] }));
         const onTile = await processGenerated(generated, await tileTemplate(hi.template, hi.scale, tile), { silhouetteColor: keys.silhouette, anchor: toTile(ctx.data.parts.head, tile) });
         result = await fromTile(onTile, tile, canvasW, canvasH);
         if (result.warnings.some((w) => w.code === 'color-too-close')) avoid.push(keys.silhouette, keys.background);
@@ -687,7 +723,7 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
         const { torso } = ctx.data.parts;
         const silhouette = await renderSilhouette(ctx.template, keys.silhouette, keys.background, undefined, torso.x + torso.w / 2);
         await ctx.budget.spend();
-        const generated = await ctx.image.generate({ prompt: itemPrompt(item, label, ctx.style, keys.silhouette, keys.background, feedback, false, true), images: [silhouette] });
+        const generated = await ctx.image.generate(withBase(ctx, { prompt: itemPrompt(item, label, ctx.style, keys.silhouette, keys.background, feedback, false, true), images: [silhouette] }));
         result = await processGenerated(generated, ctx.template, { silhouetteColor: keys.silhouette, parts: Object.values(ctx.data.parts) });
         if (result.warnings.some((w) => w.code === 'color-too-close')) avoid.push(keys.silhouette, keys.background);
       }

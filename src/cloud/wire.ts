@@ -28,7 +28,14 @@ import type { SetRef, StudioUser } from './backend';
 //   18 = 「つくる」のメインカラー（op: 'startJob' の color。mainColors.ts の id。無ければ・知らない id なら、17 までと同じ）
 //   19 = アルバムの枚数をふやす（op: 'albumMore'。チケット 1 枚で ALBUM_STEP 枚。利用者の albumMax）
 //   20 = 自分の服のカテゴリを変える（op: 'updateItem' の category。移した先に合わせて、サーバーが、隠す所（服の hide）を付け外しする）
-export const SERVER_API = 20;
+//   21 = リメイク（op: 'startJob' の target { kind: 'remake', itemId, comment }。自分の服を、もとの絵とコメントで作り直して、新しい 1 点にする）と、
+//        じぶんのセット（op: 'outfits'・'outfitSave'・'outfitDelete'。着ている服と位置を、利用者ごとに覚える）
+export const SERVER_API = 21;
+// リメイク（v0.71.0）に要るサーバーの版。コメントの長さの上限（tools/studio/generate.ts の MAX_COMMENT と同じ）
+export const REMAKE_API = 21;
+export const REMAKE_COMMENT_MAX = 300;
+// じぶんのセット（v0.71.0）に要るサーバーの版
+export const OUTFIT_API = 21;
 // アプリが要る、いちばん古いサーバーの版（これより古いと、「サーバーが古い版です」で、作れない）
 export const MIN_API = 2;
 // 引き継ぎに要るサーバーの版（これより古いサーバーでは、合わせることだけが、できない）

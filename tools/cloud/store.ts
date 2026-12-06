@@ -137,6 +137,8 @@ export interface JobDoc {
   planning?: true;
   // メインカラー（v0.67.0。mainColors.ts の id）。企画のときに「この色を主役に」と足す。無ければ、おまかせ
   color?: string;
+  // リメイク（v0.71.0）: この服（自分の服）の絵をもとに、コメントの直しを入れて、新しい 1 点を作る
+  remake?: { itemId: string; comment: string };
   candidates: CandidateDoc[];
 }
 // 自分の服。item の中の絵の名前（files/…）は、paths で置き場のパスに引ける。
