@@ -1727,3 +1727,11 @@ textarea {
   font-size: 14px;
   font-weight: bold;
 }
+
+/* もとからあるセットの行の、「うわがき ずみ」の印 */
+.set-sheet-mark {
+  margin-left: 4px;
+  color: #b0668a;
+  font-size: 0.8em;
+  font-weight: normal;
+}

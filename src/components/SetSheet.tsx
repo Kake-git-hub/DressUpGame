@@ -1,5 +1,6 @@
 /**
  * じぶんのセットの札（v0.71.0）: いま着ている服を、名前を付けてセットに登録する・前のセットに上書きする・セットを消す。
+ * もとからあるセット（つくった・もらった・公開のセット）にも、上書きできる（v0.72.4。代わりのセットを覚える。「もとに もどす」で、もとのセット）。
  * あそぶ画面の、セットの一覧のいちばん左の「＋」で開く。
  */
 import { useState } from 'react';
@@ -9,6 +10,10 @@ import type { UserOutfit } from '../cloud/wire';
 
 export interface SetSheetProps {
   sets: UserOutfit[]; // このドールの、じぶんのセット（新しい順）
+  // もとからあるセット（メニューに出ているもの）。overwritten = じぶんの服で上書きしてある
+  ready?: { id: string; name: string; overwritten: boolean }[];
+  onOverwriteReady?: (setId: string) => void;
+  onRestoreReady?: (setId: string) => void;
   canSave: boolean; // 服を 1 点でも着ている
   defaultName: string;
   error: string | null; // 登録できなかった理由（上限など）
@@ -18,10 +23,11 @@ export interface SetSheetProps {
   onClose: () => void;
 }
 
-export function SetSheet({ sets, canSave, defaultName, error, onRegister, onOverwrite, onDelete, onClose }: SetSheetProps) {
+export function SetSheet({ sets, ready = [], onOverwriteReady, onRestoreReady, canSave, defaultName, error, onRegister, onOverwrite, onDelete, onClose }: SetSheetProps) {
   const [name, setName] = useState(defaultName);
   // 上書き・消すは、もう一度たずねる（押しまちがいで、覚えた服を失わないように）
   const [asking, setAsking] = useState<{ id: string; kind: 'overwrite' | 'delete' } | null>(null);
+  const [askingReady, setAskingReady] = useState<{ id: string; kind: 'overwrite' | 'restore' } | null>(null);
   const typed = name.trim();
   return (
     <div className="set-sheet-overlay" role="dialog" aria-modal="true" aria-label="セットに とうろく" data-testid="set-sheet" onClick={onClose}>
@@ -80,6 +86,52 @@ export function SetSheet({ sets, canSave, defaultName, error, onRegister, onOver
                       <button type="button" onClick={() => setAsking({ id: set.id, kind: 'delete' })} data-testid="set-sheet-delete">
                         けす
                       </button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {ready.length > 0 && onOverwriteReady && (
+          <>
+            <h3 className="set-sheet-sub">もとから ある セット</h3>
+            <ul className="set-sheet-list">
+              {ready.map((set) => (
+                <li key={set.id} data-testid="set-sheet-ready" data-overwritten={set.overwritten ? 'true' : undefined}>
+                  <span className="set-sheet-name">
+                    {set.name}
+                    {set.overwritten && <small className="set-sheet-mark">（うわがき ずみ）</small>}
+                  </span>
+                  {askingReady?.id === set.id ? (
+                    <span className="set-sheet-ask">
+                      <span>{askingReady.kind === 'restore' ? 'もとに もどす？' : 'うわがき する？'}</span>
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => {
+                          setAskingReady(null);
+                          if (askingReady.kind === 'restore') onRestoreReady?.(set.id);
+                          else onOverwriteReady(set.id);
+                        }}
+                        data-testid="set-sheet-ready-yes"
+                      >
+                        はい
+                      </button>
+                      <button type="button" onClick={() => setAskingReady(null)} data-testid="set-sheet-ready-no">
+                        やめる
+                      </button>
+                    </span>
+                  ) : (
+                    <span className="set-sheet-actions">
+                      <button type="button" disabled={!canSave} onClick={() => setAskingReady({ id: set.id, kind: 'overwrite' })} data-testid="set-sheet-ready-overwrite">
+                        うわがき
+                      </button>
+                      {set.overwritten && onRestoreReady && (
+                        <button type="button" onClick={() => setAskingReady({ id: set.id, kind: 'restore' })} data-testid="set-sheet-ready-restore">
+                          もとに もどす
+                        </button>
+                      )}
                     </span>
                   )}
                 </li>

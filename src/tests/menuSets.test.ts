@@ -71,3 +71,29 @@ describe('userMenuSets（じぶんのセット）', () => {
     expect(sets[1].outfit!.map((e) => e.id)).toEqual(['hair', 'back']);
   });
 });
+
+import { mergeSets, overrideId, overrideName } from '../components/menuSets';
+import { normalizeOutfit } from '../cloud/wire';
+
+describe('もとからあるセットへの上書き（v0.72.4）', () => {
+  it('overrideId: 同じセットには同じ ID。別のセットとは違う。長い ID でも、サーバーの決まり（uset: で始まり 80 字まで）に合う', () => {
+    const long = `${'ど'.repeat(150)}/セット/うみのセット`;
+    expect(overrideId(long)).toBe(overrideId(long));
+    expect(overrideId('a/セット/1')).not.toBe(overrideId('a/セット/2'));
+    for (const id of ['x', long]) {
+      expect(normalizeOutfit({ id: overrideId(id), dollId: 'd', name: overrideName('あかみどり'), entries: [{ id: 'i', equipOrder: 1 }] })).not.toBeNull();
+    }
+  });
+  it('overrideName: 長い名前は 20 字に切る。空なら「セット」', () => {
+    expect(overrideName('あ'.repeat(30))).toHaveLength(20);
+    expect(overrideName('  ')).toBe('セット');
+  });
+  it('mergeSets: 上書きしたセットは、もとのセットの場所に出て、前の並びからは外れる', () => {
+    const set = (id: string) => ({ id, name: id, items: [] });
+    const mine = set('uset:1');
+    const over = set(overrideId('b'));
+    expect(mergeSets([mine, over], [set('a'), set('b'), set('c')]).map((s) => s.id)).toEqual(['uset:1', 'a', over.id, 'c']);
+    // 代わりのセットが無ければ（服がもう無い）、もとのまま
+    expect(mergeSets([mine], [set('a'), set('b')]).map((s) => s.id)).toEqual(['uset:1', 'a', 'b']);
+  });
+});
