@@ -111,4 +111,14 @@ describe('写真の画風の表', () => {
     expect(LOOK_PROMPTS.watercolor).toMatch(/NO outlines at all/);
     expect(LOOK_PROMPTS.watercolor).toMatch(/broad brush strokes/);
   });
+  it('v0.74.1: ドットえ・フェルト は、細かくしない（粗く・大づかみに）と言う。顔も同じ', () => {
+    expect(LOOK_PROMPTS.pixel).toMatch(/very low-resolution/);
+    expect(LOOK_PROMPTS.pixel).toMatch(/big square blocks/);
+    expect(LOOK_PROMPTS.pixel).toMatch(/no small pixels/);
+    expect(FACE_MATERIALS.pixel).toMatch(/big square blocks/);
+    expect(LOOK_PROMPTS.felt).toMatch(/only a few large pieces/);
+    expect(LOOK_PROMPTS.felt).toMatch(/big chunky blanket stitches/);
+    expect(LOOK_PROMPTS.felt).toMatch(/no fine embroidery/);
+    expect(FACE_MATERIALS.felt).toMatch(/thick yarn stitches/);
+  });
 });
