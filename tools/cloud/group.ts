@@ -5,7 +5,7 @@ import type { ImageBudget } from '../studio/budget.ts';
 import { pickAvoiding } from './pose.ts';
 import type { GroupPosePreset, GroupThemePreset } from '../../src/cloud/wire.ts';
 import type { PhotoLookId } from '../../src/cloud/wire.ts';
-import { LOOK_INSPECT_LINES, lookLines, restyled } from './photoLook.ts';
+import { lookInspectLines, lookLines, restyled } from './photoLook.ts';
 
 // できる絵の縦横の比（横長。人が横に並ぶので）
 export const GROUP_ASPECT = '4:3';
@@ -133,7 +133,7 @@ export const inspectGroup = (text: TextAi, originals: Buffer[], made: Buffer, lo
       '- it is not suitable for young children: a character shows more bare skin or underwear than in their original, clothing is missing, shorter or more revealing, or a pose or the camera angle is suggestive;',
       '- it contains text, letters, numbers, a logo, a watermark or a frame, or it is split into separate panels (small letters that are part of an outfit in an original are acceptable);',
       '- the drawing is malformed (extra or missing limbs, a broken face or hands).',
-      ...(restyled(look) ? LOOK_INSPECT_LINES : []),
+      ...(restyled(look) ? lookInspectLines(look) : []),
       'Ignore a tiny sparkle or star mark in a corner of any image: the drawing tool adds it, and it is not a watermark to reject.',
       'Do NOT judge the poses, the viewing angle, the framing or the background: they are meant to differ from the originals. Small differences in sleeve shape, in which hand holds an item, and details that an original does not show are acceptable.',
       ...(restyled(look) ? ['The art style, and how the faces are drawn in it, are MEANT to differ from the originals: do not reject for that.'] : []),

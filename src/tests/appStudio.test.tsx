@@ -95,7 +95,7 @@ describe('つくる', () => {
     };
     open({}, { dolls: [dolls[0]] });
     await toStyle();
-    await waitFor(() => expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', '絵本・水彩', 'ポップ', 'クレヨン', 'フェルト', 'きりえ', 'ねんど', 'ドットえ', 'おりがみ']));
+    await waitFor(() => expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', 'えのぐ', 'ポップ', 'クレヨン', 'フェルト', 'ねんど', 'ドットえ', 'おりがみ']));
     tap('studio-style', 'おりがみ');
     expect(screen.getByTestId('studio-summary').textContent).toContain('おりがみ');
     cleanup();
@@ -104,13 +104,13 @@ describe('つくる', () => {
     open({ noOrigami: true }, { dolls: [dolls[0]] });
     await toStyle();
     await new Promise((r) => setTimeout(r, 50));
-    expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', '絵本・水彩', 'ポップ', 'クレヨン', 'フェルト', 'きりえ', 'ねんど', 'ドットえ']);
+    expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', 'えのぐ', 'ポップ', 'クレヨン', 'フェルト', 'ねんど', 'ドットえ']);
     cleanup();
     localStorage.clear();
     open({ noPhotoLook: true }, { dolls: [dolls[0]] });
     await toStyle();
     await new Promise((r) => setTimeout(r, 50));
-    expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', '絵本・水彩', 'ポップ']);
+    expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', 'えのぐ', 'ポップ']);
   });
 
   it('選んであったドールが、いまは無ければ、先頭のドール', async () => {

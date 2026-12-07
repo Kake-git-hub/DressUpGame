@@ -25,7 +25,7 @@ async function sectionReady(page: Page) {
   await expect(page.getByTestId('account-section')).toBeVisible();
   await expect(redirectButton(page)).toBeEnabled({ timeout: 30_000 });
 }
-// ホーム → アカウントのボタン → 窓の中の欄（ログイン・ログアウトは、ここだけ。v0.74.0）
+// ホーム → アカウントのボタン → 窓の中の欄（ログイン・ログアウトは、ここだけ。v0.75.0）
 async function openAccount(page: Page) {
   await page.getByTestId('home-account').click();
   await expect(page.getByTestId('account-section')).toBeVisible({ timeout: 60_000 });
