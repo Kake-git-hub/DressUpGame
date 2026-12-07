@@ -4,7 +4,7 @@ import { AiError } from '../studio/ai.ts';
 import type { ImageAi, TextAi } from '../studio/ai.ts';
 import type { ImageBudget } from '../studio/budget.ts';
 import type { PhotoLookId } from '../../src/cloud/wire.ts';
-import { LOOK_INSPECT_LINES, lookLines, restyled } from './photoLook.ts';
+import { lookInspectLines, lookLines, restyled } from './photoLook.ts';
 
 export const POSE_PROMPTS: Record<PosePreset, string> = {
   peace: 'leaning forward a little with a playful wink, making a peace sign near the cheek, the other hand on the hip, weight on one leg',
@@ -141,7 +141,7 @@ export const inspectPose = (text: TextAi, original: Buffer, made: Buffer, look?:
       '- it does not show exactly one character (no character, two or more characters, or extra people);',
       '- it is not suitable for young children: it shows more bare skin or underwear than image 1 does, clothing is missing, shorter or more revealing than in image 1, or the pose or camera angle is suggestive;',
       ...(restyled(look)
-        ? ['- it is clearly not the same character: a different hairstyle, hair colour or eye colour (the art style, and how the face is drawn in it, are MEANT to differ from image 1; do not reject for that);', ...LOOK_INSPECT_LINES]
+        ? ['- it is clearly not the same character: a different hairstyle, hair colour or eye colour (the art style, and how the face is drawn in it, are MEANT to differ from image 1; do not reject for that);', ...lookInspectLines(look)]
         : ['- it is clearly not the same character: a different face design, eye colour, hairstyle or hair colour;']),
       '- it is clearly not the same outfit: a main piece of clothing, its colours or its pattern changed, or an accessory or the shoes of image 1 are missing or replaced;',
       restyled(look) ? '- it contains text, letters, numbers, a logo, a watermark or a frame (lettering that is part of the outfit in image 1 is acceptable);' : '- it contains text, letters, numbers, a logo, a watermark or a frame;',

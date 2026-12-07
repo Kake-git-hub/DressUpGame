@@ -35,7 +35,7 @@ export const STYLE_PRESETS: StylePreset[] = [
     id: 'picturebook',
     label: 'えのぐ',
     prompt:
-      'Painted by hand with paints (poster colours and watercolours) and a brush on thick white drawing paper, like a carefully painted school art-class painting: clearly visible brush strokes that follow each shape, paint that is thick and opaque in some places and thin in others so that the paper grain shows through, colours that mix a little where wet strokes touch, slightly uneven edges made by the brush. No ink or pencil outlines, matte, no gloss, no smooth digital gradients.',
+      'Painted by hand with thick poster paint (gouache) and a wide flat brush on thick white drawing paper, bold and loose like a painting from a school art class, not a neat illustration: every shape (each piece of clothing, each lock of hair) is filled with a few broad brush strokes that can be seen one by one, the paint thick and opaque in some places and dry and scratchy in others so that the white paper shows through, colours mixing a little where wet strokes touch, uneven edges made by the brush. There are NO outlines at all: no ink, pen or pencil lines; an edge is only the place where one colour of paint meets another. Matte, no gloss, no smooth digital gradients.',
   },
   {
     id: 'pop',

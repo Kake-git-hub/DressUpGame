@@ -33,8 +33,9 @@ describe('絵柄の選択肢', () => {
   });
   it('v0.74.0: 「絵本・水彩」は「えのぐ」（絵の具と筆で塗った絵）。きりえ は無くして、おりがみ に読み替える', () => {
     expect(findStyle('picturebook').label).toBe('えのぐ');
-    expect(findStyle('picturebook').prompt).toMatch(/paints/);
-    expect(findStyle('picturebook').prompt).toMatch(/brush strokes/);
+    expect(findStyle('picturebook').prompt).toMatch(/poster paint/);
+    expect(findStyle('picturebook').prompt).toMatch(/broad brush strokes/);
+    expect(findStyle('picturebook').prompt).toMatch(/NO outlines at all/);
     expect(STYLE_PRESETS.map((s) => s.id)).not.toContain('papercut');
     expect(findStyle('papercut').id).toBe('origami');
     expect(findStyle('toString').id).toBe('anime');

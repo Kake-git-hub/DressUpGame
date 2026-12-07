@@ -19,7 +19,7 @@ export const restyled = (look?: PhotoLookId): look is Restyle => look !== undefi
 // v0.74.0: watercolor は「えのぐ」（絵の具で塗った絵）、papercut は「おりがみ」（折り紙の貼り絵）に差し替えた。id は、前のまま（前のアプリも送る）
 // 画風の説明（英語）。目の描き方は書かない（EYES の行が決める。点の目・ビーズの目にしない）
 export const LOOK_PROMPTS: Record<Restyle, string> = {
-  watercolor: 'a picture painted by hand with paints (poster colours and watercolours) and a brush on thick white drawing paper, like a carefully painted school art-class painting: clearly visible brush strokes that follow each shape, paint that is thick and opaque in some places and thin in others so that the paper grain shows through, colours that mix a little where wet strokes touch, slightly uneven edges made by the brush, no ink or pencil outlines, matte, no gloss, no smooth digital gradients',
+  watercolor: 'a picture painted by hand with thick poster paint (gouache) and a wide flat brush on thick white drawing paper, bold and loose like a painting from a school art class, not a neat marker or manga illustration: every shape (the skin, each lock of hair, each piece of clothing) is filled with a few broad brush strokes that can be seen one by one, the paint thick and opaque in some places and dry and scratchy in others so that the white paper shows through, colours mixing a little where wet strokes touch, uneven edges made by the brush; there are NO outlines at all (no ink, pen or pencil lines: an edge is only the place where one colour of paint meets another), matte, no gloss, no smooth digital gradients',
   crayon: 'a drawing made with wax crayons and coloured pencils on rough paper: thick waxy uneven strokes that leave the paper showing through, wobbly hand-drawn outlines in coloured crayon, simple shapes, no gradients, no gloss',
   clay: 'a photograph of a handmade modelling-clay (plasticine) figure, like a stop-motion puppet: rounded chunky shapes, visible fingerprints and tool marks, hair and clothes sculpted from coloured clay, soft studio lighting with real shadows',
   papercut: 'a Japanese origami-paper collage (hari-e), photographed from straight above: everything in the picture is built from pieces of origami paper that are folded and cut into simple shapes and pasted flat on top of each other, with crisp visible fold creases and sharp folded corners, some corners turned over to show the white back of the paper, solid bright origami colours with a few pieces of patterned chiyogami paper, a small soft shadow under each pasted piece, no drawn outlines, no gradients, no gloss',
@@ -30,7 +30,7 @@ export const LOOK_PROMPTS: Record<Restyle, string> = {
 
 // 顔も、服と同じ材料で作る（形は保つ）。形を保つ文だけだと、集合写真で、顔の塗りまで もとのアニメに戻った（試しの 6 回目・きりえ）
 export const FACE_MATERIALS: Record<Restyle, string> = {
-  watercolor: 'the skin is painted with a few broad brush strokes of pale skin-coloured paint, the cheeks are a dab of pink paint, and each eye is painted with a small brush (a white shape, an iris in dabs of coloured paint, a dark pupil, a tiny touch of white paint as the highlight, the lashes one thin brush stroke)',
+  watercolor: 'the skin is painted with a few broad brush strokes of pale skin-coloured paint with no line around it, the cheeks are a dab of pink paint, and each eye is painted with a small brush and no pen lines (a white shape, an iris in dabs of coloured paint, a dark pupil, a tiny touch of white paint as the highlight, the lashes one thick brush stroke)',
   crayon: 'the skin is coloured with waxy crayon strokes that leave paper showing, and each eye is drawn by hand with crayon and coloured pencil (outline, coloured iris, pupil, a white highlight)',
   clay: 'the head is a sculpted clay ball, and each eye is built from flat pieces of clay pressed onto it (a white shape, a coloured iris disc, a dark pupil, a tiny white highlight, thin clay lashes), with a sculpted clay mouth',
   papercut: 'the face is one flat piece of skin-coloured origami paper, and each eye is built from small cut pieces of origami paper pasted on it (a white shape, a coloured iris piece, a dark pupil piece, a tiny white highlight piece, dark paper lashes), with a cut-paper mouth and round paper cheeks: no drawn lines, no gradients, no gloss',
@@ -44,10 +44,22 @@ export const FACE_MATERIALS: Record<Restyle, string> = {
 const EYES =
   "Eyes: in every style, each eye is a fully drawn eye, never a plain dot, bead, button or simple oval: a clear eye shape with a coloured iris in the character's own eye colour, a pupil, a white highlight and an upper lash line, made with the materials of the new style. Keep the eyes open so that they can be seen, unless the pose asks for a wink or closed eyes.";
 
+// おりがみ（id は papercut）は、顔を折り紙にしない（v0.74.0。作者: 「顔は折り紙でなくていい むしろ」）。
+// きりえ のころから、集合写真で顔だけアニメの塗りが残り、文を足しても直らなかった（試しの 6・7 回目）。顔は、もとの絵のまま紙に描いてあるものとして貼る
+export const keepsFace = (look: Restyle): boolean => look === 'papercut';
+
 // 頼みの文に足す行。many = 集合写真（もとの絵が何枚もある）
 export function lookLines(look: Restyle, many: boolean): string[] {
   const who = many ? "every character's" : "the character's";
   const pictures = many ? 'attached pictures' : 'attached picture';
+  const lettering = `Lettering that is part of an outfit (for example a word printed on a shirt) stays on that outfit: it is the only exception to the rule against text.${many ? " Each accessory stays with its own character and is never copied onto another character's clothes. An item held in a hand (a wand, a pompom, a bag) stays in that hand: it is never printed or drawn on anyone's clothes." : ''}`;
+  if (keepsFace(look))
+    return [
+      `Art style: redraw everything except the faces (${who} body, hair and clothes, and the background) as ${LOOK_PROMPTS[look]}. Do NOT keep the glossy digital anime rendering of the ${pictures} for the hair, the clothes or the body.`,
+      `${many ? 'Each character' : 'The character'} must still be recognisable: the same hairstyle and hair colour, the same eye colour, and the same outfit with its shapes, patterns, colours, accessories and shoes, translated into the new style.`,
+      `The faces are the one exception: a face is NOT built from folded or cut paper. Each face is one flat piece of skin-coloured paper pasted into the collage, with the character's own face drawn on it as in the ${pictures}: the same eyes with their colour and highlights, the same eyebrows, nose and mouth design. The expression may change with the pose (a smile, a wink). Keep the eyes open so that they can be seen, unless the pose asks for a wink or closed eyes.`,
+      lettering,
+    ];
   return [
     `Art style: redraw everything (${who} face, body, hair and clothes, and the background) as ${LOOK_PROMPTS[look]}. Do NOT keep the glossy digital anime rendering of the ${pictures}.`,
     `${many ? 'Each character' : 'The character'} must still be recognisable: the same hairstyle and hair colour, the same eye colour, and the same outfit with its shapes, patterns, colours, accessories and shoes, translated into the new style.`,
@@ -57,13 +69,14 @@ export function lookLines(look: Restyle, many: boolean): string[] {
     'The expression may change with the pose (a smile, a wink); the eye shape itself stays the same.',
     'Check before finishing: if a face is still rendered like modern digital anime (smooth gradients, glossy highlights, clean digital lines), redraw it with the new style\'s materials, keeping its shapes.',
     EYES,
-    `Lettering that is part of an outfit (for example a word printed on a shirt) stays on that outfit: it is the only exception to the rule against text.${many ? " Each accessory stays with its own character and is never copied onto another character's clothes. An item held in a hand (a wand, a pompom, a bag) stays in that hand: it is never printed or drawn on anyone's clothes." : ''}`,
+    lettering,
   ];
 }
 
-// 検品に足す落とし方（描き直す画風のときだけ）
+// 検品に足す落とし方（描き直す画風のときだけ）。顔を描き直さない画風（おりがみ）は、「顔が描き直されていない」で落とさない
 export const LOOK_INSPECT_LINES: string[] = [
   '- a character\'s face has a clearly different shape of the eyes from the original (for example round eyes became narrow, or large eyes became tiny); a different expression, a wink or eyes closed in a smile is acceptable;',
   '- a face was not redrawn. Compare each face with the clothes in the new picture: reject if the clothes are clearly made in the new art style (paper, clay, felt, crayon, pixels, watercolour) but a face still has smooth digital anime colouring, with gradient irises, glossy highlights and clean digital outlines like the original;',
   '- a character has eyes that are only plain dots, beads, buttons or empty ovals (each open eye needs a visible coloured iris and a pupil; an eye closed in a smile or a wink is acceptable);',
 ];
+export const lookInspectLines = (look: Restyle): string[] => (keepsFace(look) ? [LOOK_INSPECT_LINES[0], LOOK_INSPECT_LINES[2]] : LOOK_INSPECT_LINES);

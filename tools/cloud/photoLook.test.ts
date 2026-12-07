@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PHOTO_LOOK, isPhotoLookId, PHOTO_LOOK_API, PHOTO_LOOK_NAMES, PHOTO_LOOKS, SERVER_API } from '../../src/cloud/wire.ts';
-import { cleanLook, FACE_MATERIALS, LOOK_INSPECT_LINES, LOOK_PROMPTS, lookLines, restyled } from './photoLook.ts';
+import { cleanLook, FACE_MATERIALS, keepsFace, LOOK_INSPECT_LINES, lookInspectLines, LOOK_PROMPTS, lookLines, restyled } from './photoLook.ts';
 
 describe('写真の画風の表', () => {
   it('8 つ。はじめは そのまま。名前は作者が決めたもの', () => {
@@ -80,14 +80,35 @@ describe('写真の画風の表', () => {
   it('顔も、服と同じ材料で作る（6 回目の試し: きりえの集合写真で、顔だけアニメの塗りが残った）', () => {
     expect(Object.keys(FACE_MATERIALS).sort()).toEqual(Object.keys(LOOK_PROMPTS).sort());
     for (const many of [false, true]) {
-      const text = lookLines('papercut', many).join('\n');
-      expect(text).toContain(FACE_MATERIALS.papercut);
+      const text = lookLines('clay', many).join('\n');
+      expect(text).toContain(FACE_MATERIALS.clay);
       expect(text).toContain('made of the same material as the clothes');
       expect(text).toContain('Keep the SHAPE of each face as it is'); // 形は、保つ
     }
-    expect(lookLines('papercut', true).join('\n')).toContain('never printed or drawn on');
+    expect(lookLines('clay', true).join('\n')).toContain('never printed or drawn on');
     for (const text of Object.values(FACE_MATERIALS)) expect(text).not.toMatch(/\bdots?\b|bead/i);
     expect(LOOK_INSPECT_LINES.join('\n')).toContain('Compare each face with the clothes');
     expect(FACE_MATERIALS.felt).not.toMatch(/skin|sewn/i); // 内容の決まりで断られた言い回し（試しの 7 回目）
+  });
+
+  it('v0.74.0: おりがみ（id は papercut）は、顔を折り紙にしない（作者: 「顔は折り紙でなくていい むしろ」）。検品も、顔が描き直されていないことで落とさない', () => {
+    expect(Object.keys(LOOK_PROMPTS).filter((id) => keepsFace(id as never))).toEqual(['papercut']);
+    for (const many of [false, true]) {
+      const text = lookLines('papercut', many).join('\n');
+      expect(text).toContain('redraw everything except the faces');
+      expect(text).toContain('a face is NOT built from folded or cut paper');
+      expect(text).toContain('origami');
+      expect(text).not.toContain('made of the same material as the clothes');
+      expect(text).not.toContain(FACE_MATERIALS.papercut);
+      expect(text).toContain('the only exception to the rule against text');
+    }
+    expect(lookLines('papercut', true).join('\n')).toContain('never printed or drawn on');
+    expect(lookInspectLines('papercut')).toEqual([LOOK_INSPECT_LINES[0], LOOK_INSPECT_LINES[2]]);
+    expect(lookInspectLines('papercut').join('\n')).not.toContain('Compare each face with the clothes');
+    expect(lookInspectLines('felt')).toEqual(LOOK_INSPECT_LINES);
+  });
+  it('v0.74.0: えのぐ は、線を描かない・太い筆のあと', () => {
+    expect(LOOK_PROMPTS.watercolor).toMatch(/NO outlines at all/);
+    expect(LOOK_PROMPTS.watercolor).toMatch(/broad brush strokes/);
   });
 });
