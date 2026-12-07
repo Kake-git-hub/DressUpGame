@@ -30,7 +30,10 @@ import type { SetRef, StudioUser } from './backend';
 //   20 = 自分の服のカテゴリを変える（op: 'updateItem' の category。移した先に合わせて、サーバーが、隠す所（服の hide）を付け外しする）
 //   21 = リメイク（op: 'startJob' の target { kind: 'remake', itemId, comment }。自分の服を、もとの絵とコメントで作り直して、新しい 1 点にする）と、
 //        じぶんのセット（op: 'outfits'・'outfitSave'・'outfitDelete'。着ている服と位置を、利用者ごとに覚える）
-export const SERVER_API = 21;
+//   22 = 「つくる」の絵柄「おりがみ」（styleId: 'origami'。21 までのサーバーは、知らない絵柄をアニメで描くので、アプリは出さない）。フェルト・ドットえ の文も粗くした
+export const SERVER_API = 22;
+// 絵柄「おりがみ」（v0.73.0）に要るサーバーの版
+export const ORIGAMI_STYLE_API = 22;
 // リメイク（v0.71.0）に要るサーバーの版。コメントの長さの上限（tools/studio/generate.ts の MAX_COMMENT と同じ）
 export const REMAKE_API = 21;
 export const REMAKE_COMMENT_MAX = 300;

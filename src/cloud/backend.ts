@@ -160,6 +160,8 @@ export interface StudioBackend {
   canPhotoLook(): Promise<boolean>;
   // 「つくる」のメインカラー（startJob の color。v0.67.0）を知っているサーバーか。古いサーバーには、色のボタンを出さない・color を送らない
   canMainColor(): Promise<boolean>;
+  // 「つくる」の絵柄「おりがみ」（v0.73.0）を知っているサーバーか。古いサーバーは、知らない絵柄をアニメで描くので、タイルを出さない
+  canOrigamiStyle(): Promise<boolean>;
   // 進み具合を知らせる。返り値を呼ぶと、知らせを止める
   watchJob(jobId: string, listener: (job: StudioJob) => void): () => void;
   // まだ見ていない仕事（作りかけ + 終わって、結果をまだ見ていないもの）。新しい順
