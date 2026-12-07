@@ -57,7 +57,7 @@ export const STYLE_PRESETS: StylePreset[] = [
     label: 'ドットえ',
     minApi: 16,
     prompt:
-      'Very low-resolution retro 8-bit video-game pixel art, like a tiny game sprite only about 48 pixels tall that has been enlarged many times: every pixel is a big square block that can be counted easily, all blocks the same size on one coarse grid, at most 16 flat colours, a dark outline one block wide, shading with only one darker block colour, hard stair-stepped edges. No small pixels, no fine detail, no anti-aliasing, no smooth gradients, no dithering.',
+      'Very low-resolution retro 8-bit video-game pixel art, like a tiny game sprite only about 48 pixels tall that has been enlarged many times: every pixel is a big square block that can be counted easily, all blocks the same size on one coarse grid, at most 16 flat colours, a dark outline one block wide, shading with only one darker block colour, hard stair-stepped edges. No small pixels, no fine detail, no anti-aliasing, no smooth gradients, no dithering. Only the thing you are asked to draw is pixel art: a mannequin, a guide line or a plain background colour given in an attached picture stays exactly as it is, smooth and unchanged, and is never redrawn as pixels.',
   },
   // v0.73.0: 折り紙の貼り絵（作者: 「折り紙の貼り絵のような絵柄」）。サーバーの版 22 から
   {
