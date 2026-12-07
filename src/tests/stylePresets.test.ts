@@ -44,6 +44,7 @@ describe('絵柄の選択肢', () => {
     expect(findStyle('felt').prompt).toMatch(/only a few large pieces/);
     expect(findStyle('felt').prompt).toMatch(/big chunky blanket stitches/);
     expect(findStyle('felt').prompt).toMatch(/no fine embroidery/);
+    expect(findStyle('felt').prompt).not.toMatch(/\bchild/i); // 写真では、この言葉で断られた（v0.74.1）
     expect(findStyle('pixel').prompt).toMatch(/Very low-resolution/);
     expect(findStyle('pixel').prompt).toMatch(/big square block/);
     expect(findStyle('pixel').prompt).toMatch(/No small pixels/);

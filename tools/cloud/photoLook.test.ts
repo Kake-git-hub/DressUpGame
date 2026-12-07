@@ -120,5 +120,7 @@ describe('写真の画風の表', () => {
     expect(LOOK_PROMPTS.felt).toMatch(/big chunky blanket stitches/);
     expect(LOOK_PROMPTS.felt).toMatch(/no fine embroidery/);
     expect(FACE_MATERIALS.felt).toMatch(/thick yarn stitches/);
+    // 「made by a child」は、内容の決まりで断られた（v0.74.1 の試し）
+    for (const text of [...Object.values(LOOK_PROMPTS), ...Object.values(FACE_MATERIALS)]) expect(text).not.toMatch(/\bchild/i);
   });
 });
