@@ -4,6 +4,7 @@
  *
  * 見るだけなら、つながっていなくてもよい（端末の控えから出す）。直す・消すは、サーバーにつながっているときだけ。
  */
+import type { ShopArt } from '../appStudio/OrderShow';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { makingSlots } from '../cloud/making';
 import { MakingTile } from '../components/MakingRing';
@@ -35,6 +36,7 @@ export interface ClosetProps {
   // リメイク（v0.71.0）: 頼む前に、保護者の確認を出すか。チケットを切ったあとの OK（クローゼットを閉じて、ホームへ。無ければ、閉じるだけ）
   askAdult?: boolean;
   onOrdered?: () => void;
+  art?: ShopArt; // リメイクの注文の演出の絵（洋服屋の店員とお店。index.tsx が渡す）
 }
 
 // 交換の画面（「こうかん」を押したときに読み込む。カメラの部品もここに入る）
@@ -42,7 +44,7 @@ const TradeRoot = lazy(() => import('../trade'));
 
 const NO_CATEGORIES: ManifestCategory[] = [];
 
-export function Closet({ session, library, dolls, categoriesByDoll, currentDollId, onClose, onLibraryChanged, clothing, layout, askAdult = false, onOrdered }: ClosetProps) {
+export function Closet({ session, library, dolls, categoriesByDoll, currentDollId, onClose, onLibraryChanged, clothing, layout, askAdult = false, onOrdered, art }: ClosetProps) {
   // リメイク: サーバーが使えるか（つながったら聞く）
   // null = 確かめている途中、'unknown' = 確かめられなかった（服を開き直すと、もう一度確かめる）
   const [remakeReady, setRemakeReady] = useState<boolean | null | 'unknown'>(null);
@@ -251,6 +253,7 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
             ready: remakeReady,
             user: state.user,
             askAdult,
+            art,
             track: (jobId) => session.track(jobId),
             refresh: () => void session.refresh(),
             onOrdered: () => {

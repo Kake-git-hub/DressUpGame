@@ -38,8 +38,13 @@ test('リメイク: コメントを書いて頼む → チケット 1 枚 → �
   await page.getByTestId('closet-remake').click();
   await page.getByTestId('closet-remake-comment').fill('そでを みじかく');
   await page.getByTestId('closet-remake-go').click();
-  await expect(page.getByTestId('closet-remake-done')).toContainText('のこり 1 枚', { timeout: 15_000 });
-  await page.getByTestId('closet-remake-ok').click();
+  // 注文の演出（「つくる」と同じ）: 伝票 → チケットを切る
+  const show = page.getByTestId('order-show');
+  await expect(show).toBeVisible();
+  await expect(show).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
+  await expect(page.getByTestId('order-ticket')).toHaveCount(1);
+  await expect(page.getByTestId('order-ticket-count')).toContainText('チケット 1 まい つかいました（のこり 1 まい）');
+  await page.getByTestId('order-ok').click();
   // チケットを切ったら、ホームへ
   await expect(page.getByTestId('closet')).toHaveCount(0);
   await expect(page.getByTestId('home-screen')).toBeVisible();

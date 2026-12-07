@@ -5,6 +5,8 @@
  *
  * 直す・消すは、サーバーを先に変え、通ったら端末の控えを変える（通らなければ、何も変えずに知らせる）。
  */
+import { OrderShow } from '../appStudio/OrderShow';
+import type { ShopArt } from '../appStudio/OrderShow';
 import { CloseX } from '../components/CloseX';
 import { mergeInfo } from './mergeInfo';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -42,6 +44,7 @@ interface Props {
     ready: boolean | null | 'unknown';
     user: StudioUser | null; // チケットの残り
     askAdult: boolean; // 頼む前に、保護者の確認を毎回出すか（App の ASK_ADULT）
+    art?: ShopArt; // 注文の演出の絵（洋服屋の店員とお店）。無ければ、図形と絵文字
     track: (jobId: string) => void; // 始めた仕事を、すぐ見はじめる
     refresh: () => void; // 返事が届かなかったとき: チケットと仕事を、聞き直す
     onOrdered: () => void; // チケットを切ったあとの OK（クローゼットを閉じて、ホームへ）
@@ -391,19 +394,14 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
           </div>
         )}
         {remake && remaking === 'gate' && <AdultGate onCancel={() => setRemaking('write')} onPass={() => void orderRemake()} />}
-        {remake && remaking === 'done' && (
-          <div className="closet-confirm closet-remake-card" data-testid="closet-remake-done">
-            <p className="closet-remake-title">
-              <span aria-hidden="true">🎫</span> チケットを {remakeCost?.cost ?? 1} まい つかいました
-            </p>
-            <p>できたら、クローゼットに とどきます。</p>
-            {remakeCost && <p className="closet-remake-tickets">{remakeCost.admin ? '管理者（制限なし）' : `🎫 のこり ${remakeCost.left} 枚`}</p>}
-            <div className="closet-row">
-              <button type="button" className="primary" onClick={remake.onOrdered} data-testid="closet-remake-ok">
-                OK
-              </button>
-            </div>
-          </div>
+        {/* 注文の演出（「つくる」と同じ）: 注文を伝えている → チケットを切る → OK で、ホームへ */}
+        {remake && (remaking === 'ordering' || remaking === 'done') && (
+          <OrderShow
+            phase={remaking === 'done' ? { kind: 'ticket', cost: remakeCost?.cost ?? 1, left: remakeCost?.left ?? 0, admin: remakeCost?.admin ?? false } : { kind: 'ordering' }}
+            lines={[`リメイク: ${item.item.name}`, ...(comment.trim() ? [`なおす ところ: ${comment.trim()}`] : [])]}
+            art={remake.art}
+            onDone={remake.onOrdered}
+          />
         )}
 
         {confirming && (
