@@ -249,3 +249,248 @@
   background: #ff6b8a;
   border-radius: 999px;
 }
+
+/* 入れ替わる様子（5 秒。Trade.tsx の SWAP_SHOW_MS と同じ長さ）:
+   0〜1.2 秒 2 枚がゆれる → 1.2〜2.9 秒 すれちがって入れ替わる → 〜3.5 秒 わたした服が飛んでいく → 3.5 秒〜 もらった服がまんなかで大きくなる（きらきら） */
+.trade-show {
+  --show: 5s;
+  --gap: min(22vmin, 110px); /* まんなかから、カードの中心まで */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  align-self: stretch;
+  overflow: hidden; /* 飛んでいく服で、横に流れないように */
+}
+.trade-show-words {
+  display: grid;
+  justify-items: center;
+}
+.trade-show-words p {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+.trade-show-going {
+  animation: trade-show-going var(--show) linear forwards;
+}
+.trade-show-yay {
+  opacity: 0;
+  color: #ff6b8a;
+  animation: trade-show-yay var(--show) ease-out forwards;
+}
+.trade-show-stage {
+  position: relative;
+  width: 100%;
+  height: min(70vmin, 330px);
+}
+.trade-show-card,
+.trade-show-spin,
+.trade-show-star,
+.trade-show-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+.trade-show-card {
+  width: min(36vmin, 180px);
+  margin: calc(min(36vmin, 180px) * -0.62) 0 0 calc(min(36vmin, 180px) * -0.5);
+  will-change: transform, opacity;
+}
+.trade-show-card .trade-card {
+  width: 100%;
+  box-sizing: border-box;
+  box-shadow: 0 6px 16px rgba(120, 80, 40, 0.18);
+}
+.trade-show-card.mine {
+  transform: translateX(calc(var(--gap) * -1));
+  animation: trade-show-mine var(--show) ease-in-out forwards;
+}
+.trade-show-card.theirs {
+  z-index: 1;
+  transform: translateX(var(--gap));
+  animation: trade-show-theirs var(--show) ease-in-out forwards;
+}
+.trade-show-spin {
+  margin: -22px 0 0 -22px;
+  width: 44px;
+  font-size: 36px;
+  line-height: 44px;
+  text-align: center;
+  opacity: 0;
+  animation: trade-show-spin var(--show) linear forwards;
+}
+.trade-show-ring {
+  width: min(56vmin, 270px);
+  aspect-ratio: 1;
+  margin: calc(min(56vmin, 270px) * -0.5) 0 0 calc(min(56vmin, 270px) * -0.5);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6c9 0%, #ffe9a8 45%, rgba(255, 233, 168, 0) 70%);
+  opacity: 0;
+  animation: trade-show-ring var(--show) ease-out forwards;
+}
+.trade-show-star {
+  z-index: 2;
+  margin: -14px 0 0 -14px;
+  width: 28px;
+  font-size: 24px;
+  line-height: 28px;
+  text-align: center;
+  opacity: 0;
+  animation: trade-show-star 1.3s ease-out calc(var(--show) * 0.72 + var(--d, 0s)) forwards;
+}
+@keyframes trade-show-going {
+  0%,
+  66% {
+    opacity: 1;
+  }
+  70%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes trade-show-yay {
+  0%,
+  70% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+  86%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes trade-show-mine {
+  0% {
+    transform: translateX(calc(var(--gap) * -1));
+  }
+  6% {
+    transform: translateX(calc(var(--gap) * -1)) rotate(-7deg);
+  }
+  12% {
+    transform: translateX(calc(var(--gap) * -1)) rotate(7deg);
+  }
+  18% {
+    transform: translateX(calc(var(--gap) * -1)) rotate(-5deg);
+  }
+  24% {
+    transform: translateX(calc(var(--gap) * -1)) rotate(0deg) scale(1.05);
+  }
+  41% {
+    transform: translate(0, calc(var(--gap) * -0.55)) rotate(180deg) scale(0.8);
+  }
+  58% {
+    transform: translateX(var(--gap)) rotate(360deg) scale(1);
+    opacity: 1;
+  }
+  70%,
+  100% {
+    transform: translateX(calc(var(--gap) * 3)) rotate(380deg) scale(0.5);
+    opacity: 0;
+  }
+}
+@keyframes trade-show-theirs {
+  0% {
+    transform: translateX(var(--gap));
+  }
+  6% {
+    transform: translateX(var(--gap)) rotate(7deg);
+  }
+  12% {
+    transform: translateX(var(--gap)) rotate(-7deg);
+  }
+  18% {
+    transform: translateX(var(--gap)) rotate(5deg);
+  }
+  24% {
+    transform: translateX(var(--gap)) rotate(0deg) scale(1.05);
+  }
+  41% {
+    transform: translate(0, calc(var(--gap) * 0.55)) rotate(-180deg) scale(0.8);
+  }
+  58% {
+    transform: translateX(calc(var(--gap) * -1)) rotate(-360deg) scale(1);
+  }
+  66% {
+    transform: translateX(calc(var(--gap) * -1)) rotate(-360deg) scale(1);
+  }
+  78% {
+    transform: translateX(0) rotate(-360deg) scale(1.38);
+  }
+  86% {
+    transform: translateX(0) rotate(-360deg) scale(1.18);
+  }
+  93% {
+    transform: translateX(0) rotate(-360deg) scale(1.3);
+  }
+  100% {
+    transform: translateX(0) rotate(-360deg) scale(1.25);
+  }
+}
+@keyframes trade-show-spin {
+  0%,
+  20% {
+    opacity: 0;
+    transform: rotate(0deg) scale(0.5);
+  }
+  28% {
+    opacity: 1;
+    transform: rotate(90deg) scale(1.2);
+  }
+  56% {
+    opacity: 1;
+    transform: rotate(630deg) scale(1.2);
+  }
+  64%,
+  100% {
+    opacity: 0;
+    transform: rotate(720deg) scale(0.3);
+  }
+}
+@keyframes trade-show-ring {
+  0%,
+  68% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+}
+@keyframes trade-show-star {
+  0% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(0) scale(0.3);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(calc(min(34vmin, 165px) * -1)) scale(1.3);
+  }
+}
+/* 「動きを減らす」設定の端末: 動かさずに、もらった服だけを、短く出す */
+@media (prefers-reduced-motion: reduce) {
+  .trade-show * {
+    animation: none !important;
+  }
+  .trade-show-card.mine,
+  .trade-show-spin,
+  .trade-show-star {
+    display: none;
+  }
+  .trade-show-card.theirs {
+    transform: none;
+  }
+}

@@ -12,7 +12,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, BackendError, POSE_CATEGORY, POSE_LABEL, SET_MAX, SET_MIN, THEME_MAX, ticketCost } from '../cloud/backend';
 import type { StudioTarget } from '../cloud/backend';
-import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
 import type { ManifestCategory } from '../content/manifest';
 import { isBackHairCategory } from '../pipeline/hairSplit';
@@ -21,7 +20,6 @@ import { ORIGAMI_STYLE_API, PHOTO_LOOK_API } from '../cloud/wire';
 import { MAIN_COLORS } from '../cloud/mainColors';
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
 import { formatJstDate } from '../cloud/expiry';
-import { Account } from './Account';
 import { jobNotice } from './jobNotice';
 import { OrderShow } from './OrderShow';
 import type { OrderPhase, ShopArt } from './OrderShow';
@@ -30,7 +28,6 @@ import './shop.css';
 
 interface Props {
   session: CloudSession;
-  library: Library; // 端末の中の自分の服（ログアウトのとき、このアカウントの服を外す）
   dolls: DollData[]; // ゲームに出ているドール
   categoriesByDoll: Record<string, ManifestCategory[]>;
   clothing?: ClothingItemData[]; // 服の一覧（カテゴリの絵に、先頭の服のサムネイルを使う）
@@ -83,7 +80,7 @@ const NOTICE = {
   crowded: 'こみあっています。できたら、クローゼットに入ります。',
 };
 
-export function AppStudio({ session, library, dolls, categoriesByDoll, clothing = NO_CLOTHING, backgrounds = NO_BACKGROUNDS, initialDollId, onClose, demo = false, art }: Props) {
+export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOTHING, backgrounds = NO_BACKGROUNDS, initialDollId, onClose, demo = false, art }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { user } = state;
   const [dollId, setDollId] = useState(() => (dolls.some((d) => d.id === initialDollId) ? initialDollId : (dolls[0]?.id ?? '')));
@@ -499,7 +496,6 @@ export function AppStudio({ session, library, dolls, categoriesByDoll, clothing 
               </section>
             )}
 
-            <Account session={session} library={library} />
           </>
         )}
       </div>

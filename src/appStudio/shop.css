@@ -92,3 +92,8 @@
   background: #eef1f6;
   padding: 16px;
 }
+
+/* アカウントの窓（ホームの上。まんなかに出す） */
+.shop-overlay.account-overlay {
+  align-items: center;
+}

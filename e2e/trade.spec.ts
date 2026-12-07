@@ -38,6 +38,9 @@ test('QR を だす: あいてが よんで えらぶ → こうかんする →
   await expect(page.getByTestId('trade-confirm')).toContainText('こうかんする？', { timeout: 15_000 });
   await expect(page.getByTestId('trade-confirm')).toContainText(PARTNER_ITEM);
   await page.getByTestId('trade-accept').click();
+  // まず、入れ替わる様子（5 秒ほど）。そのあと、もらった服
+  await expect(page.getByTestId('trade-swap-show')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('trade-done')).toHaveCount(0);
   await expect(page.getByTestId('trade-done')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('trade-done')).toContainText('NEW');
   await page.getByTestId('trade-to-closet').click();

@@ -1,5 +1,5 @@
 /**
- * E2Eテスト: 「つくる」の「アカウント」の欄（Google のアカウントでログイン・ログアウト）。裏側は、端末の中だけで動く偽物（?studio=fake）
+ * E2Eテスト: ホームのアカウントのボタンの中の「アカウント」の欄（Google のアカウントでログイン・ログアウト）。裏側は、端末の中だけで動く偽物（?studio=fake）
  *
  * 偽物の裏側も、本物と同じ段取り（src/cloud/account.ts）を通る。「画面を移る」だけが、にせの戻り（# を付けて読み込み直す）。
  * 欄は、「Google で ログイン」のボタン 1 つだけ（v0.48.0。小さい窓のボタン・説明の文・たたむ見出しは、やめた）。
@@ -25,11 +25,13 @@ async function sectionReady(page: Page) {
   await expect(page.getByTestId('account-section')).toBeVisible();
   await expect(redirectButton(page)).toBeEnabled({ timeout: 30_000 });
 }
-// つくる → 欄まで
+// ホーム → アカウントのボタン → 窓の中の欄（ログイン・ログアウトは、ここだけ。v0.74.0）
 async function openAccount(page: Page) {
-  await openStudio(page);
-  await page.getByTestId('account-section').scrollIntoViewIfNeeded();
+  await page.getByTestId('home-account').click();
+  await expect(page.getByTestId('account-section')).toBeVisible({ timeout: 60_000 });
 }
+// チケットの残り（アカウントの窓には出ないので、偽物の中身で見る）
+const expectTickets = (page: Page, count: number) => expect.poll(async () => (await fakeState(page))?.user.tickets, { timeout: 15_000 }).toBe(count);
 // つくる → 「Google で ログイン」→ にせの「画面を移る」で読み込み直される → ホームの知らせ（結び付いた）を閉じる
 async function linkGoogle(page: Page) {
   await openAccount(page);
@@ -98,8 +100,8 @@ async function setupSecondDevice(page: Page, options: Record<string, unknown> = 
 async function expectMerged(page: Page) {
   await openAccount(page);
   await expect(page.getByTestId('account-email')).toContainText('ログイン中');
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 8 枚');
-  await page.getByTestId('studio-close').click();
+  await expectTickets(page, 8);
+  await page.getByTestId('account-close').click();
   await closetItems(page);
   await expect(page.getByTestId('closet-item')).toHaveCount(2);
   await expect(page.getByTestId('closet-item').filter({ hasText: 'うみのトップス' })).toHaveCount(1);
@@ -138,15 +140,15 @@ test('「Google で ログイン」で結び付ける: 画面を移って戻る�
 
   await openAccount(page);
   await expect(page.getByTestId('account-email')).toHaveCount(0); // ログイン前
-  await page.getByTestId('studio-close').click();
+  await page.getByTestId('account-close').click();
   await linkGoogle(page);
   expect(page.url()).not.toContain('#');
   await openAccount(page);
   await expect(page.getByTestId('account-email')).toHaveText(`${NAME} でログイン中`);
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 4 枚');
+  await expectTickets(page, 4);
 
   // 右上に、名前だけを薄く出す（メールアドレスは出さない）
-  await page.getByTestId('studio-close').click();
+  await page.getByTestId('account-close').click();
   await expect(page.getByTestId('account-badge')).toHaveText('👤 ためし はなこ');
   await expect(page.locator('.version-badge')).not.toContainText(EMAIL);
 
@@ -155,11 +157,11 @@ test('「Google で ログイン」で結び付ける: 画面を移って戻る�
   await expect(page.getByTestId('account-badge')).toHaveText('👤 ためし はなこ');
   await openAccount(page);
   await expect(page.getByTestId('account-email')).toHaveText(`${NAME} でログイン中`);
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 4 枚');
+  await expectTickets(page, 4);
   const after = (await fakeState(page))!;
   expect(after.user).toEqual(before.user);
   expect(after.items.map((i) => i.id)).toEqual(before.items.map((i) => i.id));
-  await page.getByTestId('studio-close').click();
+  await page.getByTestId('account-close').click();
   await closetItems(page);
   await expect(page.getByTestId('closet-item')).toHaveCount(1);
 });
@@ -184,7 +186,7 @@ test('ログアウト → 入り直す: 空の端末になり、入り直すと�
   await expect(page.getByTestId('closet-empty')).toBeVisible();
   await page.getByTestId('closet-close').click();
   await openAccount(page);
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 0 枚');
+  await expectTickets(page, 0);
   await expect(page.getByTestId('account-email')).toHaveCount(0);
   await sectionReady(page);
 
@@ -217,7 +219,7 @@ test('ログアウト → 入り直す: 空の端末になり、入り直すと�
 test('合わさる（主の方法）: 空でない端末（チケット 3・服 1）が、もう使われている Google（チケット 5・服 1）に画面を移ってログイン → 知らせ → チケット 8 枚・服 2 点。URL に # は残らない', async ({ page }) => {
   await setupSecondDevice(page);
   await openAccount(page);
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 3 枚');
+  await expectTickets(page, 3);
   await expect(page.getByTestId('account-email')).toHaveCount(0);
   await sectionReady(page);
   await redirectButton(page).click();
@@ -233,7 +235,7 @@ test('合わさる（主の方法）: 空でない端末（チケット 3・服 
   await page.reload();
   await expect(page.getByTestId('home-screen')).toBeVisible();
   await openAccount(page);
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 8 枚');
+  await expectTickets(page, 8);
   const state = (await fakeState(page))!;
   expect(state.user.tickets).toBe(8);
   expect(state.items).toHaveLength(2);
@@ -279,8 +281,8 @@ test('adopt が落ちる（adoptFail: 2。合わせる場面と、読み込み�
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('dressup_adopt_pending') ?? 'null')?.stage)).toBe('switched');
   await openAccount(page);
   await expect(page.getByTestId('account-email')).toContainText('ログイン中');
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 5 枚');
-  await page.getByTestId('studio-close').click();
+  await expectTickets(page, 5);
+  await page.getByTestId('account-close').click();
   await closetItems(page);
   await expect(page.getByTestId('closet-item').filter({ hasText: 'ほしのトップス' })).toHaveCount(1);
   await page.getByTestId('closet-close').click();
@@ -305,8 +307,8 @@ test('古いサーバー（noAdopt）: 「サーバーが古い版のため、�
   expect(await page.evaluate(() => localStorage.getItem('dressup_adopt_pending'))).toBeNull();
   await openAccount(page);
   await expect(page.getByTestId('account-email')).toHaveCount(0);
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 3 枚');
-  await page.getByTestId('studio-close').click();
+  await expectTickets(page, 3);
+  await page.getByTestId('account-close').click();
   await closetItems(page);
   await expect(page.getByTestId('closet-item')).toHaveCount(1);
   // 置いてある Google の世界も、そのまま
@@ -405,4 +407,21 @@ test('縦のスマホ（390×844）: 欄のボタンが、画面の幅に収ま�
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= 390)).toBe(true);
+});
+
+test('ログアウトのボタンは、ホームのアカウントの窓の中だけ。「つくる」「チケット」には、ログイン・ログアウトの欄が無い', async ({ page }) => {
+  await openHome(page);
+  await linkGoogle(page);
+  await expect(page.getByTestId('home-account')).toHaveText(`👤 ${NAME}`);
+  await openStudio(page);
+  await expect(page.getByTestId('account-section')).toHaveCount(0);
+  await expect(page.getByTestId('account-logout')).toHaveCount(0);
+  await page.getByTestId('studio-close').click();
+  await page.getByTestId('home-tickets').click();
+  await expect(page.getByTestId('tickets-count')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('account-section')).toHaveCount(0);
+  await expect(page.getByTestId('account-logout')).toHaveCount(0);
+  await page.getByTestId('tickets-close').click();
+  await openAccount(page);
+  await expect(page.getByTestId('account-logout')).toBeVisible();
 });

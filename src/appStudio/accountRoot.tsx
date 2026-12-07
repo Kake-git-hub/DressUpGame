@@ -1,0 +1,33 @@
+/**
+ * アカウントの窓（ホームの「ログイン」／名前のボタンを押したときに読み込む。ゲームの最初の読み込みには入れない）。
+ *
+ * ログイン・ログアウトの欄（Account）は、ここにだけ置く（v0.74.0）。
+ * 「つくる」「チケット」など、ほかの画面には置かない（まちがえてログアウトを押さないように）。
+ */
+import type { Library } from '../cloud/library';
+import type { CloudSession } from '../cloud/session';
+import { Account } from './Account';
+import './appStudio.css';
+import './shop.css';
+
+export interface AccountRootProps {
+  session: CloudSession;
+  library: Library; // 端末の中の自分の服（ログアウトのとき、このアカウントの服を外す）
+  onClose: () => void;
+}
+
+export default function AccountRoot({ session, library, onClose }: AccountRootProps) {
+  return (
+    <div className="shop-overlay account-overlay" role="dialog" aria-modal="true" data-testid="account-dialog">
+      <div className="studio-panel shop-panel">
+        <header className="studio-header">
+          <h2>👤 アカウント</h2>
+          <button type="button" onClick={onClose} aria-label="とじる" data-testid="account-close">
+            ✕
+          </button>
+        </header>
+        <Account session={session} library={library} />
+      </div>
+    </div>
+  );
+}

@@ -41,7 +41,7 @@ export interface AlbumProps {
   post?: { x: (blob: Blob, fileName: string, url: string) => Promise<PostResult>; instagram: (blob: Blob, fileName: string, url: string) => Promise<PostResult>; stamp: (blob: Blob, url: string) => Promise<Blob> };
   appUrl?: string;
   askAdult?: boolean; // 集合写真を頼む前に、保護者の確認を毎回出すか（App の ASK_ADULT）
-  onOpenStudio?: () => void; // ログイン（「つくる」へ）
+  onLogin?: () => void; // ログイン（ホームのアカウントの窓へ）
   onOrdered?: () => void; // 集合写真のチケットを切ったあとの OK（ホームへ。無ければ、選ぶのを終えるだけ）
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）
 }
@@ -65,7 +65,7 @@ const POST_HINT: Record<'x' | 'instagram', Record<PostResult, string>> = {
   instagram: { shared: 'URL を コピーしました。ストーリーズの リンクや キャプションに はりつけてね', cancelled: '', opened: 'しゃしんを ダウンロードして、URL を コピーしました。Instagram で、しゃしんを えらんで、はりつけてね' },
 };
 
-export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onOpenStudio, onOrdered, art }: AlbumProps) {
+export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onLogin, onOrdered, art }: AlbumProps) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [items, setItems] = useState<MyItem[] | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set()); // この回の一覧で NEW を付ける絵
@@ -595,7 +595,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
         )}
       </div>
 
-      {picking && <GroupOrder session={session} picked={chosen} askAdult={askAdult} onOpenStudio={onOpenStudio} onCancel={stopPicking} onDone={() => { stopPicking(); onOrdered?.(); }} art={art} />}
+      {picking && <GroupOrder session={session} picked={chosen} askAdult={askAdult} onLogin={onLogin} onCancel={stopPicking} onDone={() => { stopPicking(); onOrdered?.(); }} art={art} />}
 
       {/* まとめて消す の帯と、確かめの札 */}
       {selecting && (

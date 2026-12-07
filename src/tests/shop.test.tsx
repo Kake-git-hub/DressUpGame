@@ -106,8 +106,9 @@ describe('Shop（パック → 最終確認）', () => {
 });
 
 type PayReturnProp = Parameters<typeof Tickets>[0]['payReturn'];
-const ticketsEl = (session: ReturnType<typeof createSession>, payReturn: PayReturnProp = null, copy?: (text: string) => Promise<boolean>) => <Tickets session={session} library={library} onClose={() => undefined} payReturn={payReturn} copy={copy} />;
-const studioEl = (session: ReturnType<typeof createSession>) => <AppStudio session={session} library={library} dolls={[doll]} categoriesByDoll={{ girl: [] }} initialDollId="girl" onClose={() => undefined} />;
+const onLogin = vi.fn(); // ログインの案内から、ホームのアカウントの窓へ
+const ticketsEl = (session: ReturnType<typeof createSession>, payReturn: PayReturnProp = null, copy?: (text: string) => Promise<boolean>) => <Tickets session={session} onClose={() => undefined} onLogin={onLogin} payReturn={payReturn} copy={copy} />;
+const studioEl = (session: ReturnType<typeof createSession>) => <AppStudio session={session} dolls={[doll]} categoriesByDoll={{ girl: [] }} initialDollId="girl" onClose={() => undefined} />;
 
 // 「チケット」の画面を開く（起動のときのログインは、開くより前に済んでいる）
 async function open(options: Parameters<typeof createFakeBackend>[0] = {}, payReturn: PayReturnProp = null, copy?: (text: string) => Promise<boolean>) {
@@ -143,10 +144,12 @@ describe('「チケット」の画面', () => {
     fireEvent.click(screen.getByTestId('tickets-buy'));
     await waitFor(() => expect(screen.getByTestId('shop-login-message').textContent).toContain('Google で ログインすると かえます'));
     expect(screen.queryByTestId('adult-gate')).toBeNull();
-    // ログインの欄は、この画面にある
+    // ログイン・ログアウトの欄は、この画面には無い。「ログインへ」は、ホームのアカウントの窓へ案内する
+    expect(screen.queryByTestId('account-section')).toBeNull();
+    onLogin.mockClear();
     fireEvent.click(screen.getByTestId('shop-login-go'));
     expect(screen.queryByTestId('shop-login-guide')).toBeNull();
-    expect(screen.getByTestId('account-section')).toBeTruthy();
+    expect(onLogin).toHaveBeenCalledTimes(1);
     cleanup();
     localStorage.setItem('dressup_fake_account', JSON.stringify({ google: true }));
     await open();

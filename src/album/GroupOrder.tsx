@@ -23,7 +23,7 @@ export interface GroupOrderProps {
   session: CloudSession;
   picked: string[]; // 選んだ写真の ID（選んだ順）
   askAdult: boolean; // 頼む前に、保護者の確認を毎回出すか（App の ASK_ADULT）
-  onOpenStudio?: () => void; // ログイン（「つくる」へ）
+  onLogin?: () => void; // ログイン（ホームのアカウントの窓へ）
   onCancel: () => void; // やめる
   onDone: () => void; // 頼み終えた（OK を押した）
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）
@@ -33,7 +33,7 @@ export interface GroupOrderProps {
 const ORDER_MIN_MS = 1500;
 const messageOf = (e: unknown) => (e instanceof BackendError || e instanceof Error ? e.message : String(e));
 
-export function GroupOrder({ session, picked, askAdult, onOpenStudio, onCancel, onDone, art }: GroupOrderProps) {
+export function GroupOrder({ session, picked, askAdult, onLogin, onCancel, onDone, art }: GroupOrderProps) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [canGroup, setCanGroup] = useState<boolean | null>(null); // null = まだ聞いていない
   const [canStyle, setCanStyle] = useState<boolean | null>(null); // ポーズを選べるサーバーか（null = まだ聞いていない）
@@ -147,8 +147,8 @@ export function GroupOrder({ session, picked, askAdult, onOpenStudio, onCancel, 
           )}
         </div>
         <div className="album-actions">
-          {ready && guest && onOpenStudio && (
-            <button type="button" onClick={onOpenStudio} data-testid="album-group-login">
+          {ready && guest && onLogin && (
+            <button type="button" onClick={onLogin} data-testid="album-group-login">
               Google で ログイン
             </button>
           )}

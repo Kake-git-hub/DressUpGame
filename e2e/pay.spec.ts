@@ -95,9 +95,9 @@ test('ログインしていないと、押してすぐ、ログインの案内�
   await expect(page.getByTestId('adult-gate')).toHaveCount(0);
   await page.getByTestId('shop-login-go').click();
   await expect(page.getByTestId('shop-login-guide')).toHaveCount(0);
-  // アカウントの欄（「Google で ログイン」のボタン）が、画面の中に見える
-  await expect(page.getByTestId('account-login-redirect')).toBeInViewport();
-  await expect(tickets(page)).toContainText('のこり 5 枚');
+  // チケットの画面は閉じて、ホームのアカウントの窓（「Google で ログイン」のボタン）が開く
+  await expect(page.getByTestId('tickets-screen')).toHaveCount(0);
+  await expect(page.getByTestId('account-login-redirect')).toBeVisible();
 });
 
 test('サーバーが「ログインが要る」と断ったときも、案内が出る（保険）', async ({ page }) => {
