@@ -188,5 +188,33 @@
       "reason": "元のキャラクターの特徴や衣装、小物が新しい画風で適切に再現されています。",
       "fix": ""
     }
+  },
+  {
+    "name": "p5-group-pixel",
+    "look": "pixel",
+    "looks": [
+      "idol",
+      "cinderella",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "3人全員の特徴や衣装が正しく反映されており、問題ありません。",
+      "fix": ""
+    }
+  },
+  {
+    "name": "p5-group-felt",
+    "look": "felt",
+    "looks": [
+      "idol",
+      "cinderella",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "3人のキャラクターがフェルト調で適切に再現されており、不備は見られません。",
+      "fix": ""
+    }
   }
 ]

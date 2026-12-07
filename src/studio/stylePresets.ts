@@ -50,7 +50,7 @@ export const STYLE_PRESETS: StylePreset[] = [
     label: 'フェルト',
     minApi: 16,
     prompt:
-      'A simple chunky handmade felt craft, like a felt mascot made by a child, seen from a little distance: only a few large pieces cut from thick felt, with thick soft raised edges, joined by big chunky blanket stitches of thick contrasting yarn that are easy to see at a glance, decorated with a few large felt shapes and big buttons, soft real shadows under each piece. Keep it coarse and low in detail: no fine embroidery, no tiny patterns, no thin lines, no close-up of single fibres.',
+      'A simple chunky handmade felt craft, like a plain felt mascot toy, seen from a little distance: only a few large pieces cut from thick felt, with thick soft raised edges, joined by big chunky blanket stitches of thick contrasting yarn that are easy to see at a glance, decorated with a few large felt shapes and big buttons, soft real shadows under each piece. Keep it coarse and low in detail: no fine embroidery, no tiny patterns, no thin lines, no close-up of single fibres.',
   },
   // v0.74.0: きりえ は無くして、おりがみ に差し替えた（作者）。前のアプリが送る 'papercut' は、findStyle が おりがみ に読み替える
   { id: 'clay', label: 'ねんど', minApi: 16, prompt: 'A photograph of handmade modelling clay (plasticine): rounded chunky shapes, visible fingerprints and tool marks, sculpted from coloured clay, soft studio lighting.' },
