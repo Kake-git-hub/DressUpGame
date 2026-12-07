@@ -3,15 +3,14 @@
  *
  * チケットの残り・期限、買う入口（ログインの案内 → 保護者の確認 → パックを選ぶ → 最終確認）、
  * 支払いから戻ったときの知らせ、利用者コード（コピーできる）を、ここにまとめる。
+ * ログイン・ログアウトの欄は、ここには置かない（ホームのアカウントのボタンから。v0.75.0）。
  * 管理者には、「チケットを配る」と「ぶんせき」も、ここに出す。
  * 「つくる」・ポーズ・アルバムからは、買う画面へは移らない（残りの枚数を出すだけ）。
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { formatJstDate } from '../cloud/expiry';
-import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
 import { copyText } from '../home/share';
-import { Account } from './Account';
 import { AdminStats } from './AdminStats';
 import { GiftTickets } from './GiftTickets';
 import { AdultGate } from './AdultGate';
@@ -22,15 +21,15 @@ import './shop.css';
 
 export interface TicketsProps {
   session: CloudSession;
-  library: Library; // 端末の中の自分の服（ログアウトのとき、このアカウントの服を外す）
   onClose: () => void;
+  onLogin?: () => void; // ログインの案内から、ホームのアカウントの窓へ（この画面には、ログイン・ログアウトの欄は無い）
   payReturn?: PayReturn | null; // 支払いのページから戻ってきたとき（?pay=done / cancel）
   copy?: (text: string) => Promise<boolean>; // 利用者コードをコピーする（既定は、端末のクリップボード）
 }
 
 type CopyState = 'idle' | 'copied' | 'failed';
 
-export function Tickets({ session, library, onClose, payReturn = null, copy = copyText }: TicketsProps) {
+export function Tickets({ session, onClose, onLogin, payReturn = null, copy = copyText }: TicketsProps) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { user } = state;
   // 支払い: 買うボタン・戻りの確かめ・お知らせ。保護者の確認は、買うたびに毎回（通った時刻を、最終確認のあと checkout に渡す）
@@ -39,7 +38,6 @@ export function Tickets({ session, library, onClose, payReturn = null, copy = co
   const [adultAt, setAdultAt] = useState(0);
   const [statsOpen, setStatsOpen] = useState(false); // ぶんせき（管理者だけ）
   const [copied, setCopied] = useState<CopyState>('idle');
-  const accountRef = useRef<HTMLDivElement>(null);
 
   // 開いている間は、残りをこまめに聞く。開いたときに、つなぐ（まだなら）
   useEffect(() => {
@@ -55,8 +53,8 @@ export function Tickets({ session, library, onClose, payReturn = null, copy = co
   };
   const goLogin = () => {
     setBuying(null);
-    // アカウントの欄（「Google で ログイン」のボタン）を、見える所へ
-    accountRef.current?.scrollIntoView?.({ block: 'center' });
+    // ログインは、ホームのアカウントの窓で（この画面を閉じて、そこへ）
+    onLogin?.();
   };
   const copyCode = () => {
     if (!user) return;
@@ -127,10 +125,6 @@ export function Tickets({ session, library, onClose, payReturn = null, copy = co
                 </p>
               )}
             </section>
-
-            <div ref={accountRef}>
-              <Account session={session} library={library} />
-            </div>
 
             <section className="tickets-code">
               <h3>利用者コード</h3>

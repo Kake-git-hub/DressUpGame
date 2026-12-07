@@ -179,7 +179,7 @@ describe('つくる: 「はいけい」のタイル', () => {
   function open(options: Parameters<typeof createFakeBackend>[0] = {}, props: Partial<Parameters<typeof AppStudio>[0]> = {}) {
     const backend = createFakeBackend({ image: async () => new Blob(['x']), planMs: 0, ...options });
     const session = createSession({ backend, library, onLibraryChanged: () => undefined });
-    render(<AppStudio session={session} library={library} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} {...props} />);
+    render(<AppStudio session={session} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} {...props} />);
     return { session, backend };
   }
   const tiles = () => Array.from(screen.getByTestId('studio-target').querySelectorAll(':scope > button')).map((b) => b.getAttribute('aria-label'));

@@ -32,7 +32,7 @@ function setup(fakeOptions: Parameters<typeof createFakeBackend>[0] = {}, props:
     takePicture: vi.fn(async () => PNG as string | null),
     onSaveAsIs: vi.fn(),
     onOpenAlbum: vi.fn(),
-    onOpenStudio: vi.fn(),
+    onLogin: vi.fn(),
     onClose: vi.fn(),
   };
   const all = { session, dollId: 'girl', dressed: true, askAdult: false, ...fns, ...props } as PoseScreenProps;
@@ -256,7 +256,7 @@ describe('ポーズの画面', () => {
     expect(screen.getByTestId('pose-make')).toBeDisabled();
     expect(screen.getByTestId('pose-tickets').tagName).toBe('SPAN');
     fireEvent.click(screen.getByTestId('pose-tickets'));
-    expect(props.onOpenStudio).not.toHaveBeenCalled();
+    expect(props.onLogin).not.toHaveBeenCalled();
   });
 
   it('断られたら: 演出は「うけられませんでした」（チケットは使っていない）と、サーバーの文。もどるで、ポーズの画面にもどり、画面は閉じない', async () => {
@@ -326,12 +326,12 @@ describe('ポーズの画面', () => {
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('ログインしていない: 「Google で ログイン」を押すと「つくる」へ', async () => {
+  it('ログインしていない: 「Google で ログイン」を押すと、ホームのアカウントの窓へ', async () => {
     const { props } = setup({ anonymous: true });
     fireEvent.click(tile('random'));
     await waitFor(() => expect(screen.getByTestId('pose-login').textContent).toBe('Google で ログイン'));
     fireEvent.click(screen.getByTestId('pose-login'));
-    expect(props.onOpenStudio).toHaveBeenCalledTimes(1);
+    expect(props.onLogin).toHaveBeenCalledTimes(1);
   });
 });
 

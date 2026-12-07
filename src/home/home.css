@@ -173,9 +173,30 @@
   justify-content: center;
   gap: 10px 14px;
 }
+/* せまい画面: 小さいボタン 3 つ（チケット・ログイン・ともだちにおしえる）が、1 行に入るように、つめる */
+@media (max-width: 520px), (orientation: landscape) and (max-height: 340px) {
+  .home-small-buttons {
+    gap: 8px;
+  }
+  .home-small-buttons .home-share-button {
+    padding: 8px 12px;
+    font-size: 15px;
+  }
+}
 .home-tickets-button {
   color: #c2571a;
   border-color: #ffd3a8;
+}
+.home-account-button {
+  color: #2f7a5c;
+  border-color: #bfe5d3;
+  max-width: 70vw;
+}
+.home-account-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .home-share-button:active {
   transform: scale(0.96);

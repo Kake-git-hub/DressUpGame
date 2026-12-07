@@ -131,6 +131,8 @@ const sessionAtStart = (): boolean => {
 const StudioRoot = lazy(() => import('./appStudio'));
 const ClosetRoot = lazy(() => import('./closet'));
 const TicketsRoot = lazy(() => import('./appStudio/ticketsRoot'));
+// アカウントの窓（ホームの「ログイン」／名前のボタン。ログイン・ログアウトは、ここだけ）
+const AccountRoot = lazy(() => import('./appStudio/accountRoot'));
 // ポーズの画面（カメラのボタンを押したときに読み込む）
 const PoseRoot = lazy(() => import('./pose'));
 const AlbumRoot = lazy(() => import('./album'));
@@ -292,6 +294,8 @@ function App() {
   // チケットの画面（残り・買う・利用者コード。ホームから開く）
   const [ticketsOpen, setTicketsOpen] = useState(payReturn !== null);
   const [closetOpen, setClosetOpen] = useState(false);
+  // アカウントの窓（ホームのボタンから開く。ログイン・ログアウトは、この中だけ）
+  const [accountOpen, setAccountOpen] = useState(false);
   const [poseOpen, setPoseOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
   const [poseIds, setPoseIds] = useState<ReadonlySet<string>>(new Set()); // 端末の控えの、ポーズの絵の ID（ホームの印の分け方）
@@ -405,11 +409,13 @@ function App() {
   const [session, setSession] = useState<CloudSession | null>(null);
   // 開いたことを覚える（次からは、起動のときに用意する。届いた知らせが、開かなくても出るように）
   useEffect(() => {
-    if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen || ticketsOpen)) markStudioUsed();
-  }, [studioOpen, closetOpen, albumOpen, ticketsOpen]);
+    if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen)) markStudioUsed();
+  }, [studioOpen, closetOpen, albumOpen, ticketsOpen, accountOpen]);
   // 1 回用意すると決めたら、閉じても、そのまま
   const [sessionAsked, setSessionAsked] = useState(sessionAtStart);
-  if (!sessionAsked && (studioOpen || closetOpen || albumOpen || ticketsOpen)) setSessionAsked(true);
+  // ホームを離れたら、アカウントの窓は閉じる（もどったときに、開いたままにしない）
+  if (accountOpen && !onHome) setAccountOpen(false);
+  if (!sessionAsked && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen)) setSessionAsked(true);
   useEffect(() => {
     if (!STUDIO_MODE || !sessionAsked) return;
     let cancelled = false;
@@ -447,10 +453,10 @@ function App() {
     };
   }, [refreshMyItems, sessionAsked]);
   // ログインしている Google のアカウントの名前（右上に薄く出す。メールアドレスは出さない）。
-  // 「つくる」「チケット」を閉じたときにも聞き直す（中でログイン・ログアウトしたかもしれない）
+  // アカウントの窓を閉じたときにも聞き直す（中でログインしたかもしれない）
   const [accountName, setAccountName] = useState<string | null>(null);
   useEffect(() => {
-    if (!session || studioOpen || ticketsOpen) return;
+    if (!session || accountOpen) return;
     let alive = true;
     session.backend.account
       .prepare()
@@ -461,7 +467,7 @@ function App() {
     return () => {
       alive = false;
     };
-  }, [session, studioOpen, ticketsOpen]);
+  }, [session, accountOpen]);
   // 前に「つくる」「クローゼット」を使った端末では、素材が読めたあと、裏でつなぐ（服を合わせ、作りかけの仕事を見る）。
   // ゲームの起動は待たせない。つながらなくても、何も出さない
   useEffect(() => {
@@ -1077,10 +1083,10 @@ function App() {
             setOnHome(true);
             setAlbumOpen(true);
           }}
-          onOpenStudio={() => {
+          onLogin={() => {
             setPoseOpen(false);
             setOnHome(true);
-            setStudioOpen(true);
+            setAccountOpen(true);
           }}
           onClose={() => setPoseOpen(false)}
           onOrdered={() => {
@@ -1132,10 +1138,10 @@ function App() {
             onClose={() => setAlbumOpen(false)}
             onLibraryChanged={refreshMyItems}
             askAdult={ASK_ADULT}
-            onOpenStudio={() => {
+            onLogin={() => {
               setAlbumOpen(false);
               setOnHome(true);
-              setStudioOpen(true);
+              setAccountOpen(true);
             }}
             onOrdered={() => {
               setAlbumOpen(false);
@@ -1157,7 +1163,6 @@ function App() {
         {session && currentDoll ? (
           <StudioRoot
             session={session}
-            library={library}
             dolls={allDolls}
             categoriesByDoll={categoriesByDoll}
             clothing={allClothing}
@@ -1183,7 +1188,23 @@ function App() {
   const ticketsLayer = ticketsOpen && STUDIO_MODE && (
     <StudioBoundary onClose={closeTickets}>
       <Suspense fallback={<div className="studio-loading studio-loading-screen">よみこみちゅう…</div>}>
-        {session ? <TicketsRoot session={session} library={library} onClose={closeTickets} payReturn={payReturn} /> : <div className="studio-loading studio-loading-screen">よみこみちゅう…</div>}
+        {session ? <TicketsRoot
+            session={session}
+            onClose={closeTickets}
+            onLogin={() => {
+              closeTickets();
+              setAccountOpen(true);
+            }}
+            payReturn={payReturn}
+          /> : <div className="studio-loading studio-loading-screen">よみこみちゅう…</div>}
+      </Suspense>
+    </StudioBoundary>
+  );
+  // アカウントの窓（ホームの上に重ねる。ホームにいるときだけ）
+  const accountLayer = accountOpen && STUDIO_MODE && (
+    <StudioBoundary onClose={() => setAccountOpen(false)}>
+      <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
+        {session ? <AccountRoot session={session} library={library} onClose={() => setAccountOpen(false)} /> : <div className="studio-loading">よみこみちゅう…</div>}
       </Suspense>
     </StudioBoundary>
   );
@@ -1210,6 +1231,8 @@ function App() {
               onAlbum={STUDIO_MODE ? () => setAlbumOpen(true) : undefined}
               albumDot={albumDot}
               onTickets={STUDIO_MODE ? () => setTicketsOpen(true) : undefined}
+              onAccount={STUDIO_MODE ? () => setAccountOpen(true) : undefined}
+              accountName={accountName}
               onGuideReset={() => {
                 resetGuides();
                 setGuideTick((t) => t + 1);
@@ -1221,6 +1244,7 @@ function App() {
         {albumLayer}
         {studioLayer}
         {ticketsLayer}
+        {accountLayer}
         {revealLayer}
         {noticeLayer}
         {studioGuide}

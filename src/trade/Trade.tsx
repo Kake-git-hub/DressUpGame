@@ -1,11 +1,12 @@
 /**
- * 交換の画面: えらぶ → だす／よむ → えらぶ → こうかんする？ → できた／やめ
+ * 交換の画面: えらぶ → だす／よむ → えらぶ → こうかんする？ → 入れ替わる様子（5 秒ほど）→ できた／やめ
  * 子どもも使う画面なので、ひらがな中心。きろくには、名前・合い言葉・印を入れない
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { BackendError } from '../cloud/backend';
 import type { MyItem, TradeItem, TradeState } from '../cloud/backend';
 import type { Library } from '../cloud/library';
+import type { CSSProperties } from 'react';
 import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
 import { readStudioMode } from '../appStudio/unlock';
@@ -26,8 +27,13 @@ export interface TradeProps {
   categoriesByDoll: Record<string, ManifestCategory[]>;
   onClose: () => void;
   onLibraryChanged: () => void | Promise<void>;
+  swapMs?: number; // 入れ替わる様子を見せる長さ（0 = 見せない。テスト用）
 }
 
+// 入れ替わる様子（2 枚がすれちがって、もらった服が大きく出る）を見せる長さ。trade.css の trade-show-* の長さと同じ
+export const SWAP_SHOW_MS = 5000;
+const SWAP_SHOW_REDUCED_MS = 1500; // 「動きを減らす」設定の端末では、動かさずに、短く
+const STARS = [0, 1, 2, 3, 4, 5, 6, 7];
 const POLL_MS = 1500;
 const CODE_MS = 60_000;
 const NO_CATEGORIES: ManifestCategory[] = [];
@@ -43,7 +49,7 @@ function errorText(error: unknown): string {
   return 'うまく いかなかったよ。もういちど ためしてね';
 }
 
-export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLibraryChanged }: TradeProps) {
+export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLibraryChanged, swapMs = SWAP_SHOW_MS }: TradeProps) {
   const backend = session.backend;
   // 顔（かお）の服か。顔は、色を変えても、肌の色を変えない
   const faceOf = (item: TradeItem | undefined) => !!item && isFaceLabel(categoriesByDoll[item.dollId]?.find((category) => category.id === item.categoryId)?.label);
@@ -62,6 +68,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
   const mountedRef = useRef(true);
   const latestRef = useRef<TradeState | null>(null);
   const [scanKey, setScanKey] = useState(0);
+  const [swapShown, setSwapShown] = useState(false); // 入れ替わる様子を、見せ終わったか
   const stage = stageOf(trade, local);
 
   // 終わっていない交換の ID（閉じる・ページを離れるときの取り消し用）
@@ -160,6 +167,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
       finishedRef.current = false;
       resultRef.current = false;
       setTradeId(id);
+      setSwapShown(false);
       setLocal('active');
     },
     [],
@@ -418,7 +426,10 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
         );
         break;
       case 'done':
-        body = (
+        // まず、入れ替わる様子（5 秒ほど）。終わったら、もらった服と「クローゼットで みる」
+        body = !swapShown && swapMs > 0 && trade?.mine && trade.theirs ? (
+          <SwapShow mine={trade.mine} theirs={trade.theirs} mineFace={faceOf(trade.mine)} theirsFace={faceOf(trade.theirs)} ms={swapMs} onDone={() => setSwapShown(true)} />
+        ) : (
           <div data-testid="trade-done">
             <p className="trade-big">こうかん できたよ！</p>
             <div className="trade-received">
@@ -473,6 +484,45 @@ function Card({ item, isNew = false, face = false }: { item: TradeItem | undefin
       </span>
       {isNew && <span className="trade-new">NEW</span>}
       <span className="trade-name">{item.name}</span>
+    </div>
+  );
+}
+
+// 入れ替わる様子: 2 枚がゆれる → すれちがって入れ替わる → わたした服は飛んでいき、もらった服がまんなかで大きくなる（きらきら）。
+// 動きは CSS（trade.css の trade-show-*）。ここは、長さを計って、終わりを知らせるだけ
+function SwapShow({ mine, theirs, mineFace, theirsFace, ms, onDone }: { mine: TradeItem; theirs: TradeItem; mineFace: boolean; theirsFace: boolean; ms: number; onDone: () => void }) {
+  const done = useRef(onDone);
+  useEffect(() => {
+    done.current = onDone;
+  });
+  useEffect(() => {
+    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = window.setTimeout(() => done.current(), reduced ? Math.min(ms, SWAP_SHOW_REDUCED_MS) : ms);
+    return () => window.clearTimeout(timer);
+  }, [ms]);
+  return (
+    <div className="trade-show" data-testid="trade-swap-show" role="status">
+      <div className="trade-show-words">
+        <p className="trade-big trade-show-going">こうかんちゅう…</p>
+        <p className="trade-big trade-show-yay" aria-hidden="true">
+          やったー！
+        </p>
+      </div>
+      <div className="trade-show-stage" aria-hidden="true">
+        <span className="trade-show-ring" />
+        <div className="trade-show-card mine">
+          <Card item={mine} face={mineFace} />
+        </div>
+        <div className="trade-show-card theirs">
+          <Card item={theirs} face={theirsFace} />
+        </div>
+        <span className="trade-show-spin">🔁</span>
+        {STARS.map((i) => (
+          <span key={i} className="trade-show-star" style={{ '--a': `${i * 45}deg`, '--d': `${(i % 3) * 0.08}s` } as CSSProperties}>
+            {i % 2 ? '⭐' : '✨'}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }

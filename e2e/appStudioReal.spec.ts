@@ -257,8 +257,10 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
       moved.push(route.request().url());
       return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>google</title>' });
     });
-    await openStudio(page);
-    await expect(page.getByTestId('account-section')).toBeVisible();
+    await page.goto(REAL);
+    await expect(page.getByTestId('home-account')).toBeVisible({ timeout: 60_000 });
+    await page.getByTestId('home-account').click();
+    await expect(page.getByTestId('account-section')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('account-login-redirect')).toBeEnabled({ timeout: 30_000 });
     await expect(page.getByTestId('account-email')).toHaveCount(0);
     await expect(page.getByTestId('account-message')).toHaveCount(0);

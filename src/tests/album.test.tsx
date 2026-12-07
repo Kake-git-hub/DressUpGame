@@ -37,7 +37,7 @@ afterEach(() => {
 });
 
 // 配列を持つだけの Library の偽物・偽物の裏側のつなぎ役（newIds を markNew）で <Album> を出す
-function setup(items: MyItem[], newIds: string[] = [], extra: { askAdult?: boolean; canShare?: boolean; fake?: Parameters<typeof createFakeBackend>[0]; onOpenStudio?: () => void; postResult?: { x?: PostResult | Error; instagram?: PostResult | Error } } = {}) {
+function setup(items: MyItem[], newIds: string[] = [], extra: { askAdult?: boolean; canShare?: boolean; fake?: Parameters<typeof createFakeBackend>[0]; onLogin?: () => void; postResult?: { x?: PostResult | Error; instagram?: PostResult | Error } } = {}) {
   let list = [...items];
   const library: Library = {
     all: async () => [...list],
@@ -61,7 +61,7 @@ function setup(items: MyItem[], newIds: string[] = [], extra: { askAdult?: boole
     instagram: vi.fn<(blob: Blob, name: string, url: string) => Promise<PostResult>>(result('instagram')),
     stamp: vi.fn(async (picture: Blob, url: string) => new Blob([`stamped:${url}:`, picture], { type: 'image/png' })),
   };
-  const { unmount } = render(<Album session={session} library={library} onClose={() => undefined} onLibraryChanged={onLibraryChanged} save={save} download={download} canShare={extra.canShare ?? false} askAdult={extra.askAdult} onOpenStudio={extra.onOpenStudio} post={post} appUrl="https://example.test/app/" />);
+  const { unmount } = render(<Album session={session} library={library} onClose={() => undefined} onLibraryChanged={onLibraryChanged} save={save} download={download} canShare={extra.canShare ?? false} askAdult={extra.askAdult} onLogin={extra.onLogin} post={post} appUrl="https://example.test/app/" />);
   return { session, backend, library, save, download, post, onLibraryChanged, unmount };
 }
 
@@ -100,6 +100,18 @@ describe('ホーム: アルバム', () => {
     expect(onAlbum).toHaveBeenCalledTimes(1);
     rerender(<HomeScreen onPlay={() => undefined} />);
     expect(screen.queryByTestId('home-album')).toBeNull();
+  });
+
+  it('アカウントのボタン: ログインしていなければ「ログイン」、ログイン中は名前。onAccount が無ければ、出ない', () => {
+    const onAccount = vi.fn();
+    const { rerender } = render(<HomeScreen onPlay={() => undefined} onAccount={onAccount} />);
+    expect(screen.getByTestId('home-account').textContent).toBe('ログイン');
+    fireEvent.click(screen.getByTestId('home-account'));
+    expect(onAccount).toHaveBeenCalledTimes(1);
+    rerender(<HomeScreen onPlay={() => undefined} onAccount={onAccount} accountName="ためし はなこ" />);
+    expect(screen.getByTestId('home-account').textContent).toBe('👤 ためし はなこ');
+    rerender(<HomeScreen onPlay={() => undefined} />);
+    expect(screen.queryByTestId('home-account')).toBeNull();
   });
 });
 
@@ -569,8 +581,8 @@ describe('アルバム: 集合写真', () => {
   });
 
   it('チケットが無いと、頼めない。残りの枚数を押しても、どこへも移らない', async () => {
-    const onOpenStudio = vi.fn();
-    setup(five(), [], { fake: { tickets: 0 }, onOpenStudio });
+    const onLogin = vi.fn();
+    setup(five(), [], { fake: { tickets: 0 }, onLogin });
     fireEvent.click(await screen.findByTestId('album-group'));
     fireEvent.click(tile('my:p2'));
     fireEvent.click(tile('my:p4'));
@@ -578,7 +590,7 @@ describe('アルバム: 集合写真', () => {
     expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true);
     expect(screen.getByTestId('album-group-tickets').tagName).toBe('SPAN');
     fireEvent.click(screen.getByTestId('album-group-tickets'));
-    expect(onOpenStudio).not.toHaveBeenCalled();
+    expect(onLogin).not.toHaveBeenCalled();
   });
 
   it('集合写真も、一覧に出て、大きく見られる（絵の名前は、集合写真の印）', async () => {

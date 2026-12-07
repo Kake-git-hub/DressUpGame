@@ -28,11 +28,11 @@ const view = (status: TradeState['status'], extra: Partial<TradeState> = {}): Tr
 const sessionState: SessionState = { status: 'ready', user: { userCode: 'me' } as SessionState['user'], problem: null, problemCode: null, jobs: [], arrivals: [], newItemIds: [], storeFailed: false, welcome: null };
 const library: Library = { all: async () => [item('a'), item('b')], put: async () => undefined, remove: async () => undefined };
 
-function setup(backend: Partial<StudioBackend>, over: { library?: Library; refresh?: () => Promise<void>; onLibraryChanged?: () => Promise<void> } = {}) {
+function setup(backend: Partial<StudioBackend>, over: { library?: Library; refresh?: () => Promise<void>; onLibraryChanged?: () => Promise<void>; swapMs?: number } = {}) {
   const full = { canTrade: async () => true, tradeCancel: async () => undefined, ...backend } as StudioBackend;
   const session = { backend: full, getState: () => sessionState, subscribe: () => () => undefined, markNew: vi.fn(), refresh: over.refresh ?? (async () => undefined) } as unknown as CloudSession;
   const onClose = vi.fn();
-  render(<Trade session={session} library={over.library ?? library} dolls={[]} categoriesByDoll={{}} onClose={onClose} onLibraryChanged={over.onLibraryChanged ?? (async () => undefined)} />);
+  render(<Trade session={session} library={over.library ?? library} dolls={[]} categoriesByDoll={{}} onClose={onClose} onLibraryChanged={over.onLibraryChanged ?? (async () => undefined)} swapMs={over.swapMs ?? 0} />);
   return { session, onClose };
 }
 
@@ -79,6 +79,33 @@ describe('交換の画面', () => {
     });
     expect(screen.getByTestId('trade-done')).toBeTruthy();
     expect(screen.queryByTestId('trade-accept')).toBeNull();
+    expect(screen.getByTestId('trade-to-closet')).toBeTruthy();
+  });
+
+  it('こうかんできたら、まず、入れ替わる様子（2 枚とも）を出す。時間がたつと、もらった服と「クローゼットで みる」', async () => {
+    let joined = false;
+    const backend: Partial<StudioBackend> = {
+      tradeClaim: async () => ({ tradeId: 't1' }),
+      tradeJoin: async () => {
+        joined = true;
+      },
+      trade: async () => view(joined ? 'joined' : 'claimed'),
+      tradeAccept: async () => view('done', { myAccepted: true, theirAccepted: true, receivedId: 'z' }),
+    };
+    setup(backend, { swapMs: 300 });
+    fireEvent.click(await screen.findByTestId('trade-scan'));
+    fireEvent.change(await screen.findByTestId('trade-scan-test'), { target: { value: 'ABC' } });
+    fireEvent.submit(screen.getByTestId('trade-scan-test').closest('form')!);
+    fireEvent.click((await screen.findAllByTestId('trade-pick-item'))[0]);
+    await screen.findByTestId('trade-confirm');
+    fireEvent.click(screen.getByTestId('trade-accept'));
+    const show = await screen.findByTestId('trade-swap-show');
+    expect(show.textContent).toContain('ふく a');
+    expect(show.textContent).toContain('ふく z');
+    expect(screen.queryByTestId('trade-done')).toBeNull();
+    expect(screen.queryByTestId('trade-to-closet')).toBeNull();
+    await screen.findByTestId('trade-done');
+    expect(screen.queryByTestId('trade-swap-show')).toBeNull();
     expect(screen.getByTestId('trade-to-closet')).toBeTruthy();
   });
 

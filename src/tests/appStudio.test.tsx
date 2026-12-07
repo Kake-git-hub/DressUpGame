@@ -18,7 +18,7 @@ const library = { all: async () => [], put: async () => undefined, remove: async
 
 function open(options: Parameters<typeof createFakeBackend>[0] = {}, props: Partial<Parameters<typeof AppStudio>[0]> = {}) {
   const session = createSession({ backend: createFakeBackend({ image: async () => new Blob(['x']), planMs: 0, ...options }), library, onLibraryChanged: () => undefined });
-  render(<AppStudio session={session} library={library} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} {...props} />);
+  render(<AppStudio session={session} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} {...props} />);
   return session;
 }
 const tiles = (testId: string) => Array.from(screen.getByTestId(testId).querySelectorAll(':scope > button')).map((b) => b.getAttribute('aria-label'));
@@ -266,7 +266,7 @@ describe('つくる', () => {
       return real(input);
     };
     const session = createSession({ backend, library, onLibraryChanged: () => undefined });
-    render(<AppStudio session={session} library={library} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} />);
+    render(<AppStudio session={session} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} />);
     await toTheme();
     await waitFor(() => expect(screen.getByTestId('studio-colors')).toBeTruthy());
     expect(screen.getAllByTestId('studio-color').map((b) => b.dataset.value)).toEqual(['', 'pink', 'red', 'orange', 'yellow', 'green', 'lightblue', 'blue', 'purple', 'brown', 'white', 'black']);
@@ -299,7 +299,7 @@ describe('つくる', () => {
       refreshed++;
       return realRefresh();
     };
-    render(<AppStudio session={session} library={library} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} />);
+    render(<AppStudio session={session} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} />);
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
     fireEvent.click(screen.getByTestId('studio-next')); // ドール
     fireEvent.click(screen.getByTestId('studio-next')); // なにを
