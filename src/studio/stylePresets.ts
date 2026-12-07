@@ -30,10 +30,12 @@ export const STYLE_PRESETS: StylePreset[] = [
     label: 'ゆめかわパステル',
     prompt: 'Dreamy kawaii style: soft pastel colours, gentle sparkles and glitter, rounded cute shapes, thin coloured outlines.',
   },
+  // v0.74.0: 「絵本・水彩」を「えのぐ」に（作者: 「水彩 はひらがなで えのぐ にして絵の具で塗ったようにして」）。id は、前のまま
   {
     id: 'picturebook',
-    label: '絵本・水彩',
-    prompt: "Children's picture-book illustration: soft watercolour textures, gentle pencil outlines, warm and slightly muted colours.",
+    label: 'えのぐ',
+    prompt:
+      'Painted by hand with paints (poster colours and watercolours) and a brush on thick white drawing paper, like a carefully painted school art-class painting: clearly visible brush strokes that follow each shape, paint that is thick and opaque in some places and thin in others so that the paper grain shows through, colours that mix a little where wet strokes touch, slightly uneven edges made by the brush. No ink or pencil outlines, matte, no gloss, no smooth digital gradients.',
   },
   {
     id: 'pop',
@@ -50,7 +52,7 @@ export const STYLE_PRESETS: StylePreset[] = [
     prompt:
       'A simple chunky handmade felt craft, like a felt mascot made by a child, seen from a little distance: only a few large pieces cut from thick felt, with thick soft raised edges, joined by big chunky blanket stitches of thick contrasting yarn that are easy to see at a glance, decorated with a few large felt shapes and big buttons, soft real shadows under each piece. Keep it coarse and low in detail: no fine embroidery, no tiny patterns, no thin lines, no close-up of single fibres.',
   },
-  { id: 'papercut', label: 'きりえ', minApi: 16, prompt: 'Cut-paper collage: every shape cut from flat coloured paper with slightly rough scissor edges, layered with small drop shadows between the layers, visible paper grain, no outlines.' },
+  // v0.74.0: きりえ は無くして、おりがみ に差し替えた（作者）。前のアプリが送る 'papercut' は、findStyle が おりがみ に読み替える
   { id: 'clay', label: 'ねんど', minApi: 16, prompt: 'A photograph of handmade modelling clay (plasticine): rounded chunky shapes, visible fingerprints and tool marks, sculpted from coloured clay, soft studio lighting.' },
   {
     id: 'pixel',
@@ -74,4 +76,10 @@ export const stylesFor = (api: number): StylePreset[] => STYLE_PRESETS.filter((s
 
 export const DEFAULT_STYLE_ID = 'anime';
 
-export const findStyle = (id: string | null | undefined): StylePreset => STYLE_PRESETS.find((s) => s.id === id) ?? STYLE_PRESETS.find((s) => s.id === DEFAULT_STYLE_ID)!;
+// 無くした絵柄の id → 差し替えた絵柄の id（前のアプリ・覚えてある選択のため）
+const RENAMED: Record<string, string> = { papercut: 'origami' };
+
+export const findStyle = (id: string | null | undefined): StylePreset => {
+  const wanted = typeof id === 'string' && Object.hasOwn(RENAMED, id) ? RENAMED[id] : id;
+  return STYLE_PRESETS.find((s) => s.id === wanted) ?? STYLE_PRESETS.find((s) => s.id === DEFAULT_STYLE_ID)!;
+};

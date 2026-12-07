@@ -842,7 +842,8 @@ npm run firebase:deploy
 確かめ方: 「つくる」→ 絵柄の段のいちばん後ろに「🦢 おりがみ」→ 作る。折り紙を貼ったような服ができれば合格です。フェルト（大きなぬい目）・ドットえ（大きな四角）も 1 点ずつ。
 
 - 文は `src/studio/stylePresets.ts`（`origami` は `minApi: 22`）。アプリは、`canOrigamiStyle`（`ORIGAMI_STYLE_API = 22`）で出し分けます。PC のスタジオには、すぐ出ます。
-- 写真の画風（`tools/cloud/photoLook.ts`）は、変えていません。
+- v0.73.0 では、写真の画風（`tools/cloud/photoLook.ts`）は、変えていません。
+- **v0.74.0（版の数は 22 のまま。同じ載せ直しで入ります）**: 「絵本・水彩」「すいさい」→「えのぐ」（絵の具で塗った絵）、「きりえ」→「おりがみ」。id は前のまま（`picturebook`・`watercolor`・`papercut`）で、名前と文だけ変えました。「つくる」の `papercut` は一覧から外し、前のアプリが送ってきたら `origami` に読み替えます（`stylePresets.ts` の `RENAMED`）。載せ直すまでは、名前だけが新しく、絵は前の描き方です。
 
 ## 2-20. PC が無いとき: スマホで載せ直す（Google Cloud Shell）
 

@@ -8,7 +8,7 @@ import { cleanLook, FACE_MATERIALS, LOOK_INSPECT_LINES, LOOK_PROMPTS, lookLines,
 describe('写真の画風の表', () => {
   it('8 つ。はじめは そのまま。名前は作者が決めたもの', () => {
     expect([...PHOTO_LOOKS]).toEqual(['same', 'watercolor', 'crayon', 'clay', 'papercut', 'retro', 'pixel', 'felt']);
-    expect(PHOTO_LOOK_NAMES).toEqual({ same: 'そのまま', watercolor: 'すいさい', crayon: 'クレヨン', clay: 'ねんど', papercut: 'きりえ', retro: 'マンガ', pixel: 'ドットえ', felt: 'フェルト' });
+    expect(PHOTO_LOOK_NAMES).toEqual({ same: 'そのまま', watercolor: 'えのぐ', crayon: 'クレヨン', clay: 'ねんど', papercut: 'おりがみ', retro: 'マンガ', pixel: 'ドットえ', felt: 'フェルト' });
     expect(DEFAULT_PHOTO_LOOK).toBe('same');
     expect([SERVER_API, PHOTO_LOOK_API]).toEqual([22, 16]);
   });

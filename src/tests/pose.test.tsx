@@ -417,7 +417,7 @@ describe('届いた演出: 届けてくれる人', () => {
     fireEvent.click(tile('random'));
     await screen.findByTestId('pose-looks');
     const looks = () => screen.getAllByTestId('pose-look');
-    expect(looks().map((b) => `${b.dataset.look}:${b.textContent}`)).toEqual(['same:✨そのまま', 'watercolor:🎨すいさい', 'crayon:🖍️クレヨン', 'clay:🧸ねんど', 'papercut:✂️きりえ', 'retro:📖マンガ', 'pixel:👾ドットえ', 'felt:🧵フェルト']);
+    expect(looks().map((b) => `${b.dataset.look}:${b.textContent}`)).toEqual(['same:✨そのまま', 'watercolor:🎨えのぐ', 'crayon:🖍️クレヨン', 'clay:🧸ねんど', 'papercut:🦢おりがみ', 'retro:📖マンガ', 'pixel:👾ドットえ', 'felt:🧵フェルト']);
     expect(looks().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.look)).toEqual(['same']);
     const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
     await ready();

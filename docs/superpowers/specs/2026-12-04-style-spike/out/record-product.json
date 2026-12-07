@@ -136,5 +136,31 @@
       "reason": "3人のキャラクターが元の特徴を保ち、問題なく描かれています。",
       "fix": ""
     }
+  },
+  {
+    "name": "p3-pose-enogu",
+    "look": "watercolor",
+    "looks": [
+      "idol"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "キャラクターの衣装、髪型、装飾品が元のデザインと一致しており、問題は見られません。",
+      "fix": ""
+    }
+  },
+  {
+    "name": "p3-group-origami",
+    "look": "papercut",
+    "looks": [
+      "idol",
+      "cinderella",
+      "cheer"
+    ],
+    "verdict": {
+      "ok": true,
+      "reason": "3人のキャラクターの特徴や衣装がペーパークラフト風のスタイルで適切に描かれています。",
+      "fix": ""
+    }
   }
 ]

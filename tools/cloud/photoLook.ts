@@ -16,12 +16,13 @@ export const cleanLook = (value: unknown): PhotoLookId => (isPhotoLookId(value) 
 // 描き直す画風か
 export const restyled = (look?: PhotoLookId): look is Restyle => look !== undefined && look !== 'same';
 
+// v0.74.0: watercolor は「えのぐ」（絵の具で塗った絵）、papercut は「おりがみ」（折り紙の貼り絵）に差し替えた。id は、前のまま（前のアプリも送る）
 // 画風の説明（英語）。目の描き方は書かない（EYES の行が決める。点の目・ビーズの目にしない）
 export const LOOK_PROMPTS: Record<Restyle, string> = {
-  watercolor: "a hand-painted children's picture-book illustration in transparent watercolour: soft uneven washes that bleed a little, visible paper texture, loose thin pencil lines instead of clean ink outlines, warm slightly muted colours",
+  watercolor: 'a picture painted by hand with paints (poster colours and watercolours) and a brush on thick white drawing paper, like a carefully painted school art-class painting: clearly visible brush strokes that follow each shape, paint that is thick and opaque in some places and thin in others so that the paper grain shows through, colours that mix a little where wet strokes touch, slightly uneven edges made by the brush, no ink or pencil outlines, matte, no gloss, no smooth digital gradients',
   crayon: 'a drawing made with wax crayons and coloured pencils on rough paper: thick waxy uneven strokes that leave the paper showing through, wobbly hand-drawn outlines in coloured crayon, simple shapes, no gradients, no gloss',
   clay: 'a photograph of a handmade modelling-clay (plasticine) figure, like a stop-motion puppet: rounded chunky shapes, visible fingerprints and tool marks, hair and clothes sculpted from coloured clay, soft studio lighting with real shadows',
-  papercut: 'a cut-paper collage: every shape cut from flat coloured paper with slightly rough scissor edges, layered with small drop shadows between the layers, visible paper grain, no outlines',
+  papercut: 'a Japanese origami-paper collage (hari-e), photographed from straight above: everything in the picture is built from pieces of origami paper that are folded and cut into simple shapes and pasted flat on top of each other, with crisp visible fold creases and sharp folded corners, some corners turned over to show the white back of the paper, solid bright origami colours with a few pieces of patterned chiyogami paper, a small soft shadow under each pasted piece, no drawn outlines, no gradients, no gloss',
   retro: 'a 1970s Japanese shoujo manga colour illustration: delicate thin sepia pen lines, star highlights in the eyes and fine pen-drawn lashes, slender elegant proportions, flat soft colours like faded printing ink on cream paper, flowers and sparkles drawn in pen',
   pixel: 'retro 16-bit video-game pixel art: the whole picture built from large clearly visible square pixels on a coarse grid, a limited colour palette, hard stair-stepped edges, no anti-aliasing, no smooth gradients, chunky game-sprite proportions',
   felt: 'a photograph of handmade felt and embroidery craft: every shape cut from thick wool felt with visible fuzzy fibres, stitched on with visible embroidery thread, details in embroidery stitches, small buttons and sequins as decorations on the clothes, soft real shadows',
@@ -29,10 +30,10 @@ export const LOOK_PROMPTS: Record<Restyle, string> = {
 
 // 顔も、服と同じ材料で作る（形は保つ）。形を保つ文だけだと、集合写真で、顔の塗りまで もとのアニメに戻った（試しの 6 回目・きりえ）
 export const FACE_MATERIALS: Record<Restyle, string> = {
-  watercolor: 'the skin is a pale watercolour wash on paper, the cheeks a soft wet blush, and each eye is painted with small watercolour washes (iris, pupil, a white paper highlight) inside a thin pencil outline',
+  watercolor: 'the skin is painted with a few broad brush strokes of pale skin-coloured paint, the cheeks are a dab of pink paint, and each eye is painted with a small brush (a white shape, an iris in dabs of coloured paint, a dark pupil, a tiny touch of white paint as the highlight, the lashes one thin brush stroke)',
   crayon: 'the skin is coloured with waxy crayon strokes that leave paper showing, and each eye is drawn by hand with crayon and coloured pencil (outline, coloured iris, pupil, a white highlight)',
   clay: 'the head is a sculpted clay ball, and each eye is built from flat pieces of clay pressed onto it (a white shape, a coloured iris disc, a dark pupil, a tiny white highlight, thin clay lashes), with a sculpted clay mouth',
-  papercut: 'the skin is one flat piece of skin-coloured paper, and each eye is built from small cut pieces of paper layered on it (a white shape, a coloured iris piece, a dark pupil piece, a tiny white highlight piece, dark paper lashes), with a cut-paper mouth and round paper cheeks: no drawn lines, no gradients, no gloss',
+  papercut: 'the face is one flat piece of skin-coloured origami paper, and each eye is built from small cut pieces of origami paper pasted on it (a white shape, a coloured iris piece, a dark pupil piece, a tiny white highlight piece, dark paper lashes), with a cut-paper mouth and round paper cheeks: no drawn lines, no gradients, no gloss',
   retro: 'the face is drawn with fine sepia pen lines and coloured with flat faded ink, the eyes inked by hand with fine hatching and star highlights',
   pixel: 'the face and the eyes are built from the same large square pixels as everything else, each eye a small block of pixels (outline, iris colour, pupil, one white highlight pixel)',
   // 「skin … sewn on」の言い回しは、内容の決まりで 2 回断られた（試しの 7 回目）。アップリケ・ししゅうの言葉にする
