@@ -450,10 +450,10 @@ export const isPhotoLookId = (value: unknown): value is PhotoLookId => (PHOTO_LO
 export const DEFAULT_PHOTO_LOOK: PhotoLookId = 'same';
 export const PHOTO_LOOK_NAMES: Record<PhotoLookId, string> = {
   same: 'そのまま',
-  watercolor: 'すいさい',
+  watercolor: 'えのぐ', // v0.74.0: 前は「すいさい」。絵の具で塗った絵（id は、前のまま）
   crayon: 'クレヨン',
   clay: 'ねんど',
-  papercut: 'きりえ',
+  papercut: 'おりがみ', // v0.74.0: 前は「きりえ」。折り紙の貼り絵に差し替えた（id は、前のまま）
   retro: 'マンガ',
   pixel: 'ドットえ',
   felt: 'フェルト',

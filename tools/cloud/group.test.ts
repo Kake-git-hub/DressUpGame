@@ -14,7 +14,7 @@ import type { ImageAi, TextAi } from '../studio/ai.ts';
 import { DollAssets } from '../studio/dollAssets.ts';
 import { kindOf } from './analytics.ts';
 import { handleCall } from './api.ts';
-import { LOOK_INSPECT_LINES, lookLines } from './photoLook.ts';
+import { LOOK_INSPECT_LINES, lookInspectLines, lookLines } from './photoLook.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
 import { albumMore, deleteItem, groupStyle, groupStyleLines, isGroup, PHOTO_MAX_BYTES, runJob, savePhoto, signIn, startJob, tradeOpen } from './studioCore.ts';
@@ -492,7 +492,7 @@ describe('集合写真のポーズ・テーマ（v0.58.0）', () => {
     expect(imagePrompts).toEqual([groupPrompt(2, null, lines), groupPrompt(2, 'Redraw the faces.', lines)]);
     for (const input of textInputs as { prompt: string }[]) {
       expect(input.prompt).toContain('MEANT to differ');
-      for (const line of LOOK_INSPECT_LINES) expect(input.prompt).toContain(line);
+      for (const line of lookInspectLines('papercut')) expect(input.prompt).toContain(line); // おりがみ は、顔が描き直されていないことでは落とさない
     }
   });
   it('写真の画風: そのまま の検品は、いままでの文', async () => {
