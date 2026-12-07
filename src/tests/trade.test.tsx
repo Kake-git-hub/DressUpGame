@@ -83,10 +83,13 @@ describe('交換の画面', () => {
   });
 
   it('こうかんできたら、まず、入れ替わる様子（2 枚とも）を出す。時間がたつと、もらった服と「クローゼットで みる」', async () => {
+    let joined = false;
     const backend: Partial<StudioBackend> = {
       tradeClaim: async () => ({ tradeId: 't1' }),
-      tradeJoin: async () => undefined,
-      trade: async () => view('joined'),
+      tradeJoin: async () => {
+        joined = true;
+      },
+      trade: async () => view(joined ? 'joined' : 'claimed'),
       tradeAccept: async () => view('done', { myAccepted: true, theirAccepted: true, receivedId: 'z' }),
     };
     setup(backend, { swapMs: 300 });

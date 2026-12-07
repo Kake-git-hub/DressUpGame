@@ -148,7 +148,7 @@ for (const size of [
   test(`はじめての端末で、ホームの題とボタンが全部、画面に収まり、重ならない（${size.name}）`, async ({ page }) => {
     await page.setViewportSize({ width: size.width, height: size.height });
     await page.goto(APP);
-    const ids = ['home-play', 'home-create', 'home-closet', 'home-album', 'home-share', 'home-guide'];
+    const ids = ['home-play', 'home-create', 'home-closet', 'home-album', 'home-tickets', 'home-account', 'home-share', 'home-guide'];
     await expect(page.getByTestId('home-guide')).toBeVisible();
     const boxes = [(await page.locator('.home-title').boundingBox())!];
     for (const id of ids) boxes.push((await page.getByTestId(id).boundingBox())!);

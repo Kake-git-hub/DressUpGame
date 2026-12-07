@@ -75,6 +75,7 @@ async function setupSecondDevice(page: Page, options: Record<string, unknown> = 
   await expect(page.getByTestId('account-email')).toBeVisible();
   await page.getByTestId('account-logout').click();
   await page.getByTestId('account-logout-yes').click();
+  await expect(page.getByTestId('account-dialog')).toHaveCount(0, { timeout: 30_000 }); // 読み込み直されて、窓が消える（ホームは、窓のうしろに、ずっと見えている）
   await expect(page.getByTestId('home-screen')).toBeVisible({ timeout: 30_000 });
   expect(await page.evaluate(() => localStorage.getItem('dressup_fake_google'))).not.toBeNull();
   await page.evaluate(() => {
@@ -178,6 +179,7 @@ test('ログアウト → 入り直す: 空の端末になり、入り直すと�
   await page.getByTestId('account-logout').click();
   await expect(page.getByTestId('account-logout-confirm')).toContainText('ログアウトすると、この端末では、チケットと作った服が見えなくなります');
   await page.getByTestId('account-logout-yes').click();
+  await expect(page.getByTestId('account-dialog')).toHaveCount(0, { timeout: 30_000 }); // 読み込み直されて、窓が消える（ホームは、窓のうしろに、ずっと見えている）
   await expect(page.getByTestId('home-screen')).toBeVisible({ timeout: 30_000 });
   // きろくは、前の回と今回しか残らない。読み込み直しをはさむので、途中で 1 回読んでおく
   const beforeLogout = await diagText(page);
