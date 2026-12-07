@@ -10,7 +10,7 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { CATEGORY_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { CATEGORY_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
 import type { PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
@@ -245,6 +245,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     canGroupStyle: () => atLeast(GROUP_STYLE_API),
     canPhotoLook: () => atLeast(PHOTO_LOOK_API),
     canMainColor: () => atLeast(MAIN_COLOR_API),
+    canOrigamiStyle: () => atLeast(ORIGAMI_STYLE_API),
     canAlbumMore: () => atLeast(ALBUM_MORE_API),
     async addAlbumRoom() {
       if (!(await backend.canAlbumMore())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);

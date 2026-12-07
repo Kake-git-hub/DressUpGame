@@ -41,6 +41,7 @@ export interface FakeOptions {
   noAsIs?: boolean; // 「そのまま」をアルバムに入れられない、古い版のサーバーのときの動き（old-server。アプリは、端末に保存する）
   noGroup?: boolean; // 集合写真を作れない、古い版のサーバーのときの動き（作ろうとすると old-server）
   noMainColor?: boolean; // メインカラーを知らない、古い版（17）のサーバーのときの動き（選んで頼むと old-server）
+  noOrigami?: boolean; // 絵柄「おりがみ」を知らない、古い版（21）のサーバーのときの動き（タイルを出さない）
   noPhotoLook?: boolean; // 写真の画風を知らない、古い版（15）のサーバーのときの動き（選んで頼むと old-server）
   noGroupStyle?: boolean; // 集合写真のポーズ・テーマを知らない、古い版（13）のサーバーのときの動き（選んで頼むと old-server）
   noPose?: boolean; // ポーズを作れない、古い版のサーバーのときの動き（ポーズの入り口を出さない。作ろうとすると old-server）
@@ -790,6 +791,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async canMainColor() {
       online();
       return !noMainColor();
+    },
+    async canOrigamiStyle() {
+      online();
+      return !(noMainColor() || noRemake() || options.noOrigami === true);
     },
     watchJob(jobId, listener) {
       const set = jobListeners.get(jobId) ?? new Set();

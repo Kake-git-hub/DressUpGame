@@ -95,9 +95,16 @@ describe('つくる', () => {
     };
     open({}, { dolls: [dolls[0]] });
     await toStyle();
-    await waitFor(() => expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', '絵本・水彩', 'ポップ', 'クレヨン', 'フェルト', 'きりえ', 'ねんど', 'ドットえ']));
-    tap('studio-style', 'フェルト');
-    expect(screen.getByTestId('studio-summary').textContent).toContain('フェルト');
+    await waitFor(() => expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', '絵本・水彩', 'ポップ', 'クレヨン', 'フェルト', 'きりえ', 'ねんど', 'ドットえ', 'おりがみ']));
+    tap('studio-style', 'おりがみ');
+    expect(screen.getByTestId('studio-summary').textContent).toContain('おりがみ');
+    cleanup();
+    // v0.73.0: おりがみ は、版 22 から。21 のサーバーには出さない（知らない絵柄は、アニメで描かれてしまう）
+    localStorage.clear();
+    open({ noOrigami: true }, { dolls: [dolls[0]] });
+    await toStyle();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', '絵本・水彩', 'ポップ', 'クレヨン', 'フェルト', 'きりえ', 'ねんど', 'ドットえ']);
     cleanup();
     localStorage.clear();
     open({ noPhotoLook: true }, { dolls: [dolls[0]] });
