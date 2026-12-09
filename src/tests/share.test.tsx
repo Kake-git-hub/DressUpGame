@@ -42,7 +42,7 @@ describe('くばる', () => {
     fireEvent.click(screen.getByTestId('share-send'));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     const sent = (share.mock.calls[0] as unknown as [{ url: string; text: string }])[0];
-    expect(sent.url).toMatch(/\?gift=abc123$/);
+    expect(sent.url).toMatch(/\?gift=abc123&openExternalBrowser=1$/);
     expect(sent.text).toContain('うみのシャツ');
   });
   it('共有メニューが無い端末では、リンクをコピーする', async () => {
@@ -51,7 +51,7 @@ describe('くばる', () => {
     give({ shareOpen: async () => ({ status: 'ok', code: 'abc123', left: 10 }) });
     fireEvent.click(await screen.findByTestId('share-send'));
     expect((await screen.findByTestId('share-note')).textContent).toContain('コピーしたよ');
-    expect(writeText.mock.calls[0][0]).toMatch(/\?gift=abc123$/);
+    expect(writeText.mock.calls[0][0]).toMatch(/\?gift=abc123&openExternalBrowser=1$/);
   });
   it('くばれない・上限・古いサーバーは、その文を出す（QR は出さない）', async () => {
     const first = give({ shareOpen: async () => ({ status: 'limit' }) });
@@ -116,5 +116,17 @@ describe('もらう', () => {
     cleanup();
     take({ canShare: async () => false });
     expect((await screen.findByTestId('share-take-message')).textContent).toContain('サーバーが ふるい');
+  });
+  it('ログインしていない人には、ログインのボタン（onLogin があるときだけ）', async () => {
+    take({ shareView: async () => ok });
+    await screen.findByTestId('share-take-ask');
+    expect(screen.queryByTestId('share-take-guest')).toBeNull();
+    cleanup();
+    const onLogin = vi.fn();
+    const full = { canShare: async () => true, shareView: async () => ok } as unknown as StudioBackend;
+    const session = { backend: full, connect: vi.fn(async () => undefined) } as unknown as CloudSession;
+    render(<ShareTake code="abc123" session={session} categoriesByDoll={{}} onClose={vi.fn()} onLibraryChanged={vi.fn()} onLogin={onLogin} />);
+    fireEvent.click(await screen.findByTestId('share-take-login'));
+    expect(onLogin).toHaveBeenCalled();
   });
 });

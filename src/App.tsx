@@ -30,7 +30,7 @@ import { wearsClothes } from './pose/poses';
 import { bootsAtStart, markStudioUsed, readStudioMode, unlockByWord } from './appStudio/unlock';
 import { clearPayReturn, readPayReturn } from './appStudio/payReturn';
 import type { PayReturn } from './appStudio/payReturn';
-import { clearGift, readGiftCode } from './share/shareLink';
+import { clearGift, giftUrl, inAppBrowser, pendingGift, readGiftCode, rememberGift } from './share/shareLink';
 import { PayNotice } from './appStudio/PayNotice';
 import { clearReturn, hasReturn } from './cloud/googleRedirect';
 import type { CloudSession, SessionState } from './cloud/session';
@@ -102,6 +102,9 @@ const STUDIO_MODE = readStudioMode(window.location.search);
 // 「くばる」のリンクを開いた（?gift=…。v0.77.0）: つないで、受け取りの窓を出す。「つくる」を隠した端末では、出さない
 const GIFT_CODE = readGiftCode(window.location.search);
 const ShareTake = lazy(() => import('./share').then((m) => ({ default: m.ShareTake })));
+const ShareInApp = lazy(() => import('./share').then((m) => ({ default: m.ShareInApp })));
+// LINE・インスタなどの、アプリの中のブラウザか（ちがえば null）
+const IN_APP = inAppBrowser(navigator.userAgent);
 // にせの支払いページ（偽物の裏側のときだけ）
 const FakePayPage = lazy(() => import('./appStudio/FakePayPage').then((m) => ({ default: m.FakePayPage })));
 // 「つくる」を隠した端末は、Google の戻りを受け取らない。main.tsx が取り込んだ証明が、session に残らないように捨てる。
@@ -293,10 +296,16 @@ function App() {
     if (PAY_RETURN && PAY_RETURN.kind !== 'fake') clearPayReturn();
   }, []);
   // 「くばる」のリンクの印（受け取りの窓を閉じるまで）。読んだら、URL から消す（読み込み直しで、また出ないように）
-  const [giftCode, setGiftCode] = useState<string | null>(STUDIO_MODE ? GIFT_CODE : null);
+  const [giftCode, setGiftCode] = useState<string | null>(STUDIO_MODE ? (GIFT_CODE ?? pendingGift()) : null);
   useEffect(() => {
     if (GIFT_CODE) clearGift();
   }, []);
+  // 受け取りの窓を閉じたら、覚えた印（ログインで読み込み直しても もどるように、ログインを押したとき覚える）を忘れる
+  useEffect(() => {
+    if (!giftCode) rememberGift(null);
+  }, [giftCode]);
+  // アプリの中のブラウザでも「このまま ここで もらう」を選んだ
+  const [giftHere, setGiftHere] = useState(false);
   const [onHome, setOnHome] = useState(START_ON_HOME || payReturn !== null || giftCode !== null);
   // 服を作る画面・クローゼットを開いているか（どちらも、ホームから開き、閉じるとホームにもどる）
   const [studioOpen, setStudioOpen] = useState(false);
@@ -421,7 +430,7 @@ function App() {
     if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen)) markStudioUsed();
   }, [studioOpen, closetOpen, albumOpen, ticketsOpen, accountOpen]);
   // 1 回用意すると決めたら、閉じても、そのまま
-  const [sessionAsked, setSessionAsked] = useState(() => sessionAtStart() || (STUDIO_MODE !== null && GIFT_CODE !== null));
+  const [sessionAsked, setSessionAsked] = useState(() => sessionAtStart() || (STUDIO_MODE !== null && giftCode !== null && !IN_APP));
   // ホームを離れたら、アカウントの窓は閉じる（もどったときに、開いたままにしない）
   if (accountOpen && !onHome) setAccountOpen(false);
   if (!sessionAsked && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen)) setSessionAsked(true);
@@ -464,13 +473,16 @@ function App() {
   // ログインしている Google のアカウントの名前（右上に薄く出す。メールアドレスは出さない）。
   // アカウントの窓を閉じたときにも聞き直す（中でログインしたかもしれない）
   const [accountName, setAccountName] = useState<string | null>(null);
+  const [guest, setGuest] = useState(false); // ログインしていないと分かった
   useEffect(() => {
     if (!session || accountOpen) return;
     let alive = true;
     session.backend.account
       .prepare()
       .then((info) => {
-        if (alive) setAccountName(info.kind === 'google' ? info.name.trim() || 'ログイン中' : null);
+        if (!alive) return;
+        setAccountName(info.kind === 'google' ? info.name.trim() || 'ログイン中' : null);
+        setGuest(info.kind !== 'google');
       })
       .catch(() => undefined);
     return () => {
@@ -1210,16 +1222,35 @@ function App() {
     </StudioBoundary>
   );
   // 「くばる」のリンクの、受け取りの窓（ホームの上に重ねる）
-  const giftLayer = giftCode && STUDIO_MODE && (
+  // アカウントの窓を開いているあいだは、かくす（ログインのあと、もどる）
+  const giftLayer = giftCode && STUDIO_MODE && !accountOpen && (
     <StudioBoundary onClose={() => setGiftCode(null)}>
       <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
-        {session ? (
+        {IN_APP && !giftHere ? (
+          <ShareInApp
+            app={IN_APP}
+            url={giftUrl(window.location.origin, import.meta.env.BASE_URL, giftCode)}
+            onHere={() => {
+              setGiftHere(true);
+              setSessionAsked(true);
+            }}
+            onClose={() => setGiftCode(null)}
+          />
+        ) : session ? (
           <ShareTake
             code={giftCode}
             session={session}
             categoriesByDoll={categoriesByDoll}
             onClose={() => setGiftCode(null)}
             onLibraryChanged={refreshMyItems}
+            onLogin={
+              guest
+                ? () => {
+                    rememberGift(giftCode);
+                    setAccountOpen(true);
+                  }
+                : undefined
+            }
             onOpenCloset={() => {
               setGiftCode(null);
               setClosetOpen(true);
