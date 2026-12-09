@@ -42,12 +42,16 @@ interface Watch {
   over: boolean; // もう聞きに行かない（終わった・無くなった）
 }
 
+// 古く見えるサーバーの版を、聞き直すまでの間（ミリ秒）
+export const REASK_MS = 20_000;
+
 export function createRemoteBackend(transport: StudioTransport, options: RemoteOptions = {}): StudioBackend {
   const pollMs = options.pollMs ?? 2500;
   // ログインの段取りは、初めて使うときに作る（window を読むので。エミュレーターのテストなど、ブラウザでない所でも、裏側は作れるように）
   let account: StudioAccount | null = options.account ?? null;
   const getAccount = (): StudioAccount => (account ??= createAccount(() => transport.auth(), browserAccountEnv()));
   let user: StudioUser | null = null;
+  let askedAt = 0; // 版を最後に聞いた時刻
   let serverApi: number | null = null; // signIn の返事の api（合わせるのに要る版かを見る）
   const userListeners = new Set<(user: StudioUser) => void>();
   const welcomeListeners = new Set<(tickets: number) => void>();
@@ -188,6 +192,10 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
         throw error;
       }
     }
+    // サーバーが古く見えるときは、ときどき聞き直す（アプリを開いたまま、サーバーが載せ直されたかもしれない。v0.77.3）
+    else if (serverApi < api && Date.now() - askedAt >= REASK_MS) {
+      await backend.signIn().catch(() => undefined);
+    }
     return (serverApi ?? 0) >= api;
   };
 
@@ -198,6 +206,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     async signIn() {
       const answer = took(await transport.call<{ user: WireUser; api?: number; welcome?: number }>({ op: 'signIn' }));
       if (typeof answer.api === 'number') serverApi = answer.api;
+      askedAt = Date.now();
       // ようこそのチケット（サーバーは、最初の 1 回しか返さない）
       if (typeof answer.welcome === 'number' && answer.welcome > 0) welcomeListeners.forEach((listener) => listener(answer.welcome!));
       // 古いサーバーは、生成を列で進めない（アプリが呼ばないと、だれも進めない）ので、作らせない

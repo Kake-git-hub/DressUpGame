@@ -30,7 +30,17 @@ diag.note('start', `v${APP_VERSION}`)
 if (loginReturned) diag.note('login', 'back', 'captured')
 
 // アプリを開いたとき・画面に戻ったときに更新を確認し、あれば自動で更新する
-setupAutoUpdate(registerSW)
+// 開いたときは、確認が済むまで、短い幕を出す（index.html の #boot-curtain）
+const curtain = document.getElementById('boot-curtain')
+setupAutoUpdate(registerSW, curtain ? {
+  show: (updating) => {
+    curtain.textContent = updating ? 'あたらしく しているよ…' : 'よみこみちゅう…'
+    curtain.hidden = false
+  },
+  hide: () => {
+    curtain.hidden = true
+  },
+} : undefined)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

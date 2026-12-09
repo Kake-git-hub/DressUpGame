@@ -26,6 +26,9 @@
       })();
     </script>
     <div id="root"></div>
+    <!-- 開いたとき、新しい版の確認が済むまでの幕（src/pwaUpdate.ts。ふだんは、かくれている） -->
+    <div id="boot-curtain" role="status" data-testid="boot-curtain" hidden style="position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:#fff0f7;color:#c2417f;font:bold 22px sans-serif;"></div>
+    <style>#boot-curtain[hidden]{display:none !important}</style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

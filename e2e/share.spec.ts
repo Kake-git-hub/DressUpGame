@@ -116,3 +116,13 @@ test('ログインしていない人には「この ブラウザにだけ はい
   await page.getByTestId('account-close').click();
   await expect(page.getByTestId('share-take-ask')).toBeVisible();
 });
+
+test('開いたときの幕: 前の版が入っている端末では、更新の確認が済むまで出て、済んだら消える', async ({ page }) => {
+  await openHome(page);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, { timeout: 30_000 });
+  await page.reload();
+  await expect(page.getByTestId('home-screen')).toBeVisible();
+  await expect(page.getByTestId('boot-curtain')).toBeHidden({ timeout: 10_000 });
+  await page.getByTestId('home-closet').click(); // 幕が、押すのを じゃましない
+  await expect(page.getByTestId('closet')).toBeVisible({ timeout: 60_000 });
+});
