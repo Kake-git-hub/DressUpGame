@@ -27,6 +27,7 @@ export interface TradeProps {
   categoriesByDoll: Record<string, ManifestCategory[]>;
   onClose: () => void;
   onLibraryChanged: () => void | Promise<void>;
+  offer?: MyItem; // わたす服が、もう決まっている（服 1 点の画面の「こうかん」から開いた。v0.77.0）
   swapMs?: number; // 入れ替わる様子を見せる長さ（0 = 見せない。テスト用）
 }
 
@@ -49,7 +50,7 @@ function errorText(error: unknown): string {
   return 'うまく いかなかったよ。もういちど ためしてね';
 }
 
-export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLibraryChanged, swapMs = SWAP_SHOW_MS }: TradeProps) {
+export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLibraryChanged, offer, swapMs = SWAP_SHOW_MS }: TradeProps) {
   const backend = session.backend;
   // 顔（かお）の服か。顔は、色を変えても、肌の色を変えない
   const faceOf = (item: TradeItem | undefined) => !!item && isFaceLabel(categoriesByDoll[item.dollId]?.find((category) => category.id === item.categoryId)?.label);
@@ -273,6 +274,13 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
         }
         diag.note('trade', 'join ok');
         begin(claimed.tradeId);
+        // わたす服が決まっていれば、そのまま出す（出せなければ、えらぶ画面で、ほかの服をえらぶ）
+        if (offer) {
+          await backend.tradeJoin(claimed.tradeId, offer.id).catch((error: unknown) => {
+            markNotMovable(error, offer.id);
+            if (mountedRef.current) setMessage(errorText(error));
+          });
+        }
         await poll();
       } catch (error) {
         if (error instanceof BackendError && error.tradeRefusal) diag.note('trade', `join ${error.tradeRefusal}`);
@@ -342,9 +350,14 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
       case 'menu':
         body = (
           <>
-            <p className="trade-big">どうする？</p>
+            {offer && (
+              <div className="trade-received" data-testid="trade-offer">
+                <Card item={{ id: offer.id, dollId: offer.dollId, name: offer.item.name, categoryId: offer.item.category, hue: offer.hue, thumb: offer.files[offer.item.thumb] }} face={isFaceLabel(categoriesByDoll[offer.dollId]?.find((category) => category.id === offer.item.category)?.label)} />
+              </div>
+            )}
+            <p className="trade-big">{offer ? 'この ふくを こうかんするよ。どうする？' : 'どうする？'}</p>
             <div className="trade-row">
-              <button type="button" className="trade-btn" onClick={() => setLocal('pick-show')} data-testid="trade-show">
+              <button type="button" className="trade-btn" onClick={() => (offer ? void showWith(offer) : setLocal('pick-show'))} disabled={busy} data-testid="trade-show">
                 QRコードを だす
               </button>
               <button type="button" className="trade-btn" onClick={() => setLocal('scan')} data-testid="trade-scan">

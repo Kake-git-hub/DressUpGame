@@ -51,14 +51,13 @@ export function closetGroups(items: MyItem[], dollId: string, categories: Manife
   return others.length > 0 ? [...groups, { categoryId: '', label: OTHER_LABEL, items: others }] : groups;
 }
 
-// まえへ（-1）・うしろへ（+1）: 組の中で、となりと入れ替えたあとの ID の並び。動かせなければ null
-export function movedOrder(group: MyItem[], itemId: string, direction: -1 | 1): string[] | null {
-  const ids = group.map((item) => item.id);
-  const from = ids.indexOf(itemId);
-  const to = from + direction;
-  if (from < 0 || to < 0 || to >= ids.length) return null;
-  [ids[from], ids[to]] = [ids[to], ids[from]];
-  return ids;
+// ドラッグでならびかえ（v0.77.0）: fromId を、toId の前（after = false）・後ろ（after = true）へ動かしたあとの ID の並び。
+// 並びが変わらない・どちらかが無いときは null
+export function reordered(ids: string[], fromId: string, toId: string, after: boolean): string[] | null {
+  if (fromId === toId || !ids.includes(fromId) || !ids.includes(toId)) return null;
+  const rest = ids.filter((id) => id !== fromId);
+  rest.splice(rest.indexOf(toId) + (after ? 1 : 0), 0, fromId);
+  return rest.every((id, i) => id === ids[i]) ? null : rest;
 }
 
 // べつのドールへ移す（v0.76.0）: 移せる先 = ゲームに出ている、ほかのドールで、同じカテゴリを持つもの。背景・写真・さがしものの絵は、移せない

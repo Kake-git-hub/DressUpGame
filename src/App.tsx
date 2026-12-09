@@ -30,6 +30,7 @@ import { wearsClothes } from './pose/poses';
 import { bootsAtStart, markStudioUsed, readStudioMode, unlockByWord } from './appStudio/unlock';
 import { clearPayReturn, readPayReturn } from './appStudio/payReturn';
 import type { PayReturn } from './appStudio/payReturn';
+import { clearGift, readGiftCode } from './share/shareLink';
 import { PayNotice } from './appStudio/PayNotice';
 import { clearReturn, hasReturn } from './cloud/googleRedirect';
 import type { CloudSession, SessionState } from './cloud/session';
@@ -98,6 +99,9 @@ cleanupLegacyData();
 // 隠した端末（「つくる」は出さない）では、小さな知らせを出すだけ（PayNotice。裏側にはつながない）
 const PAY_RETURN = readPayReturn(window.location.search);
 const STUDIO_MODE = readStudioMode(window.location.search);
+// 「くばる」のリンクを開いた（?gift=…。v0.77.0）: つないで、受け取りの窓を出す。「つくる」を隠した端末では、出さない
+const GIFT_CODE = readGiftCode(window.location.search);
+const ShareTake = lazy(() => import('./share').then((m) => ({ default: m.ShareTake })));
 // にせの支払いページ（偽物の裏側のときだけ）
 const FakePayPage = lazy(() => import('./appStudio/FakePayPage').then((m) => ({ default: m.FakePayPage })));
 // 「つくる」を隠した端末は、Google の戻りを受け取らない。main.tsx が取り込んだ証明が、session に残らないように捨てる。
@@ -288,7 +292,12 @@ function App() {
   useEffect(() => {
     if (PAY_RETURN && PAY_RETURN.kind !== 'fake') clearPayReturn();
   }, []);
-  const [onHome, setOnHome] = useState(START_ON_HOME || payReturn !== null);
+  // 「くばる」のリンクの印（受け取りの窓を閉じるまで）。読んだら、URL から消す（読み込み直しで、また出ないように）
+  const [giftCode, setGiftCode] = useState<string | null>(STUDIO_MODE ? GIFT_CODE : null);
+  useEffect(() => {
+    if (GIFT_CODE) clearGift();
+  }, []);
+  const [onHome, setOnHome] = useState(START_ON_HOME || payReturn !== null || giftCode !== null);
   // 服を作る画面・クローゼットを開いているか（どちらも、ホームから開き、閉じるとホームにもどる）
   const [studioOpen, setStudioOpen] = useState(false);
   // チケットの画面（残り・買う・利用者コード。ホームから開く）
@@ -412,7 +421,7 @@ function App() {
     if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen)) markStudioUsed();
   }, [studioOpen, closetOpen, albumOpen, ticketsOpen, accountOpen]);
   // 1 回用意すると決めたら、閉じても、そのまま
-  const [sessionAsked, setSessionAsked] = useState(sessionAtStart);
+  const [sessionAsked, setSessionAsked] = useState(() => sessionAtStart() || (STUDIO_MODE !== null && GIFT_CODE !== null));
   // ホームを離れたら、アカウントの窓は閉じる（もどったときに、開いたままにしない）
   if (accountOpen && !onHome) setAccountOpen(false);
   if (!sessionAsked && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen)) setSessionAsked(true);
@@ -1200,6 +1209,28 @@ function App() {
       </Suspense>
     </StudioBoundary>
   );
+  // 「くばる」のリンクの、受け取りの窓（ホームの上に重ねる）
+  const giftLayer = giftCode && STUDIO_MODE && (
+    <StudioBoundary onClose={() => setGiftCode(null)}>
+      <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
+        {session ? (
+          <ShareTake
+            code={giftCode}
+            session={session}
+            categoriesByDoll={categoriesByDoll}
+            onClose={() => setGiftCode(null)}
+            onLibraryChanged={refreshMyItems}
+            onOpenCloset={() => {
+              setGiftCode(null);
+              setClosetOpen(true);
+            }}
+          />
+        ) : (
+          <div className="studio-loading">よみこみちゅう…</div>
+        )}
+      </Suspense>
+    </StudioBoundary>
+  );
   // アカウントの窓（ホームの上に重ねる。ホームにいるときだけ）
   const accountLayer = accountOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setAccountOpen(false)}>
@@ -1245,6 +1276,7 @@ function App() {
         {studioLayer}
         {ticketsLayer}
         {accountLayer}
+        {giftLayer}
         {revealLayer}
         {noticeLayer}
         {studioGuide}

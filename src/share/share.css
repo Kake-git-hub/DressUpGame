@@ -1,0 +1,17 @@
+/* くばる・もらう（見た目は、交換の画面 trade.css にそろえる） */
+.share-overlay {
+  z-index: 1200;
+}
+.share-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.share-top .trade-card {
+  width: 120px;
+}
+.trade-qr.share-qr {
+  width: min(52vw, 220px);
+}

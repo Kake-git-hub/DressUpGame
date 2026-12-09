@@ -256,6 +256,7 @@ describe('本物の裏側', () => {
       shareTake: { status: 'full' },
     };
     const backend = createRemoteBackend({
+      ...fakeServer(24).transport,
       call: async <T,>(data: Record<string, unknown>) => {
         calls.push(data);
         return answers[String(data.op)] as T;
