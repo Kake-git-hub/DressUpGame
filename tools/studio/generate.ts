@@ -37,6 +37,8 @@ import { processStandalone } from './processStandalone.ts';
 import { processShoe } from './processShoe.ts';
 import { processSwap } from './processSwap.ts';
 import { alphaToPng, renderPreview, renderSilhouette, rgbaToPng } from './silhouette.ts';
+import { FOLD_FIX, FOLD_MESSAGE, SPREAD_NOTE, foldSleeves, spreadArms } from './spreadArms.ts';
+import type { FoldProblem, SpreadTemplate } from './spreadArms.ts';
 
 // ドールごとの型紙（studio/templates.json に保存する）
 export interface TemplateData {
@@ -436,6 +438,42 @@ export async function decideArmsFree(text: TextAi, categoryLabel: string, descri
     return false;
   }
 }
+// 長そでで、スカートやよろいが広がるドレス（v0.78.0）は、腕を開いた型紙で描かせて、そでを ドールの腕に戻す（spreadArms.ts）。
+// 垂れるそで・はおりものは、そでがスカートに触れて戻せないので、いままでどおり
+export const HANGING_SLEEVE = /bell[- ]sleeve|bishop|kimono|furisode|cape|cloak|shawl|robe|coat|きもの|着物|ふりそで|振袖/i;
+const ARMS_SCHEMA = {
+  type: 'object',
+  properties: { long: { type: 'boolean' }, wide: { type: 'boolean' }, hanging: { type: 'boolean' } },
+  required: ['long'],
+  additionalProperties: false,
+};
+/**
+ * どの型紙で描くか: 'free' = ひじから先の無い型紙（armsFree）、'spread' = 腕を開いた型紙、'keep' = いままでどおり。
+ * 言葉で決まらないドレス（長そで・そでを書いていない）は、文の AI に 1 回聞く。聞けなかった・答えが変なら、いままでどおり
+ */
+export async function decideArms(text: TextAi, categoryLabel: string, description: string): Promise<'free' | 'spread' | 'keep'> {
+  const choice = armsChoice(categoryLabel, description);
+  if (choice === 'free') return 'free';
+  if (!DRESS_LABEL.test(categoryLabel) || SKIRT_LABEL.test(categoryLabel) || BOTTOMS_LABEL.test(categoryLabel) || HANGING_SLEEVE.test(description)) return 'keep';
+  try {
+    const result = await text.json<{ long?: unknown; wide?: unknown; hanging?: unknown }>({
+      system: 'You read the description of a dress for a paper-doll dress-up game. Reply with JSON only.',
+      prompt: [
+        `Description of the dress (may be written in Japanese): ${description}`,
+        'Answer three questions about this dress, drawn the way such a dress usually looks.',
+        '- long: true if it has sleeves, a cape, a shawl or attached gloves that cover the arms at or below the elbow (long sleeves, three-quarter sleeves, wide hanging sleeves, a kimono, a coat-like or robe-like dress, a cape). false if it is sleeveless, strapless, has straps, or has short sleeves that end above the elbow. If the description does not say, answer for the most typical version of such a dress.',
+        '- wide: true if the skirt, armour or other lower part of the dress is so wide that, on a doll standing with its arms held about 30 degrees away from the body, it would reach or overlap the forearms and hands (a ball gown, a wide bell-shaped or hoop skirt, a wide armoured skirt). false for a straight, slim or only slightly flared dress.',
+        '- hanging: true if the sleeves hang down away from the arms (bell sleeves, kimono sleeves, wing-like or cape-like sleeves). false if they follow the arms.',
+      ].join('\n'),
+      schema: ARMS_SCHEMA,
+    });
+    // 長そでと書いてあるドレスは、AI が短いと答えても、ひじから先の無い型紙にはしない
+    if (choice === 'ask' && result.long === false) return 'free';
+    return result.long === true && result.wide === true && result.hanging === false ? 'spread' : 'keep';
+  } catch {
+    return 'keep';
+  }
+}
 // 型紙から、ひじから先（腕の箱・手の箱の中のドール）を消す
 export function withoutForearms(doll: DollTemplate, parts: BodyParts): DollTemplate {
   const rgba = new Uint8ClampedArray(doll.rgba);
@@ -625,6 +663,8 @@ export interface GenerateContext {
   base?: Buffer;
   // そでの短いドレス・スカートを、ひじから先の無い型紙で描かせる（armsFree）。できた服に印を付けて保存する所（アプリの「つくる」・PC のスタジオ）が立てる
   freeArms?: boolean;
+  // 長そでで広がるドレスを、腕を開いた型紙で描かせて、そでを ドールの腕に戻す（v0.78.0。spreadArms.ts）。リメイク（base）では使わない
+  spreadArms?: boolean;
 }
 
 // リメイク: 「前の版」の絵を見せるときに、頼みの文の最後に足す段落
@@ -709,7 +749,9 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
   const frame = accessory ? null : frameKind(label);
   const hi = ctx.hi ?? { template: ctx.template, scale: 1 };
   const { canvasW, canvasH } = ctx.template;
-  const freeFor: { description?: string; free: boolean } = { free: false }; // ひじから先の無い型紙で描くか（説明文ごとに、1 回だけ決める）
+  const armsFor: { description?: string; plan: 'free' | 'spread' | 'keep' } = { plan: 'keep' }; // どの型紙で描くか（説明文ごとに、1 回だけ決める）
+  let spreadTemplate: SpreadTemplate | null | undefined; // 腕を開いた型紙（要るときに 1 回作る。作れないドールは null）
+  let foldFailed = false; // そでを戻せなかった（次の回からは、いままでの型紙で描く）
   let rewritten = false; // 断られて説明文を書き直したか（1 回まで）
   let rewriteNote: string[] = []; // 書き直したことを、最後まで候補の注記に残す
   let redoNote: string[] = []; // 検品で不合格になり、指示を添えて作り直したこと
@@ -736,6 +778,7 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
     let front: Uint8Array | null = null; // 髪: 前髪の範囲
     let under: Uint8ClampedArray | null = null; // くつ: 靴の中に見える肌
     let armless = false; // ひじから先の無い型紙で描いた
+    let foldProblem: FoldProblem | null = null; // 腕を開いた型紙で描いたが、そでを戻せなかった理由
     try {
       if (isFaceCategory(label)) {
         // 顔: 本物の頭の拡大図に描かせて、元の図との違いを取り出す
@@ -797,19 +840,33 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
       } else {
         const keys = chooseKeyColors([...planned, ...avoid]);
         const { torso } = ctx.data.parts;
-        // そでの短いドレス・スカートは、ひじから先の無い型紙で（腕・手の形に欠けさせない）
-        if (ctx.freeArms && freeFor.description !== item.description) {
-          freeFor.free = await decideArmsFree(ctx.text, label, item.description);
-          freeFor.description = item.description;
+        // そでの短いドレス・スカートは、ひじから先の無い型紙で（腕・手の形に欠けさせない）。
+        // 長そでで広がるドレスは、腕を開いた型紙で（そでを、あとで ドールの腕に戻す）
+        if ((ctx.freeArms || ctx.spreadArms) && armsFor.description !== item.description) {
+          armsFor.plan = ctx.spreadArms ? await decideArms(ctx.text, label, item.description) : (await decideArmsFree(ctx.text, label, item.description)) ? 'free' : 'keep';
+          armsFor.description = item.description;
         }
-        const free = !!ctx.freeArms && freeFor.free;
-        const template = free ? withoutForearms(ctx.template, ctx.data.parts) : ctx.template;
+        const free = !!ctx.freeArms && armsFor.plan === 'free';
+        let spread: SpreadTemplate | null = null;
+        if (ctx.spreadArms && !ctx.base && armsFor.plan === 'spread' && !foldFailed) {
+          if (spreadTemplate === undefined) spreadTemplate = spreadArms(ctx.template, ctx.data.parts);
+          spread = spreadTemplate;
+        }
+        const template = spread ? spread.template : free ? withoutForearms(ctx.template, ctx.data.parts) : ctx.template;
         const { armLeft, armRight, handLeft, handRight, ...body } = ctx.data.parts;
         const silhouette = await renderSilhouette(template, keys.silhouette, keys.background, undefined, torso.x + torso.w / 2);
         await ctx.budget.spend();
         const prompt = itemPrompt(item, label, ctx.style, keys.silhouette, keys.background, feedback, false, true);
-        const generated = await ctx.image.generate(withBase(ctx, { prompt: free ? `${prompt}\n${NO_ARMS_NOTE}` : prompt, images: [silhouette] }));
-        result = await processGenerated(generated, template, { silhouetteColor: keys.silhouette, parts: Object.values(free ? body : { ...body, armLeft, armRight, handLeft, handRight }) });
+        const generated = await ctx.image.generate(withBase(ctx, { prompt: spread ? `${prompt}\n${SPREAD_NOTE}` : free ? `${prompt}\n${NO_ARMS_NOTE}` : prompt, images: [silhouette] }));
+        result = await processGenerated(generated, template, { silhouetteColor: keys.silhouette, parts: Object.values(spread ? spread.parts : free ? body : { ...body, armLeft, armRight, handLeft, handRight }) });
+        if (spread) {
+          const folded = foldSleeves(result.rgba, ctx.template, ctx.data.parts, spread);
+          foldProblem = folded.problem;
+          // 戻せたら、戻した絵に（手直しの「元の絵」も。AI の体の形は、腕が開いているので、付けない）。
+          // 戻せなかったら、戻す前の絵のまま（そでは開いているが、ちぎれていない）にして、下で不合格にする
+          if (!foldProblem) result = { ...result, rgba: folded.rgba, source: folded.rgba, shape: null };
+          else foldFailed = true;
+        }
         armless = free;
         if (result.warnings.some((w) => w.code === 'color-too-close')) avoid.push(keys.silhouette, keys.background);
       }
@@ -854,6 +911,10 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
     // 数値の検品
     const problems: string[] = result.warnings.map((w) => w.message);
     const fixes: string[] = result.warnings.map((w) => WARNING_FIX[w.code]); // 作り直すときに画像生成 AI へ伝える指示（英語）
+    if (foldProblem) {
+      problems.push(FOLD_MESSAGE[foldProblem]);
+      fixes.push(FOLD_FIX);
+    }
     const region = ctx.data.regions[item.category];
     // 髪は長くも広くもなるので、範囲では見ない（頭に合っているかは、見た目の検品で見る）
     // くつ・てぶくろは、拡大図の枠の中にしか描けないので見ない

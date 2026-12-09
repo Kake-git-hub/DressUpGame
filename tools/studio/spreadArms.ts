@@ -208,12 +208,8 @@ export function spreadArms(doll: DollTemplate, parts: BodyParts, deg = SPREAD_DE
 }
 
 export type FoldProblem = 'no-sleeve' | 'joined' | 'uncovered';
-// 描き直しのときに、画像 AI へ伝える文
-export const FOLD_FIX: Record<FoldProblem, string> = {
-  joined: 'The sleeves touched or overlapped the skirt. Keep clear background between each arm and the skirt, and make each sleeve follow its arm closely without hanging down.',
-  'no-sleeve': 'The sleeves did not follow the arms of the mannequin. Draw each sleeve exactly along the arm as it is posed, covering the arm from the shoulder to the wrist.',
-  uncovered: 'The sleeves did not follow the arms of the mannequin. Draw each sleeve exactly along the arm as it is posed, covering the arm from the shoulder to the wrist.',
-};
+// 戻せなかったあとの描き直し（いままでの型紙で描く）のときに、画像 AI へ伝える文
+export const FOLD_FIX = 'The sleeves did not follow the arms of the mannequin. Draw each sleeve exactly along the arm as it is posed, covering the arm from the shoulder to the wrist.';
 // 候補の注記
 export const FOLD_MESSAGE: Record<FoldProblem, string> = {
   joined: 'そでが、スカートに つながっていて、腕に合わせられませんでした',
