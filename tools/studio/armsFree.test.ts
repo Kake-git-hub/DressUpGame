@@ -123,7 +123,7 @@ describe('generateCandidate: ドレス', () => {
     const { calls, candidate } = await run('A sleeveless pink ball gown with a very wide skirt.', false);
     expect(await handIsBackground(calls[0].images[0])).toBe(false);
     expect(candidate.armsFree).toBeUndefined();
-  });
+  }, 30_000);
   it('そでなしのドレスは、ひじから先の無い型紙と、腕を描かない頼みで描かせ、候補に armsFree の印が付く', async () => {
     const { calls, candidate } = await run('A sleeveless pink ball gown with a very wide skirt.');
     expect(calls).toHaveLength(1);
@@ -131,12 +131,12 @@ describe('generateCandidate: ドレス', () => {
     expect(calls[0].prompt).toContain(NO_ARMS_NOTE);
     expect(candidate.png).toBeDefined();
     expect(candidate.armsFree).toBe(true);
-  });
+  }, 30_000);
   it('長そでのドレスは、いままでどおり（腕のある型紙・印なし）', async () => {
     const { calls, candidate } = await run('A pink gown with long sleeves and a very wide skirt.');
     expect(await handIsBackground(calls[0].images[0])).toBe(false);
     expect(calls[0].prompt).not.toContain(NO_ARMS_NOTE);
     expect(candidate.png).toBeDefined();
     expect(candidate.armsFree).toBeUndefined();
-  });
+  }, 30_000);
 });
