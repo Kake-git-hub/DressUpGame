@@ -139,7 +139,6 @@ test('クローゼット: 「はいけい」の組に出る。開くと、名前
   await expect(page.getByTestId('closet-item-sheet')).toBeVisible();
   await expect(page.getByTestId('closet-stage').locator('img')).toHaveCount(1); // 背景の絵だけ（ドールは重ねない）
   await expect(page.getByTestId('closet-hue')).toHaveCount(0);
-  await expect(page.getByTestId('closet-move-front')).toHaveCount(0);
   await expect(page.getByTestId('closet-fit')).toHaveCount(0);
   await expect(page.getByTestId('closet-delete')).toBeVisible();
   await page.getByTestId('closet-name').fill('ゆうやけの うみ');
@@ -217,12 +216,11 @@ test('こうかん: 背景を出して、にせの あいての背景をもら�
   await dismissReveal(page);
   await closeStudio(page);
   await openCloset(page);
+  // 背景を開いて、「こうかん」
+  await page.locator('[data-testid="closet-group"][data-category="__background"]').getByTestId('closet-item').first().click();
   await page.getByTestId('closet-trade').click();
   await expect(page.getByTestId('trade')).toBeVisible();
   await page.getByTestId('trade-show').click();
-  // えらぶ一覧にも「はいけい」の組
-  await expect(page.locator('[data-testid="trade"] section[data-category="__background"] h3')).toHaveText('はいけい');
-  await page.getByTestId('trade-pick-item').first().click();
   await expect(page.getByTestId('trade-confirm')).toContainText('こうかんする？', { timeout: 15_000 });
   await expect(page.getByTestId('trade-confirm')).toContainText('にせの はいけい');
   await page.getByTestId('trade-accept').click();

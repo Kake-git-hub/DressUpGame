@@ -101,7 +101,7 @@ export function ShareGive({ item, backend, face = false, onClose }: ShareGivePro
           )}
           {opened.kind === 'ready' && (
             <>
-              <p className="trade-big">リンクを おくって、ともだちに くばろう</p>
+              <p className="trade-big">リンクを おくって くばろう</p>
               <p className="trade-small">
                 リンクを ひらいた ひとに、この ふくの コピーが とどくよ。じぶんの ふくは のこるよ。
                 <br />

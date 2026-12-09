@@ -77,6 +77,7 @@ export function useReorder(enabled: boolean, onDrop: (drop: ReorderDrop) => void
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
+      clickBlocked.current = false; // 新しく押した: 前のドラッグの「開かない」は、もう終わり
       if (!enabled || drag.current || (event.pointerType === 'mouse' && event.button !== 0)) return;
       const el = event.currentTarget;
       const id = el.dataset.reorderId;

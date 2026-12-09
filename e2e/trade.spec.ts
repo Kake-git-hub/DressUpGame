@@ -19,8 +19,11 @@ async function makeItem(page: Page) {
 async function openTrade(page: Page) {
   await page.getByTestId('home-closet').click();
   await expect(page.getByTestId('closet')).toBeVisible({ timeout: 60_000 });
+  // 服を開いて、上のまんなかの「こうかん」（v0.77.0）。その服が、わたす服になる
+  await page.getByTestId('closet-item').first().click();
   await page.getByTestId('closet-trade').click();
   await expect(page.getByTestId('trade')).toBeVisible();
+  await expect(page.getByTestId('closet-item-sheet')).toHaveCount(0);
 }
 // 服を 1 点持って、こうかんの画面を開く
 async function ready(page: Page, options: FakeOptions = {}) {
@@ -31,8 +34,8 @@ async function ready(page: Page, options: FakeOptions = {}) {
 
 test('QR を だす: あいてが よんで えらぶ → こうかんする → できた。クローゼットとゲームのメニューに にせの ふく', async ({ page }) => {
   await ready(page, { partner: { claimAfterMs: 600, chooseMs: 3000, acceptAfterMs: 500 } });
+  await expect(page.getByTestId('trade-offer')).toContainText(MINE);
   await page.getByTestId('trade-show').click();
-  await page.getByTestId('trade-pick-item').first().click();
   await expect(page.getByTestId('trade-qr')).toBeVisible();
   await expect(page.getByTestId('trade-partner-choosing')).toContainText('あいてが ふくを えらんでいるよ', { timeout: 15_000 });
   await expect(page.getByTestId('trade-confirm')).toContainText('こうかんする？', { timeout: 15_000 });
@@ -62,7 +65,6 @@ test('QR を よむ: テスト用の入力に FAKE → えらぶ → こうか�
   await page.getByTestId('trade-scan').click();
   await page.getByTestId('trade-scan-test').fill('FAKE');
   await page.getByTestId('trade-scan-test').press('Enter');
-  await page.getByTestId('trade-pick-item').first().click();
   await expect(page.getByTestId('trade-confirm')).toContainText('こうかんする？', { timeout: 15_000 });
   await page.getByTestId('trade-accept').click();
   await expect(page.getByTestId('trade-done')).toBeVisible({ timeout: 15_000 });
@@ -72,8 +74,8 @@ test('QR を よむ: テスト用の入力に FAKE → えらぶ → こうか�
 
 test('あいてが やめる: 「やめに なったよ」。服は そのまま', async ({ page }) => {
   await ready(page, { partner: { cancelAfterMs: 1200, claimAfterMs: 10_000 } });
+  await expect(page.getByTestId('trade-offer')).toContainText(MINE);
   await page.getByTestId('trade-show').click();
-  await page.getByTestId('trade-pick-item').first().click();
   await expect(page.getByTestId('trade-ended')).toContainText('やめに なったよ', { timeout: 15_000 });
   await page.getByTestId('trade-close').click();
   await expect(page.getByTestId('closet-item')).toHaveCount(1);
@@ -104,10 +106,11 @@ test('サーバーが古いとき: そう出る。カメラは開かない', asy
   expect(await page.evaluate(() => (window as unknown as { __camera: number }).__camera)).toBe(0);
 });
 
-test('交換できる服が無いとき: そう出る', async ({ page }) => {
+test('服が無いとき: こうかんの入口は無い（服を開いた中にだけ、ある）', async ({ page }) => {
   await openHome(page);
-  await openTrade(page);
-  await expect(page.getByTestId('trade-no-items')).toContainText('こうかんできる ふくが ないよ');
+  await page.getByTestId('home-closet').click();
+  await expect(page.getByTestId('closet-empty')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('closet-trade')).toHaveCount(0);
 });
 
 test('カメラを断ったとき: 理由が出る。テスト用の入力も出ている', async ({ page }) => {

@@ -365,13 +365,12 @@ test('ポーズの絵は、ゲームのメニュー・クローゼット・こ�
   await expect(page.getByTestId('closet')).toBeVisible();
   await expect(page.getByTestId('closet-item')).toHaveCount(1);
   await expect(page.getByTestId('closet-item')).toContainText(MINE);
-  // こうかんの「えらぶ」の一覧: ふつうの服だけ
+  // こうかん: 服を開いた中から（ポーズの写真は、クローゼットに無いので、出せない）
+  await page.getByTestId('closet-item').first().click();
   await page.getByTestId('closet-trade').click();
   await expect(page.getByTestId('trade')).toBeVisible();
-  await page.getByTestId('trade-show').click();
-  await expect(page.getByTestId('trade-pick-item')).toHaveCount(1);
-  await expect(page.getByTestId('trade-pick-item').first()).toContainText(MINE);
-  await expect(page.getByTestId('trade-pick-item').first()).not.toContainText(poseName);
+  await expect(page.getByTestId('trade-offer')).toContainText(MINE);
+  await expect(page.getByTestId('trade-offer')).not.toContainText(poseName);
   await page.keyboard.press('Escape');
   await page.reload();
   await expect(page.getByTestId('home-screen')).toBeVisible();

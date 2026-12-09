@@ -141,25 +141,76 @@ test('もとのいろ、で色が戻る', async ({ page }) => {
   await expectPixel(page, DOLL_X, FIRST_Y, FIRST);
 });
 
-test('ならび: 新しい服が先。うしろへ・まえへ、で入れ替わり、ゲームのメニューの順番も同じ', async ({ page }) => {
+// 服 from を、服 to の右半分（後ろ）・左半分（前）まで、マウスでドラッグする
+async function dragItem(page: Page, from: number, to: number, side: 'before' | 'after') {
+  const a = (await items(page).nth(from).boundingBox())!;
+  const b = (await items(page).nth(to).boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2 + 4, { steps: 3 });
+  await page.mouse.move(b.x + b.width * (side === 'after' ? 0.8 : 0.2), b.y + b.height / 2, { steps: 8 });
+}
+
+test('ならび: 新しい服が先。一覧でドラッグすると入れ替わり、ゲームのメニューの順番も同じ。ドラッグでは、服の画面は開かない', async ({ page }) => {
   await openHome(page);
   await makeItems(page, ['うみ', 'やま']);
   await openCloset(page);
   await expect(items(page)).toHaveCount(2);
   const names = () => items(page).locator('.closet-name').allTextContents();
   expect(await names()).toEqual(['やまのトップス', 'うみのトップス']);
+  // 先頭の服を、2 番めの後ろへ。持ち上げている間は、写し（ゴースト）と、入る所の印が出る
+  await dragItem(page, 0, 1, 'after');
+  await expect(page.locator('.closet-drag-ghost')).toHaveCount(1);
+  await expect(items(page).nth(1)).toHaveClass(/drop-after/);
+  await page.mouse.up();
+  await expect(page.locator('.closet-drag-ghost')).toHaveCount(0);
+  await expect.poll(names).toEqual(['うみのトップス', 'やまのトップス']);
+  await expect(page.getByTestId('closet-item-sheet')).toHaveCount(0); // 開かない
+  // 服の画面には、もう「ならび」のボタンは無い
   await items(page).first().click();
-  await expect(page.getByTestId('closet-move-front')).toBeDisabled(); // 先頭
-  await page.getByTestId('closet-move-back').click();
-  await expect(page.getByTestId('closet-move-back')).toBeDisabled(); // いちばん後ろになった
+  await expect(page.getByTestId('closet-item-sheet')).toBeVisible();
+  await expect(page.getByTestId('closet-move-back')).toHaveCount(0);
   await page.getByTestId('closet-item-done').click();
-  expect(await names()).toEqual(['うみのトップス', 'やまのトップス']);
+  // 読み込み直しても、同じ並び（サーバーに届いている）
+  await page.reload();
+  await expect(page.getByTestId('home-screen')).toBeVisible();
+  await openCloset(page);
+  await expect.poll(names).toEqual(['うみのトップス', 'やまのトップス']);
   await page.getByTestId('closet-close').click();
   await play(page);
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
   const mine = page.locator('.palette-section [data-mine="true"] img');
   await expect(mine).toHaveCount(2);
   expect(await mine.evaluateAll((list) => list.map((img) => (img as HTMLImageElement).alt))).toEqual(['うみのトップス', 'やまのトップス']);
+});
+
+test('スマホ（タッチ）: 長押しで持ち上がって、ドラッグで並べ替わる。短いタップは、今までどおり服を開く', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'dressup_guide_seen', value: '["play","worn","adjust","studio"]' }, { name: 'dressup_install_hint', value: '{"closed":0,"done":true}' }] }] } });
+  const page = await context.newPage();
+  await openHome(page);
+  await makeItems(page, ['うみ', 'やま']);
+  await openCloset(page);
+  const names = () => items(page).locator('.closet-name').allTextContents();
+  expect(await names()).toEqual(['やまのトップス', 'うみのトップス']);
+  const cdp = await context.newCDPSession(page);
+  const touch = (type: string, x: number, y: number) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const a = (await items(page).nth(0).boundingBox())!;
+  const b = (await items(page).nth(1).boundingBox())!;
+  const [ax, ay] = [a.x + a.width / 2, a.y + a.height / 2];
+  // 長押し（0.35 秒より長く）→ 持ち上がる → 2 番めの右半分へ → はなす
+  await touch('touchStart', ax, ay);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.closet-drag-ghost')).toHaveCount(1);
+  for (let i = 1; i <= 6; i++) await touch('touchMove', ax + ((b.x + b.width * 0.8 - ax) * i) / 6, ay + ((b.y + b.height / 2 - ay) * i) / 6);
+  await expect(items(page).nth(1)).toHaveClass(/drop-after/);
+  await touch('touchEnd', 0, 0);
+  await expect(page.locator('.closet-drag-ghost')).toHaveCount(0);
+  await expect.poll(names).toEqual(['うみのトップス', 'やまのトップス']);
+  await expect(page.getByTestId('closet-item-sheet')).toHaveCount(0);
+  // 短いタップは、開く
+  await items(page).first().tap();
+  await expect(page.getByTestId('closet-item-sheet')).toBeVisible();
+  await context.close();
 });
 
 test('けす: やめる、では消えない。けす、で一覧とメニューから消える', async ({ page }) => {
@@ -263,8 +314,35 @@ test('つながっていないと、一覧は見えるが、直せない', async
   await expect(page.getByTestId('closet-name')).toBeDisabled();
   await expect(page.getByTestId('closet-hue')).toBeDisabled();
   await expect(page.getByTestId('closet-delete')).toBeDisabled();
-  await expect(page.getByTestId('closet-move-back')).toBeDisabled();
 });
+
+for (const [w, h] of [[360, 640], [390, 844]]) {
+  test(`スマホの縦（${w}×${h}）: 服の画面が、スクロールせずに収まる。「もとのいろ」は小さい`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await openHome(page);
+    await makeItems(page, ['うみ']);
+    await openCloset(page);
+    await items(page).first().click();
+    await expect(page.getByTestId('closet-remake')).toBeVisible();
+    const sheet = page.locator('.closet-sheet');
+    expect(await sheet.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
+    for (const id of ['closet-delete', 'closet-share', 'closet-trade', 'closet-item-done', 'closet-name', 'closet-hue', 'closet-hue-reset', 'closet-fit', 'closet-remake']) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.x, id).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, id).toBeLessThanOrEqual(w);
+      expect(box.y + box.height, id).toBeLessThanOrEqual(h);
+    }
+    // くばる・こうかん は、上のまんなか（けす と ✕ の間）
+    const [del, share, trade, done] = await Promise.all(['closet-delete', 'closet-share', 'closet-trade', 'closet-item-done'].map(async (id) => (await page.getByTestId(id).boundingBox())!));
+    expect(del.x + del.width).toBeLessThanOrEqual(share.x);
+    expect(share.x + share.width).toBeLessThanOrEqual(trade.x);
+    expect(trade.x + trade.width).toBeLessThanOrEqual(done.x);
+    const reset = (await page.getByTestId('closet-hue-reset').boundingBox())!;
+    const hue = (await page.getByTestId('closet-hue').boundingBox())!;
+    expect(reset.width).toBeLessThan(hue.width / 2);
+    expect(reset.height).toBeLessThanOrEqual(40);
+  });
+}
 
 test('スマホの縦でも、一覧と、服の画面のボタンが、画面に収まる', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -272,7 +350,7 @@ test('スマホの縦でも、一覧と、服の画面のボタンが、画面�
   await makeItems(page, ['うみ']);
   await openCloset(page);
   await items(page).first().click();
-  for (const id of ['closet-name', 'closet-hue', 'closet-move-back', 'closet-delete', 'closet-item-done']) {
+  for (const id of ['closet-name', 'closet-hue', 'closet-delete', 'closet-item-done']) {
     const box = (await page.getByTestId(id).boundingBox())!;
     expect(box.x, id).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, id).toBeLessThanOrEqual(390);

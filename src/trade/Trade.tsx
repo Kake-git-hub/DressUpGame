@@ -355,7 +355,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
                 <Card item={{ id: offer.id, dollId: offer.dollId, name: offer.item.name, categoryId: offer.item.category, hue: offer.hue, thumb: offer.files[offer.item.thumb] }} face={isFaceLabel(categoriesByDoll[offer.dollId]?.find((category) => category.id === offer.item.category)?.label)} />
               </div>
             )}
-            <p className="trade-big">{offer ? 'この ふくを こうかんするよ。どうする？' : 'どうする？'}</p>
+            <p className="trade-big">{offer ? 'この ふくを こうかんするよ' : 'どうする？'}</p>
             <div className="trade-row">
               <button type="button" className="trade-btn" onClick={() => (offer ? void showWith(offer) : setLocal('pick-show'))} disabled={busy} data-testid="trade-show">
                 QRコードを だす

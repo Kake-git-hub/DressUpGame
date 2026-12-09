@@ -318,8 +318,8 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
                     aria-label="いろ"
                     data-testid="closet-hue"
                   />
-                  <button type="button" className="closet-hue-reset" disabled={!online || hue === 0} onClick={() => changeHue(0)} data-testid="closet-hue-reset">
-                    もとのいろ
+                  <button type="button" className="closet-hue-reset" disabled={!online || hue === 0} onClick={() => changeHue(0)} aria-label="もとのいろ" data-testid="closet-hue-reset">
+                    ↺ もどす
                   </button>
                 </div>
               </div>

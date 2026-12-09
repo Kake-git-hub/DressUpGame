@@ -514,16 +514,9 @@
     min-height: 40px;
     padding: 4px 10px;
   }
+  /* 色の帯は、指で動かしやすい高さ（44px）のまま */
   .closet-hue {
-    height: 40px;
-  }
-  .closet-hue::-webkit-slider-runnable-track {
-    height: 22px;
-  }
-  .closet-hue::-webkit-slider-thumb {
-    width: 36px;
-    height: 36px;
-    margin-top: -7px;
+    height: 44px;
   }
   .closet-row {
     gap: 6px;
