@@ -2,6 +2,7 @@
  * クローゼットの並び（純粋関数）: どのドール・どのカテゴリ・どの順番で出すか
  */
 import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, byClosetOrder, isBackgroundItem, isPoseItem } from '../cloud/backend';
+import { HUNT_CATEGORY } from '../cloud/wire';
 import type { MyItem } from '../cloud/backend';
 import type { ManifestCategory } from '../content/manifest';
 import type { DollData } from '../types';
@@ -58,4 +59,10 @@ export function movedOrder(group: MyItem[], itemId: string, direction: -1 | 1): 
   if (from < 0 || to < 0 || to >= ids.length) return null;
   [ids[from], ids[to]] = [ids[to], ids[from]];
   return ids;
+}
+
+// べつのドールへ移す（v0.76.0）: 移せる先 = ゲームに出ている、ほかのドールで、同じカテゴリを持つもの。背景・写真・さがしものの絵は、移せない
+export function moveTargets(item: MyItem, dolls: DollData[], categoriesByDoll: Record<string, ManifestCategory[]>): DollData[] {
+  if (isBackgroundItem(item) || isPoseItem(item) || item.item.category === HUNT_CATEGORY) return [];
+  return dolls.filter((doll) => doll.id !== item.dollId && (categoriesByDoll[doll.id] ?? []).some((category) => category.id === item.item.category));
 }

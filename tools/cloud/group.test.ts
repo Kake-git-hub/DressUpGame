@@ -23,7 +23,7 @@ import type { ItemDoc } from './store.ts';
 
 describe('集合写真の印と頼みの文', () => {
   it('版と数', () => {
-    expect([SERVER_API, GROUP_API, GROUP_MIN, GROUP_MAX, GROUP_FILE, GROUP_NAME, GROUP_ASPECT]).toEqual([22, 12, 2, 4, 'files/group.webp', 'しゅうごうしゃしん', '4:3']);
+    expect([SERVER_API, GROUP_API, GROUP_MIN, GROUP_MAX, GROUP_FILE, GROUP_NAME, GROUP_ASPECT]).toEqual([23, 12, 2, 4, 'files/group.webp', 'しゅうごうしゃしん', '4:3']);
     expect([ASIS_API, ALBUM_MAX, ASIS_NAME]).toEqual([13, 20, 'そのまま']);
   });
   it('頼みの文: 人数ちょうど・同じ子と同じ服・取り違えない・背景は 1 枚めだけで決める・看板に文字なし・1 つの場面・子ども向け。作り直しでは、理由を足す', () => {
@@ -376,7 +376,7 @@ describe('集合写真のポーズ・テーマ（v0.58.0）', () => {
   const style = (target: Record<string, unknown>) => groupStyle(target as never, () => 0.99);
   const refused = (target: Record<string, unknown>) => expect(code((() => { try { return style(target); } catch (e) { return e; } })())).toBe('refused');
   it('版 14。ポーズは 7 つ + おまかせ・じゆうに、テーマは 9 つ + じゆうに。頼みの文は、どれにもある', () => {
-    expect([SERVER_API, GROUP_STYLE_API]).toEqual([22, 14]);
+    expect([SERVER_API, GROUP_STYLE_API]).toEqual([23, 14]);
     expect(Object.keys(GROUP_POSE_PROMPTS).sort()).toEqual([...GROUP_POSE_PRESETS].sort());
     expect(Object.keys(GROUP_THEME_PROMPTS).sort()).toEqual(GROUP_THEME_PRESETS.filter((id) => id !== 'first').sort());
   });

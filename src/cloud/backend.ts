@@ -176,7 +176,10 @@ export interface StudioBackend {
   // fit は、サーバーが FIT_API 未満なら BackendError('old-server')
   // category は、同じドールのカテゴリへ移す（v0.70.0）。移した先に合わせて、サーバーが、隠す所（item.hide）を付け外しし、セットの印を外す。
   // 絵（隠す所）が変わるので、呼んだあとは、fetchMyItem で絵ごと取り直す。サーバーが CATEGORY_API 未満なら BackendError('old-server')
-  updateMyItem(id: string, change: { name?: string; hue?: number; fit?: ItemFit | null; category?: string }): Promise<MyItemInfo>;
+  // dollId は、べつのドールへ移す（v0.76.0。カテゴリは、そのまま）。隠す所は、移した先のドールの形に作り直す。呼んだあとは、fetchMyItem で絵ごと取り直す。サーバーが MOVE_DOLL_API 未満なら BackendError('old-server')
+  updateMyItem(id: string, change: { name?: string; hue?: number; fit?: ItemFit | null; category?: string; dollId?: string }): Promise<MyItemInfo>;
+  // べつのドールへ移せるか（つないだサーバーの版が MOVE_DOLL_API 以上か）
+  canMoveDoll(): Promise<boolean>;
   // カテゴリを変えられるか（つないだサーバーの版が CATEGORY_API 以上か）
   canChangeCategory(): Promise<boolean>;
   // リメイクできるか（つないだサーバーの版が REMAKE_API 以上か）。できないサーバーでは、「リメイク」を出さない

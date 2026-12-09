@@ -1295,6 +1295,32 @@ export async function ackJob(deps: CoreDeps, uid: string, jobId: string): Promis
 // 移した先に合わせて、隠す所（着ているあいだ、ドールを隠す所）を付け外しする: かお → 頭、くつ → 足の先、てぶくろ → 手の先、ほか → 無し。
 // 入れ替えの種類が同じ（くつ → ブーツ など）なら、もとの隠す所を残す。絵そのもの（髪の前後・くつの中の肌）は、作り直さない。
 // セットの印は外し、並びは、移した先の先頭にする。変えるものが無ければ、何もしない
+// 入れ替えの隠す所（かお → 頭、くつ → 足、てぶくろ → 手）を、そのドールの型紙から作って、服のフォルダに置く。作れなければ null
+async function makeSwapHide(deps: CoreDeps, uid: string, itemId: string, doll: ManifestDoll, kind: NonNullable<ReturnType<typeof swapKind>>): Promise<{ hide: NonNullable<ManifestItem['hide']>; path: string } | null> {
+  const template = await deps.content.assets.dollTemplate(doll);
+  const alpha = new Uint8Array(template.canvasW * template.canvasH);
+  for (let p = 0; p < alpha.length; p++) alpha[p] = template.rgba[p * 4 + 3];
+  const writer = new MemoryWriter();
+  const hide = await encodeMask(swapHide(alpha, (await deps.content.assets.templateData(doll)).parts, kind, template.canvasW, template.canvasH), template.canvasW, template.canvasH, writer);
+  if (!hide) return null;
+  const path = `${itemPrefix(uid, itemId)}${hide.file.split('/').pop()}`;
+  await deps.files.put(path, writer.files.get(hide.file)!, 'image/webp');
+  return { hide, path };
+}
+
+// 服の隠す所を、取り替える（made が null なら、外すだけ）。もとの隠す所の絵の名前を外す（ほかの絵と同じ名前でなければ）。置き場のファイルは、服を消すときに一緒に消える
+function replaceHide(next: ItemDoc, made: { hide: NonNullable<ManifestItem['hide']>; path: string } | null): void {
+  const old = next.item.hide?.file;
+  delete next.item.hide;
+  delete next.item.hideWhole;
+  if (old && old !== made?.hide.file && ![next.item.image.file, next.item.thumb, next.item.back?.file, next.item.backThumb, next.item.under?.file].includes(old)) delete next.paths[old];
+  if (made) {
+    next.item.hide = made.hide;
+    next.item.hideWhole = true; // 丸ごと入れ替える: 服を動かしても、隠したまま（アプリの hides.ts）
+    next.paths[made.hide.file] = made.path;
+  }
+}
+
 async function changeCategory(deps: CoreDeps, uid: string, itemId: string, category: string): Promise<void> {
   const item = await deps.store.getItem(uid, itemId);
   if (!item) throw new CloudError('refused', 'この服は見つかりません');
@@ -1307,19 +1333,7 @@ async function changeCategory(deps: CoreDeps, uid: string, itemId: string, categ
   if (label === undefined) throw new CloudError('refused', 'その しゅるいは、ありません');
   const kind = swapKind(label);
   const keep = kind === swapKind(labelOf(item.item.category) ?? item.item.category);
-  let hide: ManifestItem['hide'] | null = null;
-  let hidePath = '';
-  if (!keep && kind) {
-    const template = await deps.content.assets.dollTemplate(doll);
-    const alpha = new Uint8Array(template.canvasW * template.canvasH);
-    for (let p = 0; p < alpha.length; p++) alpha[p] = template.rgba[p * 4 + 3];
-    const writer = new MemoryWriter();
-    hide = await encodeMask(swapHide(alpha, (await deps.content.assets.templateData(doll)).parts, kind, template.canvasW, template.canvasH), template.canvasW, template.canvasH, writer);
-    if (hide) {
-      hidePath = `${itemPrefix(uid, itemId)}${hide.file.split('/').pop()}`;
-      await deps.files.put(hidePath, writer.files.get(hide.file)!, 'image/webp');
-    }
-  }
+  const made = !keep && kind ? await makeSwapHide(deps, uid, itemId, doll, kind) : null;
   const from = item.item.category;
   await deps.store.updateItem(uid, itemId, (cur) => {
     // 読んでから書くまでに、ほかの端末がカテゴリを変えていたら、やめる（隠す所が、合わなくなる）
@@ -1327,27 +1341,43 @@ async function changeCategory(deps: CoreDeps, uid: string, itemId: string, categ
     const now = deps.now();
     const next: ItemDoc = { ...cur, item: { ...cur.item, category }, paths: { ...cur.paths }, order: now, updatedAt: now };
     delete next.set;
-    if (!keep) {
-      const old = cur.item.hide?.file;
-      delete next.item.hide;
-      delete next.item.hideWhole;
-      // もとの隠す所の絵の名前を外す（ほかの絵と同じ名前でなければ）。置き場のファイルは、服を消すときに一緒に消える
-      if (old && old !== hide?.file && ![next.item.image.file, next.item.thumb, next.item.back?.file, next.item.backThumb, next.item.under?.file].includes(old)) delete next.paths[old];
-      if (hide) {
-        next.item.hide = hide;
-        next.item.hideWhole = true; // 丸ごと入れ替える: 服を動かしても、隠したまま（アプリの hides.ts）
-        next.paths[hide.file] = hidePath;
-      }
-    }
+    if (!keep) replaceHide(next, made);
+    return next;
+  });
+}
+
+// 服を、べつのドールへ移す（v0.76.0）。カテゴリは、そのまま。絵は作り直さない。
+// 入れ替えのあるカテゴリ（かお・くつ・てぶくろ）の隠す所は、移した先のドールの型紙から作り直す。ほかのカテゴリは、隠す所を外す（元のドールの形なので）。
+// セットの印は外し、並びは、移した先の先頭。色・名前・はじめの位置は、そのまま
+async function moveDoll(deps: CoreDeps, uid: string, itemId: string, dollId: string): Promise<void> {
+  const item = await deps.store.getItem(uid, itemId);
+  if (!item) throw new CloudError('refused', 'この服は見つかりません');
+  if (isBackground(item) || isPose(item) || isHunt(item)) throw new CloudError('refused', 'この えは、ほかの ドールへ うつせません');
+  if (item.dollId === dollId) return;
+  const doll = (await deps.content.manifest()).dolls.find((d) => d.id === dollId);
+  if (!doll) throw new CloudError('refused', 'その ドールは、いまは つかえません');
+  const label = doll.categories.find((c) => c.id === item.item.category)?.label;
+  if (label === undefined) throw new CloudError('refused', 'その ドールには、この しゅるいが ありません');
+  const kind = swapKind(label);
+  const made = kind ? await makeSwapHide(deps, uid, itemId, doll, kind) : null;
+  const from = { dollId: item.dollId, category: item.item.category };
+  await deps.store.updateItem(uid, itemId, (cur) => {
+    // 読んでから書くまでに、ほかの端末が変えていたら、やめる（隠す所が、合わなくなる）
+    if (cur.dollId !== from.dollId || cur.item.category !== from.category) throw new CloudError('refused', 'この服は、ほかの たんまつで かえられました。もういちど ためしてください');
+    const now = deps.now();
+    const next: ItemDoc = { ...cur, dollId, item: { ...cur.item }, paths: { ...cur.paths }, order: now, updatedAt: now };
+    delete next.set;
+    replaceHide(next, made);
     return next;
   });
 }
 
 // 自分の服の、名前・既定の色・はじめの位置・カテゴリを変える（fit: null = もとの位置にもどす）
-export async function updateItem(deps: CoreDeps, uid: string, itemId: string, change: { name?: string; hue?: number; fit?: ItemFit | null; category?: string }): Promise<ItemDoc> {
+export async function updateItem(deps: CoreDeps, uid: string, itemId: string, change: { name?: string; hue?: number; fit?: ItemFit | null; category?: string; dollId?: string }): Promise<ItemDoc> {
   // 相手が「はい」と決めた服は、変えない（名前・色が変わると、決めた服と別のものになる）
   if (await inLiveTrade(deps, uid, itemId, 'joined')) throw new CloudError('refused', 'この服は、こうかんの はなしが すすんでいるので、かえられません');
   if (typeof change.category === 'string') await changeCategory(deps, uid, itemId, change.category);
+  if (typeof change.dollId === 'string') await moveDoll(deps, uid, itemId, change.dollId);
   return deps.store.updateItem(uid, itemId, (item) => {
     const next: ItemDoc = { ...item, item: { ...item.item } };
     if (typeof change.name === 'string') next.item.name = plainName(change.name, item.item.name);

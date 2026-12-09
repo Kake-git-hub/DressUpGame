@@ -232,6 +232,17 @@ describe('本物の裏側', () => {
     expect(server.calls.at(-1)).toEqual({ op: 'updateItem', id: 'my:a', category: 'かお' });
   });
 
+  it('服を、べつのドールへ移す: 版 23 以上のサーバーにだけ送る', async () => {
+    const old = createRemoteBackend(fakeServer(22).transport);
+    expect(await old.canMoveDoll()).toBe(false);
+    await expect(old.updateMyItem('my:a', { dollId: 'べつ' })).rejects.toMatchObject({ code: 'old-server' });
+    const server = fakeServer(23);
+    const backend = createRemoteBackend(server.transport);
+    expect(await backend.canMoveDoll()).toBe(true);
+    await backend.updateMyItem('my:a', { dollId: 'べつ' });
+    expect(server.calls.at(-1)).toEqual({ op: 'updateItem', id: 'my:a', dollId: 'べつ' });
+  });
+
   it('服の名前・色・並び順を変える', async () => {
     const server = fakeServer();
     const backend = createRemoteBackend(server.transport);

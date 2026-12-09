@@ -35,6 +35,7 @@ export interface FakeOptions {
   noRemake?: boolean; // リメイクを知らない、古い版（20）のサーバーのときの動き（「リメイク」を出さない。頼むと old-server）
   noOutfits?: boolean; // じぶんのセットを知らない、古い版（20）のサーバーのときの動き（old-server）
   noCategory?: boolean; // カテゴリを変えるのが、サーバーが古い版のときの動き（old-server）
+  noMoveDoll?: boolean; // べつのドールへ移すのが、サーバーが古い版のときの動き（old-server）
   noFit?: boolean; // はじめの位置が、サーバーが古い版のときの動き（old-server）
   noBackground?: boolean; // 背景を作れない、古い版のサーバーのときの動き（「はいけい」を出さない。作ろうとすると old-server）
   noAlbumMore?: boolean; // アルバムの枚数をふやせない、古い版のサーバーのときの動き（「＋5」を出さない）
@@ -827,6 +828,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       const saved = itemOf(id);
       const name = typeof change.name === 'string' ? change.name.trim().slice(0, NAME_MAX).trim() || saved.name : saved.name;
+      if (change.dollId !== undefined && !options.noMoveDoll && !options.oldServer && (isBg(saved) || isPose(saved))) throw new BackendError('refused', 'この えは、ほかの ドールへ うつせません');
       // 背景とポーズの絵には、色・はじめの位置を付けない（本物と同じく、頼まれても変えずに返す。名前は変えられる）
       if (isBg(saved) || isPose(saved)) {
         if (name !== saved.name) {
@@ -842,6 +844,17 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         if (change.category !== saved.categoryId) {
           const now = Date.now();
           Object.assign(saved, { categoryId: change.category, order: now, updatedAt: now });
+          delete saved.set;
+          save();
+        }
+      }
+      // ドール: 移して、セットの印を外し、先頭に並べる（偽物は、ドール・カテゴリがあるかを確かめない。隠す所も無い）
+      if (change.dollId !== undefined) {
+        if (options.noMoveDoll || options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+        if (!change.dollId) throw new BackendError('refused', 'その ドールは、いまは つかえません');
+        if (change.dollId !== saved.dollId) {
+          const now = Date.now();
+          Object.assign(saved, { dollId: change.dollId, order: now, updatedAt: now });
           delete saved.set;
           save();
         }
@@ -869,6 +882,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async canChangeCategory() {
       online();
       return !(options.noCategory || options.oldServer);
+    },
+    async canMoveDoll() {
+      online();
+      return !(options.noMoveDoll || options.oldServer);
     },
     async canRemake() {
       online();

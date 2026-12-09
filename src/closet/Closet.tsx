@@ -20,7 +20,7 @@ import { mergeInfo } from './mergeInfo';
 import { FitEditor } from '../components/FitEditor';
 import type { Layout } from '../components/layout';
 import type { ItemFit } from '../engine/fit';
-import { closetDolls, closetGroups } from './closetView';
+import { closetDolls, closetGroups, moveTargets } from './closetView';
 
 export interface ClosetProps {
   session: CloudSession;
@@ -53,6 +53,8 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
   const [fitting, setFitting] = useState<MyItem | null>(null);
   // しゅるい（カテゴリ）を変える: サーバーが使えるか（つながったら聞く）
   const [categoryReady, setCategoryReady] = useState<boolean | null>(null);
+  // べつのドールへ移す（v0.76.0）: サーバーが使えるか（つながったら聞く）
+  const [moveReady, setMoveReady] = useState<boolean | null>(null);
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [items, setItems] = useState<MyItem[] | null>(null);
   const [chosenDoll, setChosenDoll] = useState<string | null>(null);
@@ -110,6 +112,17 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
       alive = false;
     };
   }, [online, categoryReady, session]);
+  useEffect(() => {
+    if (!online || moveReady !== null) return;
+    let alive = true;
+    session.backend.canMoveDoll().then(
+      (ok) => alive && setMoveReady(ok),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [online, moveReady, session]);
   useEffect(() => {
     if (!online || remakeReady !== null) return;
     let alive = true;
@@ -249,6 +262,9 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           fitReady={fitReady}
           categories={categoriesByDoll[open.dollId]}
           categoryReady={categoryReady}
+          moveTo={moveTargets(open, dolls, categoriesByDoll)}
+          moveReady={moveReady}
+          onMoved={setChosenDoll}
           remake={{
             ready: remakeReady,
             user: state.user,

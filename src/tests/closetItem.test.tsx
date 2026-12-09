@@ -7,6 +7,7 @@ import { ClosetItem } from '../closet/ClosetItem';
 import { BackendError } from '../cloud/backend';
 import type { MyItem, MyItemInfo, StudioBackend } from '../cloud/backend';
 import type { Library } from '../cloud/library';
+import type { DollData } from '../types';
 
 const item = (id: string, order: number): MyItem => ({
   id,
@@ -53,6 +54,47 @@ describe('クローゼットの、服 1 点の画面', () => {
     render(<ClosetItem item={a} doll={null} group={[a]} online backend={{} as StudioBackend} library={library} onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
     expect(screen.queryByText(/そでの形/)).toBeNull();
     expect(screen.queryByTestId('closet-item-notes')).toBeNull();
+  });
+
+  describe('ドール（べつのドールへ移す）', () => {
+    const dollOf = (id: string, name: string): DollData => ({ id, name, bodyImageUrl: `${id}.webp`, canvasW: 1024, canvasH: 1024, box: { x: 0, y: 0, w: 1, h: 1 } }) as DollData;
+    const here = dollOf('d', 'おんなのこ');
+    const targets = [dollOf('boy', 'おとこのこ')];
+    const show = (backend: Partial<StudioBackend>, options: { ready?: boolean | null; moveTo?: DollData[]; online?: boolean } = {}) => {
+      const a = item('a', 2);
+      const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn(), onMoved: vi.fn() };
+      render(<ClosetItem item={a} doll={here} group={[a]} online={options.online ?? true} backend={backend as StudioBackend} library={library} moveTo={options.moveTo ?? targets} moveReady={options.ready === undefined ? true : options.ready} {...handlers} />);
+      return handlers;
+    };
+    it('選ぶと、サーバーを変えてから、絵ごと取り直して、控えに書き、移した先を知らせる', async () => {
+      const moved: MyItem = { ...item('a', 9), dollId: 'boy' };
+      const updateMyItem = vi.fn(async () => infoOf(moved));
+      const fetchMyItem = vi.fn(async () => moved);
+      const handlers = show({ updateMyItem, fetchMyItem });
+      const select = screen.getByTestId('closet-doll-move') as HTMLSelectElement;
+      expect(select.value).toBe('d');
+      expect([...select.options].map((o) => o.label)).toEqual(['おんなのこ', 'おとこのこ']);
+      fireEvent.change(select, { target: { value: 'boy' } });
+      await waitFor(() => expect(handlers.onMoved).toHaveBeenCalledWith('boy'));
+      expect(updateMyItem).toHaveBeenCalledWith('a', { dollId: 'boy' });
+      expect(fetchMyItem).toHaveBeenCalledWith('a');
+      expect(puts).toEqual([moved]);
+      expect(handlers.onChanged).toHaveBeenCalled();
+    });
+    it('サーバーが古い・まだ確かめていない・移せる先が無い・つながっていない、なら欄を出さない', () => {
+      for (const options of [{ ready: false }, { ready: null }, { moveTo: [] }, { online: false }]) {
+        show({}, options);
+        expect(screen.queryByTestId('closet-doll-move')).toBeNull();
+        cleanup();
+      }
+    });
+    it('断られたら、控えは変えずに、理由を出す（移した、とは知らせない）', async () => {
+      const handlers = show({ updateMyItem: async () => Promise.reject(new BackendError('unknown', 'だめでした')) });
+      fireEvent.change(screen.getByTestId('closet-doll-move'), { target: { value: 'boy' } });
+      await waitFor(() => expect(screen.getByTestId('closet-error').textContent).toContain('だめでした'));
+      expect(puts).toEqual([]);
+      expect(handlers.onMoved).not.toHaveBeenCalled();
+    });
   });
 
   describe('しゅるい（カテゴリ）', () => {
