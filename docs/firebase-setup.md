@@ -856,6 +856,22 @@ npm run firebase:deploy
 - 配るリンクは、Firestore の `shares/{印}`（配った人・元の服・もらった人の一覧）。アプリからは読めません（`firestore.rules` は、いままでどおり全部断る）。1 日の回数は `system/share-{日付}-{uid}`・`system/share-take-{日付}-{uid}`。
 - もらった服は、絵のファイルも、もらった人の置き場（`users/{uid}/items/my_gift-…/`）に写します（配った人が元の服を消しても、残ります）。
 
+## 2-33. サーバーを自動で載せ直す（GitHub Actions。v0.77.2 から）
+
+main に入るたびに、GitHub が `npm run firebase:deploy` と同じことをします（`.github/workflows/deploy-functions.yml`）。はじめに 1 回だけ、鍵を作って GitHub に預けます。預けるまでは、何もせずに終わります（今までどおり、手で載せ直せます）。
+
+1. [Google Cloud の「サービス アカウント」](https://console.cloud.google.com/iam-admin/serviceaccounts?project=dressup-game-89f6e) を開き、「サービス アカウントを作成」。名前は `github-deploy` など。
+2. ロール（役割）を付ける: **Firebase 管理者**（Firebase Admin）、**Cloud Functions 管理者**、**サービス アカウント ユーザー**、**Secret Manager 閲覧者**、**Cloud Scheduler 管理者**、**Artifact Registry 管理者**。
+   - 足りないと、はじめの実行が「Permission denied …」で止まります。そのログに、足りない権限の名前が出るので、[IAM](https://console.cloud.google.com/iam-admin/iam?project=dressup-game-89f6e) で足してください。
+3. 作ったサービスアカウントを開き、「キー」→「鍵を追加」→「新しい鍵を作成」→ **JSON**。ファイルが 1 つ落ちてきます。
+4. GitHub のリポジトリの Settings → Secrets and variables → Actions → **New repository secret**。名前は `FIREBASE_SERVICE_ACCOUNT`、中身は、その JSON ファイルの中身を、まるごと貼る。
+5. 落ちてきた JSON ファイルは、消す（この鍵があれば、だれでもサーバーを書きかえられます。人に見せない・リポジトリに入れない）。
+6. ためす: GitHub の Actions →「Deploy server (Firebase)」→ Run workflow。緑になれば、できあがり。
+
+- API キー（`GEMINI_API_KEY`・Stripe の鍵）は、今までどおり Firebase の中にあります。GitHub には預けません。
+- 新しい鍵（シークレット）を足す版のときは、先に手で `functions:secrets:set` が要ります（そのときは、その版の節に書きます）。
+- 止めたいとき: GitHub の Secret を消す（何もしなくなる）。鍵を捨てたいとき: Google Cloud の「キー」で消す。
+
 ## 2-20. PC が無いとき: スマホで載せ直す（Google Cloud Shell）
 
 Google が用意している「ブラウザの中の PC」（Cloud Shell。無料、週 50 時間まで）を使うと、スマホのブラウザだけで、載せ直せます。どの版の載せ直しも、同じやり方です。

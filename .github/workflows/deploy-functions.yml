@@ -1,0 +1,57 @@
+# サーバー（Firebase の Functions・Firestore と Storage のルール）を、main に入るたびに自動で載せ直す
+# 要るもの: リポジトリの Secrets に FIREBASE_SERVICE_ACCOUNT（サービスアカウントの鍵の JSON）。docs/firebase-setup.md の 2-33
+# 鍵が無いあいだは、何もせずに終わる（赤くならない）。中身が変わっていない関数は、Firebase が飛ばす
+name: Deploy server (Firebase)
+
+on:
+  push:
+    branches: ['main']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 載せ直しは、途中で止めない（次の分は、前のが終わるまで待つ）
+concurrency:
+  group: 'firebase-deploy'
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - name: Check the key
+        id: key
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::notice::FIREBASE_SERVICE_ACCOUNT が無いので、サーバーは載せ直しません（docs/firebase-setup.md の 2-33）"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.key.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: steps.key.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: steps.key.outputs.ready == 'true'
+        run: npm ci
+
+      - name: Deploy
+        if: steps.key.outputs.ready == 'true'
+        run: |
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-key.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-key.json"
+          npm run firebase:deploy -- --non-interactive --force
+          rm -f "$RUNNER_TEMP/firebase-key.json"
