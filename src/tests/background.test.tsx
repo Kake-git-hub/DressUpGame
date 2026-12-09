@@ -278,7 +278,7 @@ describe('クローゼット: 背景', () => {
   const library: Library = { all: async () => [], put: async () => undefined, remove: async () => undefined };
   const openItem = (item: MyItem, backend: Partial<StudioBackend> = {}) => {
     const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn() };
-    render(<ClosetItem item={item} doll={dolls[0]} group={[item]} online backend={backend as StudioBackend} library={library} fitReady onEditFit={() => undefined} {...handlers} />);
+    render(<ClosetItem item={item} doll={dolls[0]} online backend={backend as StudioBackend} library={library} fitReady onEditFit={() => undefined} {...handlers} />);
     return handlers;
   };
   it('背景を開くと、名前と「けす」だけ（色・ならび・いちを きめる、は無い）。ドールは重ねない', () => {
@@ -286,14 +286,12 @@ describe('クローゼット: 背景', () => {
     expect(screen.getByTestId('closet-name')).toBeTruthy();
     expect(screen.getByTestId('closet-delete')).toBeTruthy();
     expect(screen.queryByTestId('closet-hue')).toBeNull();
-    expect(screen.queryByTestId('closet-move-front')).toBeNull();
     expect(screen.queryByTestId('closet-fit')).toBeNull();
     expect(screen.getByTestId('closet-stage').querySelector('img[src="girl.webp"]')).toBeNull();
   });
   it('服を開くと、いままでどおり（色・ならび・いちを きめる、がある）', () => {
     openItem(myItem('my:top', 'girl', 'トップス'));
     expect(screen.getByTestId('closet-hue')).toBeTruthy();
-    expect(screen.getByTestId('closet-move-front')).toBeTruthy();
     expect(screen.getByTestId('closet-fit')).toBeTruthy();
     expect(screen.getByTestId('closet-stage').querySelector('img[src="girl.webp"]')).not.toBeNull();
   });

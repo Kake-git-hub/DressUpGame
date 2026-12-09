@@ -19,12 +19,10 @@ import type { Library } from '../cloud/library';
 import { BlobImage, Stage } from '../cloud/Stage';
 import type { ManifestCategory } from '../content/manifest';
 import type { DollData } from '../types';
-import { movedOrder } from './closetView';
 
 interface Props {
   item: MyItem;
   doll: DollData | null; // null = ドールが、いまは使えない（服の絵だけを出す）
-  group: MyItem[]; // 同じドール・同じカテゴリの服（並びを変えるため）
   face?: boolean; // 顔（かお）の服: 色を変えても、肌の色は変えない
   online: boolean; // サーバーにつながっている
   backend: StudioBackend;
@@ -43,6 +41,9 @@ interface Props {
   moveTo?: DollData[];
   moveReady?: boolean | null;
   onMoved?: (dollId: string) => void;
+  // くばる・こうかん（v0.77.0）: 上のまんなかのボタン。無ければ、出さない
+  onShare?: () => void;
+  onTrade?: () => void;
   // リメイク（v0.71.0）。ready = サーバーが使えるか（true のときだけ、ボタンを出す）
   remake?: {
     ready: boolean | null | 'unknown';
@@ -59,10 +60,11 @@ interface Props {
 const HUE_SAVE_MS = 400;
 const NO_CATEGORIES: ManifestCategory[] = [];
 const NO_DOLLS: DollData[] = [];
-const stageSize = () => Math.max(140, Math.min(260, Math.floor(Math.min(window.innerWidth * 0.5, window.innerHeight * 0.36))));
+// スマホの縦画面では、欄が下に並ぶので、絵を小さめに（スクロールせずに収める）
+const stageSize = () => Math.max(120, Math.min(260, Math.floor(Math.min(window.innerWidth * 0.5, window.innerHeight * (window.innerWidth <= 560 ? 0.27 : 0.36)))));
 
 
-export function ClosetItem({ item, doll, group, face = false, online, backend, library, onChanged, onGone, onClose, fitReady = null, onEditFit, categories = NO_CATEGORIES, categoryReady = null, moveTo = NO_DOLLS, moveReady = null, onMoved, remake }: Props) {
+export function ClosetItem({ item, doll, face = false, online, backend, library, onChanged, onGone, onClose, fitReady = null, onEditFit, categories = NO_CATEGORIES, categoryReady = null, moveTo = NO_DOLLS, moveReady = null, onMoved, onShare, onTrade, remake }: Props) {
   const [name, setName] = useState(item.item.name);
   const [hue, setHue] = useState(item.hue);
   const [busy, setBusy] = useState(false);
@@ -153,19 +155,6 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
     };
   }, []);
 
-  const move = (direction: -1 | 1) => {
-    const ids = movedOrder(group, item.id, direction);
-    if (!ids) return;
-    void apply(async () => {
-      const changed = await backend.orderMyItems(ids);
-      const byId = new Map(group.map((g) => [g.id, g]));
-      for (const info of changed) {
-        const target = byId.get(info.id);
-        if (target) await library.put(mergeInfo(target, info));
-      }
-      await onChanged();
-    });
-  };
   // しゅるいを変える: サーバーが、隠す所を付け外しするので、絵ごと取り直す
   // （取り直せなくても、サーバーは変わっている。次に つながったとき、控えを合わせる）
   const changeCategory = (category: string) => {
@@ -236,7 +225,6 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
   };
   const canRemake = Boolean(remake && remake.ready === true && !background && !isPoseItem(item));
 
-  const index = group.findIndex((g) => g.id === item.id);
   const locked = busy || !online;
   const known = categories.some((category) => category.id === item.item.category);
 
@@ -249,6 +237,19 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
           <button type="button" className="danger" disabled={locked} onClick={() => setConfirming(true)} data-testid="closet-delete">
             けす
           </button>
+          {/* くばる・こうかん は、上のまんなか */}
+          <div className="closet-sheet-give">
+            {onShare && (
+              <button type="button" disabled={locked} onClick={onShare} data-testid="closet-share">
+                <span aria-hidden="true">🎁</span> くばる
+              </button>
+            )}
+            {onTrade && (
+              <button type="button" disabled={locked} onClick={onTrade} data-testid="closet-trade">
+                <span aria-hidden="true">🔁</span> こうかん
+              </button>
+            )}
+          </div>
         </div>
         <div className="closet-sheet-stage">
           <Stage doll={background ? null : doll} layers={layers} size={size} testId="closet-stage" fit={background ? undefined : item.fit} />
@@ -317,19 +318,8 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
                     aria-label="いろ"
                     data-testid="closet-hue"
                   />
-                  <button type="button" disabled={!online || hue === 0} onClick={() => changeHue(0)} data-testid="closet-hue-reset">
-                    もとのいろ
-                  </button>
-                </div>
-              </div>
-              <div className="closet-field">
-                <span>ならび</span>
-                <div className="closet-row">
-                  <button type="button" disabled={locked || index <= 0} onClick={() => move(-1)} data-testid="closet-move-front">
-                    ◀ まえへ
-                  </button>
-                  <button type="button" disabled={locked || index < 0 || index >= group.length - 1} onClick={() => move(1)} data-testid="closet-move-back">
-                    うしろへ ▶
+                  <button type="button" className="closet-hue-reset" disabled={!online || hue === 0} onClick={() => changeHue(0)} aria-label="もとのいろ" data-testid="closet-hue-reset">
+                    ↺ もどす
                   </button>
                 </div>
               </div>
@@ -360,7 +350,7 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
               <span>リメイク</span>
               <div className="closet-row">
                 <button type="button" disabled={locked} onClick={() => (setRemakeError(null), setRemaking('write'))} data-testid="closet-remake">
-                  ✨ この ふくを もとに つくりなおす
+                  ✨ つくりなおす
                 </button>
               </div>
             </div>

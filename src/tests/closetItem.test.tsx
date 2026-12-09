@@ -40,18 +40,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(backend: Partial<StudioBackend>, options: { online?: boolean; group?: MyItem[] } = {}) {
+function open(backend: Partial<StudioBackend>, options: { online?: boolean } = {}) {
   const a = item('a', 2);
-  const group = options.group ?? [a, item('b', 1)];
   const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn() };
-  render(<ClosetItem item={a} doll={null} group={group} online={options.online ?? true} backend={backend as StudioBackend} library={library} {...handlers} />);
+  render(<ClosetItem item={a} doll={null} online={options.online ?? true} backend={backend as StudioBackend} library={library} {...handlers} />);
   return { a, handlers };
 }
 
 describe('クローゼットの、服 1 点の画面', () => {
   it('検品で気づいたこと（notes）は、出さない（作者の報告、Issue 7。子どもも見る画面なので）', () => {
     const a = { ...item('a', 2), notes: ['そでの形が、少しくずれています'] };
-    render(<ClosetItem item={a} doll={null} group={[a]} online backend={{} as StudioBackend} library={library} onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
+    render(<ClosetItem item={a} doll={null} online backend={{} as StudioBackend} library={library} onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
     expect(screen.queryByText(/そでの形/)).toBeNull();
     expect(screen.queryByTestId('closet-item-notes')).toBeNull();
   });
@@ -63,7 +62,7 @@ describe('クローゼットの、服 1 点の画面', () => {
     const show = (backend: Partial<StudioBackend>, options: { ready?: boolean | null; moveTo?: DollData[]; online?: boolean } = {}) => {
       const a = item('a', 2);
       const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn(), onMoved: vi.fn() };
-      render(<ClosetItem item={a} doll={here} group={[a]} online={options.online ?? true} backend={backend as StudioBackend} library={library} moveTo={options.moveTo ?? targets} moveReady={options.ready === undefined ? true : options.ready} {...handlers} />);
+      render(<ClosetItem item={a} doll={here} online={options.online ?? true} backend={backend as StudioBackend} library={library} moveTo={options.moveTo ?? targets} moveReady={options.ready === undefined ? true : options.ready} {...handlers} />);
       return handlers;
     };
     it('選ぶと、サーバーを変えてから、絵ごと取り直して、控えに書き、移した先を知らせる', async () => {
@@ -105,7 +104,7 @@ describe('クローゼットの、服 1 点の画面', () => {
     const show = (backend: Partial<StudioBackend>, ready: boolean | null = true) => {
       const a = item('a', 2);
       const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn() };
-      render(<ClosetItem item={a} doll={null} group={[a]} online backend={backend as StudioBackend} library={library} categories={categories} categoryReady={ready} {...handlers} />);
+      render(<ClosetItem item={a} doll={null} online backend={backend as StudioBackend} library={library} categories={categories} categoryReady={ready} {...handlers} />);
       return handlers;
     };
     it('選ぶと、サーバーを変えてから、絵ごと取り直して、控えに書く。入れ替えの付け外しは、画面に出ない', async () => {
@@ -129,7 +128,7 @@ describe('クローゼットの、服 1 点の画面', () => {
       expect(screen.queryByTestId('closet-category')).toBeNull();
       cleanup();
       const bg = { ...item('a', 2), item: { ...item('a', 2).item, category: '__background' } };
-      render(<ClosetItem item={bg} doll={null} group={[bg]} online backend={{} as StudioBackend} library={library} categories={categories} categoryReady onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
+      render(<ClosetItem item={bg} doll={null} online backend={{} as StudioBackend} library={library} categories={categories} categoryReady onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
       expect(screen.queryByTestId('closet-category')).toBeNull();
     });
     it('断られたら、控えは変えずに、理由を出す', async () => {
@@ -181,14 +180,21 @@ describe('クローゼットの、服 1 点の画面', () => {
     expect(puts).toEqual([]);
   });
 
-  it('ならび: うしろへ、で、となりと入れ替えた並びをサーバーに送り、返ってきた順番を控えに書く', async () => {
-    const orderMyItems = vi.fn(async (ids: string[]) => ids.map((id, i) => infoOf(item(id, 0), { order: 100 - i, updatedAt: 50 })));
-    const { handlers } = open({ orderMyItems });
-    expect((screen.getByTestId('closet-move-front') as HTMLButtonElement).disabled).toBe(true); // 先頭
-    fireEvent.click(screen.getByTestId('closet-move-back'));
-    await waitFor(() => expect(handlers.onChanged).toHaveBeenCalledTimes(1));
-    expect(orderMyItems).toHaveBeenCalledWith(['b', 'a']);
-    expect(puts.map((p) => [p.id, p.order])).toEqual([['b', 100], ['a', 99]]);
+  it('くばる・こうかん: 渡されたときだけ、上のまんなかに出る。「ならび」のボタンは無い（一覧でドラッグ）', () => {
+    const a = item('a', 2);
+    const onShare = vi.fn();
+    const onTrade = vi.fn();
+    const base = { item: a, doll: null, online: true, backend: {} as StudioBackend, library, onChanged: async () => undefined, onGone: () => undefined, onClose: () => undefined };
+    const first = render(<ClosetItem {...base} />);
+    expect(screen.queryByTestId('closet-share')).toBeNull();
+    expect(screen.queryByTestId('closet-trade')).toBeNull();
+    expect(screen.queryByTestId('closet-move-back')).toBeNull();
+    first.unmount();
+    render(<ClosetItem {...base} onShare={onShare} onTrade={onTrade} />);
+    fireEvent.click(screen.getByTestId('closet-share'));
+    fireEvent.click(screen.getByTestId('closet-trade'));
+    expect([onShare.mock.calls.length, onTrade.mock.calls.length]).toEqual([1, 1]);
+    expect(screen.getByTestId('closet-share').closest('.closet-sheet-top')).not.toBeNull();
   });
 
   it('けす: やめる、では何もしない。けす、でサーバーと控えから消して、閉じる', async () => {
@@ -207,7 +213,7 @@ describe('クローゼットの、服 1 点の画面', () => {
   it('つながっていないときは、直す・消すを押せない', () => {
     open({}, { online: false });
     expect(screen.getByTestId('closet-offline-note').textContent).toContain('いまは なおせません');
-    for (const id of ['closet-name', 'closet-hue', 'closet-move-back', 'closet-delete']) expect((screen.getByTestId(id) as HTMLButtonElement).disabled, id).toBe(true);
+    for (const id of ['closet-name', 'closet-hue', 'closet-delete']) expect((screen.getByTestId(id) as HTMLButtonElement).disabled, id).toBe(true);
   });
 
   it('色: 動かし終えて 0.4 秒たつと保存する。保存の返事が来ても、そのあいだに動かしたスライダーは、もどらない', async () => {

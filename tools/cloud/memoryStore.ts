@@ -2,7 +2,7 @@
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
 import { ADOPTED_MAX, CloudError } from './store.ts';
-import type { CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, TradeDoc, UserDoc } from './store.ts';
+import type { CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -28,6 +28,7 @@ export class MemoryStore implements CloudStore {
   readonly refunds = new Set<string>();
   readonly handoffs = new Map<string, HandoffDoc>();
   readonly trades = new Map<string, TradeDoc>();
+  readonly shares = new Map<string, ShareDoc>();
   readonly purchases = new Map<string, PurchaseDoc>();
 
   async getUser(uid: string): Promise<UserDoc | null> {
@@ -334,6 +335,34 @@ export class MemoryStore implements CloudStore {
     const user = this.mustUser(uid);
     if (tradeId === null) delete user.trade;
     else user.trade = tradeId;
+  }
+
+  // くばる
+  async putShare(share: ShareDoc): Promise<void> {
+    this.shares.set(share.id, clone(share));
+  }
+  async getShare(id: string): Promise<ShareDoc | null> {
+    const share = this.shares.get(id);
+    return share ? clone(share) : null;
+  }
+  // updateJob と同じく、割り込まれたら、やり直す
+  async updateShare(id: string, change: (share: ShareDoc) => ShareDoc | null): Promise<ShareDoc> {
+    for (;;) {
+      const current = this.shares.get(id);
+      if (!current) throw new CloudError('refused', 'この リンクは見つかりません');
+      const before = JSON.stringify(current);
+      const next = change(clone(current));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (JSON.stringify(this.shares.get(id)) !== before) continue;
+      if (next) this.shares.set(id, clone(next));
+      return clone(next ?? current);
+    }
+  }
+  async countUse(kind: string, uid: string, day: string, perDay: number): Promise<void> {
+    const key = `${kind}:${day}:${uid}`;
+    const used = this.usage.get(key) ?? 0;
+    if (used >= perDay) throw new CloudError('limit', '今日は、回数の上限に達しました。あした、もう一度ためしてください');
+    this.usage.set(key, used + 1);
   }
 
   // 支払い（どれも、間に待ちを入れない = 本物の 1 つの取り引き）

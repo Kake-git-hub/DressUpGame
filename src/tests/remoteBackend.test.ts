@@ -243,6 +243,34 @@ describe('本物の裏側', () => {
     expect(server.calls.at(-1)).toEqual({ op: 'updateItem', id: 'my:a', dollId: 'べつ' });
   });
 
+  it('くばる: 版 24 以上のサーバーにだけ送る。断りは、status で返す', async () => {
+    const old = createRemoteBackend(fakeServer(23).transport);
+    expect(await old.canShare()).toBe(false);
+    await expect(old.shareOpen('my:a')).rejects.toMatchObject({ code: 'old-server' });
+    await expect(old.shareTake('c')).rejects.toMatchObject({ code: 'old-server' });
+    const calls: unknown[] = [];
+    const answers: Record<string, unknown> = {
+      signIn: { api: 24, user: { userCode: 'ABCD2345', tickets: 0, admin: false } },
+      shareOpen: { status: 'ok', code: 'c1', left: 9 },
+      shareView: { status: 'ok', item: { id: 'my:a', dollId: 'd', name: 'ふく', categoryId: 'トップス', hue: 5, thumb: 'AAAA', thumbType: 'image/webp' } },
+      shareTake: { status: 'full' },
+    };
+    const backend = createRemoteBackend({
+      ...fakeServer(24).transport,
+      call: async <T,>(data: Record<string, unknown>) => {
+        calls.push(data);
+        return answers[String(data.op)] as T;
+      },
+    });
+    expect(await backend.canShare()).toBe(true);
+    expect(await backend.shareOpen('my:a')).toEqual({ status: 'ok', code: 'c1', left: 9 });
+    const view = await backend.shareView('c1');
+    expect(view).toMatchObject({ status: 'ok', item: { name: 'ふく', hue: 5 } });
+    expect(view.item?.thumb).toBeInstanceOf(Blob);
+    expect(await backend.shareTake('c1')).toEqual({ status: 'full' });
+    expect(calls.slice(-3)).toEqual([{ op: 'shareOpen', itemId: 'my:a' }, { op: 'shareView', code: 'c1' }, { op: 'shareTake', code: 'c1' }]);
+  });
+
   it('服の名前・色・並び順を変える', async () => {
     const server = fakeServer();
     const backend = createRemoteBackend(server.transport);

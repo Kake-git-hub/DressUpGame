@@ -15,7 +15,7 @@ import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
 import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
-import type { GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
+import type { GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -31,6 +31,7 @@ export interface FakeOptions {
   adoptFail?: number; // adopt を、この回数だけ、つながらない（offline）で失敗させる（残りの数は、端末に覚える）
   stashed?: boolean; // false なら、「もう使われている」と断られたときの証明が、返らなかったことにする
   silentFail?: boolean; // 画面なしの行き来（prompt=none）を、Google が interaction_required で断ったことにする
+  noShare?: boolean; // くばる が、サーバーが古い版のときの動き
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
   noRemake?: boolean; // リメイクを知らない、古い版（20）のサーバーのときの動き（「リメイク」を出さない。頼むと old-server）
   noOutfits?: boolean; // じぶんのセットを知らない、古い版（20）のサーバーのときの動き（old-server）
@@ -165,6 +166,7 @@ interface State {
   purchases?: FakePurchase[];
   welcomed?: boolean; // ようこその枚数を、もう知らせた
   outfits?: UserOutfit[]; // じぶんのセット
+  sharesTaken?: string[]; // もらった「くばる」の印
 }
 
 async function defaultImage(color: string): Promise<Blob> {
@@ -552,6 +554,16 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     const trade = trades.get(id);
     if (!trade) throw tradeRefuse('unknown', 'この交換は見つかりません');
     return trade;
+  };
+  const shareOld = () => {
+    if (options.noShare || options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+  };
+  const shareStatusOf = (code: string): ShareStatus => {
+    const word = code.trim().toUpperCase();
+    if (word === 'FAKEFULL') return 'full';
+    if (word.startsWith('FAKE-GIFT-')) return 'self';
+    if (word !== 'FAKEGIFT') return 'unknown';
+    return (state.sharesTaken ?? []).includes(word) ? 'taken' : 'ok';
   };
   const partnerItem = (dollId: string, categoryId: string): SavedItem => {
     const id = `my:fake-trade-${++state.counter}`;
@@ -1059,6 +1071,36 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const trade = tradeOf(tradeId);
       advanceTrade(trade);
       if (trade.status !== 'done' && trade.status !== 'cancelled') Object.assign(trade, { status: 'cancelled', reason: 'cancel' });
+    },
+    // くばる: 印 FAKEGIFT は、にせの服が 1 点もらえる（1 回だけ）。FAKEFULL は、いっぱい。ほかは、知らない印
+    async canShare() {
+      online();
+      return !(options.noShare || options.oldServer);
+    },
+    async shareOpen(itemId) {
+      online();
+      shareOld();
+      const mine = itemOf(itemId);
+      if (isPose(mine)) return { status: 'not-movable' };
+      return { status: 'ok', code: `FAKE-GIFT-${mine.id.replace(/[^A-Za-z0-9]/g, '')}`, left: 10 };
+    },
+    async shareView(code) {
+      online();
+      shareOld();
+      const status = shareStatusOf(code);
+      return status === 'ok' || status === 'taken' || status === 'full' ? { status, item: await tradeItem({ ...partnerItem(state.items[0]?.dollId ?? 'doll', 'トップス'), name: 'もらった ふく' }) } : { status };
+    },
+    async shareTake(code) {
+      online();
+      shareOld();
+      const status = shareStatusOf(code);
+      if (status !== 'ok') return { status };
+      const now = Date.now();
+      const item = { ...partnerItem(state.items[0]?.dollId ?? 'doll', 'トップス'), name: 'もらった ふく', createdAt: now, order: now, updatedAt: now };
+      state.items = [...state.items, item];
+      state.sharesTaken = [...(state.sharesTaken ?? []), code.trim().toUpperCase()];
+      save();
+      return { status: 'ok', itemId: item.id };
     },
     async canPay() {
       online();

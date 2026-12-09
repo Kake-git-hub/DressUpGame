@@ -8,6 +8,7 @@ import type { ShopArt } from '../appStudio/OrderShow';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { makingSlots } from '../cloud/making';
 import { MakingTile } from '../components/MakingRing';
+import { isPoseItem } from '../cloud/backend';
 import type { MyItem } from '../cloud/backend';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
@@ -20,7 +21,9 @@ import { mergeInfo } from './mergeInfo';
 import { FitEditor } from '../components/FitEditor';
 import type { Layout } from '../components/layout';
 import type { ItemFit } from '../engine/fit';
-import { closetDolls, closetGroups, moveTargets } from './closetView';
+import { closetDolls, closetGroups, moveTargets, reordered } from './closetView';
+import { useReorder } from './useReorder';
+import type { ReorderDrop } from './useReorder';
 
 export interface ClosetProps {
   session: CloudSession;
@@ -41,6 +44,8 @@ export interface ClosetProps {
 
 // 交換の画面（「こうかん」を押したときに読み込む。カメラの部品もここに入る）
 const TradeRoot = lazy(() => import('../trade'));
+// くばる の画面（「くばる」を押したときに読み込む）
+const ShareGive = lazy(() => import('../share').then((m) => ({ default: m.ShareGive })));
 
 const NO_CATEGORIES: ManifestCategory[] = [];
 
@@ -59,7 +64,10 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
   const [items, setItems] = useState<MyItem[] | null>(null);
   const [chosenDoll, setChosenDoll] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [trading, setTrading] = useState(false);
+  // くばる・こうかん（v0.77.0）: 服 1 点の画面のボタンから開く。その服を持つ
+  const [trading, setTrading] = useState<MyItem | null>(null);
+  const [sharing, setSharing] = useState<MyItem | null>(null);
+  const [shareReady, setShareReady] = useState<boolean | null>(null);
 
   const reload = useCallback(async () => setItems(await library.all()), [library]);
   // 開いている間は、進み具合をこまめに聞く。開いたときに、つなぐ（まだなら）
@@ -87,7 +95,7 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
   const comingHere = useMemo(() => making.filter((slot) => slot.dollId === dollId), [making, dollId]);
   const groups = useMemo(() => closetGroups(items ?? [], dollId, categoriesByDoll[dollId] ?? NO_CATEGORIES, comingHere.map((slot) => slot.categoryId)), [items, dollId, categoriesByDoll, comingHere]);
   const open = openId ? (items?.find((item) => item.id === openId) ?? null) : null;
-  const openGroup = open ? (groups.find((group) => group.items.some((item) => item.id === open.id))?.items ?? [open]) : [];
+  const faceOf = (item: MyItem) => isFaceLabel(categoriesByDoll[item.dollId]?.find((category) => category.id === item.item.category)?.label);
   const online = state.status === 'ready';
 
   useEffect(() => {
@@ -124,6 +132,17 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
     };
   }, [online, moveReady, session]);
   useEffect(() => {
+    if (!online || shareReady !== null) return;
+    let alive = true;
+    session.backend.canShare().then(
+      (ok) => alive && setShareReady(ok),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [online, shareReady, session]);
+  useEffect(() => {
     if (!online || remakeReady !== null) return;
     let alive = true;
     session.backend.canRemake().then(
@@ -154,20 +173,44 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
     await onLibraryChanged();
   };
   const show = (item: MyItem) => {
+    if (reorder.wasDrag()) return; // ドラッグのあとのクリック
     session.markSeen(item.id);
     setOpenId(item.id);
   };
+  // ドラッグでならびかえ（v0.77.0）: 同じ組の中で、はなした服の前・後ろへ。先に画面を並べ替えてから、サーバーへ送る
+  const [orderError, setOrderError] = useState(false);
+  const dropped = (drop: ReorderDrop) => {
+    const group = groups.find((g) => (g.categoryId || 'other') === drop.group);
+    const ids = group ? reordered(group.items.map((item) => item.id), drop.fromId, drop.toId, drop.after) : null;
+    if (!group || !ids) return;
+    const now = Date.now();
+    const order = new Map(ids.map((id, i) => [id, now - i]));
+    setItems((all) => all && all.map((item) => (order.has(item.id) ? { ...item, order: order.get(item.id)! } : item)));
+    setOrderError(false);
+    void (async () => {
+      try {
+        const infos = await session.backend.orderMyItems(ids);
+        const byId = new Map(group.items.map((item) => [item.id, item]));
+        for (const info of infos) {
+          const target = byId.get(info.id);
+          if (target) await library.put(mergeInfo(target, info));
+        }
+        await changed();
+      } catch {
+        setOrderError(true);
+        await reload();
+      }
+    })();
+  };
+  const reorder = useReorder(online, dropped);
 
   return (
-    <div className="closet-overlay" data-testid="closet">
+    <div className="closet-overlay" data-testid="closet" data-reorder-scroll>
       <div className="closet-panel">
         <header className="closet-header">
           <h2>
             <span aria-hidden="true">👗</span> クローゼット
           </h2>
-          <button type="button" className="closet-trade" onClick={() => setTrading(true)} data-testid="closet-trade">
-            <span aria-hidden="true">🔁</span> こうかん
-          </button>
           <button type="button" className="closet-close" onClick={onClose} aria-label="とじる" data-testid="closet-close">
             ✕
           </button>
@@ -176,6 +219,12 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
         {state.status === 'problem' && (
           <p className="closet-note" data-testid="closet-offline">
             いまは サーバーに つながっていません。みることは できます。
+          </p>
+        )}
+
+        {orderError && (
+          <p className="closet-note" role="alert" data-testid="closet-order-error">
+            ならびを かえられなかったよ。もういちど ためしてね
           </p>
         )}
 
@@ -214,7 +263,16 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
                     </div>
                   ))}
                 {group.items.map((item) => (
-                  <button key={item.id} type="button" className="closet-item" onClick={() => show(item)} data-testid="closet-item" data-new={state.newItemIds.includes(item.id) ? 'true' : undefined} data-hue={item.hue}>
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`closet-item${reorder.draggingId === item.id ? ' dragging' : ''}${reorder.target?.id === item.id ? (reorder.target.after ? ' drop-after' : ' drop-before') : ''}`}
+                    onClick={() => show(item)}
+                    onPointerDown={reorder.onPointerDown}
+                    data-reorder-id={item.id}
+                    data-reorder-group={group.categoryId || 'other'}
+                    data-testid="closet-item"
+                    data-new={state.newItemIds.includes(item.id) ? 'true' : undefined} data-hue={item.hue}>
                     <span className="closet-thumb">
                       <BlobImage blob={item.files[item.item.thumb]} alt="" hue={item.hue} keepSkin={isFaceLabel(group.label)} dollId={item.dollId} />
                     </span>
@@ -234,7 +292,12 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
 
       {trading && (
         <Suspense fallback={null}>
-          <TradeRoot session={session} library={library} dolls={dolls} categoriesByDoll={categoriesByDoll} onClose={() => setTrading(false)} onLibraryChanged={changed} />
+          <TradeRoot session={session} library={library} dolls={dolls} categoriesByDoll={categoriesByDoll} offer={trading} onClose={() => setTrading(null)} onLibraryChanged={changed} />
+        </Suspense>
+      )}
+      {sharing && (
+        <Suspense fallback={null}>
+          <ShareGive item={sharing} backend={session.backend} face={faceOf(sharing)} onClose={() => setSharing(null)} />
         </Suspense>
       )}
 
@@ -243,8 +306,7 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           key={open.id}
           item={open}
           doll={dolls.find((doll) => doll.id === open.dollId) ?? null}
-          group={openGroup}
-          face={isFaceLabel(categoriesByDoll[open.dollId]?.find((category) => category.id === open.item.category)?.label)}
+          face={faceOf(open)}
           online={online}
           backend={session.backend}
           library={library}
@@ -265,6 +327,9 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           moveTo={moveTargets(open, dolls, categoriesByDoll)}
           moveReady={moveReady}
           onMoved={setChosenDoll}
+          // 服の画面は閉じる（まだ保存していない色を、先に送るため）
+          onShare={online && shareReady === true && !isPoseItem(open) ? () => (setOpenId(null), setSharing(open)) : undefined}
+          onTrade={online && !isPoseItem(open) ? () => (setOpenId(null), setTrading(open)) : undefined}
           remake={{
             ready: remakeReady,
             user: state.user,

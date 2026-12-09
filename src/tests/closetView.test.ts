@@ -2,7 +2,7 @@
  * クローゼットの並び（どのドール・どのカテゴリ・どの順番で出すか）のテスト
  */
 import { describe, expect, it } from 'vitest';
-import { closetDolls, closetGroups, movedOrder, moveTargets, OTHER_LABEL, UNUSABLE_DOLL_NAME } from '../closet/closetView';
+import { closetDolls, closetGroups, reordered, moveTargets, OTHER_LABEL, UNUSABLE_DOLL_NAME } from '../closet/closetView';
 import { BACKGROUND_CATEGORY } from '../cloud/backend';
 import type { MyItem } from '../cloud/backend';
 import type { ManifestCategory } from '../content/manifest';
@@ -72,16 +72,20 @@ describe('closetGroups', () => {
   });
 });
 
-describe('movedOrder', () => {
-  const group = [item('a', 'girl', 'top', 3), item('b', 'girl', 'top', 2), item('c', 'girl', 'top', 1)];
-  it('まえへ・うしろへ: となりと入れ替えた並びを返す', () => {
-    expect(movedOrder(group, 'b', -1)).toEqual(['b', 'a', 'c']);
-    expect(movedOrder(group, 'b', 1)).toEqual(['a', 'c', 'b']);
+describe('reordered（ドラッグでならびかえ）', () => {
+  const ids = ['a', 'b', 'c', 'd'];
+  it('はなした服の前・後ろへ入る', () => {
+    expect(reordered(ids, 'a', 'c', false)).toEqual(['b', 'a', 'c', 'd']);
+    expect(reordered(ids, 'a', 'c', true)).toEqual(['b', 'c', 'a', 'd']);
+    expect(reordered(ids, 'd', 'a', false)).toEqual(['d', 'a', 'b', 'c']);
+    expect(reordered(ids, 'c', 'a', true)).toEqual(['a', 'c', 'b', 'd']);
   });
-  it('端では動かせない（null）。組に無い服も null', () => {
-    expect(movedOrder(group, 'a', -1)).toBeNull();
-    expect(movedOrder(group, 'c', 1)).toBeNull();
-    expect(movedOrder(group, 'zzz', 1)).toBeNull();
+  it('並びが変わらない・自分の上・組に無い服は、null', () => {
+    expect(reordered(ids, 'b', 'b', true)).toBeNull();
+    expect(reordered(ids, 'b', 'c', false)).toBeNull();
+    expect(reordered(ids, 'b', 'a', true)).toBeNull();
+    expect(reordered(ids, 'zzz', 'a', true)).toBeNull();
+    expect(reordered(ids, 'a', 'zzz', true)).toBeNull();
   });
 });
 

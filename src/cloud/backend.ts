@@ -8,7 +8,7 @@ import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
 import { BACKGROUND_CATEGORY, GROUP_FILE, POSE_CATEGORY } from './wire';
-import type { GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
+import type { GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
 
 export interface StudioUser {
   userCode: string; // 作者に伝えると、チケットや服を届けてもらえる短い文字列
@@ -122,6 +122,14 @@ export interface TradeItem {
   hue: number;
   thumb: Blob;
 }
+// くばる（v0.77.0）
+export type ShareOpened = { status: 'ok'; code: string; left: number } | { status: 'not-movable' | 'limit' };
+export interface ShareView {
+  status: ShareStatus;
+  item?: TradeItem;
+}
+export type ShareTaken = { status: 'ok'; itemId: string } | { status: Exclude<ShareStatus, 'ok'> | 'limit' };
+
 // 交換の様子。服は、絵つき（TradeItem）で持つ
 export interface TradeState extends Omit<WireTrade, 'mine' | 'theirs'> {
   mine?: TradeItem;
@@ -217,6 +225,16 @@ export interface StudioBackend {
   tradeCancel(tradeId: string): Promise<void>;
   // 交換を使えるか（つないだサーバーの版が TRADE_API 以上か）
   canTrade(): Promise<boolean>;
+
+  // ---- くばる（v0.77.0。服のコピーを、リンクで配る）。断られたときは、エラーではなく、返事の status。サーバーが SHARE_API 未満なら BackendError('old-server') ----
+  // くばれるか（つないだサーバーの版が SHARE_API 以上か）
+  canShare(): Promise<boolean>;
+  // リンクの印を作る（同じ服なら、同じ印）。left = あと何人に配れるか
+  shareOpen(itemId: string): Promise<ShareOpened>;
+  // リンクの中身（もらう前に見せる）
+  shareView(code: string): Promise<ShareView>;
+  // もらう。ok なら、itemId の服が、自分の服に増えている（refresh で届く）
+  shareTake(code: string): Promise<ShareTaken>;
   // ---- 支払い（チケットを買う）。サーバーが PAY_API 未満なら、どれも BackendError('old-server')。
   // 断られたときは BackendError('refused') で、payRefusal に理由が入る ----
   // 買えるか（つないだサーバーの版が PAY_API 以上か）

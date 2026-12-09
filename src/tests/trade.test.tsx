@@ -28,11 +28,11 @@ const view = (status: TradeState['status'], extra: Partial<TradeState> = {}): Tr
 const sessionState: SessionState = { status: 'ready', user: { userCode: 'me' } as SessionState['user'], problem: null, problemCode: null, jobs: [], arrivals: [], newItemIds: [], storeFailed: false, welcome: null };
 const library: Library = { all: async () => [item('a'), item('b')], put: async () => undefined, remove: async () => undefined };
 
-function setup(backend: Partial<StudioBackend>, over: { library?: Library; refresh?: () => Promise<void>; onLibraryChanged?: () => Promise<void>; swapMs?: number } = {}) {
+function setup(backend: Partial<StudioBackend>, over: { library?: Library; refresh?: () => Promise<void>; onLibraryChanged?: () => Promise<void>; swapMs?: number; offer?: MyItem } = {}) {
   const full = { canTrade: async () => true, tradeCancel: async () => undefined, ...backend } as StudioBackend;
   const session = { backend: full, getState: () => sessionState, subscribe: () => () => undefined, markNew: vi.fn(), refresh: over.refresh ?? (async () => undefined) } as unknown as CloudSession;
   const onClose = vi.fn();
-  render(<Trade session={session} library={over.library ?? library} dolls={[]} categoriesByDoll={{}} onClose={onClose} onLibraryChanged={over.onLibraryChanged ?? (async () => undefined)} swapMs={over.swapMs ?? 0} />);
+  render(<Trade session={session} library={over.library ?? library} dolls={[]} categoriesByDoll={{}} onClose={onClose} onLibraryChanged={over.onLibraryChanged ?? (async () => undefined)} offer={over.offer} swapMs={over.swapMs ?? 0} />);
   return { session, onClose };
 }
 
@@ -207,5 +207,35 @@ describe('交換の画面', () => {
     cleanup();
     await new Promise((r) => setTimeout(r, 20));
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('わたす服が決まっている（服の中の「こうかん」）: 「だす」は、えらばずに、その服で QR を出す', async () => {
+    const tradeOpen = vi.fn(async () => ({ tradeId: 't1', code: 'CODE' }));
+    setup({ tradeOpen, trade: async () => view('open', { me: 'a' }) }, { offer: item('b') });
+    expect((await screen.findByTestId('trade-offer')).textContent).toContain('ふく b');
+    fireEvent.click(screen.getByTestId('trade-show'));
+    await screen.findByTestId('trade-qr');
+    expect(tradeOpen).toHaveBeenCalledWith('b');
+    expect(screen.queryByTestId('trade-pick-item')).toBeNull();
+  });
+  it('わたす服が決まっている: 「よむ」は、読めたら、その服を出して「こうかんする？」へ。出せなければ、えらぶ画面', async () => {
+    let joined = false;
+    const tradeJoin = vi.fn(async () => {
+      joined = true;
+    });
+    setup({ tradeClaim: async () => ({ tradeId: 't1' }), tradeJoin, trade: async () => view(joined ? 'joined' : 'claimed') }, { offer: item('b') });
+    fireEvent.click(await screen.findByTestId('trade-scan'));
+    fireEvent.change(await screen.findByTestId('trade-scan-test'), { target: { value: 'ABC' } });
+    fireEvent.submit(screen.getByTestId('trade-scan-test').closest('form')!);
+    await screen.findByTestId('trade-confirm');
+    expect(tradeJoin).toHaveBeenCalledWith('t1', 'b');
+    cleanup();
+    // 出せない服: 知らせて、ほかの服をえらべる（その服は、一覧に出さない）
+    setup({ tradeClaim: async () => ({ tradeId: 't1' }), tradeJoin: async () => Promise.reject(new BackendError('refused', 'x', { tradeRefusal: 'not-movable' })), trade: async () => view('claimed') }, { offer: item('b') });
+    fireEvent.click(await screen.findByTestId('trade-scan'));
+    fireEvent.change(await screen.findByTestId('trade-scan-test'), { target: { value: 'ABC' } });
+    fireEvent.submit(screen.getByTestId('trade-scan-test').closest('form')!);
+    await waitFor(() => expect(screen.getAllByTestId('trade-pick-item').length).toBe(1));
+    expect(screen.getByTestId('trade-message').textContent).toContain('こうかんできない');
   });
 });

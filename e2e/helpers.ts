@@ -32,6 +32,7 @@ export interface FakeOptions {
   noFit?: boolean;
   noCategory?: boolean;
   noMoveDoll?: boolean;
+  noShare?: boolean;
   noBackground?: boolean;
   noPose?: boolean;
   noGroup?: boolean;
