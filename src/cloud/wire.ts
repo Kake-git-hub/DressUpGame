@@ -31,7 +31,8 @@ import type { SetRef, StudioUser } from './backend';
 //   21 = リメイク（op: 'startJob' の target { kind: 'remake', itemId, comment }。自分の服を、もとの絵とコメントで作り直して、新しい 1 点にする）と、
 //        じぶんのセット（op: 'outfits'・'outfitSave'・'outfitDelete'。着ている服と位置を、利用者ごとに覚える）
 //   22 = 「つくる」の絵柄「おりがみ」（styleId: 'origami'。21 までのサーバーは、知らない絵柄をアニメで描くので、アプリは出さない）。フェルト・ドットえ の文も粗くした
-export const SERVER_API = 22;
+//   23 = 自分の服を、べつのドールへ移す（updateItem の dollId。v0.76.0）
+export const SERVER_API = 23;
 // 絵柄「おりがみ」（v0.73.0）に要るサーバーの版
 export const ORIGAMI_STYLE_API = 22;
 // リメイク（v0.71.0）に要るサーバーの版。コメントの長さの上限（tools/studio/generate.ts の MAX_COMMENT と同じ）
@@ -222,6 +223,8 @@ export const ALBUM_FULL = albumFull(ALBUM_MAX);
 export const ALBUM_MORE_API = 19;
 // 自分の服のカテゴリを変える（v0.70.0）のに要るサーバーの版（これより古いサーバーでは、「しゅるい」の欄を出さない）
 export const CATEGORY_API = 20;
+// 自分の服を、べつのドールへ移す（v0.76.0）のに要るサーバーの版（これより古いサーバーでは、「ドール」の欄を出さない）
+export const MOVE_DOLL_API = 23;
 export const ALBUM_STEP = 5;
 // ふやした回数（extra）から、その人の上限。数がおかしければ、ふやしていないものとして読む
 export const albumMaxOf = (extra: unknown): number => ALBUM_MAX + ALBUM_STEP * albumExtraOf(extra);

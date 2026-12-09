@@ -54,7 +54,8 @@ export async function syncLibrary(backend: SyncSource, library: Library, userCod
     const info = byId.get(item.id);
     if (!info || info.updatedAt === item.updatedAt) continue;
     // カテゴリを変えた服は、隠す所の絵も変わる（v0.70.0）: 絵ごと取り直す。取れなければ、次に開いたとき、もう一度ためす
-    if (info.item.category !== item.item.category || info.item.hide?.file !== item.item.hide?.file) {
+    // べつのドールへ移した服（v0.76.0）も、同じ
+    if (info.dollId !== item.dollId || info.item.category !== item.item.category || info.item.hide?.file !== item.item.hide?.file) {
       try {
         await library.put(await backend.fetchMyItem(info.id));
         result.updated++;

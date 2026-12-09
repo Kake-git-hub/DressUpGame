@@ -202,10 +202,8 @@ test('ほかの端末で消された服を直そうとすると、知らせが�
   await expect(page.getByTestId('closet-empty')).toBeVisible({ timeout: 20_000 });
 });
 
-test('ゲームに出ていないドールの服は「いまは つかえない ドール」として出て、消せる', async ({ page }) => {
-  await openHome(page);
-  await makeItems(page, ['うみ']);
-  // ドールが公開の素材から消えたつもり: サーバーと端末の控えの、服のドールの ID を書き換える
+// ドールが公開の素材から消えたつもり: サーバーと端末の控えの、服のドールの ID を書き換えて、読み込み直す
+async function toGoneDoll(page: Page) {
   await page.evaluate(async () => {
     const state = JSON.parse(localStorage.getItem('dressup_fake_backend')!) as { items: { dollId: string }[] };
     for (const item of state.items) item.dollId = 'きえたドール';
@@ -227,6 +225,12 @@ test('ゲームに出ていないドールの服は「いまは つかえない 
   });
   await page.reload();
   await expect(page.getByTestId('home-screen')).toBeVisible();
+}
+
+test('ゲームに出ていないドールの服は「いまは つかえない ドール」として出て、消せる', async ({ page }) => {
+  await openHome(page);
+  await makeItems(page, ['うみ']);
+  await toGoneDoll(page);
   await openCloset(page);
   await expect(page.getByTestId('closet-unusable')).toContainText('いまは つかえない ドール');
   await expect(page.getByTestId('closet-group')).toContainText('そのほか');
@@ -297,6 +301,42 @@ test('しゅるい（カテゴリ）を変えると、移した先の組に入�
   await expect(page.getByTestId('closet-group')).toHaveCount(1);
   await expect(page.getByTestId('closet-group')).toContainText(target);
   await expect(items(page)).toHaveCount(1);
+});
+
+// テストの素材は、ドールが 1 体。ゲームに出ていないドールの服にしてから、出ているドールへ移す
+test('べつのドールへ移すと、移した先のドールに入る（読み込み直しても）。カテゴリは、そのまま', async ({ page }) => {
+  await openHome(page);
+  await makeItems(page, ['うみ']);
+  await toGoneDoll(page);
+  await openCloset(page);
+  await expect(page.getByTestId('closet-unusable')).toBeVisible();
+  await items(page).first().click();
+  const select = page.getByTestId('closet-doll-move');
+  await expect(select).toBeVisible();
+  await expect(select.locator('option')).toHaveCount(2);
+  await select.selectOption({ index: 1 });
+  // 移した先のドールの服として出る（ドールの絵が出て、しゅるいも選べる）
+  await expect(page.getByTestId('closet-category')).toBeVisible();
+  await expect(page.getByTestId('closet-doll-move')).toHaveCount(0); // ほかに、移せるドールは無い
+  await page.getByTestId('closet-item-done').click();
+  await expect(page.getByTestId('closet-unusable')).toHaveCount(0);
+  await expect(page.getByTestId('closet-group')).toContainText('トップス');
+  await page.reload();
+  await openCloset(page);
+  await expect(page.getByTestId('closet-unusable')).toHaveCount(0);
+  await expect(page.getByTestId('closet-group')).toContainText('トップス');
+  await expect(items(page)).toHaveCount(1);
+});
+
+test('サーバーが古い版なら、「ドール」の欄は出ない', async ({ page }) => {
+  await openHome(page, { noMoveDoll: true });
+  await makeItems(page, ['うみ']);
+  await toGoneDoll(page);
+  await openCloset(page);
+  await items(page).first().click();
+  await expect(page.getByTestId('closet-name')).toBeVisible();
+  await expect(page.getByTestId('closet-delete')).toBeVisible();
+  await expect(page.getByTestId('closet-doll-move')).toHaveCount(0);
 });
 
 test('サーバーが古い版なら、「しゅるい」の欄は出ない', async ({ page }) => {

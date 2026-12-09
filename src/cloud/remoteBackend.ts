@@ -10,7 +10,7 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { CATEGORY_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { CATEGORY_API, MOVE_DOLL_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
 import type { PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
@@ -296,6 +296,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     async updateMyItem(id, change) {
       if (change.fit !== undefined && !(await backend.canFit())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       if (change.category !== undefined && !(await backend.canChangeCategory())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      if (change.dollId !== undefined && !(await backend.canMoveDoll())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       const { item } = await transport.call<{ item: WireItem }>({
         op: 'updateItem',
         id,
@@ -303,10 +304,12 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
         ...(change.hue !== undefined ? { hue: change.hue } : {}),
         ...(change.fit !== undefined ? { fit: change.fit } : {}),
         ...(change.category !== undefined ? { category: change.category } : {}),
+        ...(change.dollId !== undefined ? { dollId: change.dollId } : {}),
       });
       return toInfo(item);
     },
     canChangeCategory: () => atLeast(CATEGORY_API),
+    canMoveDoll: () => atLeast(MOVE_DOLL_API),
     canRemake: () => atLeast(REMAKE_API),
     canOutfits: () => atLeast(OUTFIT_API),
     async listOutfits() {

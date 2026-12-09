@@ -1079,6 +1079,55 @@ describe('自分の服を直す', () => {
     expect(code(await updateItem(deps, 'u1', 'my:a', { category: 'かお' }).catch((e) => e))).toBe('refused');
     expect((await store.getItem('u1', 'my:a'))!.item.category).toBe('__background');
   });
+  describe('べつのドールへ移す（v0.76.0）', () => {
+    // 2 体め（形の違うドール: 横を縮めた、細いもの）
+    const otherDoll = async (name = 'べつ') => {
+      const content = new ContentStore(dir);
+      const data = await sharp(await dollPng()).resize(300, 1000, { fit: 'fill' }).extend({ left: 100, right: 100, background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+      return content.addDoll({ name, data });
+    };
+    it('ドールが変わる。セットの印は外れ、並びは先頭に。色・名前・はじめの位置は、そのまま。もとの隠す所は外れる', async () => {
+      const other = await otherDoll();
+      await put('u1', 'my:a', 100);
+      const hide = { file: 'files/h.webp', canvasW: 500, canvasH: 1000, box: { x: 1, y: 2, w: 3, h: 4 } };
+      await store.updateItem('u1', 'my:a', (item) => ({ ...item, set: { id: 's', name: 'セット' }, hue: 30, fit: { x: 5, y: 6, scale: 1.2, rotation: 0 }, item: { ...item.item, hide }, paths: { 'files/h.webp': 'users/u1/items/my_a/h.webp' } }));
+      clock += 5;
+      const moved = await updateItem(deps, 'u1', 'my:a', { dollId: other.id });
+      expect(moved).toMatchObject({ dollId: other.id, hue: 30, fit: { x: 5, y: 6, scale: 1.2, rotation: 0 }, order: clock, updatedAt: clock, item: { name: 'もとのなまえ', category: 'トップス' } });
+      expect(moved.set).toBeUndefined();
+      expect(moved.item.hide).toBeUndefined();
+      expect(moved.paths).toEqual({});
+      // 同じドールへ: 何も変えない
+      clock += 5;
+      expect((await updateItem(deps, 'u1', 'my:a', { dollId: other.id })).updatedAt).toBe(clock - 5);
+    });
+    it('くつ・かおは、隠す所を、移した先のドールの型紙から作り直す（動かしても隠したままの印つき）', async () => {
+      const other = await otherDoll();
+      await put('u1', 'my:a', 100);
+      const here = await updateItem(deps, 'u1', 'my:a', { category: 'くつ' });
+      const moved = await updateItem(deps, 'u1', 'my:a', { dollId: other.id });
+      expect(moved.item.hideWhole).toBe(true);
+      // 移した先のドールは、細い: 隠す所（足）も、細い
+      expect(moved.item.hide!.box.w).toBeLessThan(here.item.hide!.box.w * 0.8);
+      expect(files.files.has(moved.paths[moved.item.hide!.file])).toBe(true);
+      expect(moved.paths[here.item.hide!.file]).toBeUndefined();
+      expect(Object.keys(moved.paths)).toEqual([moved.item.hide!.file]);
+    });
+    it('無いドール・その しゅるいの無いドール・背景・写真・ほかの人の服は断る（何も変えない）', async () => {
+      const other = await otherDoll();
+      await new ContentStore(dir).deleteCategory(other.id, 'トップス');
+      await put('u1', 'my:a', 100);
+      expect(code(await updateItem(deps, 'u1', 'my:a', { dollId: 'ないドール' }).catch((e) => e))).toBe('refused');
+      expect(code(await updateItem(deps, 'u1', 'my:a', { dollId: other.id }).catch((e) => e))).toBe('refused');
+      expect(code(await updateItem(deps, 'u2', 'my:a', { dollId: other.id }).catch((e) => e))).toBe('refused');
+      expect(await store.getItem('u1', 'my:a')).toMatchObject({ dollId, updatedAt: 100 });
+      for (const category of ['__background', '__pose']) {
+        await store.updateItem('u1', 'my:a', (item) => ({ ...item, item: { ...item.item, category } }));
+        expect(code(await updateItem(deps, 'u1', 'my:a', { dollId: other.id }).catch((e) => e))).toBe('refused');
+      }
+      expect((await store.getItem('u1', 'my:a'))!.dollId).toBe(dollId);
+    });
+  });
   it('名前は 20 文字まで（空なら変えない）。色は -180〜180 の整数に収める。変えたら updatedAt が進む', async () => {
     await put('u1', 'my:a', 100);
     clock += 5;

@@ -2,7 +2,7 @@
  * クローゼットの並び（どのドール・どのカテゴリ・どの順番で出すか）のテスト
  */
 import { describe, expect, it } from 'vitest';
-import { closetDolls, closetGroups, movedOrder, OTHER_LABEL, UNUSABLE_DOLL_NAME } from '../closet/closetView';
+import { closetDolls, closetGroups, movedOrder, moveTargets, OTHER_LABEL, UNUSABLE_DOLL_NAME } from '../closet/closetView';
 import { BACKGROUND_CATEGORY } from '../cloud/backend';
 import type { MyItem } from '../cloud/backend';
 import type { ManifestCategory } from '../content/manifest';
@@ -95,5 +95,20 @@ describe('作りかけ（v0.58.0）', () => {
       ['dress', 1],
       [BACKGROUND_CATEGORY, 0],
     ]);
+  });
+});
+
+describe('moveTargets（べつのドールへ移す先）', () => {
+  const cats = { girl: [category('t', 1), category('hat', 2)], boy: [category('t', 1), category('hat', 2)], baby: [category('t', 1)] };
+  it('ゲームに出ている、ほかのドールで、同じカテゴリを持つもの（素材の順）。いまのドールは出ない', () => {
+    expect(moveTargets(item('a', 'girl', 't'), dolls, cats).map((d) => d.id)).toEqual(['boy', 'baby']);
+    expect(moveTargets(item('a', 'girl', 'hat'), dolls, cats).map((d) => d.id)).toEqual(['boy']);
+    // ゲームに出ていないドールの服も、出ているドールへ移せる
+    expect(moveTargets(item('a', 'gone', 't'), dolls, cats).map((d) => d.id)).toEqual(['girl', 'boy', 'baby']);
+    // カテゴリを知らないドール（素材に無い）へは、移せない
+    expect(moveTargets(item('a', 'girl', 't'), dolls, { girl: cats.girl })).toEqual([]);
+  });
+  it('背景・写真・さがしものの絵は、移せない', () => {
+    for (const id of [BACKGROUND_CATEGORY, '__pose', '__hunt']) expect(moveTargets(item('a', 'girl', id), dolls, { ...cats, boy: [...cats.boy, category(id, 9)] })).toEqual([]);
   });
 });

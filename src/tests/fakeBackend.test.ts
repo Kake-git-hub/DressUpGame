@@ -142,6 +142,24 @@ describe('偽物の裏側（開発とテスト用）', () => {
     expect(codeOf(await old.updateMyItem(item.id, { category: 'くつ' }).catch((e) => e))).toBe('old-server');
   });
 
+  it('服を、べつのドールへ移す: セットの印が外れ、先頭に並ぶ。カテゴリ・色は、そのまま。古いサーバーなら old-server', async () => {
+    const backend = make({ tickets: 5 });
+    expect(await backend.canMoveDoll()).toBe(true);
+    await backend.startJob(set);
+    await vi.advanceTimersByTimeAsync(500);
+    const [item] = (await backend.listMyItems()).filter((i) => i.item.category === 'トップス');
+    await backend.updateMyItem(item.id, { hue: 40 });
+    vi.setSystemTime(Date.now() + 1000);
+    const moved = await backend.updateMyItem(item.id, { dollId: 'べつのドール' });
+    expect(moved).toMatchObject({ dollId: 'べつのドール', hue: 40, item: { category: 'トップス', name: item.item.name } });
+    expect(moved.set).toBeUndefined();
+    expect(moved.order).toBeGreaterThan(item.order);
+    expect((await backend.fetchMyItem(item.id)).dollId).toBe('べつのドール');
+    const old = make({ tickets: 5, noMoveDoll: true });
+    expect(await old.canMoveDoll()).toBe(false);
+    expect(codeOf(await old.updateMyItem(item.id, { dollId: 'もとの' }).catch((e) => e))).toBe('old-server');
+  });
+
   it('服の名前（20 文字まで。空なら変えない）と、既定の色（-180〜180 の整数）を変える', async () => {
     const backend = make({ tickets: 5 });
     await backend.startJob(top);

@@ -39,6 +39,10 @@ interface Props {
   // 移した先に合わせた「入れ替え」（ドールの頭・手足の先を隠す）は、サーバーが自動で付け外しする（ここには、何も出さない）
   categories?: ManifestCategory[];
   categoryReady?: boolean | null;
+  // べつのドールへ移す（v0.76.0）: 移せる先（closetView の moveTargets）・サーバーが使えるか・移したあと（クローゼットが、移した先のタブに切り替える）
+  moveTo?: DollData[];
+  moveReady?: boolean | null;
+  onMoved?: (dollId: string) => void;
   // リメイク（v0.71.0）。ready = サーバーが使えるか（true のときだけ、ボタンを出す）
   remake?: {
     ready: boolean | null | 'unknown';
@@ -54,10 +58,11 @@ interface Props {
 // 色のスライダーを動かし終えてから、保存するまでの間（動かしている間は、保存しない）
 const HUE_SAVE_MS = 400;
 const NO_CATEGORIES: ManifestCategory[] = [];
+const NO_DOLLS: DollData[] = [];
 const stageSize = () => Math.max(140, Math.min(260, Math.floor(Math.min(window.innerWidth * 0.5, window.innerHeight * 0.36))));
 
 
-export function ClosetItem({ item, doll, group, face = false, online, backend, library, onChanged, onGone, onClose, fitReady = null, onEditFit, categories = NO_CATEGORIES, categoryReady = null, remake }: Props) {
+export function ClosetItem({ item, doll, group, face = false, online, backend, library, onChanged, onGone, onClose, fitReady = null, onEditFit, categories = NO_CATEGORIES, categoryReady = null, moveTo = NO_DOLLS, moveReady = null, onMoved, remake }: Props) {
   const [name, setName] = useState(item.item.name);
   const [hue, setHue] = useState(item.hue);
   const [busy, setBusy] = useState(false);
@@ -172,6 +177,17 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
       await onChanged();
     });
   };
+  // べつのドールへ移す: サーバーが、隠す所を、移した先のドールの形に作り直すので、絵ごと取り直す
+  const moveDoll = (dollId: string) => {
+    if (!dollId || dollId === item.dollId) return;
+    void apply(async () => {
+      saveHue.current(); // まだ保存していない色を、先に送る
+      await backend.updateMyItem(item.id, { dollId });
+      await library.put(await backend.fetchMyItem(item.id));
+      await onChanged();
+      onMoved?.(dollId);
+    });
+  };
   // はじめの位置を、もとにもどす
   const resetFit = () =>
     apply(async () => {
@@ -266,6 +282,19 @@ export function ClosetItem({ item, doll, group, face = false, online, backend, l
                 {categories.map((category) => (
                   <option key={category.id} value={category.id}>
                     {category.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {moveReady === true && online && moveTo.length > 0 && (
+            <label className="closet-field">
+              <span>ドール</span>
+              <select className="closet-category" value={item.dollId} disabled={locked} onChange={(e) => moveDoll(e.target.value)} aria-label="ドール" data-testid="closet-doll-move">
+                <option value={item.dollId}>{doll?.name ?? 'いまの ドール'}</option>
+                {moveTo.map((target) => (
+                  <option key={target.id} value={target.id}>
+                    {target.name}
                   </option>
                 ))}
               </select>

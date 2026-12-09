@@ -68,6 +68,14 @@ describe('端末の控えを、サーバーの一覧に合わせる', () => {
     expect((await library.all()).find((i) => i.id === 'my:1')!.item.category).toBe(myItem('my:1', ME).item.category);
   });
 
+  it('ほかの端末で、べつのドールへ移した服（ドールが違う）は、絵ごと取り直す', async () => {
+    await library.put({ ...myItem('my:1', ME), dollId: 'まえのドール' });
+    const backend = server(['my:1'], [], { 'my:1': { updatedAt: 999 } });
+    expect(await syncLibrary(backend, library, ME)).toEqual({ added: 0, removed: 0, failed: 0, updated: 1 });
+    expect(backend.fetched).toEqual(['my:1']);
+    expect((await library.all())[0].dollId).toBe(myItem('my:1', ME).dollId);
+  });
+
   it('サーバーから消えた自分の服は、端末からも消す', async () => {
     await library.put(myItem('my:1', ME));
     await library.put(myItem('my:2', ME));
