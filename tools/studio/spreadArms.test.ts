@@ -1,12 +1,17 @@
 // 長そでで広がるドレス（v0.78.0）: 腕を開いた型紙で描かせ、できた そでを、肩で曲げて、ドールの腕に戻す
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { estimateBodyParts } from '../../src/pipeline/bodyParts.ts';
 import type { BodyParts } from '../../src/pipeline/bodyParts.ts';
-import { dollTemplateFromImage, padTemplate, workPad } from './processGenerated.ts';
+import { chooseKeyColors } from '../../src/pipeline/keyColors.ts';
+import type { Rgb } from '../../src/pipeline/keyColors.ts';
+import { dollTemplateFromImage, padTemplate, processGenerated, workPad } from './processGenerated.ts';
 import type { DollTemplate } from './processGenerated.ts';
-import { SPREAD_DEG, findArm, spreadArms } from './spreadArms.ts';
+import { renderPreview } from './silhouette.ts';
+import { SPREAD_DEG, findArm, foldSleeves, spreadArms } from './spreadArms.ts';
+import type { SpreadTemplate } from './spreadArms.ts';
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 const DOLL_IMAGE = { file: 'doll-anime.webp', canvasW: 1024, canvasH: 1024, box: { x: 282, y: 27, w: 462, h: 978 } };
@@ -113,5 +118,128 @@ describe('spreadArms: 腕を開いた型紙', () => {
     expect(s.deg).toBeGreaterThanOrEqual(15);
     const { mask, canvasW: W, canvasH: H } = s.template;
     for (let y = 0; y < H; y++) for (const x of [0, 1, W - 2, W - 1]) expect(mask[y * W + x]).toBe(0);
+  });
+});
+
+// 試し（docs/superpowers/specs/2026-12-09-spread-arms-spike）で、本物の画像 AI が、開いた型紙に描いた絵。色は、そのときの企画の色
+const PICTURES: Record<string, string[]> = {
+  mecha: ['#ffffff', '#3f55c4', '#38d6d6'],
+  gown: ['#ff8fb8', '#ffffff', '#ffd1e3'],
+  kimono: ['#d8323c', '#ffffff', '#e0b040'],
+};
+const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
+
+describe('foldSleeves: そでを、肩で曲げて、ドールの腕に戻す', () => {
+  let spread: SpreadTemplate;
+  const cut: Record<string, Uint8ClampedArray> = {};
+  beforeAll(async () => {
+    spread = spreadArms(doll, parts)!;
+    for (const [name, colors] of Object.entries(PICTURES)) {
+      const keys = chooseKeyColors(colors.map(rgb));
+      const result = await processGenerated(await fs.readFile(path.join(FIXTURES, 'spread', `${name}.webp`)), spread.template, { silhouetteColor: keys.silhouette, parts: Object.values(spread.parts) });
+      cut[name] = result.rgba;
+    }
+  }, 120_000);
+
+  const inBox = (x: number, y: number, b: { x: number; y: number; w: number; h: number }) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+  // ドールの腕（肩のまわりと、手を除く）のうち、服が おおっている割合
+  const armCover = (out: Uint8ClampedArray): number => {
+    const W = doll.canvasW;
+    let all = 0, covered = 0;
+    for (const arm of spread.arms) {
+      for (let p = 0; p < arm.mask.length; p++) {
+        if (!arm.mask[p]) continue;
+        const x = p % W, y = Math.floor(p / W);
+        if (Math.hypot(x - arm.pivot.x, y - arm.pivot.y) <= arm.thick || inBox(x, y, parts.handLeft) || inBox(x, y, parts.handRight)) continue;
+        all++;
+        if (out[p * 4 + 3] >= 128) covered++;
+      }
+    }
+    return covered / all;
+  };
+  // 開いた型紙の腕（ひじから手首のあたり。いまのドールと重ならない所）のうち、服が残っている割合
+  const leftOnSpreadArm = (out: Uint8ClampedArray): number => {
+    const W = doll.canvasW;
+    let all = 0, left = 0;
+    for (const arm of spread.arms) {
+      for (let p = 0; p < doll.mask.length; p++) {
+        if (!spread.template.mask[p] || doll.mask[p]) continue;
+        const x = p % W, y = Math.floor(p / W);
+        const r = Math.hypot(x - arm.pivot.x, y - arm.pivot.y);
+        if ((x - arm.pivot.x) * arm.sign <= 0 || r < arm.length * 0.5 || r > arm.length * 0.8) continue;
+        all++;
+        if (out[p * 4 + 3] >= 128) left++;
+      }
+    }
+    return left / all;
+  };
+  const save = async (name: string, out: Uint8ClampedArray) => {
+    const dir = path.join(import.meta.dirname, '../../node_modules/.tmp-spread');
+    await fs.mkdir(dir, { recursive: true });
+    await sharp(await renderPreview(doll, [out])).toFile(path.join(dir, `${name}.png`));
+  };
+
+  it.each(['mecha', 'gown'])('%s: そでが、ドールの腕に重なる', async (name) => {
+    const before = armCover(cut[name]);
+    expect(leftOnSpreadArm(cut[name])).toBeGreaterThan(0.8);
+    const { rgba, problem } = foldSleeves(cut[name], doll, parts, spread);
+    await save(name, rgba);
+    expect(problem).toBeNull();
+    expect(armCover(rgba)).toBeGreaterThan(0.75);
+    expect(armCover(rgba)).toBeGreaterThan(before + 0.2); // 戻す前（二の腕だけが重なっている）より、ずっと重なる
+    if (name === 'gown') expect(leftOnSpreadArm(rgba)).toBeLessThan(0.02);
+  });
+
+  it('開いた手のまわりに、かす（AI が手のそばに描いた線・切り抜きの残り）が残らない', () => {
+    const { rgba } = foldSleeves(cut.gown, doll, parts, spread);
+    const W = doll.canvasW;
+    const count = (px: Uint8ClampedArray) => {
+      let n = 0;
+      for (const arm of spread.arms) {
+        const b = arm.sign < 0 ? spread.parts.handLeft : spread.parts.handRight;
+        // 手の箱の、外がわの半分（内がわは、戻した そでの そで口に近い）
+        const from = arm.sign < 0 ? b.x - 12 : Math.round(b.x + b.w / 2), to = arm.sign < 0 ? Math.round(b.x + b.w / 2) : b.x + b.w + 12;
+        for (let y = b.y - 12; y < b.y + b.h + 12; y++) for (let x = from; x < to; x++) if (px[(y * W + x) * 4 + 3] >= 16) n++; // うすい線も数える
+      }
+      return n;
+    };
+    expect(count(cut.gown)).toBeGreaterThan(0); // 入力には、ある
+    expect(count(rgba)).toBe(0);
+  });
+
+  it('スカートは動かない（手より下は、入力と同じ）', () => {
+    const { rgba } = foldSleeves(cut.gown, doll, parts, spread);
+    const W = doll.canvasW;
+    const from = Math.round(parts.legs.y + parts.legs.h * 0.3) * W * 4;
+    let differ = 0;
+    for (let i = from; i < rgba.length; i++) if (rgba[i] !== cut.gown[i]) differ++;
+    expect(differ).toBe(0);
+  });
+
+  it('手が前に見える（服を、ドールの手の形に消してある）', () => {
+    const { rgba } = foldSleeves(cut.gown, doll, parts, spread);
+    const W = doll.canvasW;
+    let all = 0, open = 0;
+    for (const b of [parts.handLeft, parts.handRight]) {
+      for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) {
+        if (!doll.mask[y * W + x]) continue;
+        all++;
+        if (rgba[(y * W + x) * 4 + 3] < 128) open++;
+      }
+    }
+    expect(open / all).toBeGreaterThan(0.5);
+  });
+
+  it('ふりそで（そでが垂れて、スカートに触れている）は、不合格', async () => {
+    const { rgba, problem } = foldSleeves(cut.kimono, doll, parts, spread);
+    await save('kimono', rgba);
+    expect(problem).toBe('joined');
+  });
+
+  it('そでの無い絵は、不合格', () => {
+    const W = doll.canvasW;
+    const bare = new Uint8ClampedArray(cut.gown);
+    for (let y = 0; y < parts.hips.y + parts.hips.h; y++) for (let x = 0; x < W; x++) if (x < parts.torso.x || x >= parts.torso.x + parts.torso.w) bare[(y * W + x) * 4 + 3] = 0;
+    expect(foldSleeves(bare, doll, parts, spread).problem).toBe('no-sleeve');
   });
 });

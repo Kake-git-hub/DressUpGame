@@ -158,7 +158,7 @@ function grow(mask: Uint8Array, W: number, H: number, r: number): Uint8Array {
 // 腕を消して、肩を軸に deg 度 開いた腕を足した型紙
 function build(doll: DollTemplate, arms: ArmJoint[], deg: number): DollTemplate {
   const { canvasW: W, canvasH: H } = doll;
-  let rgba = new Uint8ClampedArray(doll.rgba);
+  let rgba: Uint8ClampedArray = new Uint8ClampedArray(doll.rgba);
   for (const arm of arms) {
     // 腕のふちの、半透明の画素も消す
     const wide = grow(arm.mask, W, H, 3);
@@ -205,4 +205,137 @@ export function spreadArms(doll: DollTemplate, parts: BodyParts, deg = SPREAD_DE
     return spreadParts ? { template, arms: [left, right], deg: d, parts: spreadParts } : null;
   }
   return null;
+}
+
+export type FoldProblem = 'no-sleeve' | 'joined' | 'uncovered';
+// 描き直しのときに、画像 AI へ伝える文
+export const FOLD_FIX: Record<FoldProblem, string> = {
+  joined: 'The sleeves touched or overlapped the skirt. Keep clear background between each arm and the skirt, and make each sleeve follow its arm closely without hanging down.',
+  'no-sleeve': 'The sleeves did not follow the arms of the mannequin. Draw each sleeve exactly along the arm as it is posed, covering the arm from the shoulder to the wrist.',
+  uncovered: 'The sleeves did not follow the arms of the mannequin. Draw each sleeve exactly along the arm as it is posed, covering the arm from the shoulder to the wrist.',
+};
+// 候補の注記
+export const FOLD_MESSAGE: Record<FoldProblem, string> = {
+  joined: 'そでが、スカートに つながっていて、腕に合わせられませんでした',
+  'no-sleeve': 'そでが、腕の上に見つかりませんでした',
+  uncovered: 'そでを腕に合わせても、ドールの腕が大きく見えています',
+};
+
+const CUT = 20; // 開いた絵で、肩から見て、この角度（真下から外へ。度）より外を「そで」の側とみなす
+const CUT_TO = -12; // その境目が、戻したあとに来る角度
+const CONE = 26; // 腕の向きから、この角度までは、形を変えずに回す
+const REACH = 1.5; // そでを、服づたいにたどる半径の上限（腕の長さに対して）
+const JOINED = 1.45; // そでが、この半径（腕の長さに対して）より外まで続いていたら、スカートや垂れたそでに つながっている
+const DEBRIS = 20; // 開いた腕の先から、この距離（px）までの、そででない服は、かすとして消す
+const MIN_SLEEVE = 0.3; // そでの画素が、腕の画素の この割合より少なければ、そでが無い
+const MIN_COVER = 0.6; // 戻したあと、ドールの腕の この割合より少ししか おおっていなければ、合っていない
+
+const inBox = (x: number, y: number, b: { x: number; y: number; w: number; h: number }) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+
+/**
+ * 開いた型紙で切り抜いた服の そでを、肩を軸に曲げて、ドールの腕に戻す。
+ *
+ * そで = 肩から見て CUT より外にあり、開いた腕の上の服から、服づたいに届く所（スカートとは、背景で離れている）。
+ * 戻し方 = 肩のまわりの角度を付け替える: 腕に沿った所（±CONE）は、そのまま回り、わきの側は縮み、肩の上の側は伸びる（切れ目ができない）。
+ * 胴・スカートは動かさない。ドールの手の形に消してから（手が、スカートの前に見える）、そでを上に重ねる。
+ *
+ * rgba: 開いた型紙（spread.template）に合わせて切り抜いた服。doll・parts: いまのドール。
+ * problem: 戻せなかった理由（そのときの rgba は、できた所までの絵。使わない）
+ */
+export function foldSleeves(rgba: Uint8ClampedArray, doll: DollTemplate, parts: BodyParts, spread: SpreadTemplate): { rgba: Uint8ClampedArray; problem: FoldProblem | null } {
+  const { canvasW: W, canvasH: H } = doll;
+  const body = new Uint8ClampedArray(rgba);
+  let sleeves: Uint8ClampedArray = new Uint8ClampedArray(W * H * 4);
+  let problem: FoldProblem | null = null;
+  const note = (p: FoldProblem) => { problem ??= p; };
+  for (const arm of spread.arms) {
+    const A0 = (Math.atan2(Math.abs(arm.dir.x), arm.dir.y) * 180) / Math.PI; // いまのドールの腕の角度
+    const A1 = A0 + spread.deg; // 型紙の腕の角度
+    const cone = Math.min(CONE, A0 - CUT_TO - 2, 178 - A1); // 細い・広い腕でも、付け替えが裏返らないように
+    const radius = (x: number, y: number) => Math.hypot(x - arm.pivot.x, y - arm.pivot.y);
+    const phi = (x: number, y: number) => (Math.atan2(arm.sign * (x - arm.pivot.x), y - arm.pivot.y) * 180) / Math.PI; // 真下 = 0、外 = 90、真上 = 180
+    // 開いた腕の上の服
+    const moved = rotate(doll.rgba, W, H, arm.mask, arm.pivot, -arm.sign * spread.deg);
+    const inside = (q: number) => {
+      if (rgba[q * 4 + 3] < 128) return false;
+      const x = q % W, y = Math.floor(q / W);
+      return phi(x, y) >= CUT && radius(x, y) <= arm.length * REACH;
+    };
+    const pick = new Uint8Array(W * H);
+    const stack: number[] = [];
+    let armPixels = 0;
+    for (let q = 0; q < W * H; q++) {
+      if (arm.mask[q]) armPixels++;
+      if (moved[q * 4 + 3] < 128 || radius(q % W, Math.floor(q / W)) <= arm.thick || !inside(q)) continue;
+      pick[q] = 1;
+      stack.push(q);
+    }
+    // 服づたいに広げる
+    let picked = stack.length;
+    let far = 0;
+    while (stack.length) {
+      const q = stack.pop()!;
+      const x = q % W, y = Math.floor(q / W);
+      far = Math.max(far, radius(x, y));
+      for (const n of [x > 0 ? q - 1 : -1, x < W - 1 ? q + 1 : -1, y > 0 ? q - W : -1, y < H - 1 ? q + W : -1]) {
+        if (n < 0 || pick[n] || !inside(n)) continue;
+        pick[n] = 1;
+        picked++;
+        stack.push(n);
+      }
+    }
+    if (picked < armPixels * MIN_SLEEVE) note('no-sleeve');
+    else if (far > arm.length * JOINED) note('joined');
+    // ふちの半透明の画素も、そでの側へ（胴の層に、そでの輪郭が残らないように）
+    const edge = grow(pick, W, H, 2);
+    for (let q = 0; q < pick.length; q++) {
+      if (!edge[q] || !rgba[q * 4 + 3]) continue;
+      const x = q % W, y = Math.floor(q / W);
+      if (!pick[q] && (rgba[q * 4 + 3] >= 128 || phi(x, y) < CUT)) continue;
+      pick[q] = 1;
+      if (radius(x, y) > arm.thick * 0.5) body[q * 4 + 3] = 0; // 肩のまわりは、胴の側にも残す（つなぎ目に、すき間を作らない）
+    }
+    // 開いた腕の先のまわりに残った、そででないもの（AI が手のそばに描いた線・手の輪郭の切り残し）は、消す
+    const armNow = new Uint8Array(W * H);
+    for (let q = 0; q < armNow.length; q++) if (moved[q * 4 + 3] >= 128 && radius(q % W, Math.floor(q / W)) > arm.length * 0.5) armNow[q] = 1;
+    const around = grow(armNow, W, H, DEBRIS);
+    for (let q = 0; q < around.length; q++) if (around[q] && !pick[q]) body[q * 4 + 3] = 0;
+    // 戻したあとの角度 → 開いた絵での角度
+    const back = (f: number): number | null => {
+      if (f < CUT_TO || f > 180) return null;
+      if (f < A0 - cone) return CUT + ((f - CUT_TO) * (A1 - cone - CUT)) / (A0 - cone - CUT_TO);
+      if (f <= A0 + cone) return f + spread.deg;
+      return A1 + cone + ((f - A0 - cone) * (180 - A1 - cone)) / (180 - A0 - cone);
+    };
+    const reach = arm.length * REACH + 2;
+    const layer = resample(rgba, W, H, pick, (x, y) => {
+      const r = radius(x, y);
+      if (r > reach) return null;
+      const from = back(phi(x, y));
+      if (from === null) return null;
+      const rad = (from * Math.PI) / 180;
+      return [arm.pivot.x + arm.sign * r * Math.sin(rad), arm.pivot.y + r * Math.cos(rad)];
+    });
+    sleeves = over(sleeves, layer);
+  }
+  // 手を、スカートの前に見せる: 胴・スカートを、ドールの手の形に消す
+  for (const b of [parts.handLeft, parts.handRight]) {
+    for (let y = Math.max(0, Math.round(b.y)); y < Math.min(H, Math.round(b.y + b.h)); y++) {
+      for (let x = Math.max(0, Math.round(b.x)); x < Math.min(W, Math.round(b.x + b.w)); x++) if (doll.mask[y * W + x]) body[(y * W + x) * 4 + 3] = 0;
+    }
+  }
+  const out = over(body, sleeves);
+  // 戻した そでが、ドールの腕を おおっているか（肩のまわりと、手は見ない）
+  let all = 0, covered = 0;
+  for (const arm of spread.arms) {
+    for (let q = 0; q < arm.mask.length; q++) {
+      if (!arm.mask[q]) continue;
+      const x = q % W, y = Math.floor(q / W);
+      if (Math.hypot(x - arm.pivot.x, y - arm.pivot.y) <= arm.thick || inBox(x, y, parts.handLeft) || inBox(x, y, parts.handRight)) continue;
+      all++;
+      if (out[q * 4 + 3] >= 128) covered++;
+    }
+  }
+  if (all > 0 && covered / all < MIN_COVER) note('uncovered');
+  return { rgba: out, problem };
 }
