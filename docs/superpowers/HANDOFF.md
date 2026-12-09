@@ -1,4 +1,4 @@
-# 引き継ぎ（2026-12-09 時点、v0.77.2）
+# 引き継ぎ（2026-12-09 時点、v0.77.3）
 
 **0 章が、いまの状態。** 1 章から下は、v0.28.0（2026-11-20）までの記録で、0 章と食い違う所は 0 章が正しい。
 
@@ -9,7 +9,14 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-AL. v0.77.2: サーバーの自動の載せ直し（2026-12-09。いちばん新しい）
+## 0-AM. v0.77.3: アップデートのときの つまずき対策（アプリ側）（2026-12-09。いちばん新しい）
+
+- **作者の頼み**: 「アップデートのたびに最初サーバーにつながらないなど使いづらい。最初にロード画面を設けるなど」→「アプリ側の対策もすすめて」。
+- **開いたときの幕**: `index.html` の `#boot-curtain`（ふだんは hidden）。`src/pwaUpdate.ts` の `setupAutoUpdate(registerSW, curtain)` が、`navigator.serviceWorker.controller` があって（= 前の版が動いている）オンラインのときだけ出す。`registration.update()` が済んで `installing/waiting` が無ければ上げる。あれば「あたらしく しているよ…」にして、autoUpdate の読み込み直しを待つ。`CHECK_MS = 3000`・`SWAP_MS = 8000` で、あきらめて上げる。
+- **サーバーの版の聞き直し**: `src/cloud/remoteBackend.ts` の `atLeast`。覚えた版が、聞かれた版より低いとき、前に聞いてから `REASK_MS = 20000` たっていれば `signIn` し直す（失敗は無視）。`atLeast` を通らない `canFit`・`canTrade`・`canPay` などは、そのまま（古い機能で、もう足りているはず）。画面の側（Closet の `shareReady` など）は、開くたびに聞くので、開き直せば出る。
+- **見ていないこと**: 実機での、本物の入れ替え（幕 → 読み込み直し）。
+
+## 0-AL. v0.77.2: サーバーの自動の載せ直し（2026-12-09）
 
 - **作者の頼み**: 「アップデートのたびに最初サーバーにつながらないなど、使いづらい」→ 案のうち「サーバーも自動で載せる」で進めて。
 - **入れたもの**: `.github/workflows/deploy-functions.yml`。main への push と手動で、`npm run firebase:deploy -- --non-interactive --force`。鍵は Secrets の `FIREBASE_SERVICE_ACCOUNT`（サービスアカウントの JSON）を `GOOGLE_APPLICATION_CREDENTIALS` で渡す。鍵が無ければ、notice を出して何もしない。手順は `docs/firebase-setup.md` の 2-33。

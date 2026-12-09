@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackendError } from '../cloud/backend';
 import type { StudioJob, StudioUser } from '../cloud/backend';
 import { noAccount } from '../cloud/account';
-import { createRemoteBackend } from '../cloud/remoteBackend';
+import { createRemoteBackend, REASK_MS } from '../cloud/remoteBackend';
 import type { StudioTransport } from '../cloud/remoteBackend';
 import type { WireFiles, WireItem, WireJob } from '../cloud/wire';
 
@@ -655,5 +655,35 @@ describe('本物の裏側', () => {
       await without.signIn();
       expect(got).toEqual([5]);
     });
+  });
+
+  it('サーバーが古く見えるときは、間をおいて聞き直す（開いたまま、サーバーが載せ直されたとき）', async () => {
+    vi.useFakeTimers();
+    try {
+      let api = 23;
+      const base = fakeServer(23).transport;
+      const asked = { count: 0 };
+      const transport: StudioTransport = {
+        auth: base.auth,
+        call: async <T,>(data: Record<string, unknown>) => {
+          if (data.op !== 'signIn') return base.call<T>(data);
+          asked.count += 1;
+          return { user: { userCode: 'ABCD2345', tickets: 0, admin: false }, api } as T;
+        },
+      };
+      const backend = createRemoteBackend(transport);
+      expect(await backend.canShare()).toBe(false);
+      api = 24; // 載せ直された
+      expect(await backend.canShare()).toBe(false); // すぐには、聞き直さない
+      expect(asked.count).toBe(1);
+      await vi.advanceTimersByTimeAsync(REASK_MS);
+      expect(await backend.canShare()).toBe(true);
+      expect(asked.count).toBe(2);
+      await vi.advanceTimersByTimeAsync(REASK_MS);
+      expect(await backend.canShare()).toBe(true); // 足りていれば、聞き直さない
+      expect(asked.count).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

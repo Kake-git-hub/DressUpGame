@@ -3,7 +3,7 @@
  * アプリを開いたとき・画面に戻ったときに更新を確認する
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { setupAutoUpdate } from '../pwaUpdate';
+import { CHECK_MS, setupAutoUpdate, SWAP_MS } from '../pwaUpdate';
 import type { RegisterSW } from '../pwaUpdate';
 
 function setVisibility(state: 'visible' | 'hidden') {
@@ -76,5 +76,59 @@ describe('setupAutoUpdate', () => {
     const register = vi.fn<RegisterSW>(() => async () => {});
     dispose = setupAutoUpdate(register);
     expect(register.mock.calls[0][0].immediate).toBe(true);
+  });
+
+  describe('開いたときの幕', () => {
+    const controller = (on: boolean) => Object.defineProperty(navigator, 'serviceWorker', { value: on ? { controller: {} } : undefined, configurable: true });
+    function curtainOf() {
+      const calls: string[] = [];
+      return { calls, curtain: { show: (updating: boolean) => void calls.push(updating ? 'updating' : 'show'), hide: () => void calls.push('hide') } };
+    }
+    function register(reg: object | undefined) {
+      const fn: RegisterSW = (options) => (options.onRegisteredSW?.('sw.js', reg as ServiceWorkerRegistration | undefined), undefined);
+      return fn;
+    }
+    afterEach(() => {
+      controller(false);
+      vi.useRealTimers();
+    });
+
+    it('はじめての端末（前の版が無い）では、出さない', () => {
+      controller(false);
+      const c = curtainOf();
+      dispose = setupAutoUpdate(register({ update: async () => {} }), c.curtain);
+      expect(c.calls).toEqual([]);
+    });
+    it('新しい版が無ければ、確認が済んだら上げる', async () => {
+      controller(true);
+      const c = curtainOf();
+      dispose = setupAutoUpdate(register({ update: async () => {}, installing: null, waiting: null }), c.curtain);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(c.calls).toEqual(['show', 'hide']);
+    });
+    it('新しい版が見つかったら「あたらしく しているよ」のまま待つ。入れ替わらなければ、あきらめて上げる', async () => {
+      vi.useFakeTimers();
+      controller(true);
+      const c = curtainOf();
+      dispose = setupAutoUpdate(register({ update: async () => {}, installing: {}, waiting: null }), c.curtain);
+      await vi.advanceTimersByTimeAsync(CHECK_MS + 100);
+      expect(c.calls).toEqual(['show', 'updating']);
+      await vi.advanceTimersByTimeAsync(SWAP_MS);
+      expect(c.calls).toEqual(['show', 'updating', 'hide']);
+    });
+    it('確認が返ってこなくても、CHECK_MS で上げる。確認に失敗しても、上げる', async () => {
+      vi.useFakeTimers();
+      controller(true);
+      const c = curtainOf();
+      dispose = setupAutoUpdate(register({ update: () => new Promise(() => {}) }), c.curtain);
+      await vi.advanceTimersByTimeAsync(CHECK_MS);
+      expect(c.calls).toEqual(['show', 'hide']);
+      dispose();
+      const d = curtainOf();
+      dispose = setupAutoUpdate(register({ update: async () => Promise.reject(new Error('x')) }), d.curtain);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(d.calls).toEqual(['show', 'hide']);
+    });
   });
 });
