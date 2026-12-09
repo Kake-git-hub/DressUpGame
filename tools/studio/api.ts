@@ -745,7 +745,7 @@ export class StudioApi {
         const style = findStyle(b.styleId).prompt;
         const hi = await this.hiTemplate(doll);
         const job = this.startJob('items', doll.id, items.map((item): Candidate => ({ item, status: 'waiting', attempts: 0, warnings: [], notes: [] })), (c) =>
-          generateCandidate({ text, image, budget: this.options.budget, doll, template, data, style, hi, maxAttempts: this.maxAttempts, freeArms: true }, c as Candidate),
+          generateCandidate({ text, image, budget: this.options.budget, doll, template, data, style, hi, maxAttempts: this.maxAttempts, freeArms: true, spreadArms: true }, c as Candidate),
         );
         if (set) job.set = set;
         return json({ id: job.id });

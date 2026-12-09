@@ -1124,6 +1124,7 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
                 hi: await deps.content.assets.hiTemplate(doll),
                 maxAttempts: deps.limits.maxAttempts,
                 freeArms: true,
+                spreadArms: true,
                 ...(photo ? { photo } : {}),
                 ...(base ? { base } : {}),
               },

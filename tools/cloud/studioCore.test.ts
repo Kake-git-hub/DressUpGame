@@ -2062,6 +2062,32 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
   });
 });
 
+describe('長そでで広がるドレス（v0.78.0）', () => {
+  it('ドレスは、文の AI に「広がる？ 垂れる？」を聞いて、型紙を決める（spreadArms の旗が立っている）', async () => {
+    const asked: string[] = [];
+    deps.ai = {
+      text: {
+        async json<T>(input: { prompt: string; schema: Record<string, unknown> }): Promise<T> {
+          const props = (input.schema.properties ?? {}) as Record<string, unknown>;
+          if ('ok' in props) return { ok: true, reason: 'よい' } as T;
+          if ('wide' in props) {
+            asked.push(input.prompt);
+            return { long: true, wide: false, hanging: false } as T;
+          }
+          return { items: [{ category: 'ドレス', name: 'うみのドレス', description: 'A blue gown with long sleeves down to the wrists.', colors: ['#1e50c8'] }] } as T;
+        },
+      },
+      image: fakeImage,
+    };
+    await userWith('u1', 1);
+    const { jobId } = await startJob(deps, 'u1', { ...oneTop(), target: { kind: 'category' as const, categoryId: 'ドレス' } });
+    await runJob(deps, 'u1', jobId);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('A blue gown with long sleeves down to the wrists.');
+    expect(await listItems(deps, 'u1')).toHaveLength(1);
+  }, 60_000);
+});
+
 describe('腕・手の形に欠けない服（v0.72.0）', () => {
   it('スカートは、ひじから先の無い型紙で描かせて、できた服に armsFree の印が付く。トップスには付かない', async () => {
     const prompts: string[] = [];
