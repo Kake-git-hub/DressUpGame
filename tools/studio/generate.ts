@@ -38,7 +38,7 @@ import { processShoe } from './processShoe.ts';
 import { processSwap } from './processSwap.ts';
 import { alphaToPng, renderPreview, renderSilhouette, rgbaToPng } from './silhouette.ts';
 import { FOLD_FIX, FOLD_MESSAGE, SPREAD_NOTE, foldSleeves, spreadArms } from './spreadArms.ts';
-import type { FoldProblem, SpreadTemplate } from './spreadArms.ts';
+import type { SpreadTemplate } from './spreadArms.ts';
 
 // ドールごとの型紙（studio/templates.json に保存する）
 export interface TemplateData {
@@ -778,7 +778,6 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
     let front: Uint8Array | null = null; // 髪: 前髪の範囲
     let under: Uint8ClampedArray | null = null; // くつ: 靴の中に見える肌
     let armless = false; // ひじから先の無い型紙で描いた
-    let foldProblem: FoldProblem | null = null; // 腕を開いた型紙で描いたが、そでを戻せなかった理由
     try {
       if (isFaceCategory(label)) {
         // 顔: 本物の頭の拡大図に描かせて、元の図との違いを取り出す
@@ -861,11 +860,24 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
         result = await processGenerated(generated, template, { silhouetteColor: keys.silhouette, parts: Object.values(spread ? spread.parts : free ? body : { ...body, armLeft, armRight, handLeft, handRight }) });
         if (spread) {
           const folded = foldSleeves(result.rgba, ctx.template, ctx.data.parts, spread);
-          foldProblem = folded.problem;
-          // 戻せたら、戻した絵に（手直しの「元の絵」も。AI の体の形は、腕が開いているので、付けない）。
-          // 戻せなかったら、戻す前の絵のまま（そでは開いているが、ちぎれていない）にして、下で不合格にする
-          if (!foldProblem) result = { ...result, rgba: folded.rgba, source: folded.rgba, shape: null };
-          else foldFailed = true;
+          if (folded.problem) {
+            // そでを戻せなかった絵（戻しそこねた絵も、戻す前の、そでが開いた絵も）は、候補にしない。
+            // まだ描けるなら、いままでの型紙で描き直す。もう描けないなら、前の回の絵を残す。それも無ければ、できなかった扱い
+            foldFailed = true;
+            const why = FOLD_MESSAGE[folded.problem];
+            if (attempt < maxAttempts + (rewritten ? 1 : 0)) {
+              feedback = `- ${FOLD_FIX}`;
+              redoNote = [`そでを腕に合わせられなかったので、いままでの型紙で作り直しました（${why}）`];
+              candidate.notes = [...rewriteNote, ...redoNote];
+              continue;
+            }
+            if (keepEarlier(why)) return;
+            candidate.notes = [...rewriteNote, ...redoNote, why];
+            candidate.status = 'failed';
+            return;
+          }
+          // 戻した絵に（手直しの「元の絵」も。AI の体の形は、腕が開いているので、付けない）
+          result = { ...result, rgba: folded.rgba, source: folded.rgba, shape: null };
         }
         armless = free;
         if (result.warnings.some((w) => w.code === 'color-too-close')) avoid.push(keys.silhouette, keys.background);
@@ -911,10 +923,6 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
     // 数値の検品
     const problems: string[] = result.warnings.map((w) => w.message);
     const fixes: string[] = result.warnings.map((w) => WARNING_FIX[w.code]); // 作り直すときに画像生成 AI へ伝える指示（英語）
-    if (foldProblem) {
-      problems.push(FOLD_MESSAGE[foldProblem]);
-      fixes.push(FOLD_FIX);
-    }
     const region = ctx.data.regions[item.category];
     // 髪は長くも広くもなるので、範囲では見ない（頭に合っているかは、見た目の検品で見る）
     // くつ・てぶくろは、拡大図の枠の中にしか描けないので見ない

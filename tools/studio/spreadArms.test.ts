@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { estimateBodyParts } from '../../src/pipeline/bodyParts.ts';
 import type { BodyParts } from '../../src/pipeline/bodyParts.ts';
 import { chooseKeyColors } from '../../src/pipeline/keyColors.ts';
@@ -12,6 +12,8 @@ import type { DollTemplate } from './processGenerated.ts';
 import { renderPreview } from './silhouette.ts';
 import { SPREAD_DEG, findArm, foldSleeves, spreadArms } from './spreadArms.ts';
 import type { SpreadTemplate } from './spreadArms.ts';
+
+vi.setConfig({ testTimeout: 60_000 }); // 絵を 1 枚まるごと扱うので、ほかのテストと並ぶと、5 秒を超える
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 const DOLL_IMAGE = { file: 'doll-anime.webp', canvasW: 1024, canvasH: 1024, box: { x: 282, y: 27, w: 462, h: 978 } };
@@ -241,5 +243,82 @@ describe('foldSleeves: そでを、肩で曲げて、ドールの腕に戻す', 
     const bare = new Uint8ClampedArray(cut.gown);
     for (let y = 0; y < parts.hips.y + parts.hips.h; y++) for (let x = 0; x < W; x++) if (x < parts.torso.x || x >= parts.torso.x + parts.torso.w) bare[(y * W + x) * 4 + 3] = 0;
     expect(foldSleeves(bare, doll, parts, spread).problem).toBe('no-sleeve');
+  });
+});
+
+// 見直しで見つかった場合（作った絵で確かめる）
+describe('foldSleeves: 作った絵', () => {
+  const RED = [220, 40, 40], BLUE = [40, 60, 200], GREEN = [40, 170, 80];
+  const dilate = (mask: Uint8Array, W: number, H: number, r: number) => {
+    const tmp = new Uint8Array(mask.length), out = new Uint8Array(mask.length);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let m = 0; for (let k = Math.max(0, x - r); k <= Math.min(W - 1, x + r) && !m; k++) m = mask[y * W + k]; tmp[y * W + x] = m; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let m = 0; for (let k = Math.max(0, y - r); k <= Math.min(H - 1, y + r) && !m; k++) m = tmp[k * W + x]; out[y * W + x] = m; }
+    return out;
+  };
+  // 開いた型紙に着せた服: 赤い長そで + 青い身ごろ + 緑のスカート（hem まで。clear > 0 なら、そでから clear px 離す）
+  function garment(spread: SpreadTemplate, hem: number | null, clear = 0, thick = 8, maxHalf = Infinity): Uint8ClampedArray {
+    const W = doll.canvasW, H = doll.canvasH;
+    const out = new Uint8ClampedArray(W * H * 4);
+    const put = (p: number, c: number[]) => out.set([...c, 255], p * 4);
+    const t = parts.torso, cx = t.x + t.w / 2, waist = parts.hips.y;
+    const armOuter = new Uint8Array(W * H);
+    for (let p = 0; p < armOuter.length; p++) {
+      const x = p % W, y = Math.floor(p / W);
+      if (spread.template.mask[p] && (x < t.x - 2 || x > t.x + t.w + 2) && y < parts.legs.y) armOuter[p] = 1;
+    }
+    const sleeve = dilate(armOuter, W, H, thick);
+    const off = clear > 0 ? dilate(sleeve, W, H, clear) : null;
+    if (hem !== null) {
+      for (let y = waist; y < hem; y++) {
+        const half = Math.min(maxHalf, t.w / 2 + (y - waist) * 2.2);
+        for (let x = Math.max(0, Math.round(cx - half)); x < Math.min(W, Math.round(cx + half)); x++) if (!off || !off[y * W + x]) put(y * W + x, GREEN);
+      }
+    }
+    for (let y = t.y + 20; y < parts.hips.y + parts.hips.h; y++) for (let x = t.x; x < t.x + t.w; x++) put(y * W + x, BLUE);
+    for (let p = 0; p < sleeve.length; p++) if (sleeve[p]) put(p, RED);
+    return out;
+  }
+  const isColor = (px: Uint8ClampedArray, p: number, c: number[]) => px[p * 4 + 3] >= 128 && Math.abs(px[p * 4] - c[0]) < 40 && Math.abs(px[p * 4 + 1] - c[1]) < 40 && Math.abs(px[p * 4 + 2] - c[2]) < 40;
+
+  it('そでだけの服（スカートなし）は、戻せる', () => {
+    const spread = spreadArms(doll, parts)!;
+    expect(foldSleeves(garment(spread, null), doll, parts, spread).problem).toBeNull();
+  });
+
+  it('そでが、短いスカート（ももまで）に触れている絵も、不合格（スカートを、そでとして回さない）', () => {
+    const spread = spreadArms(doll, parts)!;
+    // すそが、開いた手に届くくらいの幅（300px）で止まる、つりがね形のスカート
+    for (const hem of [640, 700, 760, 1020]) expect(foldSleeves(garment(spread, hem, 0, 8, 300), doll, parts, spread).problem).toBe('joined');
+  });
+
+  it('そでから 14px 離れた、床までのスカートは、削らない（消えるのは、ドールの手の形だけ）', () => {
+    const spread = spreadArms(doll, parts)!;
+    const input = garment(spread, 1020, 14, 3);
+    const { rgba, problem } = foldSleeves(input, doll, parts, spread);
+    expect(problem).toBeNull();
+    const W = doll.canvasW;
+    const inBox = (x: number, y: number, b: { x: number; y: number; w: number; h: number }) => x >= b.x - 4 && x < b.x + b.w + 4 && y >= b.y - 4 && y < b.y + b.h + 4;
+    let lost = 0;
+    for (let p = 0; p < W * doll.canvasH; p++) {
+      if (!isColor(input, p, GREEN) || rgba[p * 4 + 3] >= 128) continue;
+      const x = p % W, y = Math.floor(p / W);
+      if (!inBox(x, y, parts.handLeft) && !inBox(x, y, parts.handRight)) lost++;
+    }
+    expect(lost).toBe(0);
+  });
+});
+
+describe('findArm: 腕でないものを、腕にしない', () => {
+  it('肩に、短い突起があるだけのドールは、null', () => {
+    const W = 400, H = 400;
+    const rgba = new Uint8ClampedArray(W * H * 4);
+    const mask = new Uint8Array(W * H);
+    const fill = (x0: number, y0: number, x1: number, y1: number) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { mask[y * W + x] = 1; rgba.set([200, 150, 120, 255], (y * W + x) * 4); } };
+    fill(150, 40, 250, 360);
+    // 肩から ななめに出た、短い突起（長さは、ドールの高さの 2 割より短い）
+    for (let y = 95; y < 125; y++) { fill(140 - (y - 95), y, 150 - (y - 95) + (y < 100 ? 10 : 0), y + 1); fill(250 + (y - 95) - (y < 100 ? 10 : 0), y, 260 + (y - 95), y + 1); }
+    const d: DollTemplate = { rgba, mask, canvasW: W, canvasH: H };
+    expect(findArm(d, 200, -1)).toBeNull();
+    expect(spreadArms(d, estimateBodyParts(mask, W, H)!)).toBeNull();
   });
 });

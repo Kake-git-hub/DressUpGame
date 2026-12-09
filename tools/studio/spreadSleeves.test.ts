@@ -2,7 +2,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { ManifestDoll } from '../../src/content/manifest.ts';
 import { estimateBodyParts } from '../../src/pipeline/bodyParts.ts';
 import type { BodyParts } from '../../src/pipeline/bodyParts.ts';
@@ -13,6 +13,8 @@ import type { Candidate, GenerateContext } from './generate.ts';
 import { dollTemplateFromImage, padTemplate, workPad } from './processGenerated.ts';
 import type { DollTemplate } from './processGenerated.ts';
 import { FOLD_MESSAGE, SPREAD_NOTE, spreadArms } from './spreadArms.ts';
+
+vi.setConfig({ testTimeout: 60_000 }); // 絵を 1 枚まるごと扱うので、ほかのテストと並ぶと、5 秒を超える
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 const DOLL_IMAGE = { file: 'doll-anime.webp', canvasW: 1024, canvasH: 1024, box: { x: 282, y: 27, w: 462, h: 978 } };
@@ -34,11 +36,11 @@ beforeAll(async () => {
 afterAll(() => fs.rm(dir, { recursive: true, force: true }));
 
 // 文の AI: そでの問いには answer を、検品には「よい」を返す
-function textAi(answer: unknown | Error) {
+function textAi(answer: unknown | Error, verdicts: boolean[] = []) {
   const asked: string[] = [];
   const ai: TextAi = {
     json: async <T>(input: { prompt: string }) => {
-      if (!input.prompt.includes('Description of the dress')) return { ok: true, reason: 'よい', fix: '' } as T;
+      if (!input.prompt.includes('Description of the dress')) return (verdicts.shift() ?? true ? { ok: true, reason: 'よい', fix: '' } : { ok: false, reason: 'リボンが無い', fix: 'Add the ribbon.' }) as T;
       asked.push(input.prompt);
       if (answer instanceof Error) throw answer;
       return answer as T;
@@ -86,12 +88,15 @@ describe('decideArms: どの型紙で描くか', () => {
 });
 
 // 絵の AI: fixture の絵（開いた型紙に描いた本物の絵）を、開いた型紙のときに返す。いまの型紙のときは、胴に四角い服
-function imageAi(fixture: string) {
+function imageAi(...fixtures: (string | Error)[]) {
   const calls: { prompt: string; images: Buffer[] }[] = [];
   const ai: ImageAi = {
     async generate(input) {
       calls.push(input);
-      if (input.prompt.includes(SPREAD_NOTE)) return sharp(await fs.readFile(path.join(FIXTURES, 'spread', `${fixture}.webp`))).png().toBuffer();
+      const fixture = fixtures[Math.min(calls.length - 1, fixtures.length - 1)];
+      if (fixture instanceof Error) throw fixture;
+      // 'bare' = そでの無い絵（下の、胴だけの服）
+      if (input.prompt.includes(SPREAD_NOTE) && fixture !== 'bare') return sharp(await fs.readFile(path.join(FIXTURES, 'spread', `${fixture}.webp`))).png().toBuffer();
       const size = (await sharp(input.images[0]).metadata()).width!;
       const k = size / doll.canvasW;
       const body = `<rect x="${(parts.torso.x + 20) * k}" y="${parts.torso.y * k}" width="${(parts.torso.w - 40) * k}" height="${(parts.torso.h + parts.hips.h) * k}" fill="#7a1fa2"/>`;
@@ -102,9 +107,9 @@ function imageAi(fixture: string) {
 }
 
 let runs = 0;
-async function run(fixture: string, colors: string[], more: Partial<GenerateContext> = {}, answer: unknown = WIDE) {
-  const image = imageAi(fixture);
-  const text = textAi(answer);
+async function run(fixture: string | (string | Error)[], colors: string[], more: Partial<GenerateContext> = {}, answer: unknown = WIDE, verdicts: boolean[] = []) {
+  const image = imageAi(...[fixture].flat());
+  const text = textAi(answer, verdicts);
   const candidate: Candidate = { item: { category: 'ドレス', name: 'てすと', description: LONG_WIDE, colors }, status: 'waiting', attempts: 0, warnings: [], notes: [] };
   await generateCandidate(
     { text: text.ai, image: image.ai, budget: new Budget(path.join(dir, `budget-${runs++}.json`), { perDay: 9, perRun: 9 }), doll: manifestDoll, template: doll, data: { parts, regions: {} }, style: '', maxAttempts: 2, spreadArms: true, ...more },
@@ -157,17 +162,29 @@ describe('generateCandidate: 長そでで広がるドレス', () => {
     expect(candidate.status).toBe('passed'); // 2 回めの、いままでの型紙の絵
   }, 120_000);
 
-  it('1 回しか描けないときに戻せなかったら、戻す前の絵（ちぎれていない）を残す', async () => {
+  it('1 回しか描けないときに戻せなかったら、できなかった扱い（戻す前の、そでが開いた絵は、候補にしない）', async () => {
     const { calls, candidate } = await run('kimono', KIMONO_COLORS, { maxAttempts: 1 });
     expect(calls).toHaveLength(1);
-    expect(candidate.status).toBe('flagged');
+    expect(candidate.status).toBe('failed');
+    expect(candidate.png).toBeUndefined();
     expect(candidate.notes.join('\n')).toContain(FOLD_MESSAGE.joined);
-    // 開いた腕の先（手の箱の内がわ）に、そでが残っている = 戻す前の絵
-    const out = await sharp(candidate.png!).ensureAlpha().raw().toBuffer();
-    const b = spreadArms(doll, parts)!.parts.armLeft;
-    let opaque = 0;
-    for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + Math.round(b.w / 2); x++) if (out[(y * doll.canvasW + x) * 4 + 3] >= 128) opaque++;
-    expect(opaque).toBeGreaterThan(2000);
+  }, 120_000);
+
+  it('戻せなかったあとの描き直しが失敗したら、できなかった扱い（戻す前の絵は、残さない）', async () => {
+    const { AiError } = await import('./ai.ts');
+    const { calls, candidate } = await run(['kimono', new AiError('こわれた')], KIMONO_COLORS);
+    expect(calls).toHaveLength(2);
+    expect(candidate.status).toBe('failed');
+    expect(candidate.png).toBeUndefined();
+  }, 120_000);
+
+  it('1 回めは戻せたが検品に落ち、2 回めは戻せなかったら、1 回めの絵を残す', async () => {
+    const { calls, candidate } = await run(['gown', 'bare'], GOWN_COLORS, {}, WIDE, [false]);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].prompt).toContain(SPREAD_NOTE); // 1 回めは戻せたので、2 回めも開いた型紙
+    expect(candidate.status).toBe('flagged');
+    expect(await armCover(candidate.png!)).toBeGreaterThan(0.75); // 1 回めの、戻した絵
+    expect(candidate.notes.join('\n')).toContain(FOLD_MESSAGE['no-sleeve']);
   }, 120_000);
 
   it('旗が無い・リメイク・広がらないドレス・わきの無いドールは、いままでどおり', async () => {

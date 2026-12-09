@@ -12,6 +12,7 @@ import type { DollTemplate } from './processGenerated.ts';
 
 export const SPREAD_DEG = 32; // 型紙で、腕をさらに開く角度（度）
 const MIN_DEG = 15; // これより小さくしか開けないドールでは、使わない
+const MIN_ARM_LENGTH = 0.2; // 腕の長さが、ドールの高さの この割合より短ければ、腕とみなさない
 const EDGE_MARGIN = 0.03; // 開いた腕が、キャンバスの端から、この割合（幅に対して）より近ければ、角度を減らす
 
 export const SPREAD_NOTE =
@@ -96,6 +97,11 @@ export function findArm(doll: DollTemplate, centreX: number, sign: -1 | 1): ArmJ
   const pivot = { x: pitX + sign * Math.abs(dir.y) * thick * 0.5, y: pitY - Math.abs(dir.x) * thick * 0.5 };
   let length = 0;
   for (let p = 0; p < mask.length; p++) if (mask[p]) length = Math.max(length, Math.hypot((p % W) - pivot.x, Math.floor(p / W) - pivot.y));
+  // 腕らしいか: 長さが、ドールの高さの 2 割より長く、向きが、真下から 5〜60 度（肩の突起・耳・髪のはねを、腕にしない）
+  let top = -1, bottom = -1;
+  for (let p = 0; p < m.length; p++) if (m[p]) { if (top < 0) top = Math.floor(p / W); bottom = Math.floor(p / W); }
+  const deg = (Math.atan2(Math.abs(dir.x), dir.y) * 180) / Math.PI;
+  if (length < (bottom - top + 1) * MIN_ARM_LENGTH || deg < 5 || deg > 60) return null;
   return { mask, pivot, dir, sign, thick, length };
 }
 
@@ -222,7 +228,10 @@ const CUT_TO = -12; // その境目が、戻したあとに来る角度
 const CONE = 26; // 腕の向きから、この角度までは、形を変えずに回す
 const REACH = 1.5; // そでを、服づたいにたどる半径の上限（腕の長さに対して）
 const JOINED = 1.45; // そでが、この半径（腕の長さに対して）より外まで続いていたら、スカートや垂れたそでに つながっている
-const DEBRIS = 20; // 開いた腕の先から、この距離（px）までの、そででない服は、かすとして消す
+const DEBRIS = 20; // 開いた腕の先から、この距離（px）までにある、そででない小さなかけらは、消す
+const DEBRIS_MAX = 1500; // かけらとみなす大きさの上限（画素）
+const NEAR_SHOULDER = 0.45; // 肩から、この半径（腕の長さに対して）までは、そでと胴の境目があってよい（わき）
+const MAX_CROSSING = 6; // それより外で、境目をまたぐ服の画素が、これより多ければ、つながっている
 const MIN_SLEEVE = 0.3; // そでの画素が、腕の画素の この割合より少なければ、そでが無い
 const MIN_COVER = 0.6; // 戻したあと、ドールの腕の この割合より少ししか おおっていなければ、合っていない
 
@@ -247,7 +256,7 @@ export function foldSleeves(rgba: Uint8ClampedArray, doll: DollTemplate, parts: 
   for (const arm of spread.arms) {
     const A0 = (Math.atan2(Math.abs(arm.dir.x), arm.dir.y) * 180) / Math.PI; // いまのドールの腕の角度
     const A1 = A0 + spread.deg; // 型紙の腕の角度
-    const cone = Math.min(CONE, A0 - CUT_TO - 2, 178 - A1); // 細い・広い腕でも、付け替えが裏返らないように
+    const cone = Math.max(1, Math.min(CONE, A0 - CUT_TO - 2, 178 - A1, A1 - CUT - 2)); // 少ししか開いていない型紙・細い・広い腕でも、付け替えが裏返らないように
     const radius = (x: number, y: number) => Math.hypot(x - arm.pivot.x, y - arm.pivot.y);
     const phi = (x: number, y: number) => (Math.atan2(arm.sign * (x - arm.pivot.x), y - arm.pivot.y) * 180) / Math.PI; // 真下 = 0、外 = 90、真上 = 180
     // 開いた腕の上の服
@@ -280,8 +289,23 @@ export function foldSleeves(rgba: Uint8ClampedArray, doll: DollTemplate, parts: 
         stack.push(n);
       }
     }
+    // そでの側と、そうでない服の境目（CUT の線・たどる半径の上限）は、わきの近くにしか無いはず。
+    // 肩から離れた所で、服が境目をまたいでいたら、そでが、スカートや垂れたそでに つながっている（そのまま回すと、スカートが ちぎれる）
+    let crossing = 0;
+    for (let q = 0; q < pick.length && crossing <= MAX_CROSSING; q++) {
+      if (!pick[q]) continue;
+      const x = q % W, y = Math.floor(q / W);
+      if (radius(x, y) <= arm.length * NEAR_SHOULDER) continue;
+      for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const n = ny * W + nx;
+        if (pick[n] || rgba[n * 4 + 3] < 128) continue;
+        const f = phi(nx, ny);
+        if ((f < CUT && f > -90) || radius(nx, ny) > arm.length * REACH) { crossing++; break; }
+      }
+    }
     if (picked < armPixels * MIN_SLEEVE) note('no-sleeve');
-    else if (far > arm.length * JOINED) note('joined');
+    else if (far > arm.length * JOINED || crossing > MAX_CROSSING) note('joined');
     // ふちの半透明の画素も、そでの側へ（胴の層に、そでの輪郭が残らないように）
     const edge = grow(pick, W, H, 2);
     for (let q = 0; q < pick.length; q++) {
@@ -291,11 +315,29 @@ export function foldSleeves(rgba: Uint8ClampedArray, doll: DollTemplate, parts: 
       pick[q] = 1;
       if (radius(x, y) > arm.thick * 0.5) body[q * 4 + 3] = 0; // 肩のまわりは、胴の側にも残す（つなぎ目に、すき間を作らない）
     }
-    // 開いた腕の先のまわりに残った、そででないもの（AI が手のそばに描いた線・手の輪郭の切り残し）は、消す
+    // 開いた腕の先のまわりに残った、そででない小さなかけら（AI が手のそばに描いた線・手の輪郭の切り残し）は、消す。
+    // 大きな服（そでのすぐ下まで来ているスカート）に つながっている所は、消さない
     const armNow = new Uint8Array(W * H);
     for (let q = 0; q < armNow.length; q++) if (moved[q * 4 + 3] >= 128 && radius(q % W, Math.floor(q / W)) > arm.length * 0.5) armNow[q] = 1;
     const around = grow(armNow, W, H, DEBRIS);
-    for (let q = 0; q < around.length; q++) if (around[q] && !pick[q]) body[q * 4 + 3] = 0;
+    const seen = new Uint8Array(W * H);
+    for (let q = 0; q < around.length; q++) {
+      if (!around[q] || pick[q] || seen[q] || !body[q * 4 + 3]) continue;
+      // q から、服づたいに（うすい画素も）たどる。DEBRIS_MAX より大きければ、かけらではない
+      const piece = [q];
+      seen[q] = 1;
+      let big = false;
+      for (let i = 0; i < piece.length && !big; i++) {
+        const c = piece[i], x = c % W, y = Math.floor(c / W);
+        for (const n of [x > 0 ? c - 1 : -1, x < W - 1 ? c + 1 : -1, y > 0 ? c - W : -1, y < H - 1 ? c + W : -1]) {
+          if (n < 0 || seen[n] || pick[n] || !body[n * 4 + 3]) continue;
+          seen[n] = 1;
+          piece.push(n);
+          if (piece.length > DEBRIS_MAX) { big = true; break; }
+        }
+      }
+      if (!big) for (const c of piece) body[c * 4 + 3] = 0;
+    }
     // 戻したあとの角度 → 開いた絵での角度
     const back = (f: number): number | null => {
       if (f < CUT_TO || f > 180) return null;
