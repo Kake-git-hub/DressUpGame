@@ -10,9 +10,9 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { CATEGORY_API, MOVE_DOLL_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { CATEGORY_API, MOVE_DOLL_API, SHARE_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
-import type { PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
+import type { WireShareOpen, WireShareTake, WireShareView, PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
 export interface StudioTransport {
   // サーバーの関数 studio を呼ぶ。失敗は BackendError
@@ -392,6 +392,24 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     },
     async tradeCancel(tradeId) {
       await tradeCall({ op: 'tradeCancel', tradeId });
+    },
+    canShare: () => atLeast(SHARE_API),
+    async shareOpen(itemId) {
+      if (!(await backend.canShare())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      const answer = await transport.call<WireShareOpen>({ op: 'shareOpen', itemId });
+      if (answer.status !== 'ok') return { status: answer.status };
+      return { status: 'ok', code: answer.code ?? '', left: answer.left ?? 0 };
+    },
+    async shareView(code) {
+      if (!(await backend.canShare())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      const answer = await transport.call<WireShareView>({ op: 'shareView', code });
+      return { status: answer.status, ...(answer.item ? { item: toTradeItem(answer.item) } : {}) };
+    },
+    async shareTake(code) {
+      if (!(await backend.canShare())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      const answer = await transport.call<WireShareTake>({ op: 'shareTake', code });
+      if (answer.status !== 'ok') return { status: answer.status };
+      return { status: 'ok', itemId: answer.itemId ?? '' };
     },
     async canPay() {
       if (serverApi === null) {

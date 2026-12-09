@@ -20,7 +20,7 @@
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
-import type { CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import type { CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -44,6 +44,9 @@ export class FirestoreStore implements CloudStore {
   }
   private trade(id: string): DocumentReference {
     return this.db.collection('trades').doc(docId(id));
+  }
+  private share(id: string): DocumentReference {
+    return this.db.collection('shares').doc(docId(id));
   }
   private purchase(id: string): DocumentReference {
     return this.db.collection('purchases').doc(docId(id));
@@ -431,6 +434,36 @@ export class FirestoreStore implements CloudStore {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new CloudError('refused', '利用者が見つかりません');
       tx.update(ref, { trade: tradeId ?? FieldValue.delete() });
+    });
+  }
+
+  // くばる
+  async putShare(share: ShareDoc): Promise<void> {
+    await this.share(share.id).set(share);
+  }
+  async getShare(id: string): Promise<ShareDoc | null> {
+    const snap = await this.share(id).get();
+    return snap.exists ? (snap.data() as ShareDoc) : null;
+  }
+  async updateShare(id: string, change: (share: ShareDoc) => ShareDoc | null): Promise<ShareDoc> {
+    return this.db.runTransaction(async (tx) => {
+      const ref = this.share(id);
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new CloudError('refused', 'この リンクは見つかりません');
+      const current = snap.data() as ShareDoc;
+      const next = change(structuredClone(current));
+      if (!next) return current;
+      tx.set(ref, next);
+      return next;
+    });
+  }
+  async countUse(kind: string, uid: string, day: string, perDay: number): Promise<void> {
+    await this.db.runTransaction(async (tx) => {
+      const ref = this.db.collection('system').doc(`${docId(kind)}-${docId(day)}-${docId(uid)}`);
+      const snap = await tx.get(ref);
+      const used = snap.exists ? Number((snap.data() as { count?: unknown }).count) || 0 : 0;
+      if (used >= perDay) throw new CloudError('limit', '今日は、回数の上限に達しました。あした、もう一度ためしてください');
+      tx.set(ref, { count: used + 1 });
     });
   }
 

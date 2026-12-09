@@ -11,7 +11,7 @@ import { SERVER_API } from '../../src/cloud/wire.ts';
 import { normalizeFit } from '../../src/engine/fit.ts';
 import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
-import { albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets } from './studioCore.ts';
+import { albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 
 
@@ -262,6 +262,13 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     case 'tradeCancel':
       await tradeCancel(deps, uid, str(d.tradeId, 100));
       return { ok: true };
+    // くばる（服のコピーを、リンクで配る。v0.77.0）。断るときも、返事の status で返す
+    case 'shareOpen':
+      return await shareOpen(deps, uid, str(d.itemId, 100));
+    case 'shareView':
+      return await shareView(deps, uid, str(d.code, 200));
+    case 'shareTake':
+      return await shareTake(deps, uid, str(d.code, 200));
     // 支払い（チケットを買う）
     case 'shop':
       return { ...(await shop(deps, uid)), user: await user() };

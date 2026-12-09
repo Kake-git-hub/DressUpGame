@@ -10,7 +10,7 @@ import { AiError } from '../studio/ai.ts';
 import { DollAssets } from '../studio/dollAssets.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
-import { ackJob, adoptUser, deleteItem, deleteOutfit, listOutfits, saveOutfit, drain, drainAdopted, EXPIRE_MS, QUEUE_WAIT_MS, REQUEUE_MS, listItems, normalizePhoto, offerHandoff, openJobs, orderItems, recentDescriptions, runJob, settleRefunds, signIn, startJob, sweep, tendJob, TRADE_CODE_MS, TRADE_CLAIMED_MS, TRADE_JOINED_MS, TRADE_OPEN_MS, TRADE_PER_DAY, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, workJob } from './studioCore.ts';
+import { ackJob, adoptUser, deleteItem, deleteOutfit, listOutfits, saveOutfit, drain, drainAdopted, EXPIRE_MS, QUEUE_WAIT_MS, REQUEUE_MS, listItems, normalizePhoto, offerHandoff, openJobs, orderItems, recentDescriptions, runJob, settleRefunds, signIn, startJob, sweep, tendJob, TRADE_CODE_MS, TRADE_CLAIMED_MS, TRADE_JOINED_MS, TRADE_OPEN_MS, TRADE_PER_DAY, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, workJob, shareOpen, shareTake, shareView, SHARE_PER_DAY, SHARE_TAKERS_MAX, SHARE_TAKE_PER_DAY } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 import type { CandidateDoc, ItemDoc, JobDoc } from './store.ts';
 
@@ -2247,5 +2247,138 @@ describe('じぶんのセット（v0.71.0）', () => {
     await drain(deps, 'anon', 'acct');
     expect((await listOutfits(deps, 'acct')).map((o) => [o.id, o.name]).sort()).toEqual([['uset:a', 'さき'], ['uset:b', 'おでかけ']]);
     expect(await listOutfits(deps, 'anon')).toEqual([]);
+  });
+});
+
+describe('くばる', () => {
+  // 利用者 uid に、服 id を持たせる（絵は 2 枚）
+  async function owner(uid: string, id: string, over: Partial<ItemDoc> = {}) {
+    await signIn(deps, uid);
+    const folder = `users/${uid}/items/${id.replace(/[^A-Za-z0-9_-]/g, '_')}/`;
+    await files.put(`${folder}a.webp`, Buffer.from(`main-${id}`), 'image/webp');
+    await files.put(`${folder}thumb.webp`, Buffer.from(`thumb-${id}`), 'image/webp');
+    await store.putItem(uid, {
+      id,
+      dollId: 'doll',
+      item: { id, name: `ふく-${id}`, category: 'トップス', image: { file: 'files/a.webp', canvasW: 10, canvasH: 10, box: { x: 0, y: 0, w: 1, h: 1 } }, thumb: 'files/thumb.webp' },
+      paths: { 'files/a.webp': `${folder}a.webp`, 'files/thumb.webp': `${folder}thumb.webp` },
+      set: { id: 's1', name: 'セット' },
+      hue: 20,
+      fit: { x: 3, y: 4, scale: 1.2, rotation: 0 },
+      createdAt: 1,
+      ...over,
+    });
+  }
+  const open = async (uid = 'ua', id = 'my:x-0-1') => {
+    const opened = await shareOpen(deps, uid, id);
+    expect(opened.status).toBe('ok');
+    return opened.code!;
+  };
+
+  it('a taker gets a copy, and the giver keeps the item', async () => {
+    await owner('ua', 'my:x-0-1');
+    const code = await open();
+    expect(await shareView(deps, 'ub', code)).toMatchObject({ status: 'ok', item: { name: 'ふく-my:x-0-1', hue: 20, thumb: Buffer.from('thumb-my:x-0-1').toString('base64') } });
+    clock += 500;
+    const took = await shareTake(deps, 'ub', code);
+    expect(took.status).toBe('ok');
+    const copy = (await store.getItem('ub', took.itemId!))!;
+    expect(took.itemId).not.toBe('my:x-0-1');
+    expect(copy).toMatchObject({ dollId: 'doll', hue: 20, fit: { x: 3, y: 4, scale: 1.2, rotation: 0 }, order: clock, createdAt: clock });
+    expect(copy.item).toMatchObject({ id: took.itemId, name: 'ふく-my:x-0-1', category: 'トップス' });
+    expect(copy.set).toBeUndefined();
+    expect(copy.share).toBeUndefined();
+    // 絵は、もらった人の置き場に写る
+    for (const path of Object.values(copy.paths)) expect(path.startsWith('users/ub/items/')).toBe(true);
+    expect((await files.get(copy.paths['files/a.webp']))?.toString()).toBe('main-my:x-0-1');
+    // 元は、そのまま。消しても、もらった服は残る
+    expect((await store.getItem('ua', 'my:x-0-1'))?.set).toBeDefined();
+    await deleteItem(deps, 'ua', 'my:x-0-1');
+    expect((await files.get(copy.paths['files/thumb.webp']))?.toString()).toBe('thumb-my:x-0-1');
+    expect(await store.getItem('ub', took.itemId!)).not.toBeNull();
+    // 元が無くなったリンクは、もう もらえない
+    expect(await shareTake(deps, 'uc', code)).toEqual({ status: 'gone' });
+    expect((await shareView(deps, 'uc', code)).status).toBe('gone');
+  });
+  it('the same item reuses its link, and only new links are counted', async () => {
+    await owner('ua', 'my:x-0-1');
+    const code = await open();
+    expect(await shareOpen(deps, 'ua', 'my:x-0-1')).toEqual({ status: 'ok', code, left: SHARE_TAKERS_MAX });
+    await shareTake(deps, 'ub', code);
+    expect(await shareOpen(deps, 'ua', 'my:x-0-1')).toEqual({ status: 'ok', code, left: SHARE_TAKERS_MAX - 1 });
+    // 1 日の上限: 新しい服のリンクだけ数える
+    for (let i = 1; i < SHARE_PER_DAY; i++) {
+      await owner('ua', `my:n${i}-0-1`);
+      await open('ua', `my:n${i}-0-1`);
+    }
+    await owner('ua', 'my:last-0-1');
+    expect(await shareOpen(deps, 'ua', 'my:last-0-1')).toEqual({ status: 'limit' });
+    expect((await shareOpen(deps, 'ua', 'my:x-0-1')).status).toBe('ok');
+  });
+  it('refuses self, a second take, unknown links and pose pictures', async () => {
+    await owner('ua', 'my:x-0-1');
+    const code = await open();
+    expect(await shareTake(deps, 'ua', code)).toEqual({ status: 'self' });
+    expect((await shareTake(deps, 'ub', code)).status).toBe('ok');
+    expect(await shareTake(deps, 'ub', code)).toEqual({ status: 'taken' });
+    expect((await store.listItems('ub')).length).toBe(1);
+    expect(await shareTake(deps, 'ub', 'nope')).toEqual({ status: 'unknown' });
+    expect(await shareView(deps, 'ub', 'nope')).toEqual({ status: 'unknown' });
+    await owner('ua', 'my:p-0-1', { item: { id: 'my:p-0-1', name: 'しゃしん', category: '__pose', image: { file: 'files/a.webp', canvasW: 10, canvasH: 10, box: { x: 0, y: 0, w: 1, h: 1 } }, thumb: 'files/thumb.webp' } });
+    expect(await shareOpen(deps, 'ua', 'my:p-0-1')).toEqual({ status: 'not-movable' });
+    await expect(shareOpen(deps, 'ub', 'my:x-0-1')).rejects.toBeInstanceOf(CloudError);
+  });
+  it('stops at the taker limit, even when two take the last place together', async () => {
+    await owner('ua', 'my:x-0-1');
+    const code = await open();
+    for (let i = 0; i < SHARE_TAKERS_MAX - 1; i++) expect((await shareTake(deps, `t${i}`, code)).status).toBe('ok');
+    const last = await Promise.all([shareTake(deps, 'p1', code), shareTake(deps, 'p2', code)]);
+    expect(last.map((r) => r.status).sort()).toEqual(['full', 'ok']);
+    expect((await store.getShare(code))?.takers.length).toBe(SHARE_TAKERS_MAX);
+    expect(await shareTake(deps, 'p3', code)).toEqual({ status: 'full' });
+    // いっぱいになったら、新しいリンクを作れる
+    const next = await shareOpen(deps, 'ua', 'my:x-0-1');
+    expect(next.code).not.toBe(code);
+    expect(await shareTake(deps, 'p3', code)).toEqual({ status: 'gone' });
+    expect((await shareTake(deps, 'p3', next.code!)).status).toBe('ok');
+  });
+  it('gives the place back when the pictures cannot be copied', async () => {
+    await owner('ua', 'my:x-0-1');
+    const code = await open();
+    const put = files.put.bind(files);
+    let fail = true;
+    files.put = async (path, data, type) => {
+      if (fail && path.endsWith('thumb.webp')) throw new Error('置き場の故障');
+      return put(path, data, type);
+    };
+    await expect(shareTake(deps, 'ub', code)).rejects.toThrow('置き場の故障');
+    expect((await store.getShare(code))?.takers).toEqual([]);
+    expect(await store.listItems('ub')).toEqual([]);
+    fail = false;
+    expect((await shareTake(deps, 'ub', code)).status).toBe('ok');
+  });
+  it('a link stops working when the item changes owner', async () => {
+    await owner('ua', 'my:x-0-1');
+    const code = await open();
+    await store.moveItem('ua', 'uz', 'my:x-0-1');
+    expect(await shareTake(deps, 'ub', code)).toEqual({ status: 'gone' });
+    await signIn(deps, 'uz');
+    const fresh = await shareOpen(deps, 'uz', 'my:x-0-1');
+    expect(fresh.status).toBe('ok');
+    expect(fresh.code).not.toBe(code);
+  });
+  it('limits how many a person takes in a day', async () => {
+    for (let i = 0; i < SHARE_TAKE_PER_DAY + 1; i++) await owner('ua', `my:d${i}-0-1`);
+    // リンクを作る数の上限に当たらないように、2 人で作る
+    const codes: string[] = [];
+    for (let i = 0; i < SHARE_TAKE_PER_DAY + 1; i++) {
+      if (i < SHARE_PER_DAY) codes.push(await open('ua', `my:d${i}-0-1`));
+      else {
+        await owner('uq', `my:q${i}-0-1`);
+        codes.push(await open('uq', `my:q${i}-0-1`));
+      }
+    }
+    for (let i = 0; i < SHARE_TAKE_PER_DAY; i++) expect((await shareTake(deps, 'ub', codes[i])).status).toBe('ok');
+    expect(await shareTake(deps, 'ub', codes[SHARE_TAKE_PER_DAY])).toEqual({ status: 'limit' });
   });
 });

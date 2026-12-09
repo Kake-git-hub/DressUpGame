@@ -160,6 +160,28 @@ describe('偽物の裏側（開発とテスト用）', () => {
     expect(codeOf(await old.updateMyItem(item.id, { dollId: 'もとの' }).catch((e) => e))).toBe('old-server');
   });
 
+  it('くばる: 印 FAKEGIFT で、にせの服が 1 点だけ増える。古いサーバーなら old-server', async () => {
+    const backend = make({ tickets: 5 });
+    expect(await backend.canShare()).toBe(true);
+    await backend.startJob(top);
+    await vi.advanceTimersByTimeAsync(150);
+    const [item] = await backend.listMyItems();
+    const opened = await backend.shareOpen(item.id);
+    expect(opened).toMatchObject({ status: 'ok', left: 10 });
+    expect(await backend.shareView(opened.status === 'ok' ? opened.code : '')).toEqual({ status: 'self' });
+    expect((await backend.shareView('fakegift')).status).toBe('ok');
+    const took = await backend.shareTake('FAKEGIFT');
+    expect(took.status).toBe('ok');
+    expect((await backend.listMyItems()).map((i) => i.id)).toContain(took.status === 'ok' ? took.itemId : '');
+    expect(await backend.shareTake('FAKEGIFT')).toEqual({ status: 'taken' });
+    expect(await backend.shareTake('FAKEFULL')).toEqual({ status: 'full' });
+    expect(await backend.shareTake('なに')).toEqual({ status: 'unknown' });
+    expect((await backend.listMyItems()).length).toBe(2);
+    const old = make({ tickets: 5, noShare: true });
+    expect(await old.canShare()).toBe(false);
+    expect(codeOf(await old.shareTake('FAKEGIFT').catch((e) => e))).toBe('old-server');
+  });
+
   it('服の名前（20 文字まで。空なら変えない）と、既定の色（-180〜180 の整数）を変える', async () => {
     const backend = make({ tickets: 5 });
     await backend.startJob(top);

@@ -28,7 +28,7 @@ import { albumFull, albumMaxOf, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROU
 import type { PhotoLookId, PoseId, UserOutfit } from '../../src/cloud/wire.ts';
 import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX } from '../../src/cloud/wire.ts';
 import { HUNT_CATEGORY, HUNT_FILE, HUNT_MAX, HUNT_THUMB } from '../../src/cloud/wire.ts';
-import type { HuntTarget } from '../../src/cloud/wire.ts';
+import type { HuntTarget, ShareStatus, WireShareOpen, WireShareTake, WireShareView } from '../../src/cloud/wire.ts';
 import { cleanTheme, generateHunt, HUNT_NAME } from './hunt.ts';
 import { drawHuntLots, pickHuntTheme } from './huntLots.ts';
 import { AiTally, kindOf } from './aiUsage.ts';
@@ -39,7 +39,7 @@ import type { GroupStyle } from './group.ts';
 import { cleanLook, restyled } from './photoLook.ts';
 import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
 import type { WireStatsAccount, WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
-import type { CandidateDoc, CloudFiles, CloudStore, FailureDoc, ItemDoc, JobDoc, LayerKind, SetRef, TradeDoc, TradeEndReason } from './store.ts';
+import type { CandidateDoc, CloudFiles, CloudStore, FailureDoc, ItemDoc, JobDoc, LayerKind, SetRef, ShareDoc, TradeDoc, TradeEndReason } from './store.ts';
 
 // 公開されている素材（一覧と、ドールの型）
 export interface PublicContent {
@@ -1791,6 +1791,102 @@ export async function tradeAccept(deps: CoreDeps, uid: string, tradeId: string):
 export async function tradeCancel(deps: CoreDeps, uid: string, tradeId: string): Promise<void> {
   const t = await loadTrade(deps, uid, tradeId);
   if (isLive(t)) await endTrade(deps, tradeId, 'cancel');
+}
+
+// ── くばる（服のコピーを、リンクで配る。v0.77.0）──
+// 2 人が同時に開かなくてよい。リンクに時間切れは無い。断るときは、エラーではなく、返事の status で返す
+export const SHARE_TAKERS_MAX = 10; // 1 本のリンクで、もらえる人数
+export const SHARE_PER_DAY = 30; // 1 人が 1 日に作れるリンクの数
+export const SHARE_TAKE_PER_DAY = 30; // 1 人が 1 日に もらえる回数
+
+const isLimit = (e: unknown) => e instanceof CloudError && e.code === 'limit';
+// そのリンクが、いまも その人の その服のものか（交換・引き継ぎで持ち主が変わった服のリンクは、使えない）
+async function shareSource(deps: CoreDeps, share: ShareDoc): Promise<ItemDoc | null> {
+  const item = await deps.store.getItem(share.uid, share.itemId);
+  return item && item.share === share.id && !isPose(item) && !isHunt(item) ? item : null;
+}
+
+// リンクを作る（同じ服の、まだ配れるリンクがあれば、それを返す。1 日の数は、新しく作ったときだけ数える）
+export async function shareOpen(deps: CoreDeps, uid: string, itemId: string): Promise<WireShareOpen> {
+  await signIn(deps, uid);
+  const item = itemId.startsWith('my:') ? await deps.store.getItem(uid, itemId) : null;
+  if (!item) throw new CloudError('refused', 'この服は見つかりません');
+  // ポーズの絵・さがしものの絵・作りかけの服は、配れない（交換と同じ）
+  if (isPose(item) || isHunt(item) || !(await movable(deps, uid, item))) return { status: 'not-movable' };
+  const old = item.share ? await deps.store.getShare(item.share) : null;
+  if (old && old.uid === uid && old.itemId === itemId && old.takers.length < SHARE_TAKERS_MAX) return { status: 'ok', code: old.id, left: SHARE_TAKERS_MAX - old.takers.length };
+  try {
+    await deps.store.countUse('share', uid, dayOf(deps.now()), SHARE_PER_DAY);
+  } catch (e) {
+    if (isLimit(e)) return { status: 'limit' };
+    throw e;
+  }
+  const share: ShareDoc = { id: deps.newWord().slice(0, 24), uid, itemId, createdAt: deps.now(), takers: [] };
+  await deps.store.putShare(share);
+  await deps.store.updateItem(uid, itemId, (cur) => ({ ...cur, share: share.id }));
+  return { status: 'ok', code: share.id, left: SHARE_TAKERS_MAX };
+}
+
+function shareStatus(share: ShareDoc | null, source: ItemDoc | null, uid: string): ShareStatus {
+  if (!share) return 'unknown';
+  if (share.uid === uid) return 'self';
+  if (share.takers.includes(uid)) return 'taken';
+  if (!source) return 'gone';
+  if (share.takers.length >= SHARE_TAKERS_MAX) return 'full';
+  return 'ok';
+}
+
+// リンクの中身（もらう前に見せる。配った人のことは、返さない）
+export async function shareView(deps: CoreDeps, uid: string, code: string): Promise<WireShareView> {
+  const share = await deps.store.getShare(code);
+  const source = share ? await shareSource(deps, share) : null;
+  const status = shareStatus(share, source, uid);
+  const item = share && source ? await tradeItem(deps, [share.uid], share.itemId) : undefined;
+  return { status, ...(item ? { item } : {}) };
+}
+
+// もらう: 枠を取ってから、服と絵を写す（写せなければ、枠を返す）。元の服は、そのまま
+export async function shareTake(deps: CoreDeps, uid: string, code: string): Promise<WireShareTake> {
+  await signIn(deps, uid);
+  const share = await deps.store.getShare(code);
+  const source = share ? await shareSource(deps, share) : null;
+  const first = shareStatus(share, source, uid);
+  if (first !== 'ok' || !share || !source) return { status: first };
+  try {
+    await deps.store.countUse('share-take', uid, dayOf(deps.now()), SHARE_TAKE_PER_DAY);
+  } catch (e) {
+    if (isLimit(e)) return { status: 'limit' };
+    throw e;
+  }
+  // 読み直して決める（同時に押した人がいても、人数を超えない）。change は、2 回以上呼ばれることがある
+  let verdict: ShareStatus = 'ok';
+  await deps.store.updateShare(code, (cur) => {
+    verdict = shareStatus(cur, source, uid);
+    return verdict === 'ok' ? { ...cur, takers: [...cur.takers, uid] } : null;
+  });
+  if (verdict !== 'ok') return { status: verdict };
+  const now = deps.now();
+  const id = `my:gift-${deps.newId()}`;
+  try {
+    const paths: Record<string, string> = {};
+    for (const [file, from] of Object.entries(source.paths)) {
+      const data = await deps.files.get(from);
+      if (!data) throw new CloudError('refused', 'この服の絵が見つかりません');
+      paths[file] = `${itemPrefix(uid, id)}${file.split('/').pop()}`;
+      await deps.files.put(paths[file], data, file.endsWith('.webp') ? 'image/webp' : file.endsWith('.png') ? 'image/png' : 'image/jpeg');
+    }
+    // 色・名前・はじめの位置は そのまま。セットの印・リンクの印は、写さない。そのカテゴリの先頭に入る
+    const copy: ItemDoc = { ...source, id, item: { ...source.item, id }, paths, createdAt: now, order: now, updatedAt: now };
+    delete copy.set;
+    delete copy.share;
+    await deps.store.putItem(uid, copy);
+  } catch (e) {
+    // 写せなかった: 枠を返して、途中まで写した絵を消す（どちらも、できなくても、もとの失敗を返す）
+    await deps.store.updateShare(code, (cur) => (cur.takers.includes(uid) ? { ...cur, takers: cur.takers.filter((t) => t !== uid) } : null)).catch(() => undefined);
+    await deps.files.removeAll(itemPrefix(uid, id)).catch(() => undefined);
+    throw e;
+  }
+  return { status: 'ok', itemId: id };
 }
 
 // ── チケットを配る（管理者だけ。テストの利用者などに、無料で）──

@@ -32,7 +32,10 @@ import type { SetRef, StudioUser } from './backend';
 //        じぶんのセット（op: 'outfits'・'outfitSave'・'outfitDelete'。着ている服と位置を、利用者ごとに覚える）
 //   22 = 「つくる」の絵柄「おりがみ」（styleId: 'origami'。21 までのサーバーは、知らない絵柄をアニメで描くので、アプリは出さない）。フェルト・ドットえ の文も粗くした
 //   23 = 自分の服を、べつのドールへ移す（updateItem の dollId。v0.76.0）
-export const SERVER_API = 23;
+//   24 = くばる（op: 'shareOpen'・'shareView'・'shareTake'。服のコピーを、リンクで配る。v0.77.0）
+export const SERVER_API = 24;
+// くばる（v0.77.0）に要るサーバーの版
+export const SHARE_API = 24;
 // 絵柄「おりがみ」（v0.73.0）に要るサーバーの版
 export const ORIGAMI_STYLE_API = 22;
 // リメイク（v0.71.0）に要るサーバーの版。コメントの長さの上限（tools/studio/generate.ts の MAX_COMMENT と同じ）
@@ -284,6 +287,25 @@ export interface WireTradeItem {
   hue: number;
   thumb: string; // base64
   thumbType: string; // 例: image/webp
+}
+
+// くばる（v0.77.0）: リンクの様子。ok = もらえる、unknown = 知らない印、self = 自分のリンク、taken = もう もらった、full = 人数がいっぱい、gone = 元の服が無い
+export type ShareStatus = 'ok' | 'unknown' | 'self' | 'taken' | 'full' | 'gone';
+// リンクを作った返事。left = あと何人に配れるか
+export interface WireShareOpen {
+  status: 'ok' | 'not-movable' | 'limit';
+  code?: string;
+  left?: number;
+}
+// リンクの中身（もらう前に見せる。配った人のことは、入れない）
+export interface WireShareView {
+  status: ShareStatus;
+  item?: WireTradeItem;
+}
+// もらった返事。itemId = 自分のクローゼットに入った服
+export interface WireShareTake {
+  status: ShareStatus | 'limit';
+  itemId?: string;
 }
 
 export interface WireTrade {

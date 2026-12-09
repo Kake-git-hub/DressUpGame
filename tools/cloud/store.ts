@@ -157,6 +157,16 @@ export interface ItemDoc {
   notes?: string[]; // 検品で気づいたこと（注意あり）
   fit?: ItemFit; // はじめの位置（クローゼットで決める。無ければ、もとの位置）
   hunt?: { targets: HuntTarget[] }; // さがしものの絵（item.category が HUNT_CATEGORY）のお題
+  share?: string; // この服の「くばる」リンクの印（shares/{印}。v0.77.0）
+}
+
+// くばる（shares/{id}。id = リンクの印）。uid・itemId = 配った人と、元の服。takers = もらった人
+export interface ShareDoc {
+  id: string;
+  uid: string;
+  itemId: string;
+  createdAt: number;
+  takers: string[];
 }
 
 // 交換（trades/{id}）。a = 出した人、b = 読み取った人。code = 読み取りの印、codeAt = 印を出した時刻
@@ -268,6 +278,15 @@ export interface CloudStore {
   countTrade(uid: string, day: string, perDay: number): Promise<void>;
   // 利用者のいまの交換の ID を書く（null で消す）。利用者がいなければ CloudError('refused')
   setUserTrade(uid: string, tradeId: string | null): Promise<void>;
+
+  // ── くばる（服のコピーを、リンクで配る。v0.77.0）──
+  putShare(share: ShareDoc): Promise<void>;
+  getShare(id: string): Promise<ShareDoc | null>;
+  // 読んで書き換える（割り込まれない）。無ければ CloudError('refused')。change が null を返したら、書かない。
+  // updateJob と同じく、change は 2 回以上呼ばれることがある
+  updateShare(id: string, change: (share: ShareDoc) => ShareDoc | null): Promise<ShareDoc>;
+  // 1 回使ったと数える（kind = 何の数か）。その日（day）の上限（perDay）に達していたら CloudError('limit')（数は増えない）
+  countUse(kind: string, uid: string, day: string, perDay: number): Promise<void>;
 
   // ── 支払い（買ったチケットを、財布に足す・取り戻す）──
   // Checkout を作ったあとに書く
