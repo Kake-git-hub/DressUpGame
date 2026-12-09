@@ -6,3 +6,4 @@ import './share.css';
 
 export { ShareGive } from './ShareGive';
 export { ShareTake } from './ShareTake';
+export { ShareInApp } from './ShareInApp';

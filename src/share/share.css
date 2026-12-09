@@ -15,3 +15,45 @@
 .trade-qr.share-qr {
   width: min(52vw, 220px);
 }
+/* アプリの中のブラウザの案内 */
+a.share-link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  text-decoration: none;
+  border-radius: 20px;
+}
+.share-adult {
+  max-width: 30em;
+  color: #6d6275;
+}
+.share-here {
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+  color: #6d6275;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.share-guest {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 14px;
+  background: #fff8e6;
+  border: 1px solid #f2dfa8;
+  border-radius: 12px;
+}
+.share-guest button {
+  margin-left: 8px;
+  padding: 4px 12px;
+  font: inherit;
+  font-weight: bold;
+  color: #6d6275;
+  background: #fff;
+  border: 2px solid #d9c8f5;
+  border-radius: 999px;
+  cursor: pointer;
+}

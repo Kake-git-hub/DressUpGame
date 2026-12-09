@@ -39,7 +39,7 @@ test('くばる: 服を開いて「くばる」→ QR と「おくる」。お�
   await page.getByTestId('share-send').click();
   const shared = await page.evaluate(() => (window as unknown as { __shared: { url: string; text: string }[] }).__shared);
   expect(shared).toHaveLength(1);
-  expect(shared[0].url).toMatch(/\/DressUpGame\/\?gift=FAKE-GIFT-[A-Za-z0-9]+$/);
+  expect(shared[0].url).toMatch(/\/DressUpGame\/\?gift=FAKE-GIFT-[A-Za-z0-9]+&openExternalBrowser=1$/);
   expect(shared[0].text).toContain(MINE);
   await page.getByTestId('share-close').click();
   await expect(page.getByTestId('share-give')).toHaveCount(0);
@@ -91,4 +91,28 @@ test('サーバーが古いとき: 「くばる」は出ない（こうかん �
   await openItem(page);
   await expect(page.getByTestId('closet-trade')).toBeVisible();
   await expect(page.getByTestId('closet-share')).toHaveCount(0);
+});
+
+test.describe('アプリの中のブラウザ（LINE・インスタなど）', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 330.0.0.0' });
+  test('もらう前に「いつもの ブラウザで ひらいてね」。ブラウザで開くリンク・コピー・このまま もらう', async ({ page }) => {
+    await openHome(page, {}, `${FAKE}&gift=FAKEGIFT`);
+    await expect(page.getByTestId('share-inapp')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('share-inapp')).toContainText('Instagram');
+    await expect(page.getByTestId('share-take')).toHaveCount(0);
+    const href = await page.getByTestId('share-inapp-open').getAttribute('href');
+    expect(href).toContain('?gift=FAKEGIFT&openExternalBrowser=1'); // https の本番では、x-safari-https:（単体テストで見る）
+    await page.getByTestId('share-inapp-here').click();
+    await expect(page.getByTestId('share-take-ask')).toContainText(`${GIFT}を もらう？`, { timeout: 60_000 });
+  });
+});
+
+test('ログインしていない人には「この ブラウザにだけ はいるよ」と「ログイン」。ログインの窓を閉じると、もどる', async ({ page }) => {
+  await openHome(page, {}, `${FAKE}&gift=FAKEGIFT`);
+  await expect(page.getByTestId('share-take-guest')).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId('share-take-login').click();
+  await expect(page.getByTestId('share-take')).toHaveCount(0);
+  await expect(page.getByTestId('account-dialog')).toBeVisible();
+  await page.getByTestId('account-close').click();
+  await expect(page.getByTestId('share-take-ask')).toBeVisible();
 });

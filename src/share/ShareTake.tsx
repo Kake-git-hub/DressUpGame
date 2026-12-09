@@ -17,6 +17,7 @@ export interface ShareTakeProps {
   onClose: () => void;
   onLibraryChanged: () => void | Promise<void>;
   onOpenCloset?: () => void; // 「クローゼットで みる」（無ければ、出さない）
+  onLogin?: () => void; // ログインしていない人に出す「ログイン」（無ければ、出さない。v0.77.1）
 }
 
 const TEXT = {
@@ -35,7 +36,7 @@ const errorText = (error: unknown): string => {
   return code === 'old-server' ? TEXT.old : code === 'offline' ? TEXT.offline : TEXT.other;
 };
 
-export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryChanged, onOpenCloset }: ShareTakeProps) {
+export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryChanged, onOpenCloset, onLogin }: ShareTakeProps) {
   const backend = session.backend;
   const [view, setView] = useState<ShareView | null>(null);
   const [problem, setProblem] = useState<string | null>(null); // 読めなかった・もらえなかった（もういちど、を出す）
@@ -158,6 +159,14 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
         {problem && (
           <p className="trade-message" role="alert" data-testid="share-take-message">
             {problem}
+          </p>
+        )}
+        {onLogin && (
+          <p className="share-guest" data-testid="share-take-guest">
+            ログインして いないよ。この ブラウザにだけ はいるよ
+            <button type="button" onClick={onLogin} disabled={busy} data-testid="share-take-login">
+              ログイン
+            </button>
           </p>
         )}
         <div className="trade-row">
