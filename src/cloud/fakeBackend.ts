@@ -47,6 +47,7 @@ export interface FakeOptions {
   noGroup?: boolean; // 集合写真を作れない、古い版のサーバーのときの動き（作ろうとすると old-server）
   noMainColor?: boolean; // メインカラーを知らない、古い版（17）のサーバーのときの動き（選んで頼むと old-server）
   noRainbow?: boolean; // メインカラーの「にじいろ」を知らない、古い版（24）のサーバーのときの動き（ボタンを出さない。選んで頼むと old-server）
+  noMultiColor?: boolean; // メインカラーを複数（v0.83.0）知らない、古い版（26）のサーバーのときの動き（1 つだけ選ばせる。複数で頼むと old-server）
   noOrigami?: boolean; // 絵柄「おりがみ」を知らない、古い版（21）のサーバーのときの動き（タイルを出さない）
   noPhotoLook?: boolean; // 写真の画風を知らない、古い版（15）のサーバーのときの動き（選んで頼むと old-server）
   noGroupStyle?: boolean; // 集合写真のポーズ・テーマを知らない、古い版（13）のサーバーのときの動き（選んで頼むと old-server）
@@ -307,6 +308,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const noMainColor = () => noPhotoLook() || options.noMainColor === true;
   const noOrigami = () => noMainColor() || noRemake() || options.noOrigami === true;
   const noRainbow = () => noOrigami() || options.noRainbow === true;
+  const noMultiColor = () => noRainbow() || options.noMultiColor === true;
   // 写真の画風（サーバーと同じ決まり）: 文字でなければ断る。知らない id・そのまま は、覚えない
   const lookOf = (look: unknown): { look?: PhotoLookId } => {
     if (look === undefined) return {};
@@ -729,7 +731,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async startJob({ dollId, theme, target, picture, poseText, color }) {
       online();
       refresh();
-      if (color !== undefined && (noMainColor() || (color === RAINBOW_COLOR && noRainbow()))) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      if (color !== undefined && (noMainColor() || (color === RAINBOW_COLOR && noRainbow()) || (color.includes(',') && noMultiColor()))) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // ポーズ: テーマは見ない。文はサーバー（studioCore.startPoseJob）と同じ
       let pose: FakeJob['pose'];
       if (target.kind === 'pose') {
@@ -872,6 +874,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async canRainbowColor() {
       online();
       return !noRainbow();
+    },
+    async canMultiColor() {
+      online();
+      return !noMultiColor();
     },
     watchJob(jobId, listener) {
       const set = jobListeners.get(jobId) ?? new Set();

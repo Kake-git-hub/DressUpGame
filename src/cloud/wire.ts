@@ -35,7 +35,10 @@ import type { SetRef, StudioUser } from './backend';
 //   24 = くばる（op: 'shareOpen'・'shareView'・'shareTake'。服のコピーを、リンクで配る。v0.77.0）
 //   25 = 「つくる」のメインカラーの「にじいろ」（color: 'rainbow'。24 までのサーバーは、知らない色を おまかせ にするので、アプリは出さない。v0.78.0）
 //   26 = コラボ（op: 'collabOpen'・'collabMine'・'collabCancel'・'collabView'・'collabJoin'。べつの利用者 2 人の写真で、集合写真を 1 枚。チケットは、さそった人だけ。v0.80.0）
-export const SERVER_API = 26;
+//   27 = 「つくる」のメインカラーを複数（color に、id をカンマでつなぐ。3 つまで。26 までのサーバーは、知らない色 = おまかせ にするので、アプリは 1 つだけ選ばせる。v0.83.0）
+export const SERVER_API = 27;
+// メインカラーを複数（v0.83.0）に要るサーバーの版
+export const MULTI_COLOR_API = 27;
 // コラボ（v0.80.0）に要るサーバーの版。1 人が出せる写真の数。コラボの絵の名前（集合写真は GROUP_FILE。どちらも、次の集合写真・コラボには選べない）
 export const COLLAB_API = 26;
 export const COLLAB_MAX_EACH = 2;

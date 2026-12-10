@@ -243,6 +243,19 @@ describe('本物の裏側', () => {
     expect(server.calls.at(-1)).toEqual({ op: 'updateItem', id: 'my:a', dollId: 'べつ' });
   });
 
+  it('色を複数（v0.83.0）: 版 27 以上のサーバーにだけ送る。古いサーバーには、1 色は送れて、複数は old-server（呼ばない）', async () => {
+    const before = fakeServer(26);
+    const old = createRemoteBackend(before.transport);
+    expect([await old.canRainbowColor(), await old.canMultiColor()]).toEqual([true, false]);
+    await expect(old.startJob({ ...top, color: 'pink,blue' })).rejects.toMatchObject({ code: 'old-server' });
+    expect(before.calls.some((c) => c.op === 'startJob')).toBe(false);
+    await old.startJob({ ...top, color: 'blue' });
+    const server = fakeServer(27);
+    const backend = createRemoteBackend(server.transport);
+    expect(await backend.canMultiColor()).toBe(true);
+    await backend.startJob({ ...top, color: 'pink,blue' });
+    expect(server.calls.find((c) => c.op === 'startJob')).toMatchObject({ color: 'pink,blue' });
+  });
   it('にじいろ（v0.78.0）: 版 25 以上のサーバーにだけ送る。古いサーバーには、ほかの色は送れて、にじいろ は old-server（呼ばない）', async () => {
     const before = fakeServer(24);
     const old = createRemoteBackend(before.transport);

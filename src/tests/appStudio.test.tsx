@@ -348,6 +348,50 @@ describe('つくる', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.getAllByTestId('studio-color').map((b) => b.dataset.value)).toEqual(['', 'pink', 'red', 'orange', 'yellow', 'green', 'lightblue', 'blue', 'purple', 'brown', 'white', 'black']);
   });
+  it('色を複数（v0.83.0）: 3 つまで選べて、もう一度押すと外れる。4 つめは、古いものが外れる。にじいろ は 1 つだけ。color は、カンマでつないで頼む', async () => {
+    const backend = createFakeBackend({ image: async () => new Blob(['x']), planMs: 0 });
+    const startJob = vi.spyOn(backend, 'startJob');
+    const session = createSession({ backend, library, onLibraryChanged: () => undefined });
+    render(<AppStudio session={session} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} />);
+    await toTheme();
+    await waitFor(() => expect(screen.getAllByTestId('studio-color').at(-1)!.dataset.value).toBe('rainbow'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    tap('studio-colors', 'あお');
+    tap('studio-colors', 'ピンク');
+    expect(pressed('studio-colors')).toEqual(['ピンク', 'あお']);
+    tap('studio-colors', 'あお');
+    expect(pressed('studio-colors')).toEqual(['ピンク']);
+    tap('studio-colors', 'あか');
+    tap('studio-colors', 'しろ');
+    tap('studio-colors', 'くろ'); // 4 つめ: いちばん古い ピンク が外れる
+    expect(pressed('studio-colors')).toEqual(['あか', 'しろ', 'くろ']);
+    tap('studio-colors', 'にじいろ'); // にじいろ は、1 つだけ
+    expect(pressed('studio-colors')).toEqual(['にじいろ']);
+    tap('studio-colors', 'あか'); // ほかの色を選ぶと、にじいろ は外れる
+    tap('studio-colors', 'きいろ');
+    expect(pressed('studio-colors')).toEqual(['あか', 'きいろ']);
+    tap('studio-colors', 'おまかせ');
+    expect(pressed('studio-colors')).toEqual(['おまかせ']);
+    tap('studio-colors', 'みどり');
+    tap('studio-colors', 'しろ');
+    next();
+    next();
+    expect(screen.getByTestId('studio-summary-color').textContent).toBe('メインカラー: みどり・しろ');
+    expect(screen.getByTestId('studio-summary-color').querySelectorAll('.studio-color-dot').length).toBe(2);
+    fireEvent.click(screen.getByTestId('studio-make'));
+    expect(screen.getByTestId('order-slip').textContent).toContain('「うみ」 ・ みどり・しろ');
+    await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('ticket'), { timeout: 4000 });
+    expect(startJob.mock.calls[0][0]).toMatchObject({ color: 'green,white' });
+  });
+  it('色を複数: 古いサーバー（版 26）では、1 つだけ（べつの色を押すと、入れ替わる）', async () => {
+    open({ noMultiColor: true });
+    await toTheme();
+    await waitFor(() => expect(screen.getAllByTestId('studio-color').at(-1)!.dataset.value).toBe('rainbow'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    tap('studio-colors', 'あお');
+    tap('studio-colors', 'ピンク');
+    expect(pressed('studio-colors')).toEqual(['ピンク']);
+  });
   it('メインカラー: 古いサーバー（版 17）には、色のボタンを出さない', async () => {
     open({ noMainColor: true });
     await toTheme();

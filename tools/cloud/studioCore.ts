@@ -11,7 +11,7 @@ import { isBackHairCategory } from '../../src/pipeline/hairSplit.ts';
 import { isPlainFit, normalizeFit, sameFit } from '../../src/engine/fit.ts';
 import type { ItemFit } from '../../src/engine/fit.ts';
 import { findStyle } from '../../src/studio/stylePresets.ts';
-import { findMainColor, mainColorLines } from '../../src/cloud/mainColors.ts';
+import { findMainColors, joinMainColors, mainColorsLines } from '../../src/cloud/mainColors.ts';
 import { encodeMask, MemoryWriter } from '../content/encode.ts';
 import { swapHide, swapKind } from '../../src/pipeline/swapKind.ts';
 import { encodeItemImages } from '../content/manifestEdit.ts';
@@ -304,7 +304,7 @@ async function startJobChecked(deps: CoreDeps, uid: string, input: StartInput): 
   // 品目は、頼まれたカテゴリごとに 1 点。名前は、企画ができるまで、カテゴリの名前
   const style = findStyle(input.styleId);
   // メインカラー: 知らない id は、無し（おまかせ）。写真に似せる顔には、付けない
-  const color = photo ? null : findMainColor(input.color);
+  const color = photo ? [] : findMainColors(input.color);
   const jobId = deps.newId();
   const cost = need;
   const slots = background ? [{ id: BACKGROUND_CATEGORY, name: 'はいけい' }] : wanted.map((id) => ({ id, name: doll.categories.find((c) => c.id === id)?.label ?? id }));
@@ -326,7 +326,7 @@ async function startJobChecked(deps: CoreDeps, uid: string, input: StartInput): 
     ...(user.admin ? { free: true } : {}),
     ...(photo ? { photo: photoPath(uid, jobId) } : {}),
     planning: true,
-    ...(color ? { color: color.id } : {}),
+    ...(color.length ? { color: joinMainColors(color.map((c) => c.id)) } : {}),
     candidates: slots.map((slot, index): CandidateDoc => ({ index, name: slot.name, categoryId: slot.id, description: '', colors: [], status: 'waiting', notes: [] })),
   };
   await chargeAndQueue(deps, uid, user.admin, job, cost, photo ? photoPath(uid, jobId) : null);
@@ -690,9 +690,9 @@ async function makePlan(deps: CoreDeps, uid: string, job: JobDoc, doll: Manifest
   const theme = job.theme;
   // テーマの細かさに合わせた幅（写真に似せる顔・背景には、足さない）
   // メインカラー（選んでいれば）の行を、幅の行の前に足す。写真に似せる顔には、足さない
-  const colour = photo ? null : findMainColor(job.color);
-  const wide = photo || background ? null : await planWidth(deps, text, uid, doll, theme, target, wanted, colour !== null);
-  const lines = [...(colour ? mainColorLines(colour) : []), ...(wide?.extra ?? [])];
+  const colours = photo ? [] : findMainColors(job.color);
+  const wide = photo || background ? null : await planWidth(deps, text, uid, doll, theme, target, wanted, colours.length > 0);
+  const lines = [...mainColorsLines(colours), ...(wide?.extra ?? [])];
   const extra = lines.length ? { extra: lines } : {};
   const style = findStyle(job.styleId);
   if (target.kind === 'background') {
