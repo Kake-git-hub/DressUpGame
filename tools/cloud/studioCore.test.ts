@@ -1916,6 +1916,13 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
     expect(planPrompts.at(-1)).toMatch(/Main colour \(chosen by the customer\): pink\./);
     await planOnly('u1', { dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'background' }, color: 'green' });
     expect(planPrompts.at(-1)).toMatch(/Main colour \(chosen by the customer\): green\./);
+    // にじいろ（v0.78.0）: 1 色を主役にせず、虹の色を全部
+    const rainbow = await planOnly('u1', { ...oneTop(), color: 'rainbow' });
+    expect((await store.getJob('u1', rainbow.jobId))!.color).toBe('rainbow');
+    expect(planPrompts.at(-1)).toMatch(/Main colour \(chosen by the customer\): rainbow\./);
+    expect(planPrompts.at(-1)).toMatch(/red, orange, yellow, green, blue and purple all visible together/);
+    expect(planPrompts.at(-1)).not.toMatch(/the dominant colour of every item/);
+    expect(planPrompts.at(-1)).not.toMatch(/^- colour:/m);
   });
 
   it('ひろいテーマ: くじのヒントを足して企画し、仕事に width を残す', async () => {

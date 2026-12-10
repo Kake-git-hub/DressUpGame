@@ -2,7 +2,7 @@
  * 「つくる」の画面のテスト（裏側は偽物）。ドールの切り替えと、押せない理由
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppStudio } from '../appStudio/AppStudio';
 import { BackendError } from '../cloud/backend';
 import { createFakeBackend } from '../cloud/fakeBackend';
@@ -245,7 +245,18 @@ describe('つくる', () => {
     next();
     fireEvent.change(screen.getByTestId('studio-theme'), { target: { value: 'うみ' } });
   }
-  it('チケットを切ったあとの OK で、この画面を閉じる（ホームへ。v0.67.0。同じ注文を続けて作らないように）', async () => {
+  it('チケットを切ったあとの OK で、onOrdered（クローゼットへ。v0.78.0）。onClose は呼ばない', async () => {
+    const seen: string[] = [];
+    open({}, { onClose: () => seen.push('close'), onOrdered: () => seen.push('ordered') });
+    await toTheme();
+    next();
+    next();
+    fireEvent.click(screen.getByTestId('studio-make'));
+    await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('ticket'), { timeout: 4000 });
+    fireEvent.click(screen.getByTestId('order-ok'));
+    expect(seen).toEqual(['ordered']);
+  });
+  it('チケットを切ったあとの OK: onOrdered が無ければ、この画面を閉じる（v0.67.0。同じ注文を続けて作らないように）', async () => {
     let closed = 0;
     open({}, { onClose: () => closed++ });
     await toTheme();
@@ -269,8 +280,10 @@ describe('つくる', () => {
     render(<AppStudio session={session} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} />);
     await toTheme();
     await waitFor(() => expect(screen.getByTestId('studio-colors')).toBeTruthy());
-    expect(screen.getAllByTestId('studio-color').map((b) => b.dataset.value)).toEqual(['', 'pink', 'red', 'orange', 'yellow', 'green', 'lightblue', 'blue', 'purple', 'brown', 'white', 'black']);
-    expect(pressed('studio-colors')).toEqual([null]); // おまかせ（aria-label は無い）
+    expect(screen.getAllByTestId('studio-color').map((b) => b.dataset.value)).toEqual(['', 'pink', 'red', 'orange', 'yellow', 'green', 'lightblue', 'blue', 'purple', 'brown', 'white', 'black', 'rainbow']);
+    // ことばは出さない（v0.78.0）: 色の丸だけ（おまかせ は 🎲）。呼び名は aria-label
+    expect(screen.getByTestId('studio-colors').textContent).toBe('🎲');
+    expect(pressed('studio-colors')).toEqual(['おまかせ']);
     tap('studio-colors', 'あお');
     expect(pressed('studio-colors')).toEqual(['あお']);
     next();
@@ -280,6 +293,27 @@ describe('つくる', () => {
     expect(screen.getByTestId('order-slip').textContent).toContain('「うみ」 ・ あお'); // 伝票（注文を伝えている間）
     await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('ticket'), { timeout: 4000 });
     expect(calls).toEqual([{ dollId: 'girl', theme: 'うみ', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' }, color: 'blue' }]);
+  });
+  it('にじいろ（v0.78.0）: 選ぶと、color: rainbow を付けて頼む。古いサーバー（版 24）には、にじいろ だけ出さない', async () => {
+    const backend = createFakeBackend({ image: async () => new Blob(['x']), planMs: 0 });
+    const startJob = vi.spyOn(backend, 'startJob');
+    const session = createSession({ backend, library, onLibraryChanged: () => undefined });
+    render(<AppStudio session={session} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} />);
+    await toTheme();
+    await waitFor(() => expect(screen.getAllByTestId('studio-color').at(-1)!.dataset.value).toBe('rainbow'));
+    tap('studio-colors', 'にじいろ');
+    next();
+    next();
+    expect(screen.getByTestId('studio-summary-color').textContent).toBe('メインカラー: にじいろ');
+    fireEvent.click(screen.getByTestId('studio-make'));
+    await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('ticket'), { timeout: 4000 });
+    expect(startJob.mock.calls[0][0]).toMatchObject({ color: 'rainbow' });
+    cleanup();
+    open({ noRainbow: true });
+    await toTheme();
+    await waitFor(() => expect(screen.getByTestId('studio-colors')).toBeTruthy());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getAllByTestId('studio-color').map((b) => b.dataset.value)).toEqual(['', 'pink', 'red', 'orange', 'yellow', 'green', 'lightblue', 'blue', 'purple', 'brown', 'white', 'black']);
   });
   it('メインカラー: 古いサーバー（版 17）には、色のボタンを出さない', async () => {
     open({ noMainColor: true });

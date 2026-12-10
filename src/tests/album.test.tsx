@@ -93,7 +93,9 @@ describe('ホーム: アルバム', () => {
   it('「アルバム」のボタンと印。4 つのとき four が付く。onAlbum が無ければ、出ない', () => {
     const onAlbum = vi.fn();
     const { rerender, container } = render(<HomeScreen onPlay={() => undefined} onCreate={() => undefined} onCloset={() => undefined} onAlbum={onAlbum} albumDot />);
-    expect(screen.getByTestId('home-album').textContent).toBe('アルバム');
+    // 字ではなく絵（v0.78.0）。呼び名は aria-label
+    expect([screen.getByTestId('home-album').textContent, screen.getByTestId('home-album').getAttribute('aria-label'), screen.getByTestId('home-album').querySelectorAll('img.home-button-art').length]).toEqual(['', 'アルバム', 1]);
+    expect(['home-play', 'home-create', 'home-closet'].map((id) => `${screen.getByTestId(id).getAttribute('aria-label')}:${screen.getByTestId(id).textContent}:${screen.getByTestId(id).querySelectorAll('img').length}`)).toEqual(['あそぶ::1', 'つくる::1', 'クローゼット::1']);
     expect(screen.getByTestId('home-album-dot')).toBeTruthy();
     expect(container.querySelector('.home-main-buttons')!.className).toContain('four');
     fireEvent.click(screen.getByTestId('home-album'));

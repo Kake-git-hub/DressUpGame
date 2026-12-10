@@ -3,7 +3,7 @@
  * 裏側は、端末の中だけで動く偽物（?studio=fake。にせの背景は、空と地面の絵）
  */
 import { test, expect, type Page } from '@playwright/test';
-import { DOLL_X, dismissReveal, fakeState, openHome, openStudio, order, play, chooseTarget, themeAndCheck } from './helpers';
+import { DOLL_X, dismissReveal, fakeState, openHome, openStudio, order, leaveClosetAfterOrder, play, chooseTarget, themeAndCheck } from './helpers';
 
 const BG_NAME = 'うみのはいけい';
 const BG_Y = 20; // ドールの外（背景だけが見える位置）
@@ -73,9 +73,8 @@ test('「つくる」の題は「✨ つくる」。「なにを 作る？」の
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
   await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかいました（のこり 4 まい）');
   await page.getByTestId('order-ok').click();
-  // チケットを切ったあとの OK で、ホームにもどる（v0.67.0）。続きは、開き直して見る
-  await expect(page.getByTestId('app-studio')).toHaveCount(0);
-  await expect(page.getByTestId('home-create')).toBeVisible();
+  // チケットを切ったあとの OK で、クローゼットへ（v0.78.0）。続きは、閉じて、「つくる」を開き直して見る
+  await leaveClosetAfterOrder(page);
   await openStudio(page);
   // 作っている一覧に「はいけい」
   await expect(page.getByTestId('studio-job')).toContainText(`はいけい「${BG_NAME}」`);

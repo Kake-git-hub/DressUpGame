@@ -52,7 +52,7 @@ interface Props {
     art?: ShopArt; // 注文の演出の絵（洋服屋の店員とお店）。無ければ、図形と絵文字
     track: (jobId: string) => void; // 始めた仕事を、すぐ見はじめる
     refresh: () => void; // 返事が届かなかったとき: チケットと仕事を、聞き直す
-    onOrdered: () => void; // チケットを切ったあとの OK（クローゼットを閉じて、ホームへ）
+    onOrdered: () => void; // チケットを切ったあとの OK（服の画面を閉じて、クローゼットに残る。v0.78.0）
   };
 }
 

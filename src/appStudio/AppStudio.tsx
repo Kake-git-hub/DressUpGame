@@ -17,7 +17,7 @@ import type { ManifestCategory } from '../content/manifest';
 import { isBackHairCategory } from '../pipeline/hairSplit';
 import { DEFAULT_STYLE_ID, STYLE_PRESETS, stylesFor } from '../studio/stylePresets';
 import { ORIGAMI_STYLE_API, PHOTO_LOOK_API } from '../cloud/wire';
-import { MAIN_COLORS } from '../cloud/mainColors';
+import { MAIN_COLORS, RAINBOW_COLOR } from '../cloud/mainColors';
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
 import { formatJstDate } from '../cloud/expiry';
 import { jobNotice } from './jobNotice';
@@ -34,6 +34,7 @@ interface Props {
   backgrounds?: BackgroundData[]; // 背景の一覧（「はいけい」の絵に、そのドールの先頭の背景のサムネイルを使う）
   initialDollId: string; // 最初に選んでおくドール（最後に遊んだドール）
   onClose: () => void;
+  onOrdered?: () => void; // チケットを切ったあとの OK（クローゼットへ。v0.78.0。無ければ onClose）
   demo?: boolean; // 確認用（偽物の裏側）。絵は色の四角で、チケットもにせもの
   art?: ShopArt;
 }
@@ -80,7 +81,7 @@ const NOTICE = {
   crowded: 'こみあっています。できたら、クローゼットに入ります。',
 };
 
-export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOTHING, backgrounds = NO_BACKGROUNDS, initialDollId, onClose, demo = false, art }: Props) {
+export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOTHING, backgrounds = NO_BACKGROUNDS, initialDollId, onClose, onOrdered, demo = false, art }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { user } = state;
   const [dollId, setDollId] = useState(() => (dolls.some((d) => d.id === initialDollId) ? initialDollId : (dolls[0]?.id ?? '')));
@@ -118,7 +119,9 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const [origami, setOrigami] = useState(false); // 絵柄「おりがみ」（v0.73.0）を知っているサーバーか
   const styles = stylesFor(!newStyles ? PHOTO_LOOK_API - 1 : origami ? ORIGAMI_STYLE_API : ORIGAMI_STYLE_API - 1);
   const [canColor, setCanColor] = useState(false); // メインカラーを知っているサーバーか（聞くまでは、出さない・送らない）
-  const color = canColor ? (MAIN_COLORS.find((c) => c.id === colorId) ?? null) : null;
+  const [canRainbow, setCanRainbow] = useState(false); // 「にじいろ」（v0.78.0）を知っているサーバーか
+  const colors = canRainbow ? MAIN_COLORS : MAIN_COLORS.filter((c) => c.id !== RAINBOW_COLOR);
+  const color = canColor ? (colors.find((c) => c.id === colorId) ?? null) : null;
   const ready = state.status === 'ready';
   useEffect(() => {
     if (!ready) return;
@@ -138,6 +141,10 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
     );
     session.backend.canMainColor().then(
       (ok) => alive && setCanColor(ok),
+      () => undefined,
+    );
+    session.backend.canRainbowColor().then(
+      (ok) => alive && setCanRainbow(ok),
       () => undefined,
     );
     return () => {
@@ -384,14 +391,13 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                   </div>
                   {canColor && (
                     <div className="studio-colors" role="group" aria-label="メインカラー" data-testid="studio-colors">
-                      <span className="studio-colors-title">メインカラー</span>
-                      <button type="button" className="studio-color studio-color-any" aria-pressed={color === null} onClick={() => setColorId(null)} data-testid="studio-color" data-value="">
-                        おまかせ
+                      {/* ことばは出さない: 色の丸だけ（v0.78.0）。はじめの 🎲 は、おまかせ（色を決めない） */}
+                      <button type="button" className="studio-color studio-color-any" aria-pressed={color === null} aria-label="おまかせ" title="おまかせ" onClick={() => setColorId(null)} data-testid="studio-color" data-value="">
+                        <i aria-hidden="true">🎲</i>
                       </button>
-                      {MAIN_COLORS.map((c) => (
+                      {colors.map((c) => (
                         <button type="button" key={c.id} className="studio-color" aria-pressed={color?.id === c.id} aria-label={c.label} title={c.label} onClick={() => setColorId(c.id)} data-testid="studio-color" data-value={c.id}>
                           <i style={{ background: c.css }} aria-hidden="true" />
-                          <span>{c.label}</span>
                         </button>
                       ))}
                     </div>
@@ -500,7 +506,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
         )}
       </div>
 
-      {phase && <OrderShow phase={phase} lines={lines} art={art} onDone={() => (phase.kind === 'ticket' ? onClose() : setPhase(null))} />}
+      {phase && <OrderShow phase={phase} lines={lines} art={art} onDone={() => (phase.kind === 'ticket' ? (onOrdered ?? onClose)() : setPhase(null))} />}
     </div>
   );
 }

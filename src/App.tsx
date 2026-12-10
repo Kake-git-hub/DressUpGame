@@ -1111,8 +1111,10 @@ function App() {
           }}
           onClose={() => setPoseOpen(false)}
           onOrdered={() => {
+            // チケットを切ったら、できた写真が届く アルバムへ（v0.78.0。その前は、ホームへ）
             setPoseOpen(false);
             setOnHome(true);
+            setAlbumOpen(true);
           }}
         />
       </Suspense>
@@ -1135,11 +1137,6 @@ function App() {
             clothing={allClothing}
             layout={layout}
             askAdult={ASK_ADULT}
-            onOrdered={() => {
-              // チケットを切ったら、ホームへ（続けて作りまちがえないように。v0.67.0 と同じ）
-              setClosetOpen(false);
-              setOnHome(true);
-            }}
           />
         ) : (
           <div className="studio-loading">よみこみちゅう…</div>
@@ -1164,10 +1161,6 @@ function App() {
               setOnHome(true);
               setAccountOpen(true);
             }}
-            onOrdered={() => {
-              setAlbumOpen(false);
-              setOnHome(true);
-            }}
           />
         ) : (
           <div className="studio-loading">よみこみちゅう…</div>
@@ -1190,6 +1183,11 @@ function App() {
             backgrounds={allBackgrounds}
             initialDollId={currentDoll.id}
             onClose={closeStudio}
+            onOrdered={() => {
+              // チケットを切ったら、できた服が届く クローゼットへ（v0.78.0。その前は、ホームへ）
+              closeStudio();
+              setClosetOpen(true);
+            }}
             skipGate={!ASK_ADULT}
             demo={STUDIO_MODE === 'fake'}
           />

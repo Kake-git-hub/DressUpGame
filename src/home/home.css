@@ -43,6 +43,20 @@
   box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12);
   cursor: pointer;
   touch-action: manipulation;
+  /* 字ではなく絵（v0.78.0）: 絵を、ボタンいっぱいに敷く。読み込むまでは、下のボタンの色が見える */
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+.home-button-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-user-drag: none;
 }
 .home-button:active {
   transform: translateY(4px);
@@ -74,6 +88,7 @@
   border-radius: 50%;
   background: #ff4d6d;
   border: 3px solid #fff;
+  z-index: 1;
 }
 /* ボタンが 3 つのとき、縦では、背を低くして 1 画面に収める */
 @media (orientation: portrait) {

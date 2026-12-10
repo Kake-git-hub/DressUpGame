@@ -483,31 +483,25 @@
   border-color: #7a4fb0;
   font-weight: bold;
 }
-/* メインカラー（テーマの例の下） */
+/* メインカラー（テーマの例の下）。ことばは出さず、色の丸だけ（v0.78.0） */
 .studio-colors {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-}
-.studio-colors-title {
-  flex-basis: 100%;
-  text-align: center;
-  font-size: 14px;
-  font-weight: bold;
+  gap: 10px;
+  margin-top: 14px;
 }
 .studio-panel button.studio-color {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  border-radius: 999px;
-  padding: 6px 12px 6px 8px;
-  font-size: 15px;
-}
-.studio-panel button.studio-color-any {
-  padding-left: 12px;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  background: transparent;
 }
 .studio-color i,
 .studio-color-dot {
@@ -517,10 +511,24 @@
   border-radius: 50%;
   border: 1px solid rgba(0, 0, 0, 0.25);
 }
+.studio-color i {
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+}
+/* おまかせ: 白い丸に 🎲 */
+.studio-color-any i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  font-size: 24px;
+  font-style: normal;
+  line-height: 1;
+}
 .studio-panel button.studio-color[aria-pressed='true'] {
-  background: #efe4fa;
   border-color: #7a4fb0;
-  font-weight: bold;
+  background: #efe4fa;
 }
 .studio-check-list {
   display: flex;

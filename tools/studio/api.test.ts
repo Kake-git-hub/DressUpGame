@@ -388,6 +388,7 @@ describe('服の追加', () => {
       if (fail) return fail;
       if (body.op === 'users') return Response.json({ users: [{ userCode: 'ABCD2345', made: 2 }], truncated: false });
       if (body.op === 'items') return Response.json({ items: [{ id: 'my:1', name: 'シャツ' }] });
+      if (body.op === 'tickets') return Response.json({ userCode: 'ABCD2345', tickets: 8 });
       return Response.json({ type: 'image/webp', data: Buffer.from('絵').toString('base64') });
     }) as unknown as typeof fetch;
     const withCloud = new StudioApi({ contentDir: path.join(dir, 'content'), ai: { text: null, image: null }, budget, cloud: { url: 'https://cloud.test/studioAdmin', key: 'k'.repeat(24), fetch: cloudFetch } });
@@ -404,6 +405,15 @@ describe('服の追加', () => {
     expect(calls.map((c) => c.body)).toEqual([{ op: 'users' }, { op: 'items', userCode: 'ABCD2345' }, { op: 'image', userCode: 'ABCD2345', id: 'my:1', size: 'full' }]);
     expect(calls.every((c) => c.url === 'https://cloud.test/studioAdmin' && c.auth === `Bearer ${'k'.repeat(24)}`)).toBe(true);
     expect((await get('/api/cloud/items')).status).toBe(400);
+    // チケットを配る（v0.78.0）: 枚数は、1 以上の整数だけ通す（上限は、アプリのサーバーが見る）
+    const tickets = async (body: unknown) => {
+      const r = await withCloud.handle({ method: 'POST', path: '/api/cloud/tickets', query: new URLSearchParams(), host: 'localhost:5173', body: Buffer.from(JSON.stringify(body)) });
+      return { status: r.status, body: JSON.parse(String(r.body)) as unknown };
+    };
+    expect(await tickets({ code: 'ABCD2345', count: 5 })).toEqual({ status: 200, body: { userCode: 'ABCD2345', tickets: 8 } });
+    expect(calls.at(-1)!.body).toEqual({ op: 'tickets', userCode: 'ABCD2345', count: 5 });
+    for (const bad of [{ code: 'ABCD2345' }, { code: 'ABCD2345', count: 0 }, { code: 'ABCD2345', count: 1.5 }, { code: 'ABCD2345', count: '5' }, { code: ' ', count: 5 }, { count: 5 }]) expect((await tickets(bad)).status, JSON.stringify(bad)).toBe(400);
+    expect(calls.filter((c) => (c.body as { op: string }).op === 'tickets')).toHaveLength(1);
     fail = Response.json({ error: '合い鍵が違います' }, { status: 401 });
     const refused = await get('/api/cloud/users');
     expect(refused.status).toBe(502);
