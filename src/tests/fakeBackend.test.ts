@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BackendError } from '../cloud/backend';
+import { BackendError, isCollabItem, isGroupItem } from '../cloud/backend';
 import type { StudioJob } from '../cloud/backend';
 import { addMonthsJst } from '../cloud/expiry';
 import { createFakeBackend } from '../cloud/fakeBackend';
@@ -158,6 +158,65 @@ describe('偽物の裏側（開発とテスト用）', () => {
     const old = make({ tickets: 5, noMoveDoll: true });
     expect(await old.canMoveDoll()).toBe(false);
     expect(codeOf(await old.updateMyItem(item.id, { dollId: 'もとの' }).catch((e) => e))).toBe('old-server');
+  });
+
+  it('コラボ（さそう側）: リンクは FAKEMINE。にせの あいてが参加すると、チケットが 1 枚減り、コラボの写真（集合写真でもある）が届く', async () => {
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const backend = make({ tickets: 2, collabJoinMs: 500 });
+    expect([await backend.canCollab(), await backend.collabMine()]).toEqual([true, null]);
+    const photo = await backend.savePhoto({ dollId: 'd', picture: PNG });
+    expect(await backend.collabOpen({ itemIds: [] })).toEqual({ status: 'pick' });
+    expect(await backend.collabOpen({ itemIds: ['my:none'] })).toEqual({ status: 'pick' });
+    expect(await backend.collabOpen({ itemIds: [photo.id], pose: 'peace' })).toEqual({ status: 'ok', code: 'FAKEMINE' });
+    expect(await backend.collabMine()).toEqual({ status: 'open', code: 'FAKEMINE', itemIds: [photo.id] });
+    expect((await backend.signIn()).tickets).toBe(2);
+    await vi.advanceTimersByTimeAsync(500);
+    const mine = await backend.collabMine();
+    expect([mine?.status, (await backend.signIn()).tickets]).toEqual(['joined', 1]);
+    await vi.advanceTimersByTimeAsync(150);
+    const [job] = await backend.openJobs();
+    expect([job.done, job.mirror, job.candidates[0].status]).toEqual([true, undefined, 'kept']);
+    const made = (await backend.listMyItems()).find((i) => i.id === job.candidates[0].itemId)!;
+    expect([isCollabItem(made), isGroupItem(made), isCollabItem(photo), (await backend.collabOpen({ itemIds: [made.id] })).status]).toEqual([true, true, false, 'pick']);
+    await backend.ackJob(job.id);
+    expect(await backend.collabMine()).toBeNull();
+    // とりけす・チケットなし・古いサーバー
+    await backend.collabOpen({ itemIds: [photo.id] });
+    await backend.collabCancel('FAKEMINE');
+    expect(await backend.collabMine()).toBeNull();
+    localStorage.clear();
+    const poor = make({ tickets: 0 });
+    const p2 = await poor.savePhoto({ dollId: 'd', picture: PNG });
+    expect(await poor.collabOpen({ itemIds: [p2.id] })).toEqual({ status: 'no-tickets' });
+    localStorage.clear();
+    const old = make({ tickets: 5, noCollab: true });
+    expect(await old.canCollab()).toBe(false);
+    expect(codeOf(await old.collabMine().catch((e) => e))).toBe('old-server');
+  });
+  it('コラボ（さそわれた側）: 印 FAKECOLLAB で、チケットを使わずに、写しの仕事（mirror）ができて、コラボの写真が届く（1 回だけ）。ほかの印は、断りの status', async () => {
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const backend = make({ tickets: 0 });
+    const photo = await backend.savePhoto({ dollId: 'd', picture: PNG });
+    const view = await backend.collabView('fakecollab');
+    expect([view.status, view.photos?.length]).toEqual(['ok', 1]);
+    expect(await Promise.all(['FAKEUSED', 'FAKEGONE', 'FAKEMINE', 'なに'].map(async (code) => (await backend.collabView(code)).status))).toEqual(['used', 'gone', 'self', 'unknown']);
+    expect(await backend.collabJoin('FAKECOLLAB', ['my:none'])).toEqual({ status: 'pick' });
+    expect(await backend.collabJoin('FAKENOTICKET', [photo.id])).toEqual({ status: 'no-tickets' });
+    const joined = await backend.collabJoin('FAKECOLLAB', [photo.id]);
+    expect(joined.status).toBe('ok');
+    const [job] = await backend.openJobs();
+    expect([job.id === (joined.status === 'ok' && joined.jobId), job.mirror, job.tickets, (await backend.signIn()).tickets]).toEqual([true, true, 0, 0]);
+    await vi.advanceTimersByTimeAsync(150);
+    const made = (await backend.listMyItems()).find((i) => i.id !== photo.id)!;
+    expect([isCollabItem(made), (await backend.collabView('FAKECOLLAB')).status, (await backend.collabJoin('FAKECOLLAB', [photo.id])).status]).toEqual([true, 'used', 'used']);
+    // できなかったとき: チケットの話はしない・戻さない
+    localStorage.clear();
+    const failing = make({ tickets: 0, failCategories: ['__pose'] });
+    const p2 = await failing.savePhoto({ dollId: 'd', picture: PNG });
+    await failing.collabJoin('FAKECOLLAB', [p2.id]);
+    await vi.advanceTimersByTimeAsync(150);
+    const [failed] = await failing.openJobs();
+    expect([failed.candidates[0].status, failed.candidates[0].notes, (await failing.signIn()).tickets]).toEqual(['failed', ['コラボしゃしんを つくれませんでした'], 0]);
   });
 
   it('くばる: 印 FAKEGIFT で、にせの服が 1 点だけ増える。古いサーバーなら old-server', async () => {

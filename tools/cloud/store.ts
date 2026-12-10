@@ -181,7 +181,7 @@ export interface CollabDoc {
   style: Pick<NonNullable<JobDoc['group']>, 'pose' | 'theme' | 'look'>;
   createdAt: number;
   status: 'open' | 'joined' | 'cancelled';
-  joined?: { uid: string; itemIds: string[]; jobId: string; mirrorId: string; at: number };
+  joined?: { uid: string; itemIds: string[]; jobId: string; mirrorId: string; owner: string; at: number }; // owner = 仕事を作った時の A（移った先を追ったあと）
 }
 
 // 交換（trades/{id}）。a = 出した人、b = 読み取った人。code = 読み取りの印、codeAt = 印を出した時刻

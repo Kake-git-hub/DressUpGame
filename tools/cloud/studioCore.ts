@@ -24,11 +24,11 @@ import { isFaceCategory } from '../studio/processFace.ts';
 import { CloudError } from './store.ts';
 import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
-import { albumFull, albumMaxOf, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
+import { albumFull, albumMaxOf, COLLAB_FILE, COLLAB_MAX_EACH, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
 import type { PhotoLookId, PoseId, UserOutfit } from '../../src/cloud/wire.ts';
 import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX } from '../../src/cloud/wire.ts';
 import { HUNT_CATEGORY, HUNT_FILE, HUNT_MAX, HUNT_THUMB } from '../../src/cloud/wire.ts';
-import type { HuntTarget, ShareStatus, WireShareOpen, WireShareTake, WireShareView } from '../../src/cloud/wire.ts';
+import type { CollabStatus, HuntTarget, ShareStatus, WireCollabJoin, WireCollabMine, WireCollabOpen, WireCollabView, WireShareOpen, WireShareTake, WireShareView } from '../../src/cloud/wire.ts';
 import { cleanTheme, generateHunt, HUNT_NAME } from './hunt.ts';
 import { drawHuntLots, pickHuntTheme } from './huntLots.ts';
 import { AiTally, kindOf } from './aiUsage.ts';
@@ -39,7 +39,7 @@ import type { GroupStyle } from './group.ts';
 import { cleanLook, restyled } from './photoLook.ts';
 import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
 import type { WireStatsAccount, WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
-import type { CandidateDoc, CloudFiles, CloudStore, FailureDoc, ItemDoc, JobDoc, LayerKind, SetRef, ShareDoc, TradeDoc, TradeEndReason } from './store.ts';
+import type { CandidateDoc, CloudFiles, CloudStore, CollabDoc, FailureDoc, ItemDoc, JobDoc, LayerKind, SetRef, ShareDoc, TradeDoc, TradeEndReason } from './store.ts';
 
 // 公開されている素材（一覧と、ドールの型）
 export interface PublicContent {
@@ -97,7 +97,9 @@ const BACKGROUND_SIZE = 1024;
 const BACKGROUND_THUMB = 192;
 const POSE_THUMB = 256;
 // 集合写真か（ポーズの絵のうち、絵の名前が集合写真の印のもの）
-export const isGroup = (item: Pick<ItemDoc, 'item'>): boolean => isPose(item) && item.item.image.file === GROUP_FILE;
+export const isGroup = (item: Pick<ItemDoc, 'item'>): boolean => isPose(item) && (item.item.image.file === GROUP_FILE || item.item.image.file === COLLAB_FILE);
+// コラボの写真か（v0.80.0。集合写真のうち、べつの利用者と作ったもの。絵の名前で見分ける）
+export const isCollab = (item: Pick<ItemDoc, 'item'>): boolean => isPose(item) && item.item.image.file === COLLAB_FILE;
 
 export const THEME_MAX = 60;
 export const SET_MIN = 2;
@@ -589,37 +591,43 @@ async function startGroupJob(
   const need = 1;
   if (!user.admin && user.tickets < need) throw new CloudError('no-tickets', `チケットが足りません（のこり ${user.tickets} 枚、必要 ${need} 枚）`);
   const jobId = deps.newId();
-  const now = deps.now();
-  const job: JobDoc = {
+  const job = groupJob(jobId, doll.id, deps.now(), user.admin, { itemIds: [...ids], ...style });
+  await chargeAndQueue(deps, uid, user.admin, job, need, null);
+  return { jobId, cost: need };
+}
+// 集合写真の仕事（順番待ち。チケット 1 枚）
+function groupJob(jobId: string, dollId: string, now: number, admin: boolean, group: NonNullable<JobDoc['group']>): JobDoc {
+  return {
     id: jobId,
-    dollId: doll.id,
+    dollId,
     theme: '',
     styleId: '',
     done: false,
-    tickets: need,
+    tickets: 1,
     createdAt: now,
     heartbeat: now,
     v: 2,
     queuedAt: now,
-    ...(user.admin ? { free: true } : {}),
-    group: { itemIds: [...ids], ...style },
-    candidates: [{ index: 0, name: groupName({ itemIds: ids, ...style }), categoryId: POSE_CATEGORY, description: '', colors: [], status: 'waiting', notes: [] }],
+    ...(admin ? { free: true } : {}),
+    group,
+    candidates: [{ index: 0, name: groupName(group), categoryId: POSE_CATEGORY, description: '', colors: [], status: 'waiting', notes: [] }],
   };
-  await chargeAndQueue(deps, uid, user.admin, job, need, null);
-  return { jobId, cost: need };
 }
 
 // 集合写真のもとの絵: 選ばれた写真を読んで、AI に渡す形（白の上に重ねた、長い辺 1024 以下の PNG）にする。1 枚でも無ければ、作れない
-async function groupPictures(deps: CoreDeps, uid: string, itemIds: string[]): Promise<Buffer[]> {
-  // 頼んだあとに、アカウントへ移した（匿名だった）利用者の写真は、移った先にある
-  const movedTo = (await deps.store.getUser(uid).catch(() => null))?.movedTo;
+// コラボ（v0.80.0）は、さそった人（uid）の写真のあとに、さそわれた人（group.collab.uid）の写真を足す（背景は 1 枚め = さそった人の 1 枚め）
+async function groupPictures(deps: CoreDeps, uid: string, group: NonNullable<JobDoc['group']>): Promise<Buffer[]> {
   const pictures: Buffer[] = [];
-  for (const id of itemIds) {
-    const item = (await deps.store.getItem(uid, id)) ?? (movedTo ? await deps.store.getItem(movedTo, id) : null);
-    const path = item && isPose(item) && !isGroup(item) ? item.paths[item.item.image.file] : undefined;
-    const data = path ? await deps.files.get(path) : null;
-    if (!data) throw new Error('えらんだ しゃしんが 見つかりません');
-    pictures.push(await sharp(data).flatten({ background: '#ffffff' }).resize(POSE_PICTURE_SIDE, POSE_PICTURE_SIDE, { fit: 'inside', withoutEnlargement: true }).png().toBuffer());
+  for (const [owner, itemIds] of [[uid, group.itemIds], ...(group.collab ? [[group.collab.uid, group.collab.itemIds]] : [])] as [string, string[]][]) {
+    // 頼んだあとに、アカウントへ移した（匿名だった）利用者の写真は、移った先にある
+    const movedTo = (await deps.store.getUser(owner).catch(() => null))?.movedTo;
+    for (const id of itemIds) {
+      const item = (await deps.store.getItem(owner, id)) ?? (movedTo ? await deps.store.getItem(movedTo, id) : null);
+      const path = item && isPose(item) && !isGroup(item) ? item.paths[item.item.image.file] : undefined;
+      const data = path ? await deps.files.get(path) : null;
+      if (!data) throw new Error('えらんだ しゃしんが 見つかりません');
+      pictures.push(await sharp(data).flatten({ background: '#ffffff' }).resize(POSE_PICTURE_SIDE, POSE_PICTURE_SIDE, { fit: 'inside', withoutEnlargement: true }).png().toBuffer());
+    }
   }
   return pictures;
 }
@@ -748,9 +756,9 @@ async function saveBackground(deps: CoreDeps, uid: string, doll: ManifestDoll, i
 
 // できたポーズの絵を、自分のポーズ（そのドール用）として保存する。背景と同じ形（カテゴリが、ポーズの印）。
 // 絵は、長い辺 1024 の WebP と、256 のサムネイル
-async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId: string, source: { name: string; png: Buffer; group?: boolean }): Promise<ItemDoc> {
+async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId: string, source: { name: string; png: Buffer; group?: boolean; collab?: boolean }): Promise<ItemDoc> {
   // 集合写真は、絵の名前で見分ける（GROUP_FILE）
-  const stem = source.group ? 'group' : 'pose';
+  const stem = source.collab ? 'collab' : source.group ? 'group' : 'pose';
   const base = sharp(source.png).flatten({ background: '#ffffff' });
   const main = await base.clone().resize({ width: POSE_PICTURE_SIDE, height: POSE_PICTURE_SIDE, fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer({ resolveWithObject: true });
   const thumb = await base.clone().resize({ width: POSE_THUMB, height: POSE_THUMB, fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
@@ -771,6 +779,8 @@ async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId:
  * できた服と払い戻しの両方が起きうる）。払い戻しは、品目ごとに 1 回だけ（refundOnce）なので、何度呼んでもよい。
  */
 export async function settleRefunds(deps: CoreDeps, uid: string, jobId: string): Promise<void> {
+  // コラボの写しの仕事は、チケットを引いていない（戻す分は無い）
+  if ((await deps.store.getJob(uid, jobId))?.mirror) return;
   const job = await deps.store.getJob(uid, jobId);
   if (!job) return;
   const owed = job.candidates.filter((c) => c.status === 'failed' && c.refunded !== true);
@@ -831,6 +841,8 @@ async function adoptLegacy(deps: CoreDeps, uid: string, jobId: string): Promise<
 export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promise<'done' | 'busy' | 'more'> {
   const found = await deps.store.getJob(uid, jobId);
   if (!found) throw new CloudError('refused', 'この仕事は見つかりません');
+  // コラボの写しの仕事は、ここでは進めない（さそった人の仕事の結末を、syncMirror が写す）
+  if (found.mirror) return 'done';
   let first: JobDoc = found; // 企画を作ったら、作ったあとの仕事に入れ替える
   const runner = deps.newId(); // この呼び出しの印
   const started = Date.now();
@@ -1096,8 +1108,9 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
           } else if (!doll) {
             throw new CloudError('refused', 'このドールは、いまは使えません');
           } else if (c.categoryId === POSE_CATEGORY && first.group) {
-            const png = await generateGroup({ text, image, budget: { spend } }, { pictures: await groupPictures(deps, uid, first.group.itemIds), style: groupStyleLines(first.group) });
-            made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png, group: true }) };
+            const png = await generateGroup({ text, image, budget: { spend } }, { pictures: await groupPictures(deps, uid, first.group), style: groupStyleLines(first.group) });
+            const collab = !!first.group.collab;
+            made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png, group: true, collab }) };
           } else if (c.categoryId === POSE_CATEGORY) {
             if (!photo || !first.pose) throw new Error('もとの絵が見つかりません');
             const png = await generatePose({ text, image, budget: { spend } }, { picture: photo, pose: poseLine(first.pose), ...(first.pose.id === 'custom' ? { free: true } : {}), ...(first.pose.look ? { look: first.pose.look } : {}) });
@@ -1185,6 +1198,8 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
   for (const c of after?.candidates ?? []) if (c.status === 'failed' && (c.tries ?? 0) > 0 && c.refunded !== true) await reap(c.index, c.tries ?? 0);
   await settleRefunds(deps, uid, jobId);
   await dropPhoto();
+  // コラボ: 結末（できた・できなかった）を、さそわれた人の側へ写す。写せなくても、この仕事は失敗にしない（相手の側の手当て・見回りが、また写す）
+  if (first.group?.collab) await syncMirror(deps, uid, jobId).catch(() => undefined);
   return result;
 }
 
@@ -1212,6 +1227,12 @@ const stalled = (job: JobDoc, now: number) => !job.done && (!job.candidates.some
 export async function tendJob(deps: CoreDeps, uid: string, job: JobDoc): Promise<JobDoc> {
   const now = deps.now();
   let current = job;
+  // コラボの写しの仕事: 列に入れない・打ち切らない・払い戻さない。さそった人の仕事が終わっていれば（または、無ければ）、その結末を写して閉じる
+  if (current.mirror) {
+    if (current.done) return current;
+    await syncMirror(deps, current.mirror.uid, current.mirror.jobId, { uid, mirrorId: current.id }).catch(() => undefined);
+    return (await deps.store.getJob(uid, job.id)) ?? current;
+  }
   if (!current.done && now - current.createdAt > EXPIRE_MS) {
     // 残りの品目を、できなかった扱いにして終わる。進めていた呼び出しがあっても、受け持ちの印を消すので、あとから服は残らない
     current = await deps.store.updateJob(uid, job.id, (j) => {
@@ -1235,6 +1256,8 @@ export async function tendJob(deps: CoreDeps, uid: string, job: JobDoc): Promise
     await settleRefunds(deps, uid, job.id);
     current = (await deps.store.getJob(uid, job.id)) ?? current;
   }
+  // コラボ: 終わっていれば、結末を、さそわれた人の側へ写す（打ち切りで終わったとき・写す前に止まったとき）
+  if (current.done && current.group?.collab) await syncMirror(deps, uid, job.id).catch(() => undefined);
   // 前の版の「できた」が残っている仕事も、列に入れる（runJob が、服にする）
   const needsWork = stalled(current, now) || current.candidates.some((c) => c.status === 'done');
   // 列に入れられなかったと分かっていれば、早めに。入れてあるはずなら、長めに待ってから（こみあっているだけかもしれない）
@@ -1462,6 +1485,8 @@ export async function adoptUser(deps: CoreDeps, toUid: string, word: string): Pr
   if (source.named) return { status: 'refused', ...none };
   await deps.store.markUser(from, { movedTo: toUid });
   await signIn(deps, toUid);
+  // 開いているコラボのリンクの印は、移った先に無ければ、持っていく（移った先で、送り直し・取り消しができるように）
+  if (source.collab && !(await deps.store.getUser(toUid))?.collab) await deps.store.setUserCollab(toUid, source.collab).catch(() => undefined);
   await deps.store.addAdopted(toUid, from);
   return { status: 'done', ...(await drain(deps, from, toUid)) };
 }
@@ -1887,6 +1912,240 @@ export async function shareTake(deps: CoreDeps, uid: string, code: string): Prom
     throw e;
   }
   return { status: 'ok', itemId: id };
+}
+
+// ── コラボ（v0.80.0）: べつの利用者 2 人の写真で、集合写真を 1 枚。チケットは、さそった人（A）だけ。できた絵は、2 人のアルバムへ ──
+// A がリンクを作り（引かない）、さそわれた人（B）が写真を選んで押した時に、A から 1 枚引いて、A の集合写真の仕事を作る。
+// B の側には「写しの仕事」（JobDoc.mirror）を作り、A の仕事の結末を写す（B のアプリが、いつもの「作りかけ → 届いた」で受け取るため）。
+// 断るときは、エラーではなく、返事の status
+export const COLLAB_DAYS = 7; // リンクの期限
+export const COLLAB_PER_DAY = 30; // 1 人が 1 日に作れるリンクの数
+export const COLLAB_JOIN_PER_DAY = 30; // 1 人が 1 日に参加できる回数
+export const COLLAB_REPAIR_MS = 120_000; // 「使われた」のに仕事が無いリンクを、open に戻すまで
+const COLLAB_MS = COLLAB_DAYS * 86_400_000;
+export const COLLAB_FAILED = 'コラボしゃしんを つくれませんでした';
+export const COLLAB_NOT_DELIVERED = 'しゃしんを うけとれませんでした';
+
+// 移った先（匿名 → アカウント）を追う（3 回まで）
+async function movedUid(deps: CoreDeps, uid: string): Promise<string> {
+  let to = uid;
+  for (let i = 0; i < 3; i++) {
+    const next = (await deps.store.getUser(to).catch(() => null))?.movedTo;
+    if (!next) break;
+    to = next;
+  }
+  return to;
+}
+// コラボに出せる写真か: 自分のポーズの写真（集合写真・コラボでない）を 1〜COLLAB_MAX_EACH 枚・重なりなし。だめなら null
+async function collabPhotos(deps: CoreDeps, uid: string, ids: unknown): Promise<ItemDoc[] | null> {
+  if (!Array.isArray(ids) || ids.length < 1 || ids.length > COLLAB_MAX_EACH || ids.some((id) => typeof id !== 'string') || new Set(ids).size !== ids.length) return null;
+  const items: ItemDoc[] = [];
+  for (const id of ids as string[]) {
+    const item = await deps.store.getItem(uid, id);
+    if (!item || !isPose(item) || isGroup(item)) return null;
+    items.push(item);
+  }
+  return items;
+}
+// 「使われた」のに、さそった人の仕事が無いまま（押さえたあと、引く前に止まった）なら、open に戻す。返り値は、直したあとのリンク
+async function collabRepaired(deps: CoreDeps, code: string): Promise<CollabDoc | null> {
+  const collab = await deps.store.getCollab(code);
+  const joined = collab?.status === 'joined' ? collab.joined : undefined;
+  if (!collab || !joined || deps.now() - joined.at <= COLLAB_REPAIR_MS || (await deps.store.getJob(joined.owner, joined.jobId))) return collab;
+  return deps.store.updateCollab(code, (cur) => (cur.status === 'joined' && cur.joined?.jobId === joined.jobId ? reopened(cur) : null));
+}
+const reopened = (collab: CollabDoc): CollabDoc => {
+  const next: CollabDoc = { ...collab, status: 'open' };
+  delete next.joined;
+  return next;
+};
+const collabExpired = (collab: CollabDoc, now: number) => now - collab.createdAt > COLLAB_MS;
+// リンクの様子（uid = 見ている人。owner = さそった人の、いまの uid）。写真を確かめる前まで
+function collabStatus(collab: CollabDoc | null, owner: string, uid: string, now: number): CollabStatus {
+  if (!collab) return 'unknown';
+  if (owner === uid || collab.uid === uid) return 'self';
+  if (collab.status === 'joined') return 'used';
+  if (collab.status === 'cancelled' || collabExpired(collab, now)) return 'gone';
+  return 'ok';
+}
+
+// リンクを作る（チケットは、まだ引かない）。前のリンクが開いていれば、使えなくして、新しいものに替える
+export async function collabOpen(deps: CoreDeps, uid: string, input: { itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string }): Promise<WireCollabOpen> {
+  const user = await signIn(deps, uid);
+  const recent = input.pose === 'random' ? recentGroupVariants(await deps.store.listJobs(uid).catch(() => [])) : [];
+  const style = groupStyle(input, deps.random ?? Math.random, recent);
+  if (!(await collabPhotos(deps, uid, input.itemIds))) return { status: 'pick' };
+  if (!user.admin && user.tickets < 1) return { status: 'no-tickets' };
+  try {
+    await deps.store.countUse('collab', uid, dayOf(deps.now()), COLLAB_PER_DAY);
+  } catch (e) {
+    if (isLimit(e)) return { status: 'limit' };
+    throw e;
+  }
+  const old = (await deps.store.getUser(uid))?.collab;
+  if (old) await deps.store.updateCollab(old, (cur) => (cur.status === 'open' ? { ...cur, status: 'cancelled' } : null)).catch(() => undefined);
+  const collab: CollabDoc = { id: deps.newWord().slice(0, 24), uid, itemIds: [...input.itemIds], style, createdAt: deps.now(), status: 'open' };
+  await deps.store.putCollab(collab);
+  await deps.store.setUserCollab(uid, collab.id);
+  return { status: 'ok', code: collab.id };
+}
+
+// 自分のリンク: まだ使われていない（open）か、使われて、その仕事の結果をまだ見ていない（joined）。ほかは null
+export async function collabMine(deps: CoreDeps, uid: string): Promise<WireCollabMine> {
+  const code = (await deps.store.getUser(uid))?.collab;
+  const collab = code ? await collabRepaired(deps, code) : null;
+  if (!collab || (await movedUid(deps, collab.uid)) !== uid) return null;
+  if (collab.status === 'open') return collabExpired(collab, deps.now()) ? null : { status: 'open', code: collab.id, itemIds: collab.itemIds };
+  if (collab.status !== 'joined' || !collab.joined) return null;
+  const job = await deps.store.getJob(collab.joined.owner, collab.joined.jobId);
+  return job && !job.seen ? { status: 'joined', jobId: job.id } : null;
+}
+
+// 取り消す（自分の、まだ使われていないリンクだけ）
+export async function collabCancel(deps: CoreDeps, uid: string, code: string): Promise<void> {
+  const collab = await deps.store.getCollab(code);
+  if (!collab || (await movedUid(deps, collab.uid)) !== uid) return;
+  await deps.store.updateCollab(code, (cur) => (cur.status === 'open' ? { ...cur, status: 'cancelled' } : null));
+  if ((await deps.store.getUser(uid))?.collab === code) await deps.store.setUserCollab(uid, null);
+}
+
+// リンクの中身（参加する前に見せる）: さそった人の写真のサムネイルだけ。さそった人のことは、返さない
+export async function collabView(deps: CoreDeps, uid: string, code: string): Promise<WireCollabView> {
+  const collab = await collabRepaired(deps, code);
+  const owner = collab ? await movedUid(deps, collab.uid) : '';
+  const status = collabStatus(collab, owner, uid, deps.now());
+  if (status !== 'ok' || !collab) return { status };
+  const items = await collabPhotos(deps, owner, collab.itemIds);
+  if (!items) return { status: 'gone' };
+  const photos: NonNullable<WireCollabView['photos']> = [];
+  for (const item of items) {
+    const data = await deps.files.get(item.paths[item.item.thumb] ?? '');
+    photos.push({ thumb: data ? data.toString('base64') : '', thumbType: THUMB_TYPES[item.item.thumb.split('.').pop()?.toLowerCase() ?? ''] ?? 'image/webp' });
+  }
+  return { status, photos };
+}
+
+// 参加する: 確かめる（何も変えない）→ リンクを押さえる（先に押した 1 人だけ）→ A から 1 枚引いて、A の仕事を作る → B の写しの仕事を作る。
+// 同じ B の押し直しは、足りない所だけやり直して ok。引けなかったら、リンクを open に戻す
+export async function collabJoin(deps: CoreDeps, uid: string, code: string, itemIds: string[]): Promise<WireCollabJoin> {
+  await signIn(deps, uid);
+  const collab = await collabRepaired(deps, code);
+  if (collab?.status === 'joined' && collab.joined?.uid === uid) return collabStart(deps, collab);
+  const owner = collab ? await movedUid(deps, collab.uid) : '';
+  const status = collabStatus(collab, owner, uid, deps.now());
+  if (status !== 'ok' || !collab) return { status };
+  if (!(await collabPhotos(deps, owner, collab.itemIds))) return { status: 'gone' };
+  if (!(await collabPhotos(deps, uid, itemIds))) return { status: 'pick' };
+  if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
+  const full = (who: string) => albumRoom(deps, who).then(() => false, () => true);
+  if (await full(uid)) return { status: 'full-mine' };
+  if (await full(owner)) return { status: 'full-theirs' };
+  const host = await signIn(deps, owner);
+  if (!host.admin && host.tickets < 1) return { status: 'no-tickets' };
+  try {
+    await deps.store.countUse('collab-join', uid, dayOf(deps.now()), COLLAB_JOIN_PER_DAY);
+  } catch (e) {
+    if (isLimit(e)) return { status: 'limit' };
+    throw e;
+  }
+  // 読み直して決める（同時に押した人がいても、1 人だけ）。change は、2 回以上呼ばれることがある
+  const joined = { uid, itemIds: [...itemIds], jobId: deps.newId(), mirrorId: deps.newId(), owner, at: deps.now() };
+  let verdict: CollabStatus = 'ok';
+  const taken = await deps.store.updateCollab(code, (cur) => {
+    verdict = cur.status === 'joined' && cur.joined?.uid === uid ? 'ok' : collabStatus(cur, owner, uid, deps.now());
+    return verdict === 'ok' && cur.status === 'open' ? { ...cur, status: 'joined', joined } : null;
+  });
+  if (verdict !== 'ok') return { status: verdict };
+  return collabStart(deps, taken);
+}
+// 押さえたリンクの、仕事を作る（何度呼ばれてもよい。チケットを引くのは 1 回）
+async function collabStart(deps: CoreDeps, collab: CollabDoc): Promise<WireCollabJoin> {
+  const joined = collab.joined!;
+  const { owner, jobId, mirrorId } = joined;
+  let job = await deps.store.getJob(owner, jobId);
+  if (!job) {
+    const back = () => deps.store.updateCollab(collab.id, (cur) => (cur.status === 'joined' && cur.joined?.jobId === jobId ? reopened(cur) : null)).catch(() => undefined);
+    try {
+      const host = await signIn(deps, owner);
+      const items = await collabPhotos(deps, owner, collab.itemIds);
+      if (!items) {
+        await back();
+        return { status: 'gone' };
+      }
+      const doll = await dollOf(deps, items[0].dollId);
+      job = groupJob(jobId, doll.id, deps.now(), host.admin, { itemIds: [...collab.itemIds], ...collab.style, collab: { id: collab.id, uid: joined.uid, itemIds: [...joined.itemIds], mirrorId } });
+      await chargeAndQueue(deps, owner, host.admin, job, 1, null);
+    } catch (e) {
+      await back();
+      if (e instanceof CloudError && e.code === 'no-tickets') return { status: 'no-tickets' };
+      throw e;
+    }
+  }
+  await ensureMirror(deps, joined.uid, mirrorId, owner, job);
+  return { status: 'ok', jobId: mirrorId };
+}
+// 写しの仕事（無ければ作る）
+async function ensureMirror(deps: CoreDeps, uid: string, mirrorId: string, owner: string, source: JobDoc): Promise<JobDoc> {
+  const have = await deps.store.getJob(uid, mirrorId);
+  if (have) return have;
+  const now = deps.now();
+  const mirror: JobDoc = {
+    id: mirrorId,
+    dollId: source.dollId,
+    theme: '',
+    styleId: '',
+    done: false,
+    tickets: 0,
+    free: true,
+    createdAt: now,
+    heartbeat: now,
+    v: 2,
+    queuedAt: now,
+    mirror: { uid: owner, jobId: source.id },
+    candidates: [{ index: 0, name: source.candidates[0]?.name ?? GROUP_NAME, categoryId: POSE_CATEGORY, description: '', colors: [], status: 'waiting', notes: [] }],
+  };
+  await deps.store.createJob(uid, mirror);
+  return mirror;
+}
+/**
+ * さそった人の仕事（owner・jobId）の結末を、さそわれた人の側へ写す。終わっていなければ、何もしない。何度呼ばれてもよい。
+ *  - できた: 同じ絵を、さそわれた人の置き場へ写して、アルバムに入れ、写しの仕事を「できた」にする。写せなければ「うけとれませんでした」
+ *  - できなかった・仕事が無い: 写しの仕事を「できなかった」にする（チケットは使っていないので、戻す分は無い）
+ * orphan = 写しの仕事の側から呼ぶとき（さそった人の仕事が無くても、閉じられるように）
+ */
+export async function syncMirror(deps: CoreDeps, owner: string, jobId: string, orphan?: { uid: string; mirrorId: string }): Promise<void> {
+  const source = await deps.store.getJob(owner, jobId);
+  const link = source?.group?.collab;
+  const to = link ? { uid: link.uid, mirrorId: link.mirrorId } : orphan;
+  if (!to || (source && !source.done)) return;
+  const mirror = source ? await ensureMirror(deps, to.uid, to.mirrorId, owner, source) : await deps.store.getJob(to.uid, to.mirrorId);
+  if (!mirror || mirror.done) return;
+  const made = source?.candidates.find((c) => c.status === 'kept' && c.itemId);
+  const itemId = `my:${to.mirrorId}-0-1`;
+  let change: Partial<CandidateDoc> = { status: 'failed', notes: [COLLAB_FAILED], refunded: true };
+  if (made?.itemId) {
+    try {
+      const original = await deps.store.getItem(owner, made.itemId);
+      if (!original) throw new Error('もとの絵が見つかりません');
+      const paths: Record<string, string> = {};
+      for (const [file, from] of Object.entries(original.paths)) {
+        const data = await deps.files.get(from);
+        if (!data) throw new Error('もとの絵が見つかりません');
+        paths[file] = `${itemPrefix(to.uid, itemId)}${file.split('/').pop()}`;
+        await deps.files.put(paths[file], data, 'image/webp');
+      }
+      const now = deps.now();
+      await deps.store.putItem(to.uid, { ...original, id: itemId, item: { ...original.item, id: itemId }, paths, createdAt: now, order: now, updatedAt: now });
+      change = { status: 'kept', notes: [], itemId };
+    } catch {
+      await deps.store.deleteItem(to.uid, itemId).catch(() => undefined);
+      await deps.files.removeAll(itemPrefix(to.uid, itemId)).catch(() => undefined);
+      change = { status: 'failed', notes: [COLLAB_NOT_DELIVERED], refunded: true };
+    }
+  }
+  await deps.store.updateJob(to.uid, to.mirrorId, (job) => (job.done ? null : { ...job, done: true, heartbeat: deps.now(), candidates: job.candidates.map((c) => (c.index === 0 ? { ...c, ...change } : c)) }));
+  // さそわれた人が、押したあとにアカウントへ移っていたら、できた絵も移す
+  await drainMoved(deps, to.uid).catch(() => undefined);
 }
 
 // ── チケットを配る（管理者だけ。テストの利用者などに、無料で）──

@@ -14,9 +14,9 @@ import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
-import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import { RAINBOW_COLOR } from './mainColors';
-import type { GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
+import type { CollabStatus, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -33,6 +33,8 @@ export interface FakeOptions {
   stashed?: boolean; // false なら、「もう使われている」と断られたときの証明が、返らなかったことにする
   silentFail?: boolean; // 画面なしの行き来（prompt=none）を、Google が interaction_required で断ったことにする
   noShare?: boolean; // くばる が、サーバーが古い版のときの動き
+  noCollab?: boolean; // コラボ が、サーバーが古い版のときの動き
+  collabJoinMs?: number; // コラボの「にせの あいて」が、こちらがリンクを作ってから、参加するまで（無ければ、参加しない）
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
   noRemake?: boolean; // リメイクを知らない、古い版（20）のサーバーのときの動き（「リメイク」を出さない。頼むと old-server）
   noOutfits?: boolean; // じぶんのセットを知らない、古い版（20）のサーバーのときの動き（old-server）
@@ -90,6 +92,7 @@ interface SavedItem {
   updatedAt: number;
   fit?: ItemFit;
   group?: number; // 集合写真（写っている人数）
+  collab?: boolean; // コラボの写真（絵の名前が COLLAB_FILE）
 }
 // 交換 1 件。にせの あいては、時刻で動く（呼ばれたときに、過ぎた分を進める）
 interface FakeTrade {
@@ -158,7 +161,7 @@ export interface FakeBackend extends StudioBackend {
 // dueAt: 作成中の品目が、できあがる時刻
 // pose: ポーズの仕事（頼まれたポーズ・じゆうにの文・送られた PNG の幅と高さ。E2E が、端末の保存から読む）
 // group: 集合写真の仕事（選ばれた写真の ID）
-type FakeJob = StudioJob & { dueAt: number; pose?: { id: PoseId; text?: string; size: [number, number]; look?: PhotoLookId }; group?: { itemIds: string[]; pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string; look?: PhotoLookId } };
+type FakeJob = StudioJob & { collab?: boolean; dueAt: number; pose?: { id: PoseId; text?: string; size: [number, number]; look?: PhotoLookId }; group?: { itemIds: string[]; pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string; look?: PhotoLookId } };
 interface State {
   user: StoredUser;
   jobs: FakeJob[];
@@ -169,6 +172,8 @@ interface State {
   welcomed?: boolean; // ようこその枚数を、もう知らせた
   outfits?: UserOutfit[]; // じぶんのセット
   sharesTaken?: string[]; // もらった「くばる」の印
+  collab?: { code: string; itemIds: string[]; at: number; jobId?: string }; // 自分のコラボのリンク（1 本）
+  collabsJoined?: string[]; // 参加したコラボの印
 }
 
 async function defaultImage(color: string): Promise<Blob> {
@@ -395,7 +400,11 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const current = job.candidates.find((c) => c.status === 'working');
       if (!current || now < job.dueAt) break;
       changed = true;
-      if (fail.has(current.categoryId)) {
+      if (fail.has(current.categoryId) && job.mirror) {
+        // コラボの、さそわれた側: チケットは使っていない
+        current.status = 'failed';
+        current.notes = ['コラボしゃしんを つくれませんでした'];
+      } else if (fail.has(current.categoryId)) {
         current.status = 'failed';
         current.notes = ['絵を作れませんでした。チケットは戻しました'];
         job.tickets -= 1;
@@ -406,7 +415,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         current.itemId = id;
         state.items = [
           ...state.items,
-          { id, dollId: job.dollId, name: current.name, categoryId: current.categoryId, index: current.index, ...(job.set ? { set: job.set } : {}), ...(job.group ? { group: job.group.itemIds.length } : {}), createdAt: job.dueAt, hue: 0, order: job.dueAt, updatedAt: job.dueAt },
+          { id, dollId: job.dollId, name: current.name, categoryId: current.categoryId, index: current.index, ...(job.set ? { set: job.set } : {}), ...(job.group ? { group: job.group.itemIds.length } : {}), ...(job.collab ? { collab: true } : {}), createdAt: job.dueAt, hue: 0, order: job.dueAt, updatedAt: job.dueAt },
         ];
       }
       const next = job.candidates.find((c) => c.status === 'waiting');
@@ -525,7 +534,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     // 背景とポーズの絵は、キャンバス全体
     // 集合写真は、本物と同じく、絵の名前で見分ける（横長）
     item: saved.group
-      ? { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: GROUP_FILE, canvasW: 640, canvasH: 480, box: { x: 0, y: 0, w: 640, h: 480 } }, thumb: 'thumb' }
+      ? { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: saved.collab ? COLLAB_FILE : GROUP_FILE, canvasW: 640, canvasH: 480, box: { x: 0, y: 0, w: 640, h: 480 } }, thumb: 'thumb' }
       : { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: 'image', canvasW: CANVAS, canvasH: CANVAS, box: isBg(saved) || isPose(saved) ? { x: 0, y: 0, w: CANVAS, h: CANVAS } : boxOf(saved.index) }, thumb: 'thumb', ...(ARMS_FREE.test(`${saved.categoryId} ${saved.name}`) ? { armsFree: true } : {}) },
     ...(saved.set ? { set: saved.set } : {}),
     createdAt: saved.createdAt,
@@ -538,7 +547,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const toMyItem = async (saved: SavedItem): Promise<MyItem> => {
     if (saved.group) {
       const picture = options.image ? await options.image(colorOf(saved.index)) : await defaultGroup(saved.group);
-      return { ...toInfo(saved), files: { [GROUP_FILE]: picture, thumb: picture }, owner: state.user.userCode };
+      return { ...toInfo(saved), files: { [saved.collab ? COLLAB_FILE : GROUP_FILE]: picture, thumb: picture }, owner: state.user.userCode };
     }
     const blob = await imageMaker(saved)(colorOf(saved.index));
     return { ...toInfo(saved), files: { image: blob, thumb: blob }, owner: state.user.userCode };
@@ -568,6 +577,53 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     if (word.startsWith('FAKE-GIFT-')) return 'self';
     if (word !== 'FAKEGIFT') return 'unknown';
     return (state.sharesTaken ?? []).includes(word) ? 'taken' : 'ok';
+  };
+  // ---- コラボ ----
+  const collabOld = () => {
+    if (options.noCollab || options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+  };
+  // コラボに出せる写真か（自分のポーズの写真で、集合写真・コラボでないものを 1〜2 枚）
+  const collabPick = (ids: string[]): boolean =>
+    Array.isArray(ids) && ids.length >= 1 && ids.length <= COLLAB_MAX_EACH && new Set(ids).size === ids.length && ids.every((id) => {
+      const saved = state.items.find((i) => i.id === id);
+      return !!saved && isPose(saved) && !saved.group;
+    });
+  // コラボの集合写真の仕事（mirror = さそわれた側。チケットは使わない）
+  const collabJob = (count: number, mirror: boolean): FakeJob => {
+    const id = `fake-${++state.counter}`;
+    const now = Date.now();
+    const job: FakeJob = {
+      id,
+      dollId: state.items.find(isPose)?.dollId ?? 'doll',
+      done: false,
+      candidates: [{ index: 0, name: GROUP_NAME, categoryId: POSE_CATEGORY, status: 'working', notes: [] }],
+      tickets: mirror ? 0 : 1,
+      createdAt: now,
+      dueAt: now + delay,
+      group: { itemIds: Array.from({ length: count }, (_, i) => `collab-${i}`) },
+      collab: true,
+      ...(mirror ? { mirror: true } : {}),
+    };
+    state.jobs = [job, ...state.jobs];
+    return job;
+  };
+  // にせの あいて: こちらがリンクを作ってから collabJoinMs たったら、参加する（こちらのチケットを 1 枚引いて、仕事ができる）
+  const advanceCollab = () => {
+    const mine = state.collab;
+    if (!mine || mine.jobId || options.collabJoinMs === undefined || Date.now() - mine.at < options.collabJoinMs) return;
+    if (!state.user.admin && state.user.tickets < 1) return;
+    const job = collabJob(mine.itemIds.length + 1, false);
+    if (!state.user.admin) spend(1);
+    state.collab = { ...mine, jobId: job.id };
+    save();
+    schedule(job.id);
+  };
+  const collabStatusOf = (code: string): CollabStatus => {
+    const word = code.trim().toUpperCase();
+    if (word === 'FAKEUSED' || (state.collabsJoined ?? []).includes(word)) return 'used';
+    if (word === 'FAKEGONE') return 'gone';
+    if (word === 'FAKEMINE') return 'self';
+    return word === 'FAKECOLLAB' || word === 'FAKENOTICKET' ? 'ok' : 'unknown';
   };
   const partnerItem = (dollId: string, categoryId: string): SavedItem => {
     const id = `my:fake-trade-${++state.counter}`;
@@ -1109,6 +1165,59 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       state.sharesTaken = [...(state.sharesTaken ?? []), code.trim().toUpperCase()];
       save();
       return { status: 'ok', itemId: item.id };
+    },
+    // コラボ: さそう側は、印 FAKEMINE のリンクができる（collabJoinMs を決めると、にせの あいてが参加する）。
+    // さそわれた側は、印 FAKECOLLAB = にせのさそい（1 回だけ）、FAKENOTICKET = あいてのチケットが足りない、FAKEUSED = もう使われた、FAKEGONE = もうできない
+    async canCollab() {
+      online();
+      return !(options.noCollab || options.oldServer);
+    },
+    async collabOpen(input) {
+      online();
+      collabOld();
+      groupStyleOf(input);
+      if (!collabPick(input.itemIds)) return { status: 'pick' };
+      if (!state.user.admin && state.user.tickets < 1) return { status: 'no-tickets' };
+      state.collab = { code: 'FAKEMINE', itemIds: [...input.itemIds], at: Date.now() };
+      save();
+      return { status: 'ok', code: 'FAKEMINE' };
+    },
+    async collabMine() {
+      online();
+      collabOld();
+      advanceCollab();
+      const mine = state.collab;
+      if (!mine) return null;
+      if (!mine.jobId) return { status: 'open', code: mine.code, itemIds: [...mine.itemIds] };
+      return state.seen.includes(mine.jobId) ? null : { status: 'joined', jobId: mine.jobId };
+    },
+    async collabCancel(code) {
+      online();
+      collabOld();
+      if (state.collab && !state.collab.jobId && state.collab.code === code) {
+        delete state.collab;
+        save();
+      }
+    },
+    async collabView(code) {
+      online();
+      collabOld();
+      const status = collabStatusOf(code);
+      return status === 'ok' ? { status, photos: [await makePose(colorOf(3))] } : { status };
+    },
+    async collabJoin(code, itemIds) {
+      online();
+      collabOld();
+      const status = collabStatusOf(code);
+      if (status !== 'ok') return { status };
+      if (!collabPick(itemIds)) return { status: 'pick' };
+      if (albumCount() >= state.user.albumMax) return { status: 'full-mine' };
+      if (code.trim().toUpperCase() === 'FAKENOTICKET') return { status: 'no-tickets' };
+      const job = collabJob(itemIds.length + 1, true);
+      state.collabsJoined = [...(state.collabsJoined ?? []), code.trim().toUpperCase()];
+      save();
+      schedule(job.id);
+      return { status: 'ok', jobId: job.id };
     },
     async canPay() {
       online();

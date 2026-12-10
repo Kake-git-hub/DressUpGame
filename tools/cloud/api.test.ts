@@ -103,7 +103,7 @@ describe('アプリからの呼び出し', () => {
   it('ひととおり: 利用者 → 始める → 進める → 進み具合 → 自分の服（絵つきで取れる）→ 消す', async () => {
     const { user, api } = await call<{ user: UserView; api: number }>('u1', { op: 'signIn' });
     expect(user.tickets).toBe(0);
-    expect(api).toBe(25); // 25 = メインカラーの「にじいろ」、24 = くばる、23 = 自分の服を、べつのドールへ移す、22 = 絵柄「おりがみ」、21 = リメイク・じぶんのセット、20 = 自分の服のカテゴリを変える、19 = アルバムの枚数をふやす、18 = メインカラー、17 = できなかった記録、16 = 写真の画風、15 = さがしものの絵、14 = 集合写真のポーズ・テーマ、13 = そのままをアルバムへ・アルバムの上限、12 = 集合写真、11 = ぶんせき、10 = ポーズ（9 = 背景を作る、8 = テーマの幅、7 = はじめの位置、6 = 支払い、5 = チケットを配る、4 = 交換、3 = 引き継ぎ）
+    expect(api).toBe(26); // 26 = コラボ、25 = メインカラーの「にじいろ」、24 = くばる、23 = 自分の服を、べつのドールへ移す、22 = 絵柄「おりがみ」、21 = リメイク・じぶんのセット、20 = 自分の服のカテゴリを変える、19 = アルバムの枚数をふやす、18 = メインカラー、17 = できなかった記録、16 = 写真の画風、15 = さがしものの絵、14 = 集合写真のポーズ・テーマ、13 = そのままをアルバムへ・アルバムの上限、12 = 集合写真、11 = ぶんせき、10 = ポーズ（9 = 背景を作る、8 = テーマの幅、7 = はじめの位置、6 = 支払い、5 = チケットを配る、4 = 交換、3 = 引き継ぎ）
     await store.addTickets('u1', 3, 'test', clock);
     const started = await call<{ jobId: string; cost: number; user: UserView }>('u1', { op: 'startJob', dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' } });
     expect(started).toMatchObject({ cost: 1, user: { tickets: 2 } });
@@ -210,8 +210,8 @@ describe('引き継ぎ（③-b）: offer・adopt', () => {
   const callAs = <T>(uid: string, data: unknown, caller: { anonymous: boolean }) => handleCall(deps, uid, data, caller) as Promise<T>;
 
   it('signIn の返事の api は 6。匿名でない signIn で named の印が付く（匿名・既定では付かない）', async () => {
-    expect((await call<{ api: number }>('a1', { op: 'signIn' })).api).toBe(25);
-    expect((await callAs<{ api: number }>('a1', { op: 'signIn' }, anon)).api).toBe(25);
+    expect((await call<{ api: number }>('a1', { op: 'signIn' })).api).toBe(26);
+    expect((await callAs<{ api: number }>('a1', { op: 'signIn' }, anon)).api).toBe(26);
     expect((await store.getUser('a1'))!.named).toBeUndefined();
     const answer = await callAs<{ user: UserView; api: number }>('g1', { op: 'signIn' }, named);
     expect(answer).toMatchObject({ api: 25, user: { tickets: 0, admin: false } });
@@ -255,7 +255,7 @@ describe('引き継ぎ（③-b）: offer・adopt', () => {
     store.moveTickets = async () => {
       throw new Error('store is down');
     };
-    expect((await callAs<{ user: UserView; api: number }>('g1', { op: 'signIn' }, named)).api).toBe(25);
+    expect((await callAs<{ user: UserView; api: number }>('g1', { op: 'signIn' }, named)).api).toBe(26);
   });
 
   it('名前のある利用者（1 台めとして結び付けた）の合い言葉は、使えない（refused）', async () => {

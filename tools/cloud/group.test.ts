@@ -23,7 +23,7 @@ import type { ItemDoc } from './store.ts';
 
 describe('集合写真の印と頼みの文', () => {
   it('版と数', () => {
-    expect([SERVER_API, GROUP_API, GROUP_MIN, GROUP_MAX, GROUP_FILE, GROUP_NAME, GROUP_ASPECT]).toEqual([25, 12, 2, 4, 'files/group.webp', 'しゅうごうしゃしん', '4:3']);
+    expect([SERVER_API, GROUP_API, GROUP_MIN, GROUP_MAX, GROUP_FILE, GROUP_NAME, GROUP_ASPECT]).toEqual([26, 12, 2, 4, 'files/group.webp', 'しゅうごうしゃしん', '4:3']);
     expect([ASIS_API, ALBUM_MAX, ASIS_NAME]).toEqual([13, 20, 'そのまま']);
   });
   it('頼みの文: 人数ちょうど・同じ子と同じ服・取り違えない・背景は 1 枚めだけで決める・看板に文字なし・1 つの場面・子ども向け。作り直しでは、理由を足す', () => {
@@ -376,7 +376,7 @@ describe('集合写真のポーズ・テーマ（v0.58.0）', () => {
   const style = (target: Record<string, unknown>) => groupStyle(target as never, () => 0.99);
   const refused = (target: Record<string, unknown>) => expect(code((() => { try { return style(target); } catch (e) { return e; } })())).toBe('refused');
   it('版 14。ポーズは 7 つ + おまかせ・じゆうに、テーマは 9 つ + じゆうに。頼みの文は、どれにもある', () => {
-    expect([SERVER_API, GROUP_STYLE_API]).toEqual([25, 14]);
+    expect([SERVER_API, GROUP_STYLE_API]).toEqual([26, 14]);
     expect(Object.keys(GROUP_POSE_PROMPTS).sort()).toEqual([...GROUP_POSE_PRESETS].sort());
     expect(Object.keys(GROUP_THEME_PROMPTS).sort()).toEqual(GROUP_THEME_PRESETS.filter((id) => id !== 'first').sort());
   });
@@ -524,7 +524,7 @@ describe('アルバムの枚数をふやす（albumMore。チケット 1 枚で 
     await store.addTickets('u1', 2, 'test', clock);
     expect(code(await savePhoto(deps, 'u1', { dollId, picture: PNG_SMALL }).catch((e) => e))).toBe('refused');
     const after = await albumMore(deps, 'u1', 0);
-    expect([after.albumMax, after.tickets, store.ledger.filter((l) => l.reason === 'album:1').map((l) => l.count)]).toEqual([25, 1, [-1]]);
+    expect([after.albumMax, after.tickets, store.ledger.filter((l) => l.reason === 'album:1').map((l) => l.count)]).toEqual([26, 1, [-1]]);
     for (let i = 0; i < 5; i++) await savePhoto(deps, 'u1', { dollId, picture: PNG_SMALL });
     const e = (await savePhoto(deps, 'u1', { dollId, picture: PNG_SMALL }).catch((x) => x)) as CloudError;
     expect([code(e), e.message, ALBUM_FULL === albumFull(20)]).toEqual(['refused', albumFull(25), true]);
@@ -533,7 +533,7 @@ describe('アルバムの枚数をふやす（albumMore。チケット 1 枚で 
     await userWith('u1', 3);
     await albumMore(deps, 'u1', 0);
     const again = await albumMore(deps, 'u1', 0);
-    expect([again.albumMax, again.tickets]).toEqual([25, 2]);
+    expect([again.albumMax, again.tickets]).toEqual([26, 2]);
     const more = await albumMore(deps, 'u1', 1);
     expect([more.albumMax, more.tickets]).toEqual([30, 1]);
   });
@@ -543,12 +543,12 @@ describe('アルバムの枚数をふやす（albumMore。チケット 1 枚で 
     expect((await signIn(deps, 'u1')).albumMax).toBe(20);
     deps.adminCodes = [(await signIn(deps, 'u1')).userCode];
     const after = await albumMore(deps, 'u1', 0);
-    expect([after.albumMax, after.tickets, store.ledger.filter((l) => l.reason === 'admin:album:1').length]).toEqual([25, 0, 1]);
+    expect([after.albumMax, after.tickets, store.ledger.filter((l) => l.reason === 'admin:album:1').length]).toEqual([26, 0, 1]);
   });
   it('関数の入口（handleCall）: op albumMore。have が数でなければ断る', async () => {
     await userWith('u1', 1);
     const answer = (await handleCall(deps, 'u1', { op: 'albumMore', have: 0 })) as { user: { albumMax: number; tickets: number } };
-    expect([answer.user.albumMax, answer.user.tickets]).toEqual([25, 0]);
+    expect([answer.user.albumMax, answer.user.tickets]).toEqual([26, 0]);
     for (const bad of [{ op: 'albumMore' }, { op: 'albumMore', have: -1 }, { op: 'albumMore', have: 0.5 }, { op: 'albumMore', have: '0' }]) expect(code(await handleCall(deps, 'u1', bad).catch((e) => e))).toBe('refused');
   });
   it('引き継ぎ（moveTickets）で、ふやした回数も移る（チケットが 0 枚でも。元は 0 に）', async () => {
