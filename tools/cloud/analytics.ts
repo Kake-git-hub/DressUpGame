@@ -1,6 +1,7 @@
 /**
  * ぶんせき（管理者だけ）: どの利用者（Google のアカウント）が、何回頼んで、画像の AI を何回呼んだか。チケットの残り・支払い。
  *
+ * PC のスタジオ（合い鍵。adminApi.ts の op 'stats'）からも、同じ数を返す。
  * 読むだけ（何も書かない）。利用者・仕事・画像の数え・支払いを、全部読んで数える（数が多すぎるときは、上限まで）。
  * メールアドレスは、管理者が Google でログインしているときだけ返す（api.ts の op 'adminStats' が確かめる）。
  */
@@ -27,6 +28,11 @@ const emptyKinds = (): Record<StatsKind, number> => ({ clothes: 0, set: 0, face:
 export async function adminStats(deps: CoreDeps, uid: string): Promise<WireStats> {
   const me = await signIn(deps, uid);
   if (!me.admin) throw new CloudError('refused', 'ぶんせきを見られるのは、管理者だけです');
+  return collectStats(deps);
+}
+
+// 数える中身（だれが見てよいかは、確かめない。呼ぶ側 = adminStats か、合い鍵を確かめた studioAdmin が確かめる）
+export async function collectStats(deps: CoreDeps): Promise<WireStats> {
   const now = deps.now();
   const today = dayOf(now);
   const [users, jobs, usage, purchases, aiDays] = await Promise.all([

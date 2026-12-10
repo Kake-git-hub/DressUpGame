@@ -1,4 +1,4 @@
-# 引き継ぎ（2026-12-09 時点、v0.77.3）
+# 引き継ぎ（2026-12-10 時点、v0.78.0）
 
 **0 章が、いまの状態。** 1 章から下は、v0.28.0（2026-11-20）までの記録で、0 章と食い違う所は 0 章が正しい。
 
@@ -9,7 +9,18 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-AM. v0.77.3: アップデートのときの つまずき対策（アプリ側）（2026-12-09。いちばん新しい）
+## 0-AN. v0.78.0: PC のスタジオで「ぶんせき」を見る／日ごとの AI の料金（2026-12-10。いちばん新しい）
+
+- **作者の頼み**: Google AI Studio の請求のグラフ（11/13〜12/10、合計 ¥5.64K）の写真と「APIの費用を分析して。いまの分析データを使って」→ こちらからは「ぶんせき」の数字（Firestore）を読めない、と伝えて、グラフだけで分析 →「分析をPCスタジオで見れるようにして」→ 案に「進めて」。設計 `specs/2026-12-10-v0.78.0-studio-stats-design.md`、計画 `plans/2026-12-10-v0.78.0-studio-stats.md`。作業ブランチ `claude/festive-cray-cyoax2`。**まだ公開していない**（main に入れていない。作者の「公開して」を待つ）。画像生成 0 枚・文の AI 0 回。
+- **サーバー**（版の数は 24 のまま。**載せ直しが要る** = main に入れば自動。`docs/firebase-setup.md` の 2-34）: `tools/cloud/analytics.ts` の `collectStats(deps)`（数える中身。だれが見てよいかは確かめない）と `adminStats(deps, uid)`（管理者を確かめてから呼ぶ）。`tools/cloud/adminApi.ts` の `handleAdmin` に `op: 'stats'`（合い鍵の確かめは、いままでどおり `functions/src/index.ts` の `studioAdmin`）。
+- **日ごとの AI の料金**: `WireStatsAi.days?`（`WireStatsAiDay` = `{ day, calls, images, usd }`。呼び出しのあった日だけ・古い順。`images` = 絵の AI の呼び出し）。`tools/cloud/aiUsage.ts` の `summarizeAi` が作る。古いサーバーの返事には無い（画面は、表だけ出さない）。
+- **PC のスタジオ**: `tools/studio/api.ts` の `GET /api/cloud/stats`（`stats` を知らない古いサーバーの「呼び出しの形が正しくありません」は、「アプリのサーバーが古い版です…載せ直してください」に言いかえる）。画面は `src/studio/StatsPanel.tsx`（タブ `tab-stats`。ドールが無くても開ける・開くまで聞かない・開いたら隠すだけ。`studio-stats`・`stats-setup`）。合い鍵の案内は `CloudPanel.tsx` の `CloudSetup`（「利用者の服」と共用）。
+- **画面の分け方**: 数字を出す所は `src/appStudio/StatsView.tsx`（`StatsView({ stats })`。アプリの `AdminStats.tsx` は、枠・読み込みだけ）。日ごとの表は `stats-ai-days`・`stats-ai-day`。スタジオの中での見た目は、`src/studio/studio.css` の `.studio-stats` で補う。
+- **確かめ**: 単体テスト（`aiUsage.test.ts`・`adminApi.test.ts`・`tools/studio/api.test.ts`・`src/tests/StatsView.test.tsx`）、E2E（`adminStats.spec.ts`、`studio.spec.ts` の「ぶんせき」2 件。スタジオのほうは、返事を差し替えて見た目も写真で見た）。全体の結果は、下の作者への報告のとおり。
+- **見ていないこと**: 本物のサーバー（`studioAdmin` の `stats`。エミュレーターでも走らせていない）。作者の PC で、載せ直しのあとに初めて動く。
+- **残したこと**: **PC のスタジオでの生成は、数えていない**（`tools/studio/api.ts`）。請求との差の正体を知るには、こちらも数える（次の作業として、作者に出してある）。請求のグラフの読み取り（目分量）: 山は 11/19〜20（約 ¥1,720）・11/26〜29（約 ¥1,080）・12/2〜4（約 ¥1,545）で、全体の約 4 分の 3。静かな日は ¥15〜90。
+
+## 0-AM. v0.77.3: アップデートのときの つまずき対策（アプリ側）（2026-12-09）
 
 - **作者の頼み**: 「アップデートのたびに最初サーバーにつながらないなど使いづらい。最初にロード画面を設けるなど」→「アプリ側の対策もすすめて」。
 - **開いたときの幕**: `index.html` の `#boot-curtain`（ふだんは hidden）。`src/pwaUpdate.ts` の `setupAutoUpdate(registerSW, curtain)` が、`navigator.serviceWorker.controller` があって（= 前の版が動いている）オンラインのときだけ出す。`registration.update()` が済んで `installing/waiting` が無ければ上げる。あれば「あたらしく しているよ…」にして、autoUpdate の読み込み直しを待つ。`CHECK_MS = 3000`・`SWAP_MS = 8000` で、あきらめて上げる。

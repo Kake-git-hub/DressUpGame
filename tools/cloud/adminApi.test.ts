@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BACKGROUND_CATEGORY, POSE_CATEGORY } from '../../src/cloud/wire.ts';
+import type { WireStats } from '../../src/cloud/wire.ts';
 import { handleAdmin } from './adminApi.ts';
 import type { AdminItem, AdminUser } from './adminApi.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
@@ -40,6 +41,16 @@ beforeEach(async () => {
 });
 
 describe('PC のスタジオからの呼び出し', () => {
+  it('stats: ぶんせきの数（アプリの「ぶんせき」と同じ。管理者の利用者でなくても、合い鍵を通ったあとなので返す）', async () => {
+    deps.limits = { perDay: 100 } as CoreDeps['limits'];
+    deps.accounts = async (uids) => new Map(uids.filter((u) => u === 'u1').map((u) => [u, { kind: 'google' as const, email: 'a@example.test' }]));
+    await store.addAiUsage('2026-12-01', { 'clothes:pieces': 1, 'clothes:draw:calls': 2, 'clothes:draw:image': 1120, 'clothes:draw:output': 1120 });
+    const { stats } = (await handleAdmin(deps, { op: 'stats' })) as { stats: WireStats };
+    expect(stats.at).toBe(5000);
+    expect(stats.totals).toMatchObject({ users: 3, jobs: 2, kept: 2, failed: 1 });
+    expect(stats.users.find((u) => u.userCode === 'AAAA1111')).toMatchObject({ jobs: 2, account: { kind: 'google', email: 'a@example.test' } });
+    expect(stats.ai).toMatchObject({ from: '2026-12-01', days: [{ day: '2026-12-01', calls: 2, images: 2 }] });
+  });
   it('users: 利用者の一覧（作った数・最後に頼んだ時刻・アカウント。最近使った人から）', async () => {
     deps.accounts = async (uids) => new Map(uids.filter((u) => u === 'u1').map((u) => [u, { kind: 'google' as const, email: 'a@example.test' }]));
     const { users, truncated } = (await handleAdmin(deps, { op: 'users' })) as { users: AdminUser[]; truncated: boolean };

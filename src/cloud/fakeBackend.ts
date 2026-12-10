@@ -1297,6 +1297,11 @@ function fakeStats(state: State, now: number): WireStats {
         { kind: 'group', step: 'check', calls: 3, failed: 0, input: 13500, output: 300, image: 0, thought: 1200, usd: 0.0158 },
       ],
       usd: 0.8392,
+      days: [
+        { day: statsDay(now - 2 * DAY_MS), calls: 25, images: 9, usd: 0.3312 },
+        { day: statsDay(now - DAY_MS), calls: 22, images: 8, usd: 0.298 },
+        { day: statsDay(now), calls: 14, images: 5, usd: 0.21 },
+      ],
     },
   };
 }

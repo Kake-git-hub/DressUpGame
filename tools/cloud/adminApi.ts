@@ -1,7 +1,7 @@
 /**
  * PC のスタジオからの呼び出しの受け口（管理者の合い鍵で守る。関数 studioAdmin の中身）
  *
- * 読む操作: 利用者の一覧と、利用者が作った服・背景・写真の一覧と絵（copy は、服 1 点をまるごと）を返す。
+ * 読む操作: 利用者の一覧と、利用者が作った服・背景・写真の一覧と絵（copy は、服 1 点をまるごと）を返す。stats は、ぶんせきの数（analytics.ts）。
  * 書く操作は 2 つだけ: move（利用者の服 1 点を、ほかの利用者へ移す）・give（PC のスタジオの服・背景 1 点を、利用者の持ち物にする）。
  * チケットは、動かさない。
  * 合い鍵の確かめは、関数の側（functions/src/index.ts）。ここは、確かめたあとに呼ばれる。
@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import type { ManifestImage, ManifestItem } from '../../src/content/manifest.ts';
 import type { WireStatsAccount } from '../../src/cloud/wire.ts';
 import { BACKGROUND_CATEGORY, POSE_CATEGORY } from '../../src/cloud/wire.ts';
+import { collectStats } from './analytics.ts';
 import { CloudError } from './store.ts';
 import type { ItemDoc } from './store.ts';
 import { inLiveTrade, itemPrefix, movable } from './studioCore.ts';
@@ -83,6 +84,9 @@ function givenImage(value: unknown): ManifestImage {
 export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknown> {
   const d = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
   switch (d.op) {
+    case 'stats':
+      // ぶんせき（アプリの管理者の「ぶんせき」と同じ数。メールアドレスも入る）
+      return { stats: await collectStats(deps) };
     case 'users': {
       const [users, jobs] = await Promise.all([deps.store.listAllUsers(ADMIN_USERS_MAX), deps.store.listAllJobs(ADMIN_JOBS_MAX)]);
       const accounts = deps.accounts ? await deps.accounts(users.map((u) => u.uid)).catch(() => new Map<string, WireStatsAccount>()) : new Map<string, WireStatsAccount>();

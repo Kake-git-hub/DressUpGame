@@ -5,7 +5,7 @@
  *   studioWork   生成を進める（時間がかかる。1 点で 30 秒〜1 分）。サーバーの列（Cloud Tasks）が呼ぶ。アプリからは呼べない。
  *                中身は tools/cloud/studioCore.ts の workJob。失敗したら、列が間をあけて呼び直す
  *   stripeHook   Stripe からの支払いの知らせ（HTTP）。署名を確かめて、チケットを足す・取り戻す。中身は tools/cloud/payment.ts の handlePayEvent
- *   studioAdmin  PC のスタジオからの呼び出し（HTTP）。管理者の合い鍵（system/config の studioKey）を確かめて、利用者と、その人が作った服を返す。書くのは、服 1 点を移す（move）・渡す（give）だけ。中身は tools/cloud/adminApi.ts
+ *   studioAdmin  PC のスタジオからの呼び出し（HTTP）。管理者の合い鍵（system/config の studioKey）を確かめて、利用者と、その人が作った服、ぶんせきの数（stats）を返す。書くのは、服 1 点を移す（move）・渡す（give）だけ。中身は tools/cloud/adminApi.ts
  *   studioSweep  見回り（1 時間に 1 回）。止まった仕事を列に入れ直し、24 時間たっても終わらない仕事は払い戻す
  *
  * アプリは、匿名のログインをしてから、studio だけを呼ぶ。Firestore と Storage は、アプリからは読めない。

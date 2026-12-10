@@ -3,6 +3,7 @@
  * 開発中は PC 上の API（同じ開発サーバー）、公開後は VITE_STUDIO_API で指定したサーバーにつなぐ
  */
 import type { Box, Manifest, ManifestBackground, ManifestCategory, ManifestDoll, ManifestItem } from '../content/manifest';
+import type { WireStats } from '../cloud/wire';
 
 const API_BASE: string = (import.meta.env.VITE_STUDIO_API as string | undefined) ?? '/api';
 // 素材フォルダの中身（画像）の置き場所
@@ -186,6 +187,8 @@ export const api = {
   publish: (message: string) => send<{ log: string }>('POST', '/publish', { message }),
   // アプリのサーバーにいる利用者と、その人が作った服（読むだけ）
   cloudUsers: () => get<{ users: CloudUser[]; truncated: boolean }>('/cloud/users'),
+  // ぶんせき（アプリの管理者の「ぶんせき」と同じ数）
+  cloudStats: () => get<{ stats: WireStats }>('/cloud/stats'),
   cloudItems: (code: string) => get<{ items: CloudItem[] }>(`/cloud/items?${q({ code })}`),
   // 利用者の服 1 点を、素材フォルダに写す（配信する服・背景として、使い直せる）
   cloudCopy: (code: string, id: string) => send<{ kind: 'clothes' | 'background'; id: string; name: string; dollId: string }>('POST', '/cloud/copy', { code, id }),
