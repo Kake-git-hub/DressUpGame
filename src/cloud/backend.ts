@@ -182,6 +182,8 @@ export interface StudioBackend {
   canMainColor(): Promise<boolean>;
   // メインカラーの「にじいろ」を知っているサーバーか（v0.78.0）。false なら、にじいろ のボタンを出さない
   canRainbowColor(): Promise<boolean>;
+  // メインカラーを複数（color に、id をカンマでつなぐ。v0.83.0）選べるサーバーか。古いサーバーでは、1 つだけ選ばせる
+  canMultiColor(): Promise<boolean>;
   // 「つくる」の絵柄「おりがみ」（v0.73.0）を知っているサーバーか。古いサーバーは、知らない絵柄をアニメで描くので、タイルを出さない
   canOrigamiStyle(): Promise<boolean>;
   // 進み具合を知らせる。返り値を呼ぶと、知らせを止める

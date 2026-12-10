@@ -17,7 +17,7 @@ import type { ManifestCategory } from '../content/manifest';
 import { isBackHairCategory } from '../pipeline/hairSplit';
 import { DEFAULT_STYLE_ID, STYLE_PRESETS, stylesFor } from '../studio/stylePresets';
 import { ORIGAMI_STYLE_API, PHOTO_LOOK_API } from '../cloud/wire';
-import { MAIN_COLORS, RAINBOW_COLOR } from '../cloud/mainColors';
+import { MAIN_COLORS, RAINBOW_COLOR, joinMainColors, toggleMainColor } from '../cloud/mainColors';
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
 import { formatJstDate } from '../cloud/expiry';
 import { rollDice } from './dice';
@@ -98,7 +98,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const [setCats, setSetCats] = useState<string[]>(() => defaultSet(targets));
   const [theme, setTheme] = useState('');
   const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
-  const [colorId, setColorId] = useState<string | null>(null); // メインカラー（null = おまかせ）
+  const [colorIds, setColorIds] = useState<string[]>([]); // メインカラー（空 = おまかせ。複数は 3 つまで。にじいろ は 1 つだけ。v0.83.0）
   const steps: Step[] = dolls.length > 1 ? ['doll', 'what', 'theme', 'style', 'check'] : ['what', 'theme', 'style', 'check'];
   const [step, setStep] = useState<Step>(steps[0]);
   const stepIndex = Math.max(0, steps.indexOf(step));
@@ -122,7 +122,10 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const [canColor, setCanColor] = useState(false); // メインカラーを知っているサーバーか（聞くまでは、出さない・送らない）
   const [canRainbow, setCanRainbow] = useState(false); // 「にじいろ」（v0.78.0）を知っているサーバーか
   const colors = canRainbow ? MAIN_COLORS : MAIN_COLORS.filter((c) => c.id !== RAINBOW_COLOR);
-  const color = canColor ? (colors.find((c) => c.id === colorId) ?? null) : null;
+  const [canMulti, setCanMulti] = useState(false); // 色を複数（v0.83.0）選べるサーバーか（聞くまでは、1 つだけ）
+  // 選んだ色（選んだ順）。色を出せないサーバーなら、空。複数を知らないサーバーなら、さいごに選んだ 1 つ
+  const picked = !canColor ? [] : colorIds.flatMap((id) => colors.find((c) => c.id === id) ?? []).slice(canMulti ? 0 : -1);
+  const colorLabel = picked.map((c) => c.label).join('・');
   const ready = state.status === 'ready';
   useEffect(() => {
     if (!ready) return;
@@ -146,6 +149,10 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
     );
     session.backend.canRainbowColor().then(
       (ok) => alive && setCanRainbow(ok),
+      () => undefined,
+    );
+    session.backend.canMultiColor().then(
+      (ok) => alive && setCanMulti(ok),
       () => undefined,
     );
     return () => {
@@ -194,7 +201,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
     setTarget(dice.target);
     setTheme(dice.theme);
     setStyleId(dice.styleId);
-    setColorId(dice.colorId);
+    setColorIds(dice.colorId ? [dice.colorId] : []);
     setRolled(true);
     setStep('check');
   };
@@ -238,12 +245,12 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const make = async () => {
     if (blocked || phase || !doll) return;
     const style = STYLE_PRESETS.find((s) => s.id === styleId)?.label ?? '';
-    setLines([`${isSet ? `セット（${chosen.length} てん）` : labelOf(doll.id, target)} ・ ${style}`, `「${text}」${color ? ` ・ ${color.label}` : ''}`]);
+    setLines([`${isSet ? `セット（${chosen.length} てん）` : labelOf(doll.id, target)} ・ ${style}`, `「${text}」${picked.length ? ` ・ ${colorLabel}` : ''}`]);
     setPhase({ kind: 'ordering' });
     const started = clock();
     const shown = () => new Promise((resolve) => setTimeout(resolve, Math.max(0, ORDER_MIN_MS - (clock() - started))));
     try {
-      const { jobId, cost: used } = await session.backend.startJob({ dollId: doll.id, theme: text, styleId, target: current, ...(color ? { color: color.id } : {}) });
+      const { jobId, cost: used } = await session.backend.startJob({ dollId: doll.id, theme: text, styleId, target: current, ...(picked.length ? { color: joinMainColors(picked.map((c) => c.id)) } : {}) });
       // ここからは、閉じても、サーバーが最後まで作る
       session.track(jobId);
       await shown();
@@ -411,11 +418,11 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                   {canColor && (
                     <div className="studio-colors" role="group" aria-label="メインカラー" data-testid="studio-colors">
                       {/* ことばは出さない: 色の丸だけ（v0.78.0）。はじめの 🎲 は、おまかせ（色を決めない） */}
-                      <button type="button" className="studio-color studio-color-any" aria-pressed={color === null} aria-label="おまかせ" title="おまかせ" onClick={() => setColorId(null)} data-testid="studio-color" data-value="">
+                      <button type="button" className="studio-color studio-color-any" aria-pressed={picked.length === 0} aria-label="おまかせ" title="おまかせ" onClick={() => setColorIds([])} data-testid="studio-color" data-value="">
                         <i aria-hidden="true">🎲</i>
                       </button>
                       {colors.map((c) => (
-                        <button type="button" key={c.id} className="studio-color" aria-pressed={color?.id === c.id} aria-label={c.label} title={c.label} onClick={() => setColorId(c.id)} data-testid="studio-color" data-value={c.id}>
+                        <button type="button" key={c.id} className="studio-color" aria-pressed={picked.includes(c)} aria-label={c.label} title={c.label} onClick={() => setColorIds(toggleMainColor(picked.map((x) => x.id), c.id, canMulti))} data-testid="studio-color" data-value={c.id}>
                           <i style={{ background: c.css }} aria-hidden="true" />
                         </button>
                       ))}
@@ -457,12 +464,14 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                     <span className="studio-tile-emoji" aria-hidden="true">💭</span>
                     <span>「{text}」</span>
                   </button>
-                  {color && (
+                  {picked.length > 0 && (
                     <button type="button" className="studio-summary" onClick={() => setStep('theme')} data-testid="studio-summary-color">
-                      <span className="studio-tile-emoji" aria-hidden="true">
-                        <i className="studio-color-dot" style={{ background: color.css }} />
+                      <span className="studio-tile-emoji studio-color-dots" aria-hidden="true">
+                        {picked.map((c) => (
+                          <i key={c.id} className="studio-color-dot" style={{ background: c.css }} />
+                        ))}
                       </span>
-                      <span>メインカラー: {color.label}</span>
+                      <span>メインカラー: {colorLabel}</span>
                     </button>
                   )}
                   <button type="button" className="studio-summary" onClick={() => setStep('style')}>

@@ -40,6 +40,39 @@ export const MAIN_COLORS: MainColor[] = [
 // 知らない id・文字でないものは、無し（おまかせ）
 export const findMainColor = (id: unknown): MainColor | null => (typeof id === 'string' ? (MAIN_COLORS.find((c) => c.id === id) ?? null) : null);
 
+// 色を複数（v0.83.0）: 3 つまで。startJob の color に、id をカンマでつないで送る（'pink,blue'）。にじいろ は、1 つだけ（ほかの色と一緒には選べない）。
+// MULTI_COLOR_API より古いサーバーは、カンマ入りを知らない色（おまかせ）にするので、アプリは 1 つだけ選ばせる
+export const MAIN_COLORS_MAX = 3;
+export const joinMainColors = (ids: string[]): string => ids.join(',');
+// 文字 → 色（知っている色だけ・同じ色は 1 回・先頭から MAIN_COLORS_MAX まで）。にじいろ が入っていれば、にじいろ だけ
+export function findMainColors(value: unknown): MainColor[] {
+  if (typeof value !== 'string') return [];
+  const found: MainColor[] = [];
+  for (const id of value.split(',')) {
+    const color = findMainColor(id.trim());
+    if (color && !found.includes(color)) found.push(color);
+  }
+  const rainbow = found.find((c) => c.id === RAINBOW_COLOR);
+  return rainbow ? [rainbow] : found.slice(0, MAIN_COLORS_MAX);
+}
+// 色のボタンを押したあとの、選んだ色（multi = 複数選べるサーバーか）。もう一度押すと外れる。にじいろ は 1 つだけ。上限を超えたら、古いものから外す
+export function toggleMainColor(ids: string[], id: string, multi: boolean): string[] {
+  if (ids.includes(id)) return ids.filter((x) => x !== id);
+  if (!multi || id === RAINBOW_COLOR) return [id];
+  return [...ids.filter((x) => x !== RAINBOW_COLOR), id].slice(-MAIN_COLORS_MAX);
+}
+const listEn = (names: string[]) => (names.length === 2 ? names.join(' and ') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+// 企画への頼みの行: 1 色なら、いままでと 1 字も同じ。複数なら、その色たちを一緒に主役に
+export function mainColorsLines(colors: MainColor[]): string[] {
+  if (colors.length === 0) return [];
+  if (colors.length === 1) return mainColorLines(colors[0]);
+  const names = listEn(colors.map((c) => c.en));
+  return [
+    `Main colours (chosen by the customer): ${names}.`,
+    `Use ${names} together as the dominant colours of every item, so that each item clearly shows all of them at a glance (each in a large, clearly visible area), and name ${names} explicitly in every description. Other colours may appear only as small accents. This overrides any colour hint below; the theme still decides everything else.`,
+  ];
+}
+
 // 企画への頼みの最後に足す行（themeWidth の行より前に置く）
 export const mainColorLines = (color: MainColor): string[] => color.lines ?? [
   `Main colour (chosen by the customer): ${color.en}.`,

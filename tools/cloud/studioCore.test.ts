@@ -1917,6 +1917,16 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
     await planOnly('u1', { dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'background' }, color: 'green' });
     expect(planPrompts.at(-1)).toMatch(/Main colour \(chosen by the customer\): green\./);
     // にじいろ（v0.78.0）: 1 色を主役にせず、虹の色を全部
+    // 色を複数（v0.83.0）: カンマでつないだ id。3 つまで・知らない色と同じ色は落とす・にじいろ が入っていれば、にじいろ だけ
+    const two = await planOnly('u1', { ...oneTop(), color: 'pink,nope,light blue,blue,pink' });
+    expect((await store.getJob('u1', two.jobId))!.color).toBe('pink,blue');
+    expect(planPrompts.at(-1)).toMatch(/Main colours \(chosen by the customer\): pink and blue\./);
+    expect(planPrompts.at(-1)).toContain('Use pink and blue together as the dominant colours of every item');
+    const four = await planOnly('u1', { ...oneTop(), color: 'red,white,black,green' });
+    expect((await store.getJob('u1', four.jobId))!.color).toBe('red,white,black');
+    expect(planPrompts.at(-1)).toMatch(/Main colours \(chosen by the customer\): red, white and black\./);
+    const mixed = await planOnly('u1', { ...oneTop(), color: 'red,rainbow' });
+    expect((await store.getJob('u1', mixed.jobId))!.color).toBe('rainbow');
     const rainbow = await planOnly('u1', { ...oneTop(), color: 'rainbow' });
     expect((await store.getJob('u1', rainbow.jobId))!.color).toBe('rainbow');
     expect(planPrompts.at(-1)).toMatch(/Main colour \(chosen by the customer\): rainbow\./);

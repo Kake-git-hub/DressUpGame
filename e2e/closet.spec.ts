@@ -2,7 +2,7 @@
  * E2Eテスト: クローゼット（自分の服の一覧と、名前・既定の色・並び・消す）。裏側は、端末の中だけで動く偽物
  */
 import { test, expect, type Page } from '@playwright/test';
-import { DOLL_X, dismissReveal, FIRST, FIRST_Y, expectPixel, fakeState, near, openHome, openStudio, order, pixel, play, wear } from './helpers';
+import { DOLL_X, dismissReveal, FIRST, FIRST_Y, expectPixel, fakeState, openHome, openStudio, order, play, wear } from './helpers';
 
 const items = (page: Page) => page.getByTestId('closet-item');
 // 「つくる」で n 点作って、できあがるまで待ち、ホームにもどる
@@ -20,20 +20,6 @@ async function openCloset(page: Page) {
   await page.getByTestId('home-closet').click();
   await expect(page.getByTestId('closet')).toBeVisible({ timeout: 60_000 });
 }
-// メニューの絵の、まんなかの色
-const thumbColor = (page: Page, alt: string) =>
-  page.evaluate(async (name) => {
-    const img = document.querySelector(`.palette-section img[alt="${name}"]`) as HTMLImageElement | null;
-    if (!img) return [0, 0, 0];
-    await img.decode().catch(() => undefined);
-    const canvas = document.createElement('canvas');
-    canvas.width = 1;
-    canvas.height = 1;
-    const ctx = canvas.getContext('2d')!;
-    ctx.drawImage(img, img.naturalWidth / 2, img.naturalHeight / 2, 1, 1, 0, 0, 1, 1);
-    return Array.from(ctx.getImageData(0, 0, 1, 1).data).slice(0, 3);
-  }, alt);
-
 test('まだ服が無いとき: そう出る。作ると、読み込み直しても（閉じたつもり）、クローゼットに入っている。NEW は、押すと消える', async ({ page }) => {
   await openHome(page, { delayMs: 6000 });
   await openCloset(page);
@@ -89,7 +75,7 @@ test('名前を変えると、一覧と、ゲームのメニューの名前も�
   await expect(page.locator('.palette-section img[alt="なみの ふく"]')).toBeVisible();
 });
 
-test('既定の色: 色を変えると、一覧・メニューの絵・着せた服の色が変わる。調整画面の「色をもどす」は、その色に戻す', async ({ page }) => {
+test('色をためす（v0.83.0）: 動かすと、その場の絵の色が変わる。保存しない（一覧・着せた服は、もとの色）。「もどす」で戻る', async ({ page }) => {
   await openHome(page);
   await makeItems(page, ['うみ']);
   await openCloset(page);
@@ -98,45 +84,18 @@ test('既定の色: 色を変えると、一覧・メニューの絵・着せた
   await page.getByTestId('closet-hue').fill('120');
   // 着た絵は、その場で色が変わる（色を付けた絵は、キャンバスで描く）
   await expect(page.getByTestId('closet-stage').locator('canvas[data-hue="120"]')).toBeVisible();
-  // 動かし終えると、保存される
-  await expect.poll(async () => (await fakeState(page))!.items[0] as unknown as { hue: number }).toMatchObject({ hue: 120 });
-  await page.getByTestId('closet-item-done').click();
-  await expect(items(page).first()).toHaveAttribute('data-hue', '120');
-  await expect(items(page).first().locator('canvas[data-hue="120"]')).toBeVisible();
-  await page.getByTestId('closet-close').click();
-  await play(page);
-  await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
-  // メニューの絵も、色が付いている（もとの色ではない）
-  await expect.poll(async () => near(await thumbColor(page, 'うみのトップス'), FIRST, 30)).toBe(false);
-  // 着せると、その色（もとの色ではない）
-  await wear(page, 'うみのトップス');
-  await expect.poll(async () => {
-    const color = await pixel(page, DOLL_X, FIRST_Y);
-    return !near(color, FIRST, 30) && !near(color, [255, 224, 192], 30);
-  }, { timeout: 20_000 }).toBe(true);
-  // 調整画面: 色のスライダーは既定の色から始まる。変えたあと「リセット」で、既定の色に戻る
-  await page.locator('.tool-button').click();
-  await expect(page.locator('.hue-value')).toHaveText('120°');
-  await page.locator('.hue-slider-vertical').fill('0');
-  await expect(page.locator('.hue-value')).toHaveText('0°');
-  await page.getByTestId('adjust-reset').click();
-  await expect(page.locator('.hue-value')).toHaveText('120°');
-});
-
-test('もとのいろ、で色が戻る', async ({ page }) => {
-  await openHome(page);
-  await makeItems(page, ['うみ']);
-  await openCloset(page);
-  await items(page).first().click();
-  await page.getByTestId('closet-hue').fill('-90');
-  await expect.poll(async () => ((await fakeState(page))!.items[0] as unknown as { hue: number }).hue).toBe(-90);
   await page.getByTestId('closet-hue-reset').click();
-  await expect.poll(async () => ((await fakeState(page))!.items[0] as unknown as { hue: number }).hue).toBe(0);
   await expect(page.getByTestId('closet-stage').locator('canvas')).toHaveCount(0);
+  await page.getByTestId('closet-hue').fill('-90');
+  await page.waitForTimeout(1000);
+  expect(((await fakeState(page))!.items[0] as unknown as { hue?: number }).hue ?? 0).toBe(0);
   await page.getByTestId('closet-item-done').click();
+  await expect(items(page).first()).toHaveAttribute('data-hue', '0');
+  expect(((await fakeState(page))!.items[0] as unknown as { hue?: number }).hue ?? 0).toBe(0);
   await page.getByTestId('closet-close').click();
   await play(page);
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
+  // 着せると、もとの色
   await wear(page, 'うみのトップス');
   await expectPixel(page, DOLL_X, FIRST_Y, FIRST);
 });
@@ -312,7 +271,7 @@ test('つながっていないと、一覧は見えるが、直せない', async
   await items(page).first().click();
   await expect(page.getByTestId('closet-offline-note')).toContainText('いまは なおせません');
   await expect(page.getByTestId('closet-name')).toBeDisabled();
-  await expect(page.getByTestId('closet-hue')).toBeDisabled();
+  await expect(page.getByTestId('closet-hue')).toBeEnabled();
   await expect(page.getByTestId('closet-delete')).toBeDisabled();
 });
 

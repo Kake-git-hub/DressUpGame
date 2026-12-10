@@ -1,5 +1,5 @@
 /**
- * クローゼットの、服 1 点の画面: 名前・しゅるい（カテゴリ）・既定の色・並び・消す・リメイク
+ * クローゼットの、服 1 点の画面: 名前・しゅるい（カテゴリ）・色をためす（その場で見るだけ。保存しない）・並び・消す・リメイク
  *
  * リメイク（v0.71.0）: この服をもとに、なおしたい所（コメント）を書いて、チケット 1 枚で、新しい 1 点を作ってもらう（もとの服は残る）。
  *
@@ -56,8 +56,6 @@ interface Props {
   };
 }
 
-// 色のスライダーを動かし終えてから、保存するまでの間（動かしている間は、保存しない）
-const HUE_SAVE_MS = 400;
 const NO_CATEGORIES: ManifestCategory[] = [];
 const NO_DOLLS: DollData[] = [];
 // スマホの縦画面では、欄が下に並ぶので、絵を小さめに（スクロールせずに収める）
@@ -109,49 +107,16 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
     });
   };
 
-  // 色: 動かしている間は、絵だけ変える。動かし終えたら（0.4 秒）、保存する。
-  // 保存の返事では、スライダーを動かさない（待っている間に、さらに動かしていることがある）。
-  // 画面を閉じるときは、待たずに保存する（動かしてすぐ「できた」を押しても、色が残る）
-  const latest = useRef(item); // いちばん新しい服（名前を変えたあとの控えに、色を書くため）
+  // 色: その場で、色を変えて見てみるだけ（v0.83.0。保存しない。閉じると、もとの色。その前は、動かし終えると「はじめの色」として保存していた）
+  const latest = useRef(item); // いちばん新しい服（名前を変えたあとの控えに、書くため）
   useEffect(() => {
     latest.current = item;
   }, [item]);
-  const hueTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingHue = useRef<number | null>(null); // まだ保存していない色
-  const savedHue = useRef(item.hue); // サーバーが通した色
   const alive = useRef(true);
-  const saveHue = useRef<() => void>(() => undefined);
-  useEffect(() => {
-    saveHue.current = () => {
-      const next = pendingHue.current;
-      pendingHue.current = null;
-      if (hueTimer.current) clearTimeout(hueTimer.current);
-      hueTimer.current = null;
-      if (next === null || next === savedHue.current) return;
-      if (alive.current) setError(null);
-      void (async () => {
-        try {
-          const info = await backend.updateMyItem(item.id, { hue: next });
-          savedHue.current = info.hue;
-          await library.put(mergeInfo(latest.current, info));
-          await onChanged();
-        } catch (e) {
-          if (alive.current) failed(e);
-        }
-      })();
-    };
-  });
-  const changeHue = (next: number) => {
-    setHue(next);
-    pendingHue.current = next;
-    if (hueTimer.current) clearTimeout(hueTimer.current);
-    hueTimer.current = setTimeout(() => saveHue.current(), HUE_SAVE_MS);
-  };
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
-      saveHue.current(); // 閉じるとき: まだ保存していない色を、保存する
     };
   }, []);
 
@@ -160,7 +125,6 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
   const changeCategory = (category: string) => {
     if (!category || category === item.item.category) return;
     void apply(async () => {
-      saveHue.current(); // まだ保存していない色を、先に送る
       await backend.updateMyItem(item.id, { category });
       await library.put(await backend.fetchMyItem(item.id));
       await onChanged();
@@ -170,7 +134,6 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
   const moveDoll = (dollId: string) => {
     if (!dollId || dollId === item.dollId) return;
     void apply(async () => {
-      saveHue.current(); // まだ保存していない色を、先に送る
       await backend.updateMyItem(item.id, { dollId });
       await library.put(await backend.fetchMyItem(item.id));
       await onChanged();
@@ -205,7 +168,6 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
     setRemaking('ordering');
     setRemakeError(null);
     try {
-      saveHue.current(); // まだ保存していない色を、先に送る
       const { jobId, cost } = await backend.startJob({ dollId: '', theme: '', styleId: '', target: { kind: 'remake', itemId: item.id, comment: comment.trim() } });
       // ここからは、閉じても、サーバーが最後まで作る
       remake.track(jobId);
@@ -304,7 +266,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
           {!background && (
             <>
               <div className="closet-field">
-                <span>いろ</span>
+                <span>いろを ためす</span>
                 <div className="closet-hue-row">
                   <input
                     type="range"
@@ -313,12 +275,11 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
                     max={HUE_MAX}
                     step={1}
                     value={hue}
-                    disabled={!online}
-                    onChange={(e) => changeHue(Number(e.target.value))}
+                    onChange={(e) => setHue(Number(e.target.value))}
                     aria-label="いろ"
                     data-testid="closet-hue"
                   />
-                  <button type="button" className="closet-hue-reset" disabled={!online || hue === 0} onClick={() => changeHue(0)} aria-label="もとのいろ" data-testid="closet-hue-reset">
+                  <button type="button" className="closet-hue-reset" disabled={hue === item.hue} onClick={() => setHue(item.hue)} aria-label="もとのいろ" data-testid="closet-hue-reset">
                     ↺ もどす
                   </button>
                 </div>
