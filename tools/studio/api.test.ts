@@ -388,6 +388,7 @@ describe('服の追加', () => {
       if (fail) return fail;
       if (body.op === 'users') return Response.json({ users: [{ userCode: 'ABCD2345', made: 2 }], truncated: false });
       if (body.op === 'items') return Response.json({ items: [{ id: 'my:1', name: 'シャツ' }] });
+      if (body.op === 'stats') return Response.json({ stats: { at: 1 } });
       if (body.op === 'tickets') return Response.json({ userCode: 'ABCD2345', tickets: 8 });
       return Response.json({ type: 'image/webp', data: Buffer.from('絵').toString('base64') });
     }) as unknown as typeof fetch;
@@ -420,6 +421,16 @@ describe('服の追加', () => {
     expect(String(refused.body)).toContain('合い鍵が違います');
     fail = new Response('Not Found', { status: 404 });
     expect(String((await get('/api/cloud/users')).body)).toContain('載せ直し');
+    // ぶんせき: 同じ口の stats。知らない（古い）サーバーは 400 で断るので、載せ直しを案内する
+    fail = null;
+    expect(JSON.parse(String((await get('/api/cloud/stats')).body))).toEqual({ stats: { at: 1 } });
+    expect(calls.at(-1)?.body).toEqual({ op: 'stats' });
+    fail = Response.json({ error: '呼び出しの形が正しくありません' }, { status: 400 });
+    const old = await get('/api/cloud/stats');
+    expect(old.status).toBe(502);
+    expect(String(old.body)).toContain('サーバーが古い版です');
+    fail = Response.json({ error: '合い鍵が違います' }, { status: 401 });
+    expect(String((await get('/api/cloud/stats')).body)).toContain('合い鍵が違います');
   });
   it('利用者の服を、スタジオにコピーする: 服は絵をそのまま写して一覧に入る（2 回めは増えない）。背景は背景に。写真は断る', async () => {
     // 利用者の服のもと: スタジオで 1 点作って、その絵を「サーバーにある服」として返す

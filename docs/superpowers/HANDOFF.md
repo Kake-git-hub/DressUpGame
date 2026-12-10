@@ -1,4 +1,4 @@
-# 引き継ぎ（2026-12-10 時点、v0.78.0）
+# 引き継ぎ（2026-12-10 時点、v0.79.0）
 
 **0 章が、いまの状態。** 1 章から下は、v0.28.0（2026-11-20）までの記録で、0 章と食い違う所は 0 章が正しい。
 
@@ -9,7 +9,17 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-AN. v0.78.0: ホームの絵のボタン／色の丸とにじいろ／OK の行き先／PC スタジオからチケット（2026-12-10。いちばん新しい）
+## 0-AO. v0.79.0: PC のスタジオで「ぶんせき」を見る／日ごとの AI の料金（2026-12-10。いちばん新しい）
+
+- **作者の頼み**: Google AI Studio の請求のグラフ（11/13〜12/10、合計 ¥5.64K）の写真と「APIの費用を分析して。いまの分析データを使って」→ こちらからは「ぶんせき」の数字（Firestore）を読めない、と伝えて、グラフだけで分析 →「分析をPCスタジオで見れるようにして」→ 案に「進めて」。設計 `specs/2026-12-10-v0.78.0-studio-stats-design.md`、計画 `plans/2026-12-10-v0.78.0-studio-stats.md`。作業ブランチ `claude/festive-cray-cyoax2`。**公開済み**（2026-12-10、作者の言葉「公開して」。main に入れた。版は、同じ日に別の作業が v0.78.0 を使ったので、v0.79.0 にした。設計と計画のファイル名は v0.78.0 のまま）。画像生成 0 枚・文の AI 0 回。
+- **サーバー**（版の数は、変えていない。**載せ直しが要る** = main に入れば自動。`docs/firebase-setup.md` の 2-34）: `tools/cloud/analytics.ts` の `collectStats(deps)`（数える中身。だれが見てよいかは確かめない）と `adminStats(deps, uid)`（管理者を確かめてから呼ぶ）。`tools/cloud/adminApi.ts` の `handleAdmin` に `op: 'stats'`（合い鍵の確かめは、いままでどおり `functions/src/index.ts` の `studioAdmin`）。
+- **日ごとの AI の料金**: `WireStatsAi.days?`（`WireStatsAiDay` = `{ day, calls, images, usd }`。呼び出しのあった日だけ・古い順。`images` = 絵の AI の呼び出し）。`tools/cloud/aiUsage.ts` の `summarizeAi` が作る。古いサーバーの返事には無い（画面は、表だけ出さない）。
+- **PC のスタジオ**: `tools/studio/api.ts` の `GET /api/cloud/stats`（`stats` を知らない古いサーバーの「呼び出しの形が正しくありません」は、「アプリのサーバーが古い版です…載せ直してください」に言いかえる）。画面は `src/studio/StatsPanel.tsx`（タブ `tab-stats`。ドールが無くても開ける・開くまで聞かない・開いたら隠すだけ。`studio-stats`・`stats-setup`）。合い鍵の案内は `CloudPanel.tsx` の `CloudSetup`（「利用者の服」と共用）。
+- **画面の分け方**: 数字を出す所は `src/appStudio/StatsView.tsx`（`StatsView({ stats })`。アプリの `AdminStats.tsx` は、枠・読み込みだけ）。日ごとの表は `stats-ai-days`・`stats-ai-day`。スタジオの中での見た目は、`src/studio/studio.css` の `.studio-stats` で補う。
+- **確かめ**: 単体テスト（`aiUsage.test.ts`・`adminApi.test.ts`・`tools/studio/api.test.ts`・`src/tests/StatsView.test.tsx`）、E2E（`adminStats.spec.ts`、`studio.spec.ts` の「ぶんせき」2 件。スタジオのほうは、返事を差し替えて見た目も写真で見た）。全体の結果は、下の作者への報告のとおり。
+- **見ていないこと**: 本物のサーバー（`studioAdmin` の `stats`。エミュレーターでも走らせていない）。作者の PC で、載せ直しのあとに初めて動く。
+- **残したこと**: **PC のスタジオでの生成は、数えていない**（`tools/studio/api.ts`）。請求との差の正体を知るには、こちらも数える（次の作業として、作者に出してある）。請求のグラフの読み取り（目分量）: 山は 11/19〜20（約 ¥1,720）・11/26〜29（約 ¥1,080）・12/2〜4（約 ¥1,545）で、全体の約 4 分の 3。静かな日は ¥15〜90。
+## 0-AN. v0.78.0: ホームの絵のボタン／色の丸とにじいろ／OK の行き先／PC スタジオからチケット（2026-12-10）
 
 - **作者の頼み**: 「作るの色選択は言葉要らないで色ボタンだけでいい。虹色も追加して」「チケットを切った後の OK のあとは、ホームではなくクローゼットかアルバムに飛ぶようにして」「ホーム画面のボタンをテキストではなく絵を AI で生成してそれを使って」「PC スタジオからも利用者一覧からクリックでチケットを配れるようにして」。
 - **ホームの絵**: `src/assets/home/{play,create,closet,album}.webp`（幅 640px・4:3。4 枚で約 121 KB）。`HomeScreen.tsx` の `Art`（`img.home-button-art`。ボタンいっぱいに `object-fit: cover`）。字は出さず、`aria-label` に呼び名。小さいボタン（チケット・ログイン・ともだちにおしえる・つかいかた）は、字のまま。作る道具は `tools/art/homeArt.ts`、記録は `specs/2026-12-10-home-art/`（**画像生成 4 枚**）。

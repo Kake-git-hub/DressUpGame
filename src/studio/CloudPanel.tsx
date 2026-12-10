@@ -15,6 +15,23 @@ const who = (u: CloudUser) => (u.account.kind === 'google' ? u.account.email ?? 
 const GIFT_MAX = 100;
 const KIND_LABEL: Record<CloudItem['kind'], string> = { clothes: '服', background: '背景', photo: '写真' };
 
+// 合い鍵の設定が無いときの案内（「利用者の服」と「ぶんせき」で使う）
+export function CloudSetup({ testId, title, lead }: { testId: string; title: string; lead: string }) {
+  return (
+    <section data-testid={testId}>
+      <h2>{title}</h2>
+      <p>{lead}</p>
+      <ol>
+        <li>10 文字以上の、でたらめな文字列を決める（合い鍵）。</li>
+        <li>Firebase の管理画面 → Firestore → <code>system/config</code> に、文字列の項目 <code>studioKey</code> として書く。</li>
+        <li>この PC の <code>.env.local</code> に <code>STUDIO_ADMIN_KEY=（同じ値）</code> を書く。</li>
+        <li>サーバーを載せ直して（<code>npm run firebase:deploy</code>）、スタジオを起動し直す。</li>
+      </ol>
+      <p className="hint">くわしい手順は docs/firebase-setup.md の 2-26。</p>
+    </section>
+  );
+}
+
 type Copied = { kind: 'clothes' | 'background'; id: string; name: string; dollId: string };
 
 export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: Status; manifest: Manifest; onChanged: () => void | Promise<void>; onOpen: (to: Copied) => void }) {
@@ -133,21 +150,7 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
     return (users ?? []).filter((u) => (!onlyMakers || u.made > 0) && (!word || [u.userCode, u.account.email ?? '', u.account.name ?? ''].some((x) => x.toLowerCase().includes(word))));
   }, [users, filter, onlyMakers]);
 
-  if (!status.cloud) {
-    return (
-      <section data-testid="cloud-setup">
-        <h2>利用者の服</h2>
-        <p>利用者がアプリで作った服を見るには、アプリのサーバーにつなぐ合い鍵の設定が要ります。</p>
-        <ol>
-          <li>10 文字以上の、でたらめな文字列を決める（合い鍵）。</li>
-          <li>Firebase の管理画面 → Firestore → <code>system/config</code> に、文字列の項目 <code>studioKey</code> として書く。</li>
-          <li>この PC の <code>.env.local</code> に <code>STUDIO_ADMIN_KEY=（同じ値）</code> を書く。</li>
-          <li>サーバーを載せ直して（<code>npm run firebase:deploy</code>）、スタジオを起動し直す。</li>
-        </ol>
-        <p className="hint">くわしい手順は docs/firebase-setup.md の 2-26。</p>
-      </section>
-    );
-  }
+  if (!status.cloud) return <CloudSetup testId="cloud-setup" title="利用者の服" lead="利用者がアプリで作った服を見るには、アプリのサーバーにつなぐ合い鍵の設定が要ります。" />;
 
   const dollName = (id: string) => manifest.dolls.find((d) => d.id === id)?.name ?? id;
   const categoryLabel = (item: CloudItem) => (item.kind === 'clothes' ? manifest.dolls.find((d) => d.id === item.dollId)?.categories.find((c) => c.id === item.category)?.label ?? '' : KIND_LABEL[item.kind]);

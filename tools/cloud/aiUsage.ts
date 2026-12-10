@@ -5,7 +5,7 @@
  * 置き場は、1 日 1 つの文書（数の足し算だけ）。名前は `{種類}:{段階}:{項目}`、作った点数は `{種類}:pieces`。
  */
 import { BACKGROUND_CATEGORY } from '../../src/cloud/wire.ts';
-import type { StatsKind, WireStatsAi, WireStatsAiRow, WireStatsAiStep } from '../../src/cloud/wire.ts';
+import type { StatsKind, WireStatsAi, WireStatsAiDay, WireStatsAiRow, WireStatsAiStep } from '../../src/cloud/wire.ts';
 import type { AiClients, AiUsage } from '../studio/ai.ts';
 import { GEMINI_IMAGE_MODEL, GEMINI_TEXT_MODEL } from '../studio/ai.ts';
 import type { JobDoc } from './store.ts';
@@ -83,11 +83,12 @@ export function usdOf(day: string, step: WireStatsAiStep, n: Record<Field, numbe
   return (n.input * (late ? p.inputAfter : p.input) + (n.output + n.thought) * (late ? p.outputAfter : p.output)) / 1e6;
 }
 
-// 日ごとの数から、ぶんせきの表（種類 × 段階の合計と、料金のめやす）
+// 日ごとの数から、ぶんせきの表（種類 × 段階の合計と、料金のめやす。days = 日ごとの合計）
 export function summarizeAi(days: { day: string; counts: Record<string, number> }[]): WireStatsAi {
   const rows = new Map<string, WireStatsAiRow>();
   const pieces = Object.fromEntries(AI_KINDS.map((k) => [k, 0])) as Record<StatsKind, number>;
   let from: string | null = null;
+  const byDay = new Map<string, WireStatsAiDay>();
   for (const { day, counts } of days) {
     let any = false;
     for (const kind of AI_KINDS) {
@@ -100,12 +101,19 @@ export function summarizeAi(days: { day: string; counts: Record<string, number> 
         any = true;
         const row = rows.get(`${kind}:${step}`) ?? { kind, step, calls: 0, failed: 0, input: 0, output: 0, image: 0, thought: 0, usd: 0 };
         for (const f of FIELDS) row[f] += n[f];
-        row.usd += usdOf(day, step, n);
+        const cost = usdOf(day, step, n);
+        row.usd += cost;
         rows.set(`${kind}:${step}`, row);
+        const d = byDay.get(day) ?? { day, calls: 0, images: 0, usd: 0 };
+        d.calls += n.calls;
+        if (step === 'draw') d.images += n.calls;
+        d.usd += cost;
+        byDay.set(day, d);
       }
     }
     if (any && (from === null || day < from)) from = day;
   }
   const list = AI_KINDS.flatMap((kind) => AI_STEPS.flatMap((step) => rows.get(`${kind}:${step}`) ?? []));
-  return { from, pieces, rows: list, usd: list.reduce((n, r) => n + r.usd, 0) };
+  const dayList = [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  return { from, pieces, rows: list, usd: list.reduce((n, r) => n + r.usd, 0), days: dayList };
 }

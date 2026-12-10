@@ -461,6 +461,14 @@ export class StudioApi {
       // アプリのサーバーにある、利用者と、利用者が作った服
       case 'GET /api/cloud/users':
         return json(await this.cloud({ op: 'users' }));
+      case 'GET /api/cloud/stats':
+        // ぶんせき。stats を知らない（古い）サーバーは、形が違うと断る
+        return json(
+          await this.cloud({ op: 'stats' }).catch((error: unknown) => {
+            if (error instanceof HttpError && error.message.includes('呼び出しの形が正しくありません')) throw new HttpError(502, 'アプリのサーバーが古い版です（ぶんせきを返せません）。サーバーを載せ直してください');
+            throw error;
+          }),
+        );
       case 'GET /api/cloud/items':
         return json(await this.cloud({ op: 'items', userCode: this.param(req, 'code') }));
       case 'POST /api/cloud/copy': {

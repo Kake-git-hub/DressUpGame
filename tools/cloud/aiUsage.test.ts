@@ -78,8 +78,19 @@ describe('summarizeAi', () => {
     expect(s.rows[1]).toMatchObject({ calls: 3, failed: 1, input: 4000, output: 2240, image: 2240, thought: 0 });
     expect(s.usd).toBeCloseTo(s.rows[0].usd + s.rows[1].usd, 9);
     expect(s.rows[1].usd).toBeCloseTo((4000 * 1.5 + 2240 * 30) / 1e6, 9);
+    // 日ごと（数のある日だけ・古い順。images = 絵の AI の呼び出し）
+    expect(s.days!.map((d) => [d.day, d.calls, d.images])).toEqual([
+      ['2026-12-01', 5, 1],
+      ['2026-12-02', 2, 2],
+    ]);
+    expect(s.days![0].usd).toBeCloseTo((1000 * 0.75 + 1120 * 30) / 1e6, 9);
+    expect(s.days![1].usd).toBeCloseTo((4000 * 1.5 + 1120 * 30) / 1e6, 9);
+    expect(s.days!.reduce((n, d) => n + d.usd, 0)).toBeCloseTo(s.usd, 9);
   });
   it('まだ何も無ければ、from は null', () => {
-    expect(summarizeAi([])).toMatchObject({ from: null, rows: [], usd: 0 });
+    expect(summarizeAi([])).toMatchObject({ from: null, rows: [], usd: 0, days: [] });
+  });
+  it('点数だけの日（呼び出しが無い）は、日ごとの表に入れない', () => {
+    expect(summarizeAi([{ day: '2026-12-03', counts: { 'pose:pieces': 1 } }])).toMatchObject({ from: '2026-12-03', days: [] });
   });
 });

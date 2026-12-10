@@ -753,6 +753,66 @@ test.describe('スタジオ', () => {
       await page.getByTestId('tab-users').click();
       await expect(page.getByTestId('cloud-setup')).toContainText('STUDIO_ADMIN_KEY');
     });
+    test('「ぶんせき」: 合い鍵の設定が無いときは、設定のしかたを出す', async ({ page }) => {
+      await page.getByTestId('tab-stats').click();
+      await expect(page.getByTestId('stats-setup')).toContainText('STUDIO_ADMIN_KEY');
+      await expect(page.getByTestId('studio-stats')).toHaveCount(0);
+    });
+    test('「ぶんせき」: 合い鍵があれば、アプリのサーバーの数字が出る（返事は差し替え）。古いサーバーは、理由を出す', async ({ page }) => {
+      const noKinds = { clothes: 0, set: 0, face: 0, background: 0, pose: 0, group: 0, hunt: 0 };
+      const stats = {
+        at: Date.UTC(2026, 11, 10, 3),
+        today: '2026-12-10',
+        limits: { perDay: 100, perUserDay: 30 },
+        totals: { users: 2, google: 1, anonymous: 1, moved: 0, activeUsers: 1, tickets: 12, free: 2, bought: 10, jobs: 7, jobsToday: 1, parts: 9, kept: 8, failed: 1, ticketsUsed: 6, images: 21, imagesToday: 3, imagesWeek: 15, purchases: 1, paid: 300, open: 0 },
+        days: Array.from({ length: 14 }, (_, i) => ({ day: new Date(Date.UTC(2026, 10, 27 + i)).toISOString().slice(0, 10), jobs: i % 3, images: i, users: i ? 1 : 0 })),
+        users: [
+          { userCode: 'ABCD2345', account: { kind: 'google', email: 'maker@example.test' }, admin: true, createdAt: 1, lastAt: Date.UTC(2026, 11, 9), tickets: 12, free: 2, bought: 10, jobs: 7, parts: 9, kept: 8, failed: 1, ticketsUsed: 6, images: 21, imagesToday: 3, kinds: { ...noKinds, clothes: 5, pose: 2 }, purchases: 1, paid: 300 },
+          { userCode: 'WXYZ6789', account: { kind: 'anonymous' }, admin: false, createdAt: 2, lastAt: null, tickets: 0, free: 0, bought: 0, jobs: 0, parts: 0, kept: 0, failed: 0, ticketsUsed: 0, images: 0, imagesToday: 0, kinds: noKinds, purchases: 0, paid: 0 },
+        ],
+        recent: [{ userCode: 'ABCD2345', createdAt: Date.UTC(2026, 11, 9), kind: 'clothes', theme: 'うみ', parts: 1, kept: 1, failed: 0, done: true, tickets: 1, free: false }],
+        truncated: false,
+        ai: {
+          from: '2026-12-08',
+          pieces: { ...noKinds, clothes: 5, pose: 2 },
+          rows: [
+            { kind: 'clothes', step: 'draw', calls: 8, failed: 1, input: 9600, output: 8960, image: 8960, thought: 2400, usd: 0.3012 },
+            { kind: 'pose', step: 'draw', calls: 3, failed: 0, input: 3200, output: 2240, image: 2240, thought: 600, usd: 0.0765 },
+          ],
+          usd: 0.3777,
+          days: [
+            { day: '2026-12-08', calls: 6, images: 6, usd: 0.2 },
+            { day: '2026-12-09', calls: 5, images: 5, usd: 0.1777 },
+          ],
+        },
+        failures: [],
+      };
+      let old = true;
+      await page.route('**/api/status', async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, json: { ...(await response.json()), cloud: true } });
+      });
+      await page.route('**/api/cloud/stats', (route) =>
+        old ? route.fulfill({ status: 502, json: { error: 'アプリのサーバーが古い版です（ぶんせきを返せません）。サーバーを載せ直してください' } }) : route.fulfill({ json: { stats } }),
+      );
+      await page.reload();
+      await page.getByTestId('tab-stats').click();
+      const panel = page.getByTestId('studio-stats');
+      await expect(panel.getByTestId('stats-error')).toContainText('サーバーが古い版です');
+      old = false;
+      await panel.getByTestId('stats-reload').click();
+      await expect(panel.getByTestId('stats-error')).toHaveCount(0);
+      await expect(panel.getByTestId('stats-users')).toContainText('2');
+      await expect(panel.getByTestId('stats-user').first()).toContainText('maker@example.test');
+      await expect(panel.getByTestId('stats-ai-usd')).toHaveText('$0.3777');
+      await expect(panel.getByTestId('stats-ai-day')).toHaveCount(2);
+      await expect(panel.getByTestId('stats-ai-day').first()).toContainText('2026-12-09');
+      // ほかのタブへ行って戻っても、読み直さずに残っている
+      await page.getByTestId('tab-users').click();
+      await page.getByTestId('tab-stats').click();
+      await expect(panel.getByTestId('stats-ai-day')).toHaveCount(2);
+      if (process.env.STATS_SHOT) await page.screenshot({ path: process.env.STATS_SHOT, fullPage: true });
+    });
   });
 
   test.describe('回転と、ペイントソフトでの手直し', () => {

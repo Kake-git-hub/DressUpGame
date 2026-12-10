@@ -398,11 +398,19 @@ export interface WireStatsAiRow {
   thought: number; // 考えた分のトークン
   usd: number; // 料金のめやす（USD）
 }
+// AI の使用量の、日ごとの合計（請求の日ごとのグラフと見比べる用）
+export interface WireStatsAiDay {
+  day: string; // YYYY-MM-DD（UTC）
+  calls: number; // 呼び出し（文も絵も。失敗も数える）
+  images: number; // そのうち、絵の AI の呼び出し
+  usd: number; // 料金のめやす（USD）
+}
 export interface WireStatsAi {
   from: string | null; // 数え始めた日（まだ 1 回も数えていなければ null）
   pieces: Record<StatsKind, number>; // 取りかかった点数（1 点あたりを出すための分母）
   rows: WireStatsAiRow[]; // 数のある 種類 × 段階 だけ
   usd: number; // 料金のめやすの合計（USD）
+  days?: WireStatsAiDay[]; // 呼び出しのあった日だけ・古い順（古いサーバーの返事には無い）
 }
 // できなかった品目の記録（調べもの用。管理者だけ）。calls = その品目で AI を呼んだ順（頼みの文と、返事・失敗の理由）
 export interface WireFailureCall {

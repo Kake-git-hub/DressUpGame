@@ -8,6 +8,7 @@ import { ApiError, api } from './api';
 import type { Status, SyncResult } from './api';
 import { APP_VERSION } from '../version';
 import { CloudPanel } from './CloudPanel';
+import { StatsPanel } from './StatsPanel';
 import { AddItems, Backgrounds, DollPanel, Generate, Library } from './Panels';
 import { confirmDiscard, unsavedCount } from './unsaved';
 
@@ -18,6 +19,7 @@ const TABS = [
   ['backgrounds', '背景'],
   ['doll', 'ドールの範囲'],
   ['users', '利用者の服'],
+  ['stats', 'ぶんせき'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -48,9 +50,11 @@ export function Studio() {
   // 「利用者の服」でコピーした服・背景を見に行くとき、その ID（開いた先で、枠で知らせる。タブを変えたら忘れる）
   const [focusId, setFocusId] = useState<string | null>(null);
   const [usersOpened, setUsersOpened] = useState(false);
+  const [statsOpened, setStatsOpened] = useState(false);
   const setTab = (next: Tab) => {
     setFocusId(null);
     if (next === 'users') setUsersOpened(true);
+    if (next === 'stats') setStatsOpened(true);
     setTabState(next);
   };
   const openCopied = (to: { kind: 'clothes' | 'background'; id: string; dollId: string }) => {
@@ -110,7 +114,7 @@ export function Studio() {
   }
   if (!status || !manifest) return <div className="studio">読み込み中…</div>;
   const doll = manifest.dolls.find((d) => d.id === dollId) ?? null;
-  const activeTab: Tab = doll || tab === 'users' ? tab : 'doll';
+  const activeTab: Tab = doll || tab === 'users' || tab === 'stats' ? tab : 'doll';
 
   return (
     <div className="studio">
@@ -138,7 +142,7 @@ export function Studio() {
       </header>
       <nav>
         {TABS.map(([id, label]) => (
-          <button key={id} className={activeTab === id ? 'on' : ''} onClick={() => setTab(id)} disabled={!doll && id !== 'doll' && id !== 'users'} data-testid={`tab-${id}`}>
+          <button key={id} className={activeTab === id ? 'on' : ''} onClick={() => setTab(id)} disabled={!doll && id !== 'doll' && id !== 'users' && id !== 'stats'} data-testid={`tab-${id}`}>
             {label}
           </button>
         ))}
@@ -172,6 +176,12 @@ export function Studio() {
         {usersOpened && (
           <div hidden={activeTab !== 'users'}>
             <CloudPanel status={status} manifest={manifest} onChanged={reload} onOpen={openCopied} />
+          </div>
+        )}
+        {/* ぶんせきも、1 回開いたら隠すだけ（開くまでは、サーバーに聞かない。選んだ利用者・並べかたを残す） */}
+        {statsOpened && (
+          <div hidden={activeTab !== 'stats'}>
+            <StatsPanel status={status} />
           </div>
         )}
         {doll && activeTab === 'library' && <Library key={doll.id} doll={doll} onChanged={reload} focusId={focusId} cloud={status.cloud} />}
