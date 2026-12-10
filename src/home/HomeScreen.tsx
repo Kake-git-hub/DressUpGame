@@ -1,5 +1,5 @@
 /**
- * ホーム画面: 大きな「あそぶ」「つくる」「クローゼット」「アルバム」と、小さめの「チケット」「ログイン（ログイン中は名前）」「ともだちにおしえる」。
+ * ホーム画面: 大きな「あそぶ」「つくる」「クローゼット」「アルバム」（v0.78.0 から、字ではなく絵のボタン。呼び名は aria-label）と、小さめの「チケット」「ログイン（ログイン中は名前）」「ともだちにおしえる」。
  * 「つくる」「クローゼット」「アルバム」は、だれにでも出す。?studio=0 で隠した端末には出さない（onCreate・onCloset・onAlbum が渡されたときだけ出す）。
  * ゲームの最初の読み込みには入れず、ホーム画面を出す端末でだけ読み込む（QR コードの部品も一緒）。
  */
@@ -9,6 +9,10 @@ import { copyText, qrSvg, shareUrl } from './share';
 import { InstallHint } from './InstallHintView';
 import { installPrompts, installStorage } from './installBoot';
 import { isStandalone } from './installHint';
+import playArt from '../assets/home/play.webp';
+import createArt from '../assets/home/create.webp';
+import closetArt from '../assets/home/closet.webp';
+import albumArt from '../assets/home/album.webp';
 import './home.css';
 
 export interface HomeScreenProps {
@@ -23,6 +27,9 @@ export interface HomeScreenProps {
   accountName?: string | null; // ログインしている人の名前（null = ログインしていない）
   onGuideReset?: () => void; // 「つかいかた」: 操作ガイドを、また出す
 }
+
+// ボタンいっぱいに敷く絵（作り方: tools/art/homeArt.ts）
+const Art = ({ src }: { src: string }) => <img className="home-button-art" src={src} alt="" draggable={false} />;
 
 type CopyState = 'copying' | 'copied' | 'failed';
 
@@ -45,23 +52,23 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
     <div className="home-screen" data-testid="home-screen">
       <h1 className="home-title">きせかえ</h1>
       <div className={`home-main-buttons${buttons >= 3 ? ' many' : ''}${buttons >= 4 ? ' four' : ''}`}>
-        <button className="home-button home-play" onClick={onPlay} data-testid="home-play">
-          あそぶ
+        <button className="home-button home-play" onClick={onPlay} data-testid="home-play" aria-label="あそぶ">
+          <Art src={playArt} />
         </button>
         {onCreate && (
-          <button className="home-button home-create" onClick={onCreate} data-testid="home-create">
-            つくる
+          <button className="home-button home-create" onClick={onCreate} data-testid="home-create" aria-label="つくる">
+            <Art src={createArt} />
           </button>
         )}
         {onCloset && (
-          <button className="home-button home-closet" onClick={onCloset} data-testid="home-closet">
-            クローゼット
+          <button className="home-button home-closet" onClick={onCloset} data-testid="home-closet" aria-label="クローゼット">
+            <Art src={closetArt} />
             {closetDot && <span className="home-dot" data-testid="home-closet-dot" aria-label="あたらしい ふくが あります" />}
           </button>
         )}
         {onAlbum && (
-          <button className="home-button home-album" onClick={onAlbum} data-testid="home-album">
-            アルバム
+          <button className="home-button home-album" onClick={onAlbum} data-testid="home-album" aria-label="アルバム">
+            <Art src={albumArt} />
             {albumDot && <span className="home-dot" data-testid="home-album-dot" aria-label="あたらしい しゃしんが あります" />}
           </button>
         )}

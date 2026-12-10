@@ -1899,7 +1899,12 @@ export const GIFT_MAX = 100; // 1 回に配れる枚数の上限（打ち間違�
 export async function giveTickets(deps: CoreDeps, uid: string, input: { userCode: string; count: number }): Promise<{ userCode: string; tickets: number }> {
   const me = await signIn(deps, uid);
   if (!me.admin) throw new CloudError('refused', 'チケットを配れるのは、管理者だけです');
+  return grantTickets(deps, input, `gift:${me.userCode}`);
+}
+// 配る中身（だれが配るかは、呼ぶ側で確かめてある: アプリの管理者・PC のスタジオの合い鍵）。reason は、記録に残す配り主
+export async function grantTickets(deps: CoreDeps, input: { userCode: unknown; count: unknown }, reason: string): Promise<{ userCode: string; tickets: number }> {
   const count = input.count;
+  if (typeof count !== 'number') throw new CloudError('refused', `配る枚数は 1〜${GIFT_MAX} 枚にしてください`);
   if (!Number.isInteger(count) || count < 1 || count > GIFT_MAX) throw new CloudError('refused', `配る枚数は 1〜${GIFT_MAX} 枚にしてください`);
   const code = String(input.userCode ?? '').trim().toUpperCase().replace(/[\s-]/g, '');
   const found = code ? await deps.store.findUidByCode(code) : null;
@@ -1915,6 +1920,6 @@ export async function giveTickets(deps: CoreDeps, uid: string, input: { userCode
   }
   if (!user) throw new CloudError('refused', `利用者コード「${code}」の人が見つかりません`);
   // 財布の、配った分（無料・期限なし）に足す。買った分（期限つき）には入れない
-  const tickets = await deps.store.addTickets(to, count, `gift:${me.userCode}`, deps.now());
+  const tickets = await deps.store.addTickets(to, count, reason, deps.now());
   return { userCode: user.userCode, tickets };
 }

@@ -53,3 +53,44 @@ describe('CloudPanel の「ほかの利用者へ移す」', () => {
     expect(screen.getAllByTestId('cloud-item')).toHaveLength(2);
   });
 });
+
+describe('CloudPanel の「🎫 配る」（v0.78.0）', () => {
+  it('一覧の行のボタン → 枚数を聞く → 確かめる → 配る。残りが、一覧に出る。行は、えらばれない', async () => {
+    vi.spyOn(api, 'cloudUsers').mockResolvedValue({ users: users.map((u, i) => ({ ...u, tickets: i + 1 })), truncated: false });
+    const items = vi.spyOn(api, 'cloudItems').mockResolvedValue({ items: [] });
+    render(<CloudPanel status={{ cloud: true } as Status} manifest={manifest} onChanged={() => undefined} onOpen={() => undefined} />);
+    await screen.findAllByTestId('cloud-user');
+    expect(screen.getAllByTestId('cloud-tickets').map((x) => x.textContent)).toEqual(['1', '2']);
+    const give = vi.spyOn(api, 'cloudTickets').mockResolvedValue({ userCode: 'BBBB2222', tickets: 9 });
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue(' 7 ');
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    fireEvent.click(screen.getAllByTestId('cloud-give')[1]);
+    await waitFor(() => expect(screen.getByTestId('cloud-gave').textContent).toContain('BBBB2222 に 7 枚配りました（のこり 9 枚）'));
+    expect(give).toHaveBeenCalledWith('BBBB2222', 7);
+    expect(prompt.mock.calls[0][0]).toContain('BBBB2222（ログインなし）');
+    expect(confirm.mock.calls[0][0]).toContain('チケットを 7 枚配ります');
+    expect(screen.getAllByTestId('cloud-tickets').map((x) => x.textContent)).toEqual(['1', '9']);
+    expect(items).not.toHaveBeenCalled();
+  });
+  it('やめた・枚数がおかしいときは、配らない。断られたら、理由を出す', async () => {
+    vi.spyOn(api, 'cloudUsers').mockResolvedValue({ users, truncated: false });
+    render(<CloudPanel status={{ cloud: true } as Status} manifest={manifest} onChanged={() => undefined} onOpen={() => undefined} />);
+    await screen.findAllByTestId('cloud-user');
+    expect(screen.getAllByTestId('cloud-tickets')[0].textContent).toBe('—'); // 古いサーバーは、残りを返さない
+    const give = vi.spyOn(api, 'cloudTickets').mockRejectedValue(new Error('呼び出しの形が正しくありません'));
+    const prompt = vi.spyOn(window, 'prompt').mockReturnValue(null);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(screen.getAllByTestId('cloud-give')[0]);
+    for (const bad of ['0', '101', '1.5', 'abc', '']) {
+      prompt.mockReturnValue(bad);
+      fireEvent.click(screen.getAllByTestId('cloud-give')[0]);
+      expect(screen.getByTestId('cloud-give-error').textContent).toContain('1〜100');
+    }
+    prompt.mockReturnValue('3');
+    fireEvent.click(screen.getAllByTestId('cloud-give')[0]);
+    expect(give).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getAllByTestId('cloud-give')[0]);
+    expect((await screen.findByTestId('cloud-give-error')).textContent).toContain('AAAA1111 に配れませんでした: 呼び出しの形が正しくありません');
+  });
+});

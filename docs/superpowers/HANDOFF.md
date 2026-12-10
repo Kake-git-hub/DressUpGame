@@ -1,4 +1,4 @@
-# 引き継ぎ（2026-12-09 時点、v0.77.3）
+# 引き継ぎ（2026-12-10 時点、v0.78.0）
 
 **0 章が、いまの状態。** 1 章から下は、v0.28.0（2026-11-20）までの記録で、0 章と食い違う所は 0 章が正しい。
 
@@ -9,7 +9,17 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-AM. v0.77.3: アップデートのときの つまずき対策（アプリ側）（2026-12-09。いちばん新しい）
+## 0-AN. v0.78.0: ホームの絵のボタン／色の丸とにじいろ／OK の行き先／PC スタジオからチケット（2026-12-10。いちばん新しい）
+
+- **作者の頼み**: 「作るの色選択は言葉要らないで色ボタンだけでいい。虹色も追加して」「チケットを切った後の OK のあとは、ホームではなくクローゼットかアルバムに飛ぶようにして」「ホーム画面のボタンをテキストではなく絵を AI で生成してそれを使って」「PC スタジオからも利用者一覧からクリックでチケットを配れるようにして」。
+- **ホームの絵**: `src/assets/home/{play,create,closet,album}.webp`（幅 640px・4:3。4 枚で約 121 KB）。`HomeScreen.tsx` の `Art`（`img.home-button-art`。ボタンいっぱいに `object-fit: cover`）。字は出さず、`aria-label` に呼び名。小さいボタン（チケット・ログイン・ともだちにおしえる・つかいかた）は、字のまま。作る道具は `tools/art/homeArt.ts`、記録は `specs/2026-12-10-home-art/`（**画像生成 4 枚**）。
+- **色**: `AppStudio.tsx` の `.studio-colors`。題と色の名前を取り、丸だけ（`aria-label`・`title` に名前）。おまかせ は 🎲。さいごの段の「メインカラー: ○○」と伝票の色の名前は、そのまま。
+- **にじいろ**: `src/cloud/mainColors.ts` の `RAINBOW_COLOR`（`lines` で、企画への行を別に持つ）。サーバーの版 **25**（`RAINBOW_COLOR_API`。`canRainbowColor()`）。24 までのサーバーは、知らない色を おまかせ にするので、アプリは ボタンを出さず、頼みも断る。**本物の AI で にじいろ の服を作って確かめてはいない**。
+- **OK の行き先**: つくる → `StudioRoot` の `onOrdered`（App が、クローゼットを開く）。ポーズ → App の `onOrdered` が アルバムを開く。クローゼットのリメイク・アルバムの集合写真は、App が `onOrdered` を渡さなくなった（その画面に残る）。E2E は、`helpers.ts` の `leaveClosetAfterOrder` で、クローゼットを閉じてから続きを見る。
+- **PC スタジオからチケット**: `tools/cloud/adminApi.ts` の op `tickets`（中身は `studioCore.ts` の `grantTickets`。アプリの `giveTickets` と同じもの。記録の配り主は `gift:studio`）。`users` の返事に `tickets`（残り）。スタジオは `POST /api/cloud/tickets` → `CloudPanel.tsx` の「🎫 配る」（`prompt` で枚数 → `confirm`）。**サーバーの載せ直しが要る**（古いサーバーは「呼び出しの形が正しくありません」と断り、残りは「—」）。
+- **見ていないこと**: 実機。本物のサーバーでの「🎫 配る」。
+
+## 0-AM. v0.77.3: アップデートのときの つまずき対策（アプリ側）（2026-12-09）
 
 - **作者の頼み**: 「アップデートのたびに最初サーバーにつながらないなど使いづらい。最初にロード画面を設けるなど」→「アプリ側の対策もすすめて」。
 - **開いたときの幕**: `index.html` の `#boot-curtain`（ふだんは hidden）。`src/pwaUpdate.ts` の `setupAutoUpdate(registerSW, curtain)` が、`navigator.serviceWorker.controller` があって（= 前の版が動いている）オンラインのときだけ出す。`registration.update()` が済んで `installing/waiting` が無ければ上げる。あれば「あたらしく しているよ…」にして、autoUpdate の読み込み直しを待つ。`CHECK_MS = 3000`・`SWAP_MS = 8000` で、あきらめて上げる。

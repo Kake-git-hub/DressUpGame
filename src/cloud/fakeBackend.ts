@@ -15,6 +15,7 @@ import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
 import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import { RAINBOW_COLOR } from './mainColors';
 import type { GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
@@ -43,6 +44,7 @@ export interface FakeOptions {
   noAsIs?: boolean; // 「そのまま」をアルバムに入れられない、古い版のサーバーのときの動き（old-server。アプリは、端末に保存する）
   noGroup?: boolean; // 集合写真を作れない、古い版のサーバーのときの動き（作ろうとすると old-server）
   noMainColor?: boolean; // メインカラーを知らない、古い版（17）のサーバーのときの動き（選んで頼むと old-server）
+  noRainbow?: boolean; // メインカラーの「にじいろ」を知らない、古い版（24）のサーバーのときの動き（ボタンを出さない。選んで頼むと old-server）
   noOrigami?: boolean; // 絵柄「おりがみ」を知らない、古い版（21）のサーバーのときの動き（タイルを出さない）
   noPhotoLook?: boolean; // 写真の画風を知らない、古い版（15）のサーバーのときの動き（選んで頼むと old-server）
   noGroupStyle?: boolean; // 集合写真のポーズ・テーマを知らない、古い版（13）のサーバーのときの動き（選んで頼むと old-server）
@@ -298,6 +300,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const noRemake = () => options.noRemake === true || options.oldServer === true;
   const noOutfits = () => options.noOutfits === true || options.oldServer === true;
   const noMainColor = () => noPhotoLook() || options.noMainColor === true;
+  const noOrigami = () => noMainColor() || noRemake() || options.noOrigami === true;
+  const noRainbow = () => noOrigami() || options.noRainbow === true;
   // 写真の画風（サーバーと同じ決まり）: 文字でなければ断る。知らない id・そのまま は、覚えない
   const lookOf = (look: unknown): { look?: PhotoLookId } => {
     if (look === undefined) return {};
@@ -669,7 +673,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async startJob({ dollId, theme, target, picture, poseText, color }) {
       online();
       refresh();
-      if (color !== undefined && noMainColor()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      if (color !== undefined && (noMainColor() || (color === RAINBOW_COLOR && noRainbow()))) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // ポーズ: テーマは見ない。文はサーバー（studioCore.startPoseJob）と同じ
       let pose: FakeJob['pose'];
       if (target.kind === 'pose') {
@@ -807,7 +811,11 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     },
     async canOrigamiStyle() {
       online();
-      return !(noMainColor() || noRemake() || options.noOrigami === true);
+      return !noOrigami();
+    },
+    async canRainbowColor() {
+      online();
+      return !noRainbow();
     },
     watchJob(jobId, listener) {
       const set = jobListeners.get(jobId) ?? new Set();

@@ -18,7 +18,7 @@ async function openCloset(page: Page) {
   await expect(page.getByTestId('closet')).toBeVisible({ timeout: 60_000 });
 }
 
-test('リメイク: コメントを書いて頼む → チケット 1 枚 → ホームへ → 同じ名前の服が、もう 1 点届く（もとは残る）', async ({ page }) => {
+test('リメイク: コメントを書いて頼む → チケット 1 枚 → クローゼットに残る → 同じ名前の服が、もう 1 点届く（もとは残る）', async ({ page }) => {
   await openHome(page, { tickets: 3 });
   await makeTop(page);
   await openCloset(page);
@@ -45,9 +45,9 @@ test('リメイク: コメントを書いて頼む → チケット 1 枚 → �
   await expect(page.getByTestId('order-ticket')).toHaveCount(1);
   await expect(page.getByTestId('order-ticket-count')).toContainText('チケット 1 まい つかいました（のこり 1 まい）');
   await page.getByTestId('order-ok').click();
-  // チケットを切ったら、ホームへ
-  await expect(page.getByTestId('closet')).toHaveCount(0);
-  await expect(page.getByTestId('home-screen')).toBeVisible();
+  // チケットを切ったら、服の画面だけ閉じて、クローゼットに残る（v0.78.0。その前は、ホームへ）
+  await expect(page.getByTestId('closet-item-sheet')).toHaveCount(0);
+  await expect(page.getByTestId('closet')).toBeVisible();
   expect((await fakeState(page))!.user.tickets).toBe(1);
   // 届く（ホームでは、30 秒おきの聞き直しを待つ）: 同じ名前の服が 2 点
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });

@@ -124,15 +124,21 @@ export async function pressMake(page: Page, target: { label: string }, theme = '
   await themeAndCheck(page, theme);
   await page.getByTestId('studio-make').click();
 }
-// 注文して、チケットの演出の OK まで（OK でホームにもどったあと、「つくる」を開き直した所で終わる）
+// チケットを切ったあとの OK のあと: 「つくる」は閉じて、クローゼットが開いている（v0.78.0。その前は、ホーム）。クローゼットを閉じて、ホームにもどる
+export async function leaveClosetAfterOrder(page: Page) {
+  await expect(page.getByTestId('app-studio')).toHaveCount(0);
+  await expect(page.getByTestId('closet')).toBeVisible();
+  await page.getByTestId('closet-close').click();
+  await expect(page.getByTestId('home-create')).toBeVisible();
+}
+// 注文して、チケットの演出の OK まで（OK でクローゼットに行ったあと、閉じて、「つくる」を開き直した所で終わる）
 export async function order(page: Page, target: { label: string } = { label: 'トップス' }, theme = 'うみ') {
   await pressMake(page, target, theme);
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
   await page.getByTestId('order-ok').click();
   await expect(page.getByTestId('order-show')).toHaveCount(0);
-  // チケットを切ったあとの OK で、ホームにもどる（v0.67.0）。続きを見るテストのために、開き直しておく
-  await expect(page.getByTestId('app-studio')).toHaveCount(0);
-  await expect(page.getByTestId('home-create')).toBeVisible();
+  // チケットを切ったあとの OK で、クローゼットへ（v0.78.0）。続きを見るテストのために、閉じて、「つくる」を開き直しておく
+  await leaveClosetAfterOrder(page);
   await openStudio(page);
 }
 // メニューの服を、ドールへドラッグして着せる
