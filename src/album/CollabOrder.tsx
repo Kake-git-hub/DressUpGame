@@ -11,6 +11,7 @@ import { COLLAB_MAX_EACH, DEFAULT_PHOTO_LOOK, POSE_TEXT_MAX } from '../cloud/wir
 import type { GroupPoseId, PhotoLookId } from '../cloud/wire';
 import { DEFAULT_GROUP_POSE } from './groupStyles';
 import { GroupStyleSheet } from './GroupStyleSheet';
+import { COLLAB_ORDER_TEXT } from '../collab/collabText';
 
 export interface CollabOrderProps {
   session: CloudSession;
@@ -21,15 +22,6 @@ export interface CollabOrderProps {
   onOpened: (code: string, itemIds: string[]) => void;
 }
 
-export const COLLAB_ORDER_TEXT = {
-  note: 'あいてが しゃしんを えらんだら、🎫 1 まい つかうよ',
-  pick: 'しゃしんを えらびなおしてね',
-  'no-tickets': 'チケットが たりないよ',
-  limit: 'きょうは もう つくれないよ。あした また ためしてね',
-  old: 'コラボは まだ つかえません（サーバーが ふるい はんです）',
-  offline: 'いまは サーバーに つながっていないよ',
-  other: 'うまく いかなかったよ。もういちど ためしてね',
-};
 
 export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, onOpened }: CollabOrderProps) {
   const state = useSyncExternalStore(session.subscribe, session.getState);

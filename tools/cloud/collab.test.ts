@@ -14,7 +14,7 @@ import { DollAssets } from '../studio/dollAssets.ts';
 import { collectStats } from './analytics.ts';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
-import { ackJob, adoptUser, collabCancel, collabJoin, collabMine, collabOpen, collabView, COLLAB_DAYS, COLLAB_JOIN_PER_DAY, COLLAB_PER_DAY, COLLAB_REPAIR_MS, deleteItem, isCollab, isGroup, offerHandoff, openJobs, runJob, savePhoto, signIn, startJob, sweep } from './studioCore.ts';
+import { ackJob, adoptUser, collabCancel, collabJoin, collabMine, collabOpen, collabView, COLLAB_DAYS, COLLAB_JOIN_PER_DAY, COLLAB_PER_DAY, COLLAB_REPAIR_MS, deleteItem, isCollab, isGroup, offerHandoff, openJobs, runJob, savePhoto, signIn, startJob, sweep, syncMirror } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 
 let dir: string;
@@ -101,7 +101,7 @@ async function joined(a = 1, b = 1, t = 2) {
 
 describe('コラボの印', () => {
   it('版と数', () => {
-    expect([SERVER_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([26, 26, 2, 'files/collab.webp', 7, 30, 30, 120_000]);
+    expect([SERVER_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([26, 26, 2, 'files/collab.webp', 7, 30, 30, 300_000]);
   });
 });
 
@@ -195,6 +195,34 @@ describe('はいる（collabJoin）', () => {
     expect(again).toEqual(answer);
     expect([await tickets('A'), (await store.listJobs('A')).length, (await store.listJobs('B')).length]).toEqual([1, 1, 1]);
   });
+  it('押し直しが重なって、あとの回が途中でつまずいても、もう引いてあるリンクは open に戻さない（2 枚めを引かせない）', async () => {
+    const { code, theirs, answer } = await joined();
+    const job = (await aJob('A'))!;
+    // あとの回: 仕事がまだ無いように見え（先の回が作る直前）、引く所でつまずく
+    const getJob = store.getJob.bind(store);
+    let hidden = false;
+    store.getJob = async (uid, id) => {
+      if (!hidden && uid === 'A' && id === job.id) {
+        hidden = true;
+        return null;
+      }
+      return getJob(uid, id);
+    };
+    const charge = store.chargeAndCreateJob.bind(store);
+    let thrown = false;
+    store.chargeAndCreateJob = async (...args) => {
+      if (!thrown) {
+        thrown = true;
+        throw new Error('ALREADY_EXISTS');
+      }
+      return charge(...args);
+    };
+    expect(await collabJoin(deps, 'B', code, theirs)).toEqual(answer);
+    expect([hidden, thrown, (await store.getCollab(code))?.status, await tickets('A'), (await store.listJobs('A')).length]).toEqual([true, true, 'joined', 1, 1]);
+  });
+  it('直しまでの時間は、関数の時間切れ（180 秒）より、じゅうぶん長い', () => {
+    expect(COLLAB_REPAIR_MS).toBeGreaterThanOrEqual(300_000);
+  });
   it('2 人が同時に押すと、ok は 1 人だけ・もう 1 人は used。引くのは 1 枚', async () => {
     const mine = await ready('A', 1, 3);
     const b = await ready('B', 1, 0);
@@ -250,7 +278,7 @@ describe('はいる（collabJoin）', () => {
     expect(await collabJoin(deps, 'B', code, theirs)).toEqual({ status: 'limit' });
     expect((await store.getCollab(code))?.status).toBe('open');
   });
-  it('直し: joined なのに A の仕事が無く、2 分たったら open に戻る（それまでは used）', async () => {
+  it('直し: joined なのに A の仕事が無く、5 分たったら open に戻る（それまでは used）', async () => {
     const mine = await ready('A', 1, 1);
     const theirs = await ready('B', 1, 0);
     await ready('C', 1, 0);
@@ -346,6 +374,25 @@ describe('つくる所（runJob）と、写しの仕事', () => {
     const copy = (await mirror('B'))!;
     expect([(await poses('A')).filter(isCollab).length, (await poses('B')).filter(isCollab).length, await tickets('A')]).toEqual([1, 0, 1]);
     expect([copy.done, copy.candidates[0].status, copy.candidates[0].notes]).toEqual([true, 'failed', ['しゃしんを うけとれませんでした']]);
+  });
+  it('写しが 2 つ重なって、片方が届けたあとに、もう片方がつまずいても、届いた絵は消さない', async () => {
+    await joined();
+    const job = (await aJob('A'))!;
+    const put = files.put.bind(files);
+    let first = true;
+    files.put = async (p, data, type) => {
+      if (first && p.startsWith('users/B/')) {
+        first = false;
+        await syncMirror(deps, 'A', job.id); // もう片方が、先に届け終える
+        throw new Error('boom');
+      }
+      return put(p, data, type);
+    };
+    await runJob(deps, 'A', job.id);
+    const copy = (await mirror('B'))!;
+    const got = (await poses('B')).filter(isCollab);
+    expect([first, got.length, copy.done, copy.candidates[0].status]).toEqual([false, 1, true, 'kept']);
+    for (const file of Object.values(got[0].paths)) expect(await files.get(file)).toBeTruthy();
   });
   it('B の写真が、押したあとに消されたら、できなかった（A に戻る）', async () => {
     const { theirs } = await joined();

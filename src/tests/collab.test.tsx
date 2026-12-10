@@ -4,7 +4,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Album } from '../album/Album';
-import { COLLAB_ORDER_TEXT } from '../album/CollabOrder';
 import { BackendError, POSE_CATEGORY } from '../cloud/backend';
 import type { MyItem } from '../cloud/backend';
 import { createFakeBackend } from '../cloud/fakeBackend';
@@ -12,7 +11,8 @@ import type { Library } from '../cloud/library';
 import { createSession } from '../cloud/session';
 import { COLLAB_FILE, GROUP_FILE } from '../cloud/wire';
 import { CollabInvite } from '../collab/CollabInvite';
-import { COLLAB_JOIN_TEXT, CollabJoin } from '../collab/CollabJoin';
+import { CollabJoin } from '../collab/CollabJoin';
+import { COLLAB_JOIN_TEXT, COLLAB_ORDER_TEXT } from '../collab/collabText';
 
 const blob = (text: string) => new Blob([text], { type: 'image/webp' });
 const photo = (id: string, order = 1, file = 'image'): MyItem => ({
@@ -177,7 +177,7 @@ describe('コラボ: さそう画面', () => {
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(share.mock.calls[0]).toEqual([{ title: 'きせかえ', text: 'いっしょに コラボしゃしんを とろう！', url: expect.stringContaining('?collab=CODE1234&openExternalBrowser=1') }]);
     Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
-    const write = vi.fn(async (_text: string) => undefined);
+    const write = vi.fn<(text: string) => Promise<void>>(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
     fireEvent.click(screen.getByTestId('collab-send'));
     await waitFor(() => expect(screen.getByTestId('collab-note').textContent).toContain('コピーしたよ'));

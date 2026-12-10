@@ -1921,7 +1921,7 @@ export async function shareTake(deps: CoreDeps, uid: string, code: string): Prom
 export const COLLAB_DAYS = 7; // リンクの期限
 export const COLLAB_PER_DAY = 30; // 1 人が 1 日に作れるリンクの数
 export const COLLAB_JOIN_PER_DAY = 30; // 1 人が 1 日に参加できる回数
-export const COLLAB_REPAIR_MS = 120_000; // 「使われた」のに仕事が無いリンクを、open に戻すまで
+export const COLLAB_REPAIR_MS = 300_000; // 「使われた」のに仕事が無いリンクを、open に戻すまで（関数の時間切れ 180 秒より、じゅうぶん長く。押さえた回が、まだ引く途中かもしれない）
 const COLLAB_MS = COLLAB_DAYS * 86_400_000;
 export const COLLAB_FAILED = 'コラボしゃしんを つくれませんでした';
 export const COLLAB_NOT_DELIVERED = 'しゃしんを うけとれませんでした';
@@ -2076,9 +2076,13 @@ async function collabStart(deps: CoreDeps, collab: CollabDoc): Promise<WireColla
       job = groupJob(jobId, doll.id, deps.now(), host.admin, { itemIds: [...collab.itemIds], ...collab.style, collab: { id: collab.id, uid: joined.uid, itemIds: [...joined.itemIds], mirrorId } });
       await chargeAndQueue(deps, owner, host.admin, job, 1, null);
     } catch (e) {
-      await back();
-      if (e instanceof CloudError && e.code === 'no-tickets') return { status: 'no-tickets' };
-      throw e;
+      // 重なった別の回が、もう引いて作っていたら、戻さない（戻すと、同じリンクで 2 枚めを引けてしまう）
+      job = await deps.store.getJob(owner, jobId).catch(() => null);
+      if (!job) {
+        await back();
+        if (e instanceof CloudError && e.code === 'no-tickets') return { status: 'no-tickets' };
+        throw e;
+      }
     }
   }
   await ensureMirror(deps, joined.uid, mirrorId, owner, job);
@@ -2138,6 +2142,8 @@ export async function syncMirror(deps: CoreDeps, owner: string, jobId: string, o
       await deps.store.putItem(to.uid, { ...original, id: itemId, item: { ...original.item, id: itemId }, paths, createdAt: now, order: now, updatedAt: now });
       change = { status: 'kept', notes: [], itemId };
     } catch {
+      // 重なった別の回が、もう届け終えていたら、その絵には触らない
+      if ((await deps.store.getJob(to.uid, to.mirrorId).catch(() => null))?.done) return;
       await deps.store.deleteItem(to.uid, itemId).catch(() => undefined);
       await deps.files.removeAll(itemPrefix(to.uid, itemId)).catch(() => undefined);
       change = { status: 'failed', notes: [COLLAB_NOT_DELIVERED], refunded: true };

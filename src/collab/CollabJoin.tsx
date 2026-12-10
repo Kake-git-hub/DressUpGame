@@ -11,6 +11,7 @@ import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
 import { COLLAB_MAX_EACH } from '../cloud/wire';
 import type { CollabStatus } from '../cloud/wire';
+import { COLLAB_JOIN_TEXT } from './collabText';
 
 export interface CollabJoinProps {
   code: string;
@@ -20,21 +21,6 @@ export interface CollabJoinProps {
   onLogin?: () => void; // ログインしていない人に出す「ログイン」（無ければ、出さない）
 }
 
-export const COLLAB_JOIN_TEXT = {
-  unknown: 'よめない リンクだよ',
-  self: 'じぶんの リンクだよ。ともだちに おくってね',
-  used: 'この コラボは もう つかわれたよ',
-  gone: 'この コラボは もう できないよ',
-  'no-tickets': 'あいての チケットが たりないよ。あいてに つたえてね',
-  'full-mine': 'アルバムが いっぱいだよ',
-  'full-theirs': 'あいての アルバムが いっぱいだよ',
-  pick: 'しゃしんを えらびなおしてね',
-  limit: 'きょうは もう できないよ。あした また ためしてね',
-  empty: 'しゃしんが まだ ないよ。さきに しゃしんを とってね',
-  old: 'コラボは まだ つかえません（サーバーが ふるい はんです）',
-  offline: 'いまは サーバーに つながっていないよ',
-  other: 'うまく いかなかったよ。もういちど ためしてね',
-};
 // もう、このリンクでは進めない断り（文と「とじる」だけにする）
 const FINAL: ReadonlySet<CollabStatus> = new Set<CollabStatus>(['unknown', 'self', 'used', 'gone']);
 const errorText = (error: unknown): string => {
