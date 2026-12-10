@@ -34,7 +34,12 @@ import type { SetRef, StudioUser } from './backend';
 //   23 = 自分の服を、べつのドールへ移す（updateItem の dollId。v0.76.0）
 //   24 = くばる（op: 'shareOpen'・'shareView'・'shareTake'。服のコピーを、リンクで配る。v0.77.0）
 //   25 = 「つくる」のメインカラーの「にじいろ」（color: 'rainbow'。24 までのサーバーは、知らない色を おまかせ にするので、アプリは出さない。v0.78.0）
-export const SERVER_API = 25;
+//   26 = コラボ（op: 'collabOpen'・'collabMine'・'collabCancel'・'collabView'・'collabJoin'。べつの利用者 2 人の写真で、集合写真を 1 枚。チケットは、さそった人だけ。v0.80.0）
+export const SERVER_API = 26;
+// コラボ（v0.80.0）に要るサーバーの版。1 人が出せる写真の数。コラボの絵の名前（集合写真は GROUP_FILE。どちらも、次の集合写真・コラボには選べない）
+export const COLLAB_API = 26;
+export const COLLAB_MAX_EACH = 2;
+export const COLLAB_FILE = 'files/collab.webp';
 // メインカラーの「にじいろ」（v0.78.0）に要るサーバーの版
 export const RAINBOW_COLOR_API = 25;
 // くばる（v0.77.0）に要るサーバーの版
@@ -257,6 +262,7 @@ export interface WireJob {
   done: boolean;
   tickets: number;
   createdAt: number;
+  mirror?: true; // コラボの、さそわれた人の側の仕事（チケットは使っていない。できなくても、戻る分は無い）
   candidates: WireCandidate[];
 }
 
@@ -309,6 +315,26 @@ export interface WireShareView {
 export interface WireShareTake {
   status: ShareStatus | 'limit';
   itemId?: string;
+}
+
+// コラボ（v0.80.0）: リンクの様子。ok = 参加できる・できた、unknown = 知らない印、self = 自分のリンク、used = もう使われた、gone = 取り消し・期限切れ・もとの写真が無い、
+// no-tickets = さそった人のチケットが足りない、full-mine / full-theirs = 自分の / 相手のアルバムがいっぱい、pick = 写真を選び直す、limit = 1 日の上限
+export type CollabStatus = 'ok' | 'unknown' | 'self' | 'used' | 'gone' | 'no-tickets' | 'full-mine' | 'full-theirs' | 'pick' | 'limit';
+export interface WireCollabOpen {
+  status: 'ok' | 'pick' | 'no-tickets' | 'limit';
+  code?: string;
+}
+// 自分のリンク: open = まだ使われていない、joined = 使われた（jobId = 自分の仕事。その結果を見るまで）。無ければ null
+export type WireCollabMine = { status: 'open'; code: string; itemIds: string[] } | { status: 'joined'; jobId: string } | null;
+// リンクの中身（さそった人の写真のサムネイルだけ。さそった人のことは、入れない）
+export interface WireCollabView {
+  status: CollabStatus;
+  photos?: { thumb: string; thumbType: string }[]; // base64
+}
+// 参加した返事。jobId = 自分の側の「写しの仕事」
+export interface WireCollabJoin {
+  status: CollabStatus;
+  jobId?: string;
 }
 
 export interface WireTrade {

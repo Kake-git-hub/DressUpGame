@@ -32,6 +32,7 @@ export interface UserDoc {
   lots?: Lot[]; // 買った分のチケット（期限つき）
   ticketsWritten?: number; // 最後に書いた tickets（手で書き換えた差を見分ける）
   welcomed?: true; // 最初に配る分を、もう配った
+  collab?: string; // この利用者の、いま開いているコラボのリンクの印（collabs/{印}。1 本だけ。v0.80.0）
   albumExtra?: number; // アルバムの枚数をふやした回数（1 回 = ALBUM_STEP 枚。無ければ 0）
 }
 // 支払い（purchases/{Checkout Session の ID}）。expiresAt = 買ったチケットの期限
@@ -124,7 +125,7 @@ export interface JobDoc {
   photo?: string; // 顔を似せる写真、または、ポーズのもとの絵の置き場のパス。仕事が終わったら消す
   pose?: { id: PoseId; variant: number; text?: string; look?: Exclude<PhotoLookId, 'same'> }; // ポーズの仕事（variant = おまかせの番号 0〜19。ほかは 0。text = じゆうにの文）
   // 集合写真の仕事（選ばれた写真 = 自分のポーズの絵の ID。2〜4）。pose・theme（v0.58.0）= 選んだポーズ・テーマ（おまかせは variant = GROUP_OMAKASE の番号。text = じゆうにの文）。無ければ、いままでの集合写真
-  group?: { itemIds: string[]; pose?: { id: GroupPosePreset | 'custom' | 'random'; text?: string; variant?: number }; theme?: { id: GroupThemeId; text?: string }; look?: Exclude<PhotoLookId, 'same'> }; // look = 写真の画風（v0.64.0。そのまま は付けない）
+  group?: { itemIds: string[]; pose?: { id: GroupPosePreset | 'custom' | 'random'; text?: string; variant?: number }; theme?: { id: GroupThemeId; text?: string }; look?: Exclude<PhotoLookId, 'same'>; collab?: { id: string; uid: string; itemIds: string[]; mirrorId: string } }; // look = 写真の画風（v0.64.0。そのまま は付けない）
   // さがしものの絵の仕事（theme = 絵の頼みに使うテーマ。lots = 引いたくじ。調べもの用で、利用者には見せない）
   hunt?: { theme: string; lots: HuntLots };
   v?: 2; // 列で進める版の仕事（できた服は、自動で自分の服になる）
@@ -139,6 +140,8 @@ export interface JobDoc {
   color?: string;
   // リメイク（v0.71.0）: この服（自分の服）の絵をもとに、コメントの直しを入れて、新しい 1 点を作る
   remake?: { itemId: string; comment: string };
+  // コラボ（v0.80.0）の、さそわれた人の側の「写しの仕事」: さそった人の仕事（uid・jobId）の結末を写すだけ。列で進めない・チケットは引かない・戻さない
+  mirror?: { uid: string; jobId: string };
   candidates: CandidateDoc[];
 }
 // 自分の服。item の中の絵の名前（files/…）は、paths で置き場のパスに引ける。
@@ -167,6 +170,18 @@ export interface ShareDoc {
   itemId: string;
   createdAt: number;
   takers: string[];
+}
+
+// コラボ（collabs/{id}。id = リンクの印。v0.80.0）。uid・itemIds = さそった人（A）と、その写真（1〜2）。style = A が決めたポーズ・テーマ・画風。
+// joined = さそわれた人（B）と、その写真、A の仕事（jobId）と B の写しの仕事（mirrorId）の ID
+export interface CollabDoc {
+  id: string;
+  uid: string;
+  itemIds: string[];
+  style: Pick<NonNullable<JobDoc['group']>, 'pose' | 'theme' | 'look'>;
+  createdAt: number;
+  status: 'open' | 'joined' | 'cancelled';
+  joined?: { uid: string; itemIds: string[]; jobId: string; mirrorId: string; at: number };
 }
 
 // 交換（trades/{id}）。a = 出した人、b = 読み取った人。code = 読み取りの印、codeAt = 印を出した時刻
@@ -285,6 +300,12 @@ export interface CloudStore {
   // 読んで書き換える（割り込まれない）。無ければ CloudError('refused')。change が null を返したら、書かない。
   // updateJob と同じく、change は 2 回以上呼ばれることがある
   updateShare(id: string, change: (share: ShareDoc) => ShareDoc | null): Promise<ShareDoc>;
+  // ── コラボ（v0.80.0）。updateCollab の決まりは updateShare と同じ ──
+  putCollab(collab: CollabDoc): Promise<void>;
+  getCollab(id: string): Promise<CollabDoc | null>;
+  updateCollab(id: string, change: (collab: CollabDoc) => CollabDoc | null): Promise<CollabDoc>;
+  // 利用者の、いま開いているコラボの印を書く（null で消す）。利用者がいなければ CloudError('refused')
+  setUserCollab(uid: string, collabId: string | null): Promise<void>;
   // 1 回使ったと数える（kind = 何の数か）。その日（day）の上限（perDay）に達していたら CloudError('limit')（数は増えない）
   countUse(kind: string, uid: string, day: string, perDay: number): Promise<void>;
 
