@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppStudio } from '../appStudio/AppStudio';
 import { BackendError } from '../cloud/backend';
+import { DICE_THEMES, rollDice } from '../appStudio/dice';
 import { createFakeBackend } from '../cloud/fakeBackend';
 import { createSession } from '../cloud/session';
 import type { ManifestCategory } from '../content/manifest';
@@ -111,6 +112,38 @@ describe('つくる', () => {
     await toStyle();
     await new Promise((r) => setTimeout(r, 50));
     expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', 'えのぐ', 'ポップ']);
+  });
+
+  it('🎲 ぜんぶ おまかせ（v0.80.0）: ドールを選んだあとの段にある。押すと、なにを作るか・テーマ・色・絵柄がくじで決まり、さいごの段へ。もういちど で引き直せて、そのまま頼める', async () => {
+    const startJob = vi.fn(async () => ({ jobId: 'j1', cost: 1 }));
+    const session = open();
+    session.backend.startJob = startJob as unknown as typeof session.backend.startJob;
+    await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
+    expect(screen.queryByTestId('studio-dice')).toBeNull(); // ドールの段には無い
+    next();
+    await waitFor(() => expect(tiles('studio-target')).toContain('はいけい'));
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    fireEvent.click(screen.getByTestId('studio-dice'));
+    expect(stepOf()).toBe('check');
+    expect(screen.getByTestId('studio-summary').textContent).toContain('トップス');
+    expect(screen.getByTestId('studio-summary').textContent).toContain(`「${DICE_THEMES[0]}」`);
+    random.mockReturnValue(0.999);
+    fireEvent.click(screen.getByTestId('studio-dice-again'));
+    expect(stepOf()).toBe('check');
+    expect(screen.getByTestId('studio-summary').textContent).toContain('はいけい');
+    expect(screen.getByTestId('studio-summary').textContent).toContain(`「${DICE_THEMES[DICE_THEMES.length - 1]}」`);
+    random.mockRestore();
+    fireEvent.click(screen.getByTestId('studio-make'));
+    await waitFor(() => expect(startJob).toHaveBeenCalledTimes(1));
+    expect(startJob.mock.calls[0]).toMatchObject([{ dollId: 'girl', theme: DICE_THEMES[DICE_THEMES.length - 1], target: { kind: 'background' } }]);
+  });
+
+  it('🎲 のくじ: セットは選ばない。色は、おまかせ（null）もある。作れるものが無ければ null', () => {
+    const choices = { targets: ['a', 'b'], styles: ['s1', 's2'], colors: ['red'] };
+    expect(rollDice(choices, () => 0)).toEqual({ target: 'a', theme: DICE_THEMES[0], styleId: 's1', colorId: null });
+    expect(rollDice(choices, () => 0.999)).toEqual({ target: 'b', theme: DICE_THEMES[DICE_THEMES.length - 1], styleId: 's2', colorId: 'red' });
+    expect(rollDice({ ...choices, targets: [] })).toBeNull();
+    expect(new Set(DICE_THEMES).size).toBe(DICE_THEMES.length);
   });
 
   it('選んであったドールが、いまは無ければ、先頭のドール', async () => {

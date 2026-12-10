@@ -20,6 +20,7 @@ import { ORIGAMI_STYLE_API, PHOTO_LOOK_API } from '../cloud/wire';
 import { MAIN_COLORS, RAINBOW_COLOR } from '../cloud/mainColors';
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
 import { formatJstDate } from '../cloud/expiry';
+import { rollDice } from './dice';
 import { jobNotice } from './jobNotice';
 import { OrderShow } from './OrderShow';
 import type { OrderPhase, ShopArt } from './OrderShow';
@@ -185,6 +186,19 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
     setSetCats(defaultSet(next));
   };
 
+  // 🎲 ぜんぶ おまかせ: なにを作るか・テーマ・色・絵柄をくじで決めて、さいごの段へ（セットは選ばない）
+  const [rolled, setRolled] = useState(false);
+  const roll = () => {
+    const dice = rollDice({ targets: [...targets.map((c) => c.id), ...(canBg ? [BG] : [])], styles: styles.map((st) => st.id), colors: canColor ? colors.map((c) => c.id) : [] });
+    if (!dice) return;
+    setTarget(dice.target);
+    setTheme(dice.theme);
+    setStyleId(dice.styleId);
+    setColorId(dice.colorId);
+    setRolled(true);
+    setStep('check');
+  };
+
   const isSet = target === SET;
   const isBg = target === BG && canBg;
   const chosen = targets.filter((c) => setCats.includes(c.id)).map((c) => c.id);
@@ -335,6 +349,11 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
 
               {step === 'what' && (
                 <>
+                  {(targets.length > 0 || canBg) && (
+                    <button type="button" className="studio-dice" onClick={roll} data-testid="studio-dice">
+                      <span aria-hidden="true">🎲</span> ぜんぶ おまかせ
+                    </button>
+                  )}
                   <div className="studio-tiles" data-testid="studio-target">
                     {targets.map((c) => (
                       <button type="button" key={c.id} className="studio-tile" data-value={c.id} aria-pressed={target === c.id} aria-label={c.label} onClick={() => { setTarget(c.id); goNext(); }}>
@@ -457,6 +476,11 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                 {stepIndex > 0 && (
                   <button type="button" onClick={goBack} data-testid="studio-back">
                     ← もどる
+                  </button>
+                )}
+                {step === 'check' && rolled && (
+                  <button type="button" className="studio-dice-again" onClick={roll} data-testid="studio-dice-again">
+                    <span aria-hidden="true">🎲</span> もういちど
                   </button>
                 )}
                 {step === 'check' ? (
