@@ -2,8 +2,8 @@
  * PC のスタジオからの呼び出しの受け口（管理者の合い鍵で守る。関数 studioAdmin の中身）
  *
  * 読む操作: 利用者の一覧と、利用者が作った服・背景・写真の一覧と絵（copy は、服 1 点をまるごと）を返す。stats は、ぶんせきの数（analytics.ts）。
- * 書く操作は 2 つだけ: move（利用者の服 1 点を、ほかの利用者へ移す）・give（PC のスタジオの服・背景 1 点を、利用者の持ち物にする）。
- * チケットは、動かさない。
+ * 書く操作は 3 つだけ: move（利用者の服 1 点を、ほかの利用者へ移す）・give（PC のスタジオの服・背景 1 点を、利用者の持ち物にする）・
+ * tickets（利用者に、チケットを配る。v0.78.0。アプリの「チケットを配る」と同じ: 配った分（無料・期限なし）に足す。減らす操作は無い）。
  * 合い鍵の確かめは、関数の側（functions/src/index.ts）。ここは、確かめたあとに呼ばれる。
  */
 import { createHash } from 'node:crypto';
@@ -13,7 +13,7 @@ import { BACKGROUND_CATEGORY, POSE_CATEGORY } from '../../src/cloud/wire.ts';
 import { collectStats } from './analytics.ts';
 import { CloudError } from './store.ts';
 import type { ItemDoc } from './store.ts';
-import { inLiveTrade, itemPrefix, movable } from './studioCore.ts';
+import { grantTickets, inLiveTrade, itemPrefix, movable } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 
 export const ADMIN_USERS_MAX = 3000;
@@ -27,6 +27,7 @@ export interface AdminUser {
   createdAt: number;
   lastAt: number | null; // 最後に頼んだ時刻（頼んだことが無ければ null）
   made: number; // 作った点数（仕事の記録から。消した・交換した分も含む）
+  tickets: number; // チケットの残り（v0.78.0）
   movedTo?: string; // ほかの利用者（アカウント）へ移した先の利用者コード
 }
 export type AdminItemKind = 'clothes' | 'background' | 'photo';
@@ -106,6 +107,7 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
           createdAt: user.createdAt,
           lastAt: made.get(uid)?.lastAt ?? null,
           made: made.get(uid)?.made ?? 0,
+          tickets: user.tickets,
           ...(movedTo ? { movedTo } : {}),
         };
       });
@@ -239,6 +241,9 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
       await deps.store.putItem(to, { id: itemId, dollId, item, paths, createdAt: now, hue: 0, order: now, updatedAt: now });
       return { id: itemId, name: item.name, already: false };
     }
+    case 'tickets':
+      // 利用者に、チケットを配る（1〜GIFT_MAX 枚。ほかのアカウントへ移った人なら、移った先に入る）。返事は、入った先の利用者コードと、配ったあとの枚数
+      return grantTickets(deps, { userCode: str(d.userCode, 40), count: d.count }, 'gift:studio');
     default:
       throw refused();
   }

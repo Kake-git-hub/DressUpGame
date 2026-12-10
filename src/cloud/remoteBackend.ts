@@ -10,8 +10,9 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { CATEGORY_API, MOVE_DOLL_API, SHARE_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { CATEGORY_API, MOVE_DOLL_API, SHARE_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, RAINBOW_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
+import { RAINBOW_COLOR } from './mainColors';
 import type { WireShareOpen, WireShareTake, WireShareView, PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
 export interface StudioTransport {
@@ -233,6 +234,8 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       if (input.target.kind === 'remake' && !(await backend.canRemake())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // メインカラーは、版 18 から（古いサーバーは、黙って無視するので、呼ばずに断る）
       if (input.color !== undefined && !(await backend.canMainColor())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      // にじいろ は、版 25 から（古いサーバーは、知らない色を おまかせ にするので、呼ばずに断る）
+      if (input.color === RAINBOW_COLOR && !(await backend.canRainbowColor())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // 絵と文は、ポーズの頼みのときだけ付ける（服の頼みの形は、いままでどおり）
       const started = took(
         await transport.call<{ jobId: string; cost: number; user: WireUser }>({
@@ -254,6 +257,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     canGroupStyle: () => atLeast(GROUP_STYLE_API),
     canPhotoLook: () => atLeast(PHOTO_LOOK_API),
     canMainColor: () => atLeast(MAIN_COLOR_API),
+    canRainbowColor: () => atLeast(RAINBOW_COLOR_API),
     canOrigamiStyle: () => atLeast(ORIGAMI_STYLE_API),
     canAlbumMore: () => atLeast(ALBUM_MORE_API),
     async addAlbumRoom() {

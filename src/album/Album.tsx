@@ -42,7 +42,7 @@ export interface AlbumProps {
   appUrl?: string;
   askAdult?: boolean; // 集合写真を頼む前に、保護者の確認を毎回出すか（App の ASK_ADULT）
   onLogin?: () => void; // ログイン（ホームのアカウントの窓へ）
-  onOrdered?: () => void; // 集合写真のチケットを切ったあとの OK（ホームへ。無ければ、選ぶのを終えるだけ）
+  onOrdered?: () => void; // 集合写真のチケットを切ったあとの OK（無ければ、選ぶのを終えて、アルバムに残る。v0.78.0 から、App は渡さない）
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）
 }
 

@@ -2,7 +2,7 @@
  * E2Eテスト: 服が届いた演出（クローゼットが開く）。裏側は、端末の中だけで動く偽物
  */
 import { test, expect, type Page } from '@playwright/test';
-import { APP, DOLL_X, FIRST, FIRST_Y, SECOND, SECOND_Y, VIEW_H, expectPixel, fakeState, gameReady, openHome, openStudio, order, play, chooseSet, themeAndCheck } from './helpers';
+import { APP, DOLL_X, FIRST, FIRST_Y, SECOND, SECOND_Y, VIEW_H, expectPixel, fakeState, gameReady, openHome, openStudio, order, leaveClosetAfterOrder, play, chooseSet, themeAndCheck } from './helpers';
 
 const reveal = (page: Page) => page.getByTestId('reveal');
 // ホームやゲームの画面では、進み具合を聞くのは 30 秒おき（つくる・クローゼットを開いている間は 3 秒おき）
@@ -129,7 +129,8 @@ test('セットの一部ができなかったら、同じ画面に知らせが�
   await expect(reveal(page)).toHaveAttribute('data-kind', 'arrived');
   await expect(page.getByTestId('reveal-failed')).toHaveText('ボトムスは つくれませんでした。チケットは もどしました');
   await page.getByTestId('reveal-close').click();
-  await openStudio(page); // チケットを切ったあとは、ホームにいる（v0.67.0）
+  await leaveClosetAfterOrder(page); // チケットを切ったあとは、クローゼットにいる（v0.78.0）
+  await openStudio(page);
   // チケットは、できなかった 1 枚だけ戻っている
   await expect(page.getByTestId('studio-tickets')).toContainText('のこり 4 枚');
 
@@ -150,7 +151,8 @@ test('セットの一部ができなかったら、同じ画面に知らせが�
 });
 
 test('2 つ続けて終わると、1 つずつ順に出る（古い順）', async ({ page }) => {
-  await openHome(page, { delayMs: 2500 });
+  // 2 つめを頼み終わるまで、1 つめが届かない長さにする（チケットのあとに クローゼットを通るので、前より間があく。v0.78.0）
+  await openHome(page, { delayMs: 7000 });
   await openStudio(page);
   await order(page, { label: 'トップス' }, 'うみ');
   await order(page, { label: 'ボトムス' }, 'やま');
@@ -161,7 +163,7 @@ test('2 つ続けて終わると、1 つずつ順に出る（古い順）', asyn
   await expect(reveal(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('reveal-name')).toHaveText('うみのトップス');
   await page.getByTestId('reveal-close').click();
-  await expect(page.getByTestId('reveal-name')).toHaveText('やまのボトムス', { timeout: 10_000 });
+  await expect(page.getByTestId('reveal-name')).toHaveText('やまのボトムス', { timeout: 45_000 });
   await page.getByTestId('reveal-close').click();
   await expect(reveal(page)).toHaveCount(0);
 });

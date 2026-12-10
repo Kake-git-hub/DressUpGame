@@ -90,6 +90,7 @@ details.form > summary { cursor: pointer; font-weight: bold; width: 100%; }
 .cloud-users tr.on td { background: #e8e4ff; }
 .cloud-users tbody tr { cursor: pointer; }
 .cloud-list { max-height: 78vh; overflow: auto; flex: none; }
+.cloud-users button.cloud-give { padding: 1px 8px; font-size: 12px; }
 .cloud-items { flex: 1; min-width: 0; }
 .cloud-items figure img { background: #f4f3f8; }
 .thumbs img[draggable='true'] { cursor: grab; }

@@ -33,7 +33,10 @@ import type { SetRef, StudioUser } from './backend';
 //   22 = 「つくる」の絵柄「おりがみ」（styleId: 'origami'。21 までのサーバーは、知らない絵柄をアニメで描くので、アプリは出さない）。フェルト・ドットえ の文も粗くした
 //   23 = 自分の服を、べつのドールへ移す（updateItem の dollId。v0.76.0）
 //   24 = くばる（op: 'shareOpen'・'shareView'・'shareTake'。服のコピーを、リンクで配る。v0.77.0）
-export const SERVER_API = 24;
+//   25 = 「つくる」のメインカラーの「にじいろ」（color: 'rainbow'。24 までのサーバーは、知らない色を おまかせ にするので、アプリは出さない。v0.78.0）
+export const SERVER_API = 25;
+// メインカラーの「にじいろ」（v0.78.0）に要るサーバーの版
+export const RAINBOW_COLOR_API = 25;
 // くばる（v0.77.0）に要るサーバーの版
 export const SHARE_API = 24;
 // 絵柄「おりがみ」（v0.73.0）に要るサーバーの版

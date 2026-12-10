@@ -13,7 +13,8 @@ const shot = async (page: Page, name: string) => {
 };
 // ポーズの絵を 1 枚作る（ゲームの画面から）。届いた演出が出るところまで
 async function makePose(page: Page, id: string) {
-  // 前の写真のチケットを切ったあとは、ホームにいる（v0.67.0）: 遊ぶ画面へもどる
+  // 前の写真のチケットを切ったあとは、アルバムにいる（v0.78.0。ホームの上）: 閉じて、遊ぶ画面へもどる
+  if (await page.getByTestId('album').isVisible()) await page.getByTestId('album-close').click();
   if (await page.getByTestId('home-screen').isVisible()) await play(page);
   await page.getByTestId('screenshot-button').click();
   await expect(page.getByTestId('pose-screen')).toBeVisible();
@@ -80,9 +81,7 @@ test('アルバム → しゅうごうしゃしん → 2 枚選ぶ → 頼む �
   await shot(page, 'd-ticket');
   await page.getByTestId('order-ok').click();
   await expect(page.getByTestId('album-group-bar')).toHaveCount(0);
-  // チケットを切ったあとの OK で、アルバムを閉じてホームへ（v0.67.0）。続きは、開き直して見る
-  await expect(page.getByTestId('album')).toHaveCount(0);
-  await page.getByTestId('home-album').click();
+  // チケットを切ったあとの OK で、アルバムにもどる（v0.78.0。その前は、ホームへ）
   await expect(page.getByTestId('album')).toBeVisible();
   // できるまでは、一覧の先頭（できたら入る所）に、進み具合の円（v0.58.0）
   await expect(page.locator('.album-grid > *').first()).toHaveAttribute('data-testid', 'making-tile');

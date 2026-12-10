@@ -338,8 +338,9 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
             track: (jobId) => session.track(jobId),
             refresh: () => void session.refresh(),
             onOrdered: () => {
+              // チケットを切ったら、服の画面だけ閉じて、クローゼットに残る（v0.78.0。その前は、ホームへ）
               setOpenId(null);
-              (onOrdered ?? onClose)();
+              onOrdered?.();
             },
           }}
           onEditFit={layout && fitParts(open).length > 0 ? () => setFitting(open) : undefined}

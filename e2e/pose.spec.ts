@@ -23,7 +23,7 @@ async function toPose(page: Page, options: Parameters<typeof openHome>[1] = { ti
   await page.getByTestId('screenshot-button').click();
   await expect(page.getByTestId('pose-screen')).toBeVisible();
 }
-// 「🎫 1 つくる」→ 注文の演出（写真屋さん）→ チケットを切る → OK（ポーズの画面ごと閉じる）
+// 「🎫 1 つくる」→ 注文の演出（写真屋さん）→ チケットを切る → OK（ポーズの画面ごと閉じて、アルバムへ）
 async function makeAndOk(page: Page) {
   await page.getByTestId('pose-make').click();
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
@@ -54,7 +54,8 @@ test('カメラ → おまかせ → 頼む → 届く → アルバム → ほ�
   await expect(show).not.toContainText('クローゼット');
   await expect(page.getByTestId('pose-screen')).toBeVisible(); // OK を押すまでは閉じない
   await page.getByTestId('order-ok').click();
-  await expect(page.getByTestId('pose-screen')).toHaveCount(0); // 閉じて、遊び続けられる
+  await expect(page.getByTestId('pose-screen')).toHaveCount(0);
+  await expect(page.getByTestId('album')).toBeVisible(); // 閉じて、できた写真が届く アルバムへ（v0.78.0）
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
   await expect(page.getByTestId('reveal')).toContainText('あたらしい しゃしんが とどいたよ！');
   await expect(page.locator('img.reveal-clerk')).toHaveAttribute('src', /deliver-.*\.webp$/); // 届けてくれたのは、写真屋さん
@@ -80,7 +81,8 @@ test('カメラ → おまかせ → 頼む → 届く → アルバム → ほ�
 
 // ポーズの絵を 1 枚作る（ゲームの画面から）。届いた演出を閉じるところまで
 async function makePose(page: Page, id: string) {
-  // 前の写真のチケットを切ったあとは、ホームにいる（v0.67.0）: 遊ぶ画面へもどる
+  // 前の写真のチケットを切ったあとは、アルバムにいる（v0.78.0。ホームの上）: 閉じて、遊ぶ画面へもどる
+  if (await page.getByTestId('album').isVisible()) await page.getByTestId('album-close').click();
   if (await page.getByTestId('home-screen').isVisible()) await play(page);
   await page.getByTestId('screenshot-button').click();
   await expect(page.getByTestId('pose-screen')).toBeVisible();
@@ -346,7 +348,8 @@ test('ポーズの絵は、ゲームのメニュー・クローゼット・こ�
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
   await page.getByTestId('reveal-close').click();
   await expect(page.getByTestId('reveal')).toHaveCount(0);
-  await play(page); // チケットを切ったあとは、ホームにいる（v0.67.0）
+  await page.getByTestId('album-close').click(); // チケットを切ったあとは、アルバムにいる（v0.78.0）
+  await play(page);
   const poseName = (await fakeState(page))!.items.find((item) => item.name !== MINE)!.name;
   // ゲームのメニュー: カテゴリのボタンに、ポーズ・そのほかは無い。トップスには、ふつうの服だけ
   const categories = page.locator('.palette-section button');
@@ -358,7 +361,8 @@ test('ポーズの絵は、ゲームのメニュー・クローゼット・こ�
   await expect(page.locator(`.palette-section img[alt="${poseName}"]`)).toHaveCount(0);
   await page.locator('.palette-section button', { hasText: 'もどる' }).click();
   await page.getByTestId('home-back-button').click();
-  await expect(page.getByTestId('home-album-dot')).toHaveCount(1);
+  // 写真は、アルバムを開いている間に届いた（チケットのあとは、アルバムにいる。v0.78.0）ので、もう見てある: 印は、どちらにも付かない
+  await expect(page.getByTestId('home-album-dot')).toHaveCount(0);
   await expect(page.getByTestId('home-closet-dot')).toHaveCount(0);
   // クローゼット: ふつうの服だけ
   await page.getByTestId('home-closet').click();

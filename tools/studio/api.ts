@@ -482,6 +482,12 @@ export class StudioApi {
         if (typeof b.code !== 'string' || typeof b.id !== 'string' || typeof b.toCode !== 'string' || !b.toCode.trim()) throw new HttpError(400, 'code と id と toCode を指定してください');
         return json(await this.cloud({ op: 'move', userCode: b.code, id: b.id, toCode: b.toCode }));
       }
+      case 'POST /api/cloud/tickets': {
+        // 利用者に、チケットを配る
+        const b = this.body<{ code: string; count: number }>(req);
+        if (typeof b.code !== 'string' || !b.code.trim() || !Number.isInteger(b.count) || b.count < 1) throw new HttpError(400, 'code と count（1 以上の整数）を指定してください');
+        return json(await this.cloud({ op: 'tickets', userCode: b.code, count: b.count }));
+      }
       case 'POST /api/cloud/give': {
         const b = this.body<{ kind: string; id: string; toCode: string; dollId?: string }>(req);
         if ((b.kind !== 'item' && b.kind !== 'background') || typeof b.id !== 'string' || typeof b.toCode !== 'string' || !b.toCode.trim()) throw new HttpError(400, 'kind と id と toCode を指定してください');

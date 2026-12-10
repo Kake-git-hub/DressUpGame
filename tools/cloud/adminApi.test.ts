@@ -56,7 +56,7 @@ describe('PC のスタジオからの呼び出し', () => {
     const { users, truncated } = (await handleAdmin(deps, { op: 'users' })) as { users: AdminUser[]; truncated: boolean };
     expect(truncated).toBe(false);
     expect(users.map((u) => u.userCode)).toEqual(['AAAA1111', 'CCCC3333', 'BBBB2222']);
-    expect(users[0]).toEqual({ userCode: 'AAAA1111', account: { kind: 'google', email: 'a@example.test' }, createdAt: 1000, lastAt: 4000, made: 2 });
+    expect(users[0]).toEqual({ userCode: 'AAAA1111', account: { kind: 'google', email: 'a@example.test' }, createdAt: 1000, lastAt: 4000, made: 2, tickets: 0 });
     expect(users[1]).toMatchObject({ account: { kind: 'unknown' }, lastAt: null, made: 0 });
   });
 
@@ -160,7 +160,25 @@ describe('PC のスタジオからの呼び出し', () => {
     await expect(handleAdmin(deps, { ...data, userCode: 'CCCC3333' })).rejects.toThrow('BBBB2222');
   });
 
-  it('知らない op は断る（チケットを動かす操作は無い）', async () => {
+  it('tickets（v0.78.0）: 利用者に、チケットを配る（配った分に足す）。一覧に、残りが出る。移った人なら、移った先に入る', async () => {
+    const before = (await store.getUser('u2'))!.tickets;
+    expect(await handleAdmin(deps, { op: 'tickets', userCode: ' bbbb-2222 ', count: 5 })).toEqual({ userCode: 'BBBB2222', tickets: before + 5 });
+    const { users } = (await handleAdmin(deps, { op: 'users' })) as { users: AdminUser[] };
+    expect(users.find((u) => u.userCode === 'BBBB2222')!.tickets).toBe(before + 5);
+    // 移った人（u3 → u1）に配ると、移った先に入る
+    await store.markUser('u3', { movedTo: 'u1' });
+    expect(await handleAdmin(deps, { op: 'tickets', userCode: 'CCCC3333', count: 2 })).toMatchObject({ userCode: 'AAAA1111' });
+    expect((await store.getUser('u3'))!.tickets).toBe(0);
+  });
+  it('tickets: 断るもの（いない人・枚数が 1〜100 の整数でない）。何も配らない', async () => {
+    const before = (await store.getUser('u2'))!.tickets;
+    for (const bad of [{ userCode: 'ZZZZ9999', count: 1 }, { userCode: 'BBBB2222', count: 0 }, { userCode: 'BBBB2222', count: 101 }, { userCode: 'BBBB2222', count: 1.5 }, { userCode: 'BBBB2222', count: '5' }, { userCode: 'BBBB2222', count: -3 }, { count: 3 }]) {
+      await expect(handleAdmin(deps, { op: 'tickets', ...bad }), JSON.stringify(bad)).rejects.toBeInstanceOf(CloudError);
+    }
+    expect((await store.getUser('u2'))!.tickets).toBe(before);
+  });
+
+  it('知らない op は断る', async () => {
     await expect(handleAdmin(deps, { op: 'giveTickets', userCode: 'AAAA1111', count: 5 })).rejects.toBeInstanceOf(CloudError);
     await expect(handleAdmin(deps, null)).rejects.toBeInstanceOf(CloudError);
   });

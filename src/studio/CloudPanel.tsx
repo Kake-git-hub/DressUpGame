@@ -1,6 +1,6 @@
 /**
  * 「利用者の服」のタブ: アプリのサーバーにいる利用者と、その人がアプリで作った服・背景・写真。
- * スタジオにコピーする・ほかの利用者へ移す（1 点ずつ）
+ * スタジオにコピーする・ほかの利用者へ移す（1 点ずつ）。一覧の「🎫 配る」で、その人にチケットを配る（v0.78.0）
  */
 import { useEffect, useMemo, useState } from 'react';
 import { normalizeCode } from '../content/manifest';
@@ -11,6 +11,8 @@ import type { CloudItem, CloudUser, Status } from './api';
 const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
 const day = (at: number | null) => (at ? new Date(at).toLocaleDateString('ja-JP') : '—');
 const who = (u: CloudUser) => (u.account.kind === 'google' ? u.account.email ?? u.account.name ?? 'Google' : u.account.kind === 'anonymous' ? 'ログインなし' : '—');
+// 1 回に配れる枚数の上限（サーバーの GIFT_MAX と同じ）
+const GIFT_MAX = 100;
 const KIND_LABEL: Record<CloudItem['kind'], string> = { clothes: '服', background: '背景', photo: '写真' };
 
 // 合い鍵の設定が無いときの案内（「利用者の服」と「ぶんせき」で使う）
@@ -83,6 +85,33 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
     setMoving(null);
   };
 
+  // チケットを配る（一覧の行のボタン）: いま配っている相手、配り終えた知らせ、できなかった理由
+  const [giving, setGiving] = useState<string | null>(null);
+  const [gave, setGave] = useState<string | null>(null);
+  const [giveFailed, setGiveFailed] = useState<string | null>(null);
+  const give = async (u: CloudUser) => {
+    const text = prompt(`${u.userCode}（${who(u)}）に配るチケットの枚数（1〜${GIFT_MAX}）。`, '5');
+    if (text === null) return;
+    const count = Number(text.trim());
+    setGave(null);
+    if (!Number.isInteger(count) || count < 1 || count > GIFT_MAX) {
+      setGiveFailed(`配る枚数は 1〜${GIFT_MAX} の整数にしてください`);
+      return;
+    }
+    if (!confirm(`${u.userCode}（${who(u)}）に、チケットを ${count} 枚配ります。${u.movedTo ? `\nこの人は ${u.movedTo} へ移っているので、${u.movedTo} に入ります。` : ''}\n配ったチケットは、取り消せません。よいですか？`)) return;
+    setGiving(u.userCode);
+    setGiveFailed(null);
+    try {
+      const r = await api.cloudTickets(u.userCode, count);
+      // 入った先（移った人なら、移った先）の残りを、一覧に写す
+      setUsers((cur) => cur && cur.map((x) => (x.userCode === r.userCode ? { ...x, tickets: r.tickets } : x)));
+      setGave(`${r.userCode} に ${count} 枚配りました（のこり ${r.tickets} 枚）`);
+    } catch (e) {
+      setGiveFailed(`${u.userCode} に配れませんでした: ${message(e)}`);
+    }
+    setGiving(null);
+  };
+
   useEffect(() => {
     if (!status.cloud) return;
     let alive = true;
@@ -131,6 +160,7 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
     <section data-testid="cloud-panel">
       <h2>利用者の服</h2>
       <p className="hint">利用者がアプリで作って、いま持っている服・背景・写真です（消した服は出ません）。「スタジオにコピー」で、服・背景をスタジオの素材に写して、使い直せます（利用者の服は、そのまま残ります）。コピーした服は、その服のドールの「一覧」（背景は「背景」）に入ります。上の「ドール」の切り替えは、このタブの中身には関わりません。「ほかの利用者へ移す…」で、服・背景・写真を 1 点ずつ、ほかの利用者の持ち物に移せます（元の人からは無くなります。チケットは動きません）。利用者コードは、「一覧」「背景」の「この人にだけ出す…」「利用者に移す…」に使えます。</p>
+      <p className="hint">一覧の「🎫 配る」で、その人にチケットを配れます（配った分は、無料・期限なし。作ったことのない人は、「作ったことのある人だけ」を外すと出ます）。</p>
       {error && (
         <p className="error" data-testid="cloud-error">
           {error} <button onClick={() => { setError(null); setAttempt((n) => n + 1); }}>もう一度</button>
@@ -146,6 +176,8 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
         </label>
         {users && <span className="hint">{shown.length} 人（全部で {users.length} 人{truncated ? '。多すぎるので、途中まで' : ''}）</span>}
       </div>
+      {gave && <p className="hint" data-testid="cloud-gave">🎫 {gave}</p>}
+      {giveFailed && <p className="error" data-testid="cloud-give-error">{giveFailed}</p>}
       {!users && !error && <p>読み込み中…</p>}
       {users && (
         <div className="cloud-users">
@@ -157,6 +189,7 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
                   <th>アカウント</th>
                   <th>作った数</th>
                   <th>最後に作った日</th>
+                  <th>チケット</th>
                 </tr>
               </thead>
               <tbody>
@@ -166,6 +199,21 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
                     <td>{who(u)}{u.movedTo ? `（→ ${u.movedTo} へ移した）` : ''}</td>
                     <td>{u.made}</td>
                     <td>{day(u.lastAt)}</td>
+                    <td>
+                      <span data-testid="cloud-tickets">{u.tickets ?? '—'}</span>{' '}
+                      <button
+                        className="cloud-give"
+                        disabled={giving !== null}
+                        title="この人に、チケットを配ります（枚数を聞きます）"
+                        onClick={(e) => {
+                          e.stopPropagation(); // 行をえらぶ操作には、しない
+                          void give(u);
+                        }}
+                        data-testid="cloud-give"
+                      >
+                        {giving === u.userCode ? '配っています…' : '🎫 配る'}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

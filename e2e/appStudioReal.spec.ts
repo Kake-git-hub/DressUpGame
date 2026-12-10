@@ -8,7 +8,7 @@
 import sharp from 'sharp';
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { GOOGLE_CLIENT_ID } from '../src/cloud/firebaseConfig';
-import { chooseTarget, themeAndCheck } from './helpers';
+import { chooseTarget, leaveClosetAfterOrder, themeAndCheck } from './helpers';
 
 const REAL = '/DressUpGame/?content=e2e-content/&studio=1';
 const PLAIN = '/DressUpGame/?content=e2e-content/';
@@ -144,9 +144,8 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
     await page.getByTestId('studio-make').click();
     await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかいました（のこり 1 まい）', { timeout: 10_000 });
     await page.getByTestId('order-ok').click();
-    // チケットを切ったあとの OK で、ホームにもどる（v0.67.0）。続きは、開き直して見る
-    await expect(page.getByTestId('app-studio')).toHaveCount(0);
-    await expect(page.getByTestId('home-create')).toBeVisible();
+    // チケットを切ったあとの OK で、クローゼットへ（v0.78.0）。続きは、閉じて、「つくる」を開き直して見る
+    await leaveClosetAfterOrder(page);
     await openStudio(page);
     await expect(page.getByTestId('studio-tickets')).toContainText('のこり 1 枚');
     await expect(page.getByTestId('studio-job')).toHaveCount(1);
