@@ -1,0 +1,25 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { clearCollab, collabUrl, pendingCollab, readCollabCode, rememberCollab, withoutCollab } from './collabLink';
+
+describe('コラボのリンク', () => {
+  beforeEach(() => sessionStorage.clear());
+  it('作る・読む: ?collab= と、LINE が外のブラウザで開く印。形の違う印は読まない', () => {
+    const url = collabUrl('https://example.com', '/DressUpGame/', 'abc123');
+    expect(url).toBe('https://example.com/DressUpGame/?collab=abc123&openExternalBrowser=1');
+    expect(readCollabCode(new URL(url).search)).toBe('abc123');
+    expect([readCollabCode('?collab=a'), readCollabCode('?collab=a%20b%20c'), readCollabCode('?gift=abc123'), readCollabCode('')]).toEqual([null, null, null, null]);
+  });
+  it('消す: collab と openExternalBrowser だけ消して、ほかの引数は残す', () => {
+    expect(withoutCollab('https://example.com/DressUpGame/?fake=1&collab=abc123&openExternalBrowser=1#x')).toBe('/DressUpGame/?fake=1#x');
+    window.history.replaceState(null, '', '/?fake=1&collab=abc123');
+    clearCollab();
+    expect(window.location.search).toBe('?fake=1');
+  });
+  it('覚える: タブの中だけ。null で忘れる', () => {
+    expect(pendingCollab()).toBeNull();
+    rememberCollab('abc123');
+    expect(pendingCollab()).toBe('abc123');
+    rememberCollab(null);
+    expect(pendingCollab()).toBeNull();
+  });
+});

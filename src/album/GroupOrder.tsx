@@ -15,9 +15,8 @@ import { BackendError } from '../cloud/backend';
 import type { CloudSession } from '../cloud/session';
 import { DEFAULT_PHOTO_LOOK, GROUP_MAX, GROUP_MIN, GROUP_POSE_NAMES, POSE_TEXT_MAX } from '../cloud/wire';
 import type { GroupPoseId, PhotoLookId } from '../cloud/wire';
-import { LOOK_TILES, LOOK_TITLE } from '../pose/looks';
-import { DEFAULT_GROUP_POSE, GROUP_POSE_TILES } from './groupStyles';
-import { CloseX } from '../components/CloseX';
+import { DEFAULT_GROUP_POSE } from './groupStyles';
+import { GroupStyleSheet } from './GroupStyleSheet';
 
 export interface GroupOrderProps {
   session: CloudSession;
@@ -163,40 +162,7 @@ export function GroupOrder({ session, picked, askAdult, onLogin, onCancel, onDon
 
       {/* 保護者の確認の間は、札を隠す（確かめの窓が、札の下にならないように。選んだものは残る） */}
       {choosing && !gate && (
-        <div className="album-confirm album-style" data-testid="album-group-style" inert={phase !== null}>
-          <div className="album-confirm-card album-style-card">
-            <CloseX onClick={() => setChoosing(false)} testId="album-group-style-back" label="もどる" />
-            <div className="album-style-tiles" role="group" aria-label="ポーズ">
-              {GROUP_POSE_TILES.map((tile) => (
-                <button key={tile.id} type="button" className="album-style-tile" aria-pressed={pose === tile.id} onClick={() => setPose(tile.id)} data-testid="album-group-pose" data-pose={tile.id}>
-                  <span className="album-style-emoji" aria-hidden="true">{tile.emoji}</span>
-                  <span>{tile.label}</span>
-                </button>
-              ))}
-            </div>
-            {pose === 'custom' && (
-              <input className="album-style-text" value={poseText} maxLength={POSE_TEXT_MAX} onChange={(e) => setPoseText(e.target.value)} placeholder="例: うみで みんなで てを つないで ジャンプ" aria-label="ポーズ" data-testid="album-group-pose-text" />
-            )}
-            {canLook && (
-              <>
-                <p className="album-look-title">{LOOK_TITLE}</p>
-                <div className="album-look-tiles" role="group" aria-label={LOOK_TITLE}>
-                  {LOOK_TILES.map((tile) => (
-                    <button key={tile.id} type="button" className="album-style-tile album-look-tile" aria-pressed={look === tile.id} onClick={() => setLook(tile.id)} data-testid="album-group-look" data-look={tile.id}>
-                      <span className="album-style-emoji" aria-hidden="true">{tile.emoji}</span>
-                      <span>{tile.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-            <div className="album-confirm-row">
-              <button type="button" className="primary" onClick={make} disabled={!canMake || !styleReady} data-testid="album-group-style-make">
-                🎫 1 つくる
-              </button>
-            </div>
-          </div>
-        </div>
+        <GroupStyleSheet prefix="album-group" pose={pose} poseText={poseText} look={look} canLook={canLook} onPose={setPose} onPoseText={setPoseText} onLook={setLook} onBack={() => setChoosing(false)} onMake={make} canMake={canMake && styleReady} makeLabel="🎫 1 つくる" inert={phase !== null} />
       )}
 
       {gate && (

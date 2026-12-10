@@ -68,10 +68,10 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
         {view.failed.map((failed, i) => (
           <div key={i} className="reveal-failed-box">
             <p className="reveal-failed" data-testid="reveal-failed">
-              {arrived ? `${failed.label}は つくれませんでした。` : `${failed.label}: `}チケットは もどしました
+              {failed.noRefund ? failed.note || 'つくれませんでした' : `${arrived ? `${failed.label}は つくれませんでした。` : `${failed.label}: `}チケットは もどしました`}
             </p>
             {/* 理由（サーバーの知らせ。大人向けの文のまま、小さく） */}
-            {failed.note && (
+            {failed.note && !failed.noRefund && (
               <p className="reveal-reason" data-testid="reveal-reason">
                 {failed.note}
               </p>

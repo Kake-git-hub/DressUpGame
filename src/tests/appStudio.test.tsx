@@ -114,7 +114,7 @@ describe('つくる', () => {
     expect(tiles('studio-style')).toEqual(['アニメ', 'マンガ', 'リアル', 'ゆめかわパステル', 'えのぐ', 'ポップ']);
   });
 
-  it('🎲 ぜんぶ おまかせ（v0.80.0）: ドールを選んだあとの段にある。押すと、なにを作るか・テーマ・色・絵柄がくじで決まり、さいごの段へ。もういちど で引き直せて、そのまま頼める', async () => {
+  it('🎲 ぜんぶ おまかせ（v0.81.0）: ドールを選んだあとの段にある。押すと、なにを作るか・テーマ・色・絵柄がくじで決まり、さいごの段へ。もういちど で引き直せて、そのまま頼める', async () => {
     const startJob = vi.fn(async () => ({ jobId: 'j1', cost: 1 }));
     const session = open();
     session.backend.startJob = startJob as unknown as typeof session.backend.startJob;

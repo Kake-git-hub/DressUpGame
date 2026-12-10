@@ -23,7 +23,7 @@ import type { ItemDoc } from './store.ts';
 
 describe('集合写真の印と頼みの文', () => {
   it('版と数', () => {
-    expect([SERVER_API, GROUP_API, GROUP_MIN, GROUP_MAX, GROUP_FILE, GROUP_NAME, GROUP_ASPECT]).toEqual([25, 12, 2, 4, 'files/group.webp', 'しゅうごうしゃしん', '4:3']);
+    expect([SERVER_API, GROUP_API, GROUP_MIN, GROUP_MAX, GROUP_FILE, GROUP_NAME, GROUP_ASPECT]).toEqual([26, 12, 2, 4, 'files/group.webp', 'しゅうごうしゃしん', '4:3']);
     expect([ASIS_API, ALBUM_MAX, ASIS_NAME]).toEqual([13, 20, 'そのまま']);
   });
   it('頼みの文: 人数ちょうど・同じ子と同じ服・取り違えない・背景は 1 枚めだけで決める・看板に文字なし・1 つの場面・子ども向け。作り直しでは、理由を足す', () => {
@@ -188,7 +188,7 @@ describe('集合写真を始める（startJob）', () => {
     expect(code(await startJob(deps, 'u1', group(ids)).catch((e) => e))).toBe('no-tickets');
     expect([imageCalls, textCalls, (await store.listJobs('u1')).length]).toEqual([0, 0, 2]);
   });
-  it('断った頼みは、できなかった記録に残る（stage = start。理由の前に、断った印。v0.81.0）。通った頼みは、残さない', async () => {
+  it('断った頼みは、できなかった記録に残る（stage = start。理由の前に、断った印。v0.82.0）。通った頼みは、残さない', async () => {
     const ids = await ready('u1', 2, 1);
     await startJob(deps, 'u1', group([ids[0], 'my:none'], { target: { kind: 'group', itemIds: [ids[0], 'my:none'], pose: 'jump', look: 'crayon' } } as never)).catch(() => undefined);
     await startJob(deps, 'u1', group(ids));
@@ -389,7 +389,7 @@ describe('集合写真のポーズ・テーマ（v0.58.0）', () => {
   const style = (target: Record<string, unknown>) => groupStyle(target as never, () => 0.99);
   const refused = (target: Record<string, unknown>) => expect(code((() => { try { return style(target); } catch (e) { return e; } })())).toBe('refused');
   it('版 14。ポーズは 7 つ + おまかせ・じゆうに、テーマは 9 つ + じゆうに。頼みの文は、どれにもある', () => {
-    expect([SERVER_API, GROUP_STYLE_API]).toEqual([25, 14]);
+    expect([SERVER_API, GROUP_STYLE_API]).toEqual([26, 14]);
     expect(Object.keys(GROUP_POSE_PROMPTS).sort()).toEqual([...GROUP_POSE_PRESETS].sort());
     expect(Object.keys(GROUP_THEME_PROMPTS).sort()).toEqual(GROUP_THEME_PRESETS.filter((id) => id !== 'first').sort());
   });

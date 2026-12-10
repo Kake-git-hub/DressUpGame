@@ -2,7 +2,7 @@
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
 import { ADOPTED_MAX, CloudError } from './store.ts';
-import type { CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
+import type { CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -29,6 +29,7 @@ export class MemoryStore implements CloudStore {
   readonly handoffs = new Map<string, HandoffDoc>();
   readonly trades = new Map<string, TradeDoc>();
   readonly shares = new Map<string, ShareDoc>();
+  readonly collabs = new Map<string, CollabDoc>();
   readonly purchases = new Map<string, PurchaseDoc>();
 
   async getUser(uid: string): Promise<UserDoc | null> {
@@ -357,6 +358,31 @@ export class MemoryStore implements CloudStore {
       if (next) this.shares.set(id, clone(next));
       return clone(next ?? current);
     }
+  }
+  // コラボ
+  async putCollab(collab: CollabDoc): Promise<void> {
+    this.collabs.set(collab.id, clone(collab));
+  }
+  async getCollab(id: string): Promise<CollabDoc | null> {
+    const collab = this.collabs.get(id);
+    return collab ? clone(collab) : null;
+  }
+  async updateCollab(id: string, change: (collab: CollabDoc) => CollabDoc | null): Promise<CollabDoc> {
+    for (;;) {
+      const current = this.collabs.get(id);
+      if (!current) throw new CloudError('refused', 'この リンクは見つかりません');
+      const before = JSON.stringify(current);
+      const next = change(clone(current));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (JSON.stringify(this.collabs.get(id)) !== before) continue;
+      if (next) this.collabs.set(id, clone(next));
+      return clone(next ?? current);
+    }
+  }
+  async setUserCollab(uid: string, collabId: string | null): Promise<void> {
+    const user = this.mustUser(uid);
+    if (collabId === null) delete user.collab;
+    else user.collab = collabId;
   }
   async countUse(kind: string, uid: string, day: string, perDay: number): Promise<void> {
     const key = `${kind}:${day}:${uid}`;
