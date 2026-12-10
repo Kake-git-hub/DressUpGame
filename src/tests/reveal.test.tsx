@@ -70,6 +70,13 @@ describe('服が届いた演出', () => {
     expect(screen.getByTestId('reveal-warning').textContent).toContain('そでが みじかいかもしれません');
   });
 
+  it('コラボの、さそわれた側（チケットを使っていない）: できなかったとき、「チケットは もどしました」を出さず、理由だけ出す', () => {
+    open(view({ kind: 'failed-only', items: [], failed: [{ label: 'しゃしん', note: 'コラボしゃしんを つくれませんでした', noRefund: true }], title: '' }));
+    expect(screen.getByTestId('reveal-failed').textContent).toBe('コラボしゃしんを つくれませんでした');
+    expect(screen.getByTestId('reveal').textContent).not.toContain('チケット');
+    expect(screen.queryByTestId('reveal-reason')).toBeNull();
+  });
+
   it('全部できなかった: とびらも「きせてみる」「クローゼットをみる」も出さず、知らせと「とじる」だけ', () => {
     const handlers = open(view({ kind: 'failed-only', items: [], failed: [{ label: 'トップス', note: '' }], title: '' }));
     const reveal = screen.getByTestId('reveal');

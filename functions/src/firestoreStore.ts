@@ -20,7 +20,7 @@
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
-import type { CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import type { CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -44,6 +44,9 @@ export class FirestoreStore implements CloudStore {
   }
   private trade(id: string): DocumentReference {
     return this.db.collection('trades').doc(docId(id));
+  }
+  private collab(id: string): DocumentReference {
+    return this.db.collection('collabs').doc(docId(id));
   }
   private share(id: string): DocumentReference {
     return this.db.collection('shares').doc(docId(id));
@@ -455,6 +458,34 @@ export class FirestoreStore implements CloudStore {
       if (!next) return current;
       tx.set(ref, next);
       return next;
+    });
+  }
+  // コラボ
+  async putCollab(collab: CollabDoc): Promise<void> {
+    await this.collab(collab.id).set(collab);
+  }
+  async getCollab(id: string): Promise<CollabDoc | null> {
+    const snap = await this.collab(id).get();
+    return snap.exists ? (snap.data() as CollabDoc) : null;
+  }
+  async updateCollab(id: string, change: (collab: CollabDoc) => CollabDoc | null): Promise<CollabDoc> {
+    return this.db.runTransaction(async (tx) => {
+      const ref = this.collab(id);
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new CloudError('refused', 'この リンクは見つかりません');
+      const current = snap.data() as CollabDoc;
+      const next = change(structuredClone(current));
+      if (!next) return current;
+      tx.set(ref, next);
+      return next;
+    });
+  }
+  async setUserCollab(uid: string, collabId: string | null): Promise<void> {
+    await this.db.runTransaction(async (tx) => {
+      const ref = this.user(uid);
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new CloudError('refused', '利用者が見つかりません');
+      tx.update(ref, { collab: collabId ?? FieldValue.delete() });
     });
   }
   async countUse(kind: string, uid: string, day: string, perDay: number): Promise<void> {

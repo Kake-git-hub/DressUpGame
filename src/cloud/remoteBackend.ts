@@ -10,10 +10,10 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { CATEGORY_API, MOVE_DOLL_API, SHARE_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, RAINBOW_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { COLLAB_API, CATEGORY_API, MOVE_DOLL_API, SHARE_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, RAINBOW_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
 import { RAINBOW_COLOR } from './mainColors';
-import type { WireShareOpen, WireShareTake, WireShareView, PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
+import type { WireCollabJoin, WireCollabMine, WireCollabOpen, WireCollabView, WireShareOpen, WireShareTake, WireShareView, PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
 export interface StudioTransport {
   // サーバーの関数 studio を呼ぶ。失敗は BackendError
@@ -73,6 +73,9 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
   };
   const me = async (): Promise<StudioUser> => user ?? (await backend.signIn());
 
+  const collabReady = async () => {
+    if (!(await backend.canCollab())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+  };
   const toJob = (wire: WireJob): StudioJob => ({
     id: wire.id,
     dollId: wire.dollId,
@@ -81,6 +84,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     candidates: wire.candidates.map((c) => ({ index: c.index, name: c.name, categoryId: c.categoryId, status: c.status, notes: c.notes, ...(c.itemId ? { itemId: c.itemId } : {}) })),
     tickets: wire.tickets,
     createdAt: wire.createdAt,
+    ...(wire.mirror ? { mirror: true } : {}),
   });
   const copy = (job: StudioJob): StudioJob => JSON.parse(JSON.stringify(job)) as StudioJob;
   const publish = (job: StudioJob) => {
@@ -423,6 +427,30 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       const answer = await transport.call<WireShareTake>({ op: 'shareTake', code });
       if (answer.status !== 'ok') return { status: answer.status };
       return { status: 'ok', itemId: answer.itemId ?? '' };
+    },
+    canCollab: () => atLeast(COLLAB_API),
+    async collabOpen(input) {
+      await collabReady();
+      const answer = await transport.call<WireCollabOpen>({ op: 'collabOpen', ...input });
+      return answer.status === 'ok' ? { status: 'ok', code: answer.code ?? '' } : { status: answer.status };
+    },
+    async collabMine() {
+      await collabReady();
+      return (await transport.call<{ collab: WireCollabMine }>({ op: 'collabMine' })).collab ?? null;
+    },
+    async collabCancel(code) {
+      await collabReady();
+      await transport.call({ op: 'collabCancel', code });
+    },
+    async collabView(code) {
+      await collabReady();
+      const answer = await transport.call<WireCollabView>({ op: 'collabView', code });
+      return { status: answer.status, ...(answer.photos ? { photos: answer.photos.map((p) => toBlob(p.thumb, p.thumbType)) } : {}) };
+    },
+    async collabJoin(code, itemIds) {
+      await collabReady();
+      const answer = await transport.call<WireCollabJoin>({ op: 'collabJoin', code, itemIds });
+      return answer.status === 'ok' ? { status: 'ok', jobId: answer.jobId ?? '' } : { status: answer.status };
     },
     async canPay() {
       if (serverApi === null) {

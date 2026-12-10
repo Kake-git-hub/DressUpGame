@@ -31,6 +31,7 @@ import { bootsAtStart, markStudioUsed, readStudioMode, unlockByWord } from './ap
 import { clearPayReturn, readPayReturn } from './appStudio/payReturn';
 import type { PayReturn } from './appStudio/payReturn';
 import { clearGift, giftUrl, inAppBrowser, pendingGift, readGiftCode, rememberGift } from './share/shareLink';
+import { clearCollab, collabUrl, pendingCollab, readCollabCode, rememberCollab } from './collab/collabLink';
 import { PayNotice } from './appStudio/PayNotice';
 import { clearReturn, hasReturn } from './cloud/googleRedirect';
 import type { CloudSession, SessionState } from './cloud/session';
@@ -101,8 +102,11 @@ const PAY_RETURN = readPayReturn(window.location.search);
 const STUDIO_MODE = readStudioMode(window.location.search);
 // 「くばる」のリンクを開いた（?gift=…。v0.77.0）: つないで、受け取りの窓を出す。「つくる」を隠した端末では、出さない
 const GIFT_CODE = readGiftCode(window.location.search);
+// 「コラボ」のリンクを開いた（?collab=…。v0.80.0）: 「くばる」と同じ扱いで、コラボの窓を出す
+const COLLAB_CODE = readCollabCode(window.location.search);
 const ShareTake = lazy(() => import('./share').then((m) => ({ default: m.ShareTake })));
 const ShareInApp = lazy(() => import('./share').then((m) => ({ default: m.ShareInApp })));
+const CollabJoin = lazy(() => import('./collab').then((m) => ({ default: m.CollabJoin })));
 // LINE・インスタなどの、アプリの中のブラウザか（ちがえば null）
 const IN_APP = inAppBrowser(navigator.userAgent);
 // にせの支払いページ（偽物の裏側のときだけ）
@@ -306,7 +310,16 @@ function App() {
   }, [giftCode]);
   // アプリの中のブラウザでも「このまま ここで もらう」を選んだ
   const [giftHere, setGiftHere] = useState(false);
-  const [onHome, setOnHome] = useState(START_ON_HOME || payReturn !== null || giftCode !== null);
+  // 「コラボ」のリンクの印（コラボの窓を閉じるまで）。扱いは、「くばる」の印と同じ
+  const [collabCode, setCollabCode] = useState<string | null>(STUDIO_MODE ? (COLLAB_CODE ?? pendingCollab()) : null);
+  useEffect(() => {
+    if (COLLAB_CODE) clearCollab();
+  }, []);
+  useEffect(() => {
+    if (!collabCode) rememberCollab(null);
+  }, [collabCode]);
+  const [collabHere, setCollabHere] = useState(false);
+  const [onHome, setOnHome] = useState(START_ON_HOME || payReturn !== null || giftCode !== null || collabCode !== null);
   // 服を作る画面・クローゼットを開いているか（どちらも、ホームから開き、閉じるとホームにもどる）
   const [studioOpen, setStudioOpen] = useState(false);
   // チケットの画面（残り・買う・利用者コード。ホームから開く）
@@ -430,7 +443,7 @@ function App() {
     if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen)) markStudioUsed();
   }, [studioOpen, closetOpen, albumOpen, ticketsOpen, accountOpen]);
   // 1 回用意すると決めたら、閉じても、そのまま
-  const [sessionAsked, setSessionAsked] = useState(() => sessionAtStart() || (STUDIO_MODE !== null && giftCode !== null && !IN_APP));
+  const [sessionAsked, setSessionAsked] = useState(() => sessionAtStart() || (STUDIO_MODE !== null && (giftCode !== null || collabCode !== null) && !IN_APP));
   // ホームを離れたら、アカウントの窓は閉じる（もどったときに、開いたままにしない）
   if (accountOpen && !onHome) setAccountOpen(false);
   if (!sessionAsked && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen)) setSessionAsked(true);
@@ -1219,6 +1232,42 @@ function App() {
       </Suspense>
     </StudioBoundary>
   );
+  // 「コラボ」のリンクの窓（ホームの上に重ねる。「くばる」の窓と同じ出し方。両方あるときは、くばる が先）
+  const collabLayer = collabCode && !giftCode && STUDIO_MODE && !accountOpen && (
+    <StudioBoundary onClose={() => setCollabCode(null)}>
+      <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
+        {IN_APP && !collabHere ? (
+          <ShareInApp
+            app={IN_APP}
+            url={collabUrl(window.location.origin, import.meta.env.BASE_URL, collabCode)}
+            words={{ icon: '🤝', title: 'コラボしゃしんの おさそい', body: 'だと、いつもの アルバムの しゃしんを つかえないよ。', here: 'このまま ここで すすむ' }}
+            onHere={() => {
+              setCollabHere(true);
+              setSessionAsked(true);
+            }}
+            onClose={() => setCollabCode(null)}
+          />
+        ) : session ? (
+          <CollabJoin
+            code={collabCode}
+            session={session}
+            library={library}
+            onClose={() => setCollabCode(null)}
+            onLogin={
+              guest
+                ? () => {
+                    rememberCollab(collabCode);
+                    setAccountOpen(true);
+                  }
+                : undefined
+            }
+          />
+        ) : (
+          <div className="studio-loading">よみこみちゅう…</div>
+        )}
+      </Suspense>
+    </StudioBoundary>
+  );
   // 「くばる」のリンクの、受け取りの窓（ホームの上に重ねる）
   // アカウントの窓を開いているあいだは、かくす（ログインのあと、もどる）
   const giftLayer = giftCode && STUDIO_MODE && !accountOpen && (
@@ -1306,6 +1355,7 @@ function App() {
         {ticketsLayer}
         {accountLayer}
         {giftLayer}
+        {collabLayer}
         {revealLayer}
         {noticeLayer}
         {studioGuide}

@@ -251,6 +251,18 @@ describe('交換', () => {
     await store.setUserTrade('u1', null);
     expect((await store.getUser('u1'))?.trade).toBeUndefined();
   });
+  it('コラボ: putCollab・getCollab・updateCollab・setUserCollab', async () => {
+    expect(await store.getCollab('c1')).toBeNull();
+    await expect(store.updateCollab('c1', (c) => c)).rejects.toMatchObject({ code: 'refused' });
+    await store.putCollab({ id: 'c1', uid: 'u1', itemIds: ['my:a'], style: {}, createdAt: 5, status: 'open' });
+    expect((await store.getCollab('c1'))?.status).toBe('open');
+    expect((await store.updateCollab('c1', (c) => ({ ...c, status: 'cancelled' }))).status).toBe('cancelled');
+    expect((await store.updateCollab('c1', () => null)).status).toBe('cancelled');
+    await store.setUserCollab('u1', 'c1');
+    expect((await store.getUser('u1'))?.collab).toBe('c1');
+    await store.setUserCollab('u1', null);
+    expect((await store.getUser('u1'))?.collab).toBeUndefined();
+  });
   it('countTrade: 上限で limit（日が変われば数え直す）', async () => {
     await store.countTrade('u1', '2026-11-25', 2);
     await store.countTrade('u1', '2026-11-25', 2);

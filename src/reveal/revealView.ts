@@ -9,7 +9,8 @@ import type { DollData } from '../types';
 export interface RevealView {
   kind: 'arrived' | 'failed-only'; // failed-only = 1 点もできなかった（とびらは出さず、知らせだけ出す）
   items: MyItem[]; // 届いた服（セットは全部）。重なりの小さい順（着せる順）
-  failed: { label: string; note: string }[]; // できなかった品目: カテゴリの名前と、理由（サーバーの知らせ。無ければ空）
+  // できなかった品目: カテゴリの名前と、理由（サーバーの知らせ。無ければ空）。noRefund = チケットを使っていない（コラボの、さそわれた側。「もどしました」と言わない）
+  failed: { label: string; note: string; noRefund?: boolean }[];
   warnings: string[]; // できた服の、検品の注意（「注意あり」の服）
   missing: number; // できたのに、この端末の控えに無い服の数（端末に保存できなかった）
   doll: DollData | null; // 着せて見せるドール。いまの素材に無ければ null（服の絵だけを出す）
@@ -29,7 +30,7 @@ export function revealView(job: StudioJob, library: MyItem[], dolls: DollData[],
     .flatMap((c) => (c.itemId && byId.has(c.itemId) ? [byId.get(c.itemId)!] : []))
     .sort((a, b) => (categoryOf(a.item.category)?.layer ?? 0) - (categoryOf(b.item.category)?.layer ?? 0));
   const labelOf = (id: string) => (id === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : id === POSE_CATEGORY ? POSE_LABEL : (categoryOf(id)?.label ?? id));
-  const failed = job.candidates.filter((c) => c.status === 'failed').map((c) => ({ label: labelOf(c.categoryId), note: c.notes.join(' ') }));
+  const failed = job.candidates.filter((c) => c.status === 'failed').map((c) => ({ label: labelOf(c.categoryId), note: c.notes.join(' '), ...(job.mirror ? { noRefund: true } : {}) }));
   return {
     kind: kept.length > 0 ? 'arrived' : 'failed-only',
     items,

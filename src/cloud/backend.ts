@@ -7,8 +7,8 @@
 import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
-import { BACKGROUND_CATEGORY, GROUP_FILE, POSE_CATEGORY } from './wire';
-import type { GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
+import { BACKGROUND_CATEGORY, COLLAB_FILE, GROUP_FILE, POSE_CATEGORY } from './wire';
+import type { CollabStatus, GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
 
 export interface StudioUser {
   userCode: string; // 作者に伝えると、チケットや服を届けてもらえる短い文字列
@@ -35,7 +35,9 @@ export const POSE_LABEL = 'しゃしん';
 // 自分のポーズの絵か（服と同じ形で届く。カテゴリが、ポーズの印）
 export const isPoseItem = (item: { item: { category: string } }): boolean => item.item.category === POSE_CATEGORY;
 // 集合写真か（ポーズの絵のうち、絵の名前が集合写真の印のもの。アルバムには出るが、次の集合写真には選べない）
-export const isGroupItem = (item: { item: { category: string; image: { file: string } } }): boolean => isPoseItem(item) && item.item.image.file === GROUP_FILE;
+export const isGroupItem = (item: { item: { category: string; image: { file: string } } }): boolean => isPoseItem(item) && (item.item.image.file === GROUP_FILE || item.item.image.file === COLLAB_FILE);
+// コラボの写真か（v0.80.0。集合写真のうち、べつの利用者と作ったもの。isGroupItem も真）
+export const isCollabItem = (item: { item: { category: string; image: { file: string } } }): boolean => isPoseItem(item) && item.item.image.file === COLLAB_FILE;
 
 export interface SetRef {
   id: string;
@@ -60,6 +62,7 @@ export interface StudioJob {
   candidates: StudioCandidate[];
   tickets: number; // 使った枚数（戻した分を引いたあと）
   createdAt: number;
+  mirror?: boolean; // コラボの、さそわれた側の仕事（チケットは使っていない。できなくても、戻る分は無い）
 }
 
 /**
@@ -129,6 +132,15 @@ export interface ShareView {
   item?: TradeItem;
 }
 export type ShareTaken = { status: 'ok'; itemId: string } | { status: Exclude<ShareStatus, 'ok'> | 'limit' };
+
+// コラボ（v0.80.0）
+export type CollabOpened = { status: 'ok'; code: string } | { status: 'pick' | 'no-tickets' | 'limit' };
+export type CollabMine = { status: 'open'; code: string; itemIds: string[] } | { status: 'joined'; jobId: string } | null;
+export interface CollabView {
+  status: CollabStatus;
+  photos?: Blob[]; // さそった人の写真（サムネイル）
+}
+export type CollabJoined = { status: 'ok'; jobId: string } | { status: Exclude<CollabStatus, 'ok'> };
 
 // 交換の様子。服は、絵つき（TradeItem）で持つ
 export interface TradeState extends Omit<WireTrade, 'mine' | 'theirs'> {
@@ -237,6 +249,17 @@ export interface StudioBackend {
   shareView(code: string): Promise<ShareView>;
   // もらう。ok なら、itemId の服が、自分の服に増えている（refresh で届く）
   shareTake(code: string): Promise<ShareTaken>;
+
+  // ---- コラボ（v0.80.0。べつの利用者 2 人の写真で、集合写真を 1 枚。チケットは、さそった人だけ）。断られたときは、返事の status。サーバーが COLLAB_API 未満なら BackendError('old-server') ----
+  canCollab(): Promise<boolean>;
+  // さそう: 自分の写真 1〜2 枚と、ポーズ・画風で、リンクの印を作る（チケットは、相手が参加した時に 1 枚）。前のリンクは、使えなくなる
+  collabOpen(input: { itemIds: string[]; pose?: GroupPoseId; poseText?: string; look?: PhotoLookId }): Promise<CollabOpened>;
+  // 自分のリンク（まだ使われていない = open、使われて、結果をまだ見ていない = joined）
+  collabMine(): Promise<CollabMine>;
+  collabCancel(code: string): Promise<void>;
+  // さそわれた側: リンクの中身を見る・自分の写真 1〜2 枚で参加する（ok の jobId は、自分の側の仕事）
+  collabView(code: string): Promise<CollabView>;
+  collabJoin(code: string, itemIds: string[]): Promise<CollabJoined>;
   // ---- 支払い（チケットを買う）。サーバーが PAY_API 未満なら、どれも BackendError('old-server')。
   // 断られたときは BackendError('refused') で、payRefusal に理由が入る ----
   // 買えるか（つないだサーバーの版が PAY_API 以上か）

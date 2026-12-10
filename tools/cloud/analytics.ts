@@ -115,6 +115,8 @@ export async function collectStats(deps: CoreDeps): Promise<WireStats> {
   const recent: WireStatsJob[] = [];
   let open = 0;
   for (const { uid: owner, job } of jobs) {
+    // コラボの写しの仕事（さそわれた人の側）は、頼みではないので、数えない
+    if (job.mirror) continue;
     // 利用者の文書を読めなかった人（上限を超えた）の仕事も、数える（利用者コードは「?」）
     const row = rowOf(owner, null);
     const kind = kindOf(job);

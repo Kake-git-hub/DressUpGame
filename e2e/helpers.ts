@@ -33,6 +33,8 @@ export interface FakeOptions {
   noCategory?: boolean;
   noMoveDoll?: boolean;
   noShare?: boolean;
+  noCollab?: boolean;
+  collabJoinMs?: number;
   noBackground?: boolean;
   noPose?: boolean;
   noGroup?: boolean;

@@ -11,7 +11,7 @@ import { SERVER_API } from '../../src/cloud/wire.ts';
 import { normalizeFit } from '../../src/engine/fit.ts';
 import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
-import { albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
+import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 
 
@@ -29,6 +29,7 @@ const jobView = (job: JobDoc): JobView => {
     done: job.done && !pending,
     tickets: job.tickets,
     createdAt: job.createdAt,
+    ...(job.mirror ? { mirror: true as const } : {}),
     candidates: job.candidates
       .filter((c) => c.status !== 'discarded')
       .map((c) => ({
@@ -59,6 +60,11 @@ const refused = (message = '呼び出しの形が正しくありません') => n
 const str = (value: unknown, max = 200): string => {
   if (typeof value !== 'string' || value.length === 0 || value.length > max) throw refused();
   return value;
+};
+// 写真の ID の並び（コラボ。中身の確かめは、studioCore がする）
+const idList = (value: unknown): string[] => {
+  if (!Array.isArray(value) || value.length > 4) throw refused();
+  return value as string[];
 };
 const num = (value: unknown): number => {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw refused();
@@ -269,6 +275,20 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return await shareView(deps, uid, str(d.code, 200));
     case 'shareTake':
       return await shareTake(deps, uid, str(d.code, 200));
+    // コラボ（べつの利用者 2 人の写真で、集合写真を 1 枚。v0.80.0）。断るときも、返事の status で返す
+    case 'collabOpen': {
+      const opt = (value: unknown) => (value === undefined ? undefined : str(value, 200));
+      return await collabOpen(deps, uid, { itemIds: idList(d.itemIds), pose: opt(d.pose), poseText: opt(d.poseText), theme: opt(d.theme), themeText: opt(d.themeText), look: opt(d.look) });
+    }
+    case 'collabMine':
+      return { collab: await collabMine(deps, uid) };
+    case 'collabCancel':
+      await collabCancel(deps, uid, str(d.code, 200));
+      return { ok: true };
+    case 'collabView':
+      return await collabView(deps, uid, str(d.code, 200));
+    case 'collabJoin':
+      return await collabJoin(deps, uid, str(d.code, 200), idList(d.itemIds));
     // 支払い（チケットを買う）
     case 'shop':
       return { ...(await shop(deps, uid)), user: await user() };
