@@ -11,9 +11,11 @@ export interface ShareInAppProps {
   url: string; // 配るリンク
   onHere: () => void; // このまま、ここで もらう
   onClose: () => void;
+  words?: { icon: string; title: string; body: string; here: string }; // 文を替える（コラボ。無ければ、くばる の文）
 }
+const GIFT_WORDS = { icon: '🎁', title: 'ふくが とどいたよ', body: 'で もらうと、いつもの クローゼットに はいらないよ。', here: 'このまま ここで もらう' };
 
-export function ShareInApp({ app, url, onHere, onClose }: ShareInAppProps) {
+export function ShareInApp({ app, url, onHere, onClose, words = GIFT_WORDS }: ShareInAppProps) {
   const [note, setNote] = useState<string | null>(null);
   const copy = async () => setNote((await copyText(url)) ? 'コピーしたよ。いつもの ブラウザに はりつけてね' : 'コピーできなかったよ');
   return (
@@ -21,7 +23,7 @@ export function ShareInApp({ app, url, onHere, onClose }: ShareInAppProps) {
       <div className="trade-panel">
         <header className="trade-header">
           <h2>
-            <span aria-hidden="true">🎁</span> ふくが とどいたよ
+            <span aria-hidden="true">{words.icon}</span> {words.title}
           </h2>
           <button type="button" className="trade-close" onClick={onClose} aria-label="とじる" data-testid="share-inapp-close">
             ✕
@@ -30,7 +32,7 @@ export function ShareInApp({ app, url, onHere, onClose }: ShareInAppProps) {
         <div className="trade-body">
           <p className="trade-big">いつもの ブラウザで ひらいてね</p>
           <p className="trade-small">
-            ここ（{app} の なか）で もらうと、いつもの クローゼットに はいらないよ。
+            ここ（{app} の なか）{words.body}
             <br />
             おとなの ひとに きいてね
           </p>
@@ -51,7 +53,7 @@ export function ShareInApp({ app, url, onHere, onClose }: ShareInAppProps) {
             ひらかないときは、画面の右上（または右下）の「…」や共有のボタンから「ブラウザで開く」「Safari で開く」を選んでください。
           </p>
           <button type="button" className="share-here" onClick={onHere} data-testid="share-inapp-here">
-            このまま ここで もらう
+            {words.here}
           </button>
         </div>
       </div>

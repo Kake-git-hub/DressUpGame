@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ShopArt } from '../appStudio/OrderShow';
-import { BackendError, isGroupItem } from '../cloud/backend';
+import { BackendError, isCollabItem, isGroupItem } from '../cloud/backend';
 import type { MyItem } from '../cloud/backend';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
@@ -19,7 +19,7 @@ import { shareUrl } from '../home/share';
 import { postToInstagram, postToX, stampPicture } from '../services/postPicture';
 import type { PostResult } from '../services/postPicture';
 import { canSharePicture, downloadPicture, savePicture, toPng } from '../services/savePicture';
-import { ALBUM_MAX, ALBUM_STEP, GROUP_MAX, GROUP_MIN } from '../cloud/wire';
+import { ALBUM_MAX, ALBUM_STEP, COLLAB_MAX_EACH, GROUP_MAX, GROUP_MIN } from '../cloud/wire';
 import { AdultGate } from '../appStudio/AdultGate';
 import { clampZoom, NO_ZOOM, ZOOM_TAP, zoomAt } from './zoom';
 import type { Zoom } from './zoom';
@@ -27,6 +27,10 @@ import { albumItems } from './albumView';
 import { makingSlots } from '../cloud/making';
 import { MakingTile } from '../components/MakingRing';
 import { GroupOrder } from './GroupOrder';
+import { CollabOrder } from './CollabOrder';
+import { CollabInvite } from '../collab/CollabInvite';
+import '../trade/trade.css';
+import '../share/share.css';
 import { CloseX } from '../components/CloseX';
 
 export interface AlbumProps {
@@ -75,8 +79,12 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const [posting, setPosting] = useState(false);
   const [postHint, setPostHint] = useState<string | null>(null);
   // 集合写真: picking = 写真を選んでいる間。picked = 選んだ写真の ID（選んだ順）
-  const [picking, setPicking] = useState(false);
+  // コラボ（v0.80.0）: picking = 'collab' のあいだは、自分の写真を 1〜2 枚。invite = さそう画面（リンクの印と、出した写真）
+  const [picking, setPicking] = useState<null | 'group' | 'collab'>(null);
   const [picked, setPicked] = useState<string[]>([]);
+  const [canCollab, setCanCollab] = useState(false);
+  const [invite, setInvite] = useState<{ code: string; itemIds: string[] } | null>(null);
+  const pickMax = picking === 'collab' ? COLLAB_MAX_EACH : GROUP_MAX;
   // まとめて消す: selecting = 消す写真を選んでいる間。marked = 選んだ写真の ID。sweeping = 確かめの札を出している
   const [selecting, setSelecting] = useState(false);
   const [marked, setMarked] = useState<string[]>([]);
@@ -145,11 +153,18 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const chosen = useMemo(() => picked.filter((id) => pickable.has(id)), [picked, pickable]);
   const togglePick = (id: string) => {
     if (!pickable.has(id)) return;
-    setPicked(chosen.includes(id) ? chosen.filter((x) => x !== id) : chosen.length < GROUP_MAX ? [...chosen, id] : chosen);
+    setPicked(chosen.includes(id) ? chosen.filter((x) => x !== id) : chosen.length < pickMax ? [...chosen, id] : chosen);
   };
   const stopPicking = () => {
-    setPicking(false);
+    setPicking(null);
     setPicked([]);
+  };
+  // コラボの入り口: まだ使われていない自分のリンクがあれば、そのさそう画面（送り直し・とりけし）。無ければ、写真を選ぶ
+  const openCollab = async () => {
+    setError(null);
+    const mine = await session.backend.collabMine().catch(() => null);
+    if (mine?.status === 'open') setInvite({ code: mine.code, itemIds: mine.itemIds });
+    else setPicking('collab');
   };
 
   // まとめて消す: 消えた写真は、選んだ中からも外す
@@ -197,6 +212,10 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     let alive = true;
     session.backend.canAlbumMore().then(
       (ok) => alive && setCanMore(ok),
+      () => undefined,
+    );
+    session.backend.canCollab().then(
+      (ok) => alive && setCanCollab(ok),
       () => undefined,
     );
     return () => {
@@ -518,7 +537,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
       <div className="album-panel">
         <header className="album-header">
           <h2>
-            <span aria-hidden="true">{picking ? '👥' : selecting ? '🗑' : '📷'}</span> {picking ? 'しゅうごうしゃしん' : selecting ? 'えらんで けす' : 'アルバム'}
+            <span aria-hidden="true">{picking === 'collab' ? '🤝' : picking ? '👥' : selecting ? '🗑' : '📷'}</span> {picking === 'collab' ? 'コラボ' : picking ? 'しゅうごうしゃしん' : selecting ? 'えらんで けす' : 'アルバム'}
             {/* 何枚あるか（上限は、その人の albumMax。そのまま・ポーズ・集合写真を合わせて） */}
             {!picking && !selecting && items !== null && (
               <span className="album-total" data-testid="album-total" data-full={pictures.length >= albumMax ? 'true' : undefined}>
@@ -534,8 +553,14 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
           </h2>
           {/* 集合写真の入り口（選べる写真が 2 枚より少ないときは、出さない） */}
           {!picking && !selecting && pickable.size >= GROUP_MIN && (
-            <button type="button" className="album-group-open" onClick={() => setPicking(true)} data-testid="album-group">
+            <button type="button" className="album-group-open" onClick={() => setPicking('group')} data-testid="album-group">
               <span aria-hidden="true">👥</span> しゅうごうしゃしん
+            </button>
+          )}
+          {/* コラボの入り口（べつの利用者と、写真を出し合う。選べる写真が無いとき・サーバーが古いときは、出さない） */}
+          {!picking && !selecting && canCollab && pickable.size >= 1 && (
+            <button type="button" className="album-group-open album-collab-open" onClick={() => void openCollab()} data-testid="album-collab">
+              <span aria-hidden="true">🤝</span> コラボ
             </button>
           )}
           {/* まとめて消す の入り口 */}
@@ -566,7 +591,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                 type="button"
                 className="album-item"
                 onClick={() => (selecting ? toggleMark(item.id) : picking ? togglePick(item.id) : setOpenId(item.id))}
-                disabled={(selecting && busy) || (picking && (!pickable.has(item.id) || (chosen.length >= GROUP_MAX && !chosen.includes(item.id))))}
+                disabled={(selecting && busy) || (picking !== null && (!pickable.has(item.id) || (chosen.length >= pickMax && !chosen.includes(item.id))))}
                 aria-pressed={selecting ? doomed.includes(item.id) : picking ? chosen.includes(item.id) : undefined}
                 data-testid="album-item"
                 data-item={item.id}
@@ -574,6 +599,11 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                 data-new={fresh.has(item.id) ? 'true' : undefined}
               >
                 <BlobImage blob={item.files[item.item.thumb]} alt="" />
+                {isCollabItem(item) && (
+                  <span className="album-collab-mark" data-testid="album-collab-mark" aria-label="コラボ">
+                    🤝
+                  </span>
+                )}
                 {picking && chosen.includes(item.id) && (
                   <span className="album-pick" data-testid="album-pick">
                     {chosen.indexOf(item.id) + 1}
@@ -595,7 +625,21 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
         )}
       </div>
 
-      {picking && <GroupOrder session={session} picked={chosen} askAdult={askAdult} onLogin={onLogin} onCancel={stopPicking} onDone={() => { stopPicking(); onOrdered?.(); }} art={art} />}
+      {picking === 'collab' && (
+        <CollabOrder
+          session={session}
+          picked={chosen}
+          askAdult={askAdult}
+          onLogin={onLogin}
+          onCancel={stopPicking}
+          onOpened={(code, itemIds) => {
+            stopPicking();
+            setInvite({ code, itemIds });
+          }}
+        />
+      )}
+      {invite && <CollabInvite session={session} code={invite.code} photos={pictures.filter((item) => invite.itemIds.includes(item.id))} onClose={() => setInvite(null)} />}
+      {picking === 'group' && <GroupOrder session={session} picked={chosen} askAdult={askAdult} onLogin={onLogin} onCancel={stopPicking} onDone={() => { stopPicking(); onOrdered?.(); }} art={art} />}
 
       {/* まとめて消す の帯と、確かめの札 */}
       {selecting && (

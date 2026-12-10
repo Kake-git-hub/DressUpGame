@@ -1,0 +1,264 @@
+/**
+ * コラボ（v0.80.0）の画面: アルバムの入り口と選ぶ帯・さそう画面（A）、リンクを開いた窓（B）。裏側は偽物
+ */
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Album } from '../album/Album';
+import { COLLAB_ORDER_TEXT } from '../album/CollabOrder';
+import { BackendError, POSE_CATEGORY } from '../cloud/backend';
+import type { MyItem } from '../cloud/backend';
+import { createFakeBackend } from '../cloud/fakeBackend';
+import type { Library } from '../cloud/library';
+import { createSession } from '../cloud/session';
+import { COLLAB_FILE, GROUP_FILE } from '../cloud/wire';
+import { CollabInvite } from '../collab/CollabInvite';
+import { COLLAB_JOIN_TEXT, CollabJoin } from '../collab/CollabJoin';
+
+const blob = (text: string) => new Blob([text], { type: 'image/webp' });
+const photo = (id: string, order = 1, file = 'image'): MyItem => ({
+  id,
+  dollId: 'girl',
+  item: { id, name: `なまえ ${id}`, category: POSE_CATEGORY, image: { file, canvasW: 1024, canvasH: 1024, box: { x: 0, y: 0, w: 1024, h: 1024 } }, thumb: 'thumb' },
+  files: { [file]: blob(`image-${id}`), thumb: blob(`thumb-${id}`) },
+  createdAt: order,
+  hue: 0,
+  order,
+  updatedAt: order,
+  notes: [],
+});
+const three = () => [photo('my:p1', 1), photo('my:p2', 2), photo('my:p3', 3)];
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+function world(items: MyItem[], fake: Parameters<typeof createFakeBackend>[0] = {}) {
+  const library: Library = { all: async () => [...items], put: async () => undefined, remove: async () => undefined };
+  const backend = createFakeBackend({ image: async () => blob('x'), delayMs: 0, planMs: 0, tickets: 2, ...fake });
+  const session = createSession({ backend, library, onLibraryChanged: () => undefined });
+  return { library, backend, session };
+}
+function album(items: MyItem[], fake: Parameters<typeof createFakeBackend>[0] = {}) {
+  const w = world(items, fake);
+  const view = render(<Album session={w.session} library={w.library} onClose={() => undefined} onLibraryChanged={() => undefined} canShare={false} />);
+  return { ...w, ...view };
+}
+const tile = (id: string) => screen.getAllByTestId('album-item').find((t) => t.getAttribute('data-item') === id)!;
+
+describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側）', () => {
+  it('ボタンは、選べる写真（集合写真・コラボでないもの）が 1 枚あるときだけ。古いサーバーでは出ない。コラボの写真には 🤝 の印', async () => {
+    const first = album([photo('my:g', 1, GROUP_FILE), photo('my:c', 2, COLLAB_FILE)]);
+    await screen.findAllByTestId('album-item');
+    await act(async () => undefined);
+    expect([screen.queryByTestId('album-collab'), screen.getAllByTestId('album-collab-mark').length, tile('my:c').querySelector('[data-testid="album-collab-mark"]') !== null]).toEqual([null, 1, true]);
+    first.unmount();
+    const old = album(three(), { noCollab: true });
+    await screen.findAllByTestId('album-item');
+    await act(async () => undefined);
+    expect(screen.queryByTestId('album-collab')).toBeNull();
+    old.unmount();
+    album([photo('my:p1')]);
+    expect((await screen.findByTestId('album-collab')).textContent).toContain('コラボ');
+  });
+
+  it('選ぶ: 1〜2 枚。3 枚めは選べない。コラボ・集合写真は選べない。1 枚から「リンクを つくる」。やめる で元にもどる', async () => {
+    album([...three(), photo('my:c', 9, COLLAB_FILE)]);
+    fireEvent.click(await screen.findByTestId('album-collab'));
+    await screen.findByTestId('album-collab-bar');
+    expect([screen.getByTestId('album-collab-count').textContent, tile('my:c').hasAttribute('disabled'), screen.getByTestId('album-collab-make').hasAttribute('disabled')]).toEqual(['🤝 0 / 2', true, true]);
+    fireEvent.click(tile('my:p1'));
+    await waitFor(() => expect(screen.getByTestId('album-collab-make').hasAttribute('disabled')).toBe(false));
+    fireEvent.click(tile('my:p3'));
+    expect([screen.getByTestId('album-collab-count').textContent, tile('my:p2').hasAttribute('disabled'), tile('my:p3').getAttribute('aria-pressed')]).toEqual(['🤝 2 / 2', true, 'true']);
+    fireEvent.click(screen.getByTestId('album-collab-cancel'));
+    expect([screen.queryByTestId('album-collab-bar'), screen.getByTestId('album').getAttribute('data-picking')]).toEqual([null, null]);
+  });
+
+  it('つくる: 札に「あいてが えらんだら 1 まい」。選んだ順の ID とポーズで collabOpen（チケットは減らない）→ さそう画面に QR', async () => {
+    const { backend, session } = album(three());
+    const open = vi.spyOn(backend, 'collabOpen').mockResolvedValue({ status: 'ok', code: 'CODE1234' });
+    fireEvent.click(await screen.findByTestId('album-collab'));
+    await screen.findByTestId('album-collab-bar');
+    fireEvent.click(tile('my:p2'));
+    fireEvent.click(tile('my:p1'));
+    await waitFor(() => expect(screen.getByTestId('album-collab-make').hasAttribute('disabled')).toBe(false));
+    fireEvent.click(screen.getByTestId('album-collab-make'));
+    expect(screen.getByTestId('album-collab-note').textContent).toBe('あいてが しゃしんを えらんだら、🎫 1 まい つかうよ');
+    fireEvent.click(screen.getAllByTestId('album-collab-pose').find((b) => b.dataset.pose === 'custom')!);
+    expect(screen.getByTestId('album-collab-style-make').hasAttribute('disabled')).toBe(true);
+    fireEvent.change(screen.getByTestId('album-collab-pose-text'), { target: { value: 'うみで ジャンプ' } });
+    fireEvent.click(screen.getByTestId('album-collab-style-make'));
+    fireEvent.click(screen.getByTestId('album-collab-style-make'));
+    await screen.findByTestId('collab-invite');
+    expect(open.mock.calls).toEqual([[{ itemIds: ['my:p2', 'my:p1'], pose: 'custom', poseText: 'うみで ジャンプ' }]]);
+    expect([screen.getByTestId('collab-qr').innerHTML.includes('<svg'), screen.queryByTestId('album-collab-bar'), session.getState().user?.tickets]).toEqual([true, null, 2]);
+    expect(screen.getByTestId('collab-invite').querySelectorAll('.collab-photo').length).toBe(2);
+  });
+
+  it('断られたら、帯に理由を出して、選んだまま', async () => {
+    const { backend } = album(three());
+    const open = vi.spyOn(backend, 'collabOpen');
+    fireEvent.click(await screen.findByTestId('album-collab'));
+    await screen.findByTestId('album-collab-bar');
+    fireEvent.click(tile('my:p1'));
+    await waitFor(() => expect(screen.getByTestId('album-collab-make').hasAttribute('disabled')).toBe(false));
+    const answers: [() => void, string][] = [
+      [() => open.mockResolvedValueOnce({ status: 'limit' }), COLLAB_ORDER_TEXT.limit],
+      [() => open.mockResolvedValueOnce({ status: 'no-tickets' }), COLLAB_ORDER_TEXT['no-tickets']],
+      [() => open.mockResolvedValueOnce({ status: 'pick' }), COLLAB_ORDER_TEXT.pick],
+      [() => open.mockRejectedValueOnce(new BackendError('offline', 'x')), COLLAB_ORDER_TEXT.offline],
+    ];
+    for (const [arrange, text] of answers) {
+      arrange();
+      fireEvent.click(screen.getByTestId('album-collab-make'));
+      fireEvent.click(screen.getByTestId('album-collab-style-make'));
+      await waitFor(() => expect(screen.getByTestId('album-collab-problem').textContent).toBe(text));
+      expect([screen.queryByTestId('collab-invite'), tile('my:p1').getAttribute('aria-pressed')]).toEqual([null, 'true']);
+    }
+  });
+
+  it('まだ使われていない自分のリンクがあれば、押すと、そのさそう画面。とりけす で collabCancel して閉じ、次は選ぶ画面', async () => {
+    const { backend } = album(three());
+    const mine = vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'open', code: 'CODE1234', itemIds: ['my:p3'] });
+    const cancel = vi.spyOn(backend, 'collabCancel').mockResolvedValue(undefined);
+    fireEvent.click(await screen.findByTestId('album-collab'));
+    await screen.findByTestId('collab-invite');
+    expect([screen.queryByTestId('album-collab-bar'), screen.getByTestId('collab-invite').querySelectorAll('.collab-photo').length]).toEqual([null, 1]);
+    mine.mockResolvedValue(null);
+    fireEvent.click(screen.getByTestId('collab-revoke'));
+    await waitFor(() => expect(screen.queryByTestId('collab-invite')).toBeNull());
+    expect(cancel.mock.calls).toEqual([['CODE1234']]);
+    fireEvent.click(screen.getByTestId('album-collab'));
+    await screen.findByTestId('album-collab-bar');
+  });
+});
+
+describe('コラボ: さそう画面', () => {
+  it('あいてが選ぶと（3 秒ごとに聞く）、「つくっているよ」に変わり、仕事を見はじめる。OK で閉じる', async () => {
+    vi.useFakeTimers();
+    const { backend, session } = world([photo('my:p1')]);
+    await session.connect();
+    const mine = vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'open', code: 'CODE1234', itemIds: ['my:p1'] });
+    const track = vi.spyOn(session, 'track');
+    const onClose = vi.fn();
+    render(<CollabInvite session={session} code="CODE1234" photos={[photo('my:p1')]} onClose={onClose} />);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect([mine.mock.calls.length, screen.queryByTestId('collab-joined'), screen.getByTestId('collab-qr') !== null]).toEqual([1, null, true]);
+    mine.mockResolvedValue({ status: 'joined', jobId: 'j9' });
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect([screen.getByTestId('collab-joined').textContent?.includes('あいてが えらんだよ！ つくっているよ'), screen.queryByTestId('collab-qr'), track.mock.calls]).toEqual([true, null, [['j9']]]);
+    await act(() => vi.advanceTimersByTimeAsync(9000));
+    expect(mine.mock.calls.length).toBe(2); // 変わったら、もう聞かない
+    fireEvent.click(screen.getByTestId('collab-invite-ok'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('リンクが無くなっていたら（ほかの端末で取り消した・期限切れ）、「もう つかえないよ」。聞けなかったときは、そのまま待つ', async () => {
+    vi.useFakeTimers();
+    const { backend, session } = world([photo('my:p1')]);
+    const mine = vi.spyOn(backend, 'collabMine').mockRejectedValue(new BackendError('offline', 'x'));
+    render(<CollabInvite session={session} code="CODE1234" photos={[]} onClose={() => undefined} />);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.queryByTestId('collab-invite-gone')).toBeNull();
+    mine.mockResolvedValue(null);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.getByTestId('collab-invite-gone').textContent).toBe('この リンクは もう つかえないよ');
+  });
+
+  it('おくる: 共有メニューに、文とリンク（?collab=印）。共有が無い端末は、コピー', async () => {
+    const { session } = world([]);
+    const share = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    render(<CollabInvite session={session} code="CODE1234" photos={[]} onClose={() => undefined} />);
+    fireEvent.click(screen.getByTestId('collab-send'));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0]).toEqual([{ title: 'きせかえ', text: 'いっしょに コラボしゃしんを とろう！', url: expect.stringContaining('?collab=CODE1234&openExternalBrowser=1') }]);
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    const write = vi.fn(async (_text: string) => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
+    fireEvent.click(screen.getByTestId('collab-send'));
+    await waitFor(() => expect(screen.getByTestId('collab-note').textContent).toContain('コピーしたよ'));
+    expect(write.mock.calls[0][0]).toContain('?collab=CODE1234');
+  });
+});
+
+describe('コラボ: リンクを開いた窓（さそわれた側）', () => {
+  function join(items: MyItem[], code = 'FAKECOLLAB', fake: Parameters<typeof createFakeBackend>[0] = {}, props: { onLogin?: () => void } = {}) {
+    const w = world(items, { tickets: 0, ...fake });
+    const onClose = vi.fn();
+    render(<CollabJoin code={code} session={w.session} library={w.library} onClose={onClose} {...props} />);
+    return { ...w, onClose };
+  }
+  const picks = () => screen.getAllByTestId('collab-join-pick');
+
+  it('さそった人の写真と、自分の写真（集合写真・コラボでないもの）が出る。1〜2 枚選んで「つくる」→ collabJoin → 「つくっているよ」。チケットは使わない', async () => {
+    const { backend, session } = join([...three(), photo('my:g', 7, GROUP_FILE), photo('my:c', 8, COLLAB_FILE)]);
+    const joined = vi.spyOn(backend, 'collabJoin').mockResolvedValue({ status: 'ok', jobId: 'm1' });
+    const track = vi.spyOn(session, 'track');
+    await screen.findByTestId('collab-join-photos');
+    expect([screen.getByTestId('collab-join-photos').querySelectorAll('.collab-photo').length, picks().map((p) => p.getAttribute('data-item')), screen.getByTestId('collab-join-make').textContent]).toEqual([1, ['my:p3', 'my:p2', 'my:p1'], 'つくる（チケットは つかわないよ）']);
+    expect(screen.getByTestId('collab-join-make').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(picks()[2]);
+    fireEvent.click(picks()[0]);
+    expect([picks().map((p) => p.getAttribute('aria-pressed')), picks()[1].hasAttribute('disabled')]).toEqual([['true', 'false', 'true'], true]);
+    fireEvent.click(screen.getByTestId('collab-join-make'));
+    fireEvent.click(screen.getByTestId('collab-join-make'));
+    await screen.findByTestId('collab-join-done');
+    expect([joined.mock.calls, track.mock.calls, screen.getByTestId('collab-join-done').textContent?.includes('つくっているよ！ できたら アルバムに とどくよ')]).toEqual([[['FAKECOLLAB', ['my:p1', 'my:p3']]], [['m1']], true]);
+  });
+
+  it('断り: 読めない・自分の・使われた・もうできない は、文と「とじる」だけ', async () => {
+    for (const [code, text] of [['なに', COLLAB_JOIN_TEXT.unknown], ['FAKEMINE', COLLAB_JOIN_TEXT.self], ['FAKEUSED', COLLAB_JOIN_TEXT.used], ['FAKEGONE', COLLAB_JOIN_TEXT.gone]] as const) {
+      const { onClose } = join(three(), code);
+      await waitFor(() => expect(screen.getByTestId('collab-join-message').textContent).toBe(text));
+      expect([screen.queryByTestId('collab-join-make'), screen.queryByTestId('collab-join-pick')]).toEqual([null, null]);
+      fireEvent.click(screen.getByTestId('collab-join-ok'));
+      expect(onClose).toHaveBeenCalledTimes(1);
+      cleanup();
+      localStorage.clear();
+    }
+    expect([COLLAB_JOIN_TEXT.unknown, COLLAB_JOIN_TEXT.self, COLLAB_JOIN_TEXT.used, COLLAB_JOIN_TEXT.gone]).toEqual(['よめない リンクだよ', 'じぶんの リンクだよ。ともだちに おくってね', 'この コラボは もう つかわれたよ', 'この コラボは もう できないよ']);
+  });
+
+  it('押したあとの断り（あいてのチケット・アルバムがいっぱい・選び直し・1 日の上限）は、文を出して、もう一度押せる。使われた・できない は、とじるだけになる', async () => {
+    const { backend } = join(three());
+    const joined = vi.spyOn(backend, 'collabJoin');
+    await screen.findByTestId('collab-join-photos');
+    fireEvent.click(picks()[0]);
+    const cases = [['no-tickets', 'あいての チケットが たりないよ。あいてに つたえてね'], ['full-mine', 'アルバムが いっぱいだよ'], ['full-theirs', 'あいての アルバムが いっぱいだよ'], ['pick', 'しゃしんを えらびなおしてね'], ['limit', 'きょうは もう できないよ。あした また ためしてね']] as const;
+    for (const [status, text] of cases) {
+      joined.mockResolvedValueOnce({ status });
+      fireEvent.click(screen.getByTestId('collab-join-make'));
+      await waitFor(() => expect(screen.getByTestId('collab-join-message').textContent).toBe(text));
+      await waitFor(() => expect(screen.getByTestId('collab-join-make').hasAttribute('disabled')).toBe(false));
+    }
+    joined.mockRejectedValueOnce(new BackendError('offline', 'x'));
+    fireEvent.click(screen.getByTestId('collab-join-make'));
+    await waitFor(() => expect(screen.getByTestId('collab-join-message').textContent).toBe(COLLAB_JOIN_TEXT.offline));
+    joined.mockResolvedValueOnce({ status: 'used' });
+    fireEvent.click(screen.getByTestId('collab-join-make'));
+    await waitFor(() => expect(screen.getByTestId('collab-join-message').textContent).toBe(COLLAB_JOIN_TEXT.used));
+    expect(screen.queryByTestId('collab-join-make')).toBeNull();
+  });
+
+  it('自分の写真が無いときは、「さきに しゃしんを とってね」と、とじる（つくる は出さない）', async () => {
+    join([photo('my:g', 1, GROUP_FILE)]);
+    expect((await screen.findByTestId('collab-join-empty')).textContent).toBe('しゃしんが まだ ないよ。さきに しゃしんを とってね');
+    expect([screen.queryByTestId('collab-join-make'), screen.getByTestId('collab-join-photos') !== null]).toEqual([null, true]);
+  });
+
+  it('古いサーバー・つながらないとき: 文と「もういちど」。ログインしていない人には「ログイン」', async () => {
+    join(three(), 'FAKECOLLAB', { noCollab: true });
+    await waitFor(() => expect(screen.getByTestId('collab-join-message').textContent).toBe('コラボは まだ つかえません（サーバーが ふるい はんです）'));
+    expect(screen.getByTestId('collab-join-retry')).toBeTruthy();
+    cleanup();
+    localStorage.clear();
+    const onLogin = vi.fn();
+    join(three(), 'FAKECOLLAB', {}, { onLogin });
+    fireEvent.click(await screen.findByTestId('collab-join-login'));
+    expect(onLogin).toHaveBeenCalledTimes(1);
+  });
+});

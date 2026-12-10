@@ -524,7 +524,7 @@ describe('アルバムの枚数をふやす（albumMore。チケット 1 枚で 
     await store.addTickets('u1', 2, 'test', clock);
     expect(code(await savePhoto(deps, 'u1', { dollId, picture: PNG_SMALL }).catch((e) => e))).toBe('refused');
     const after = await albumMore(deps, 'u1', 0);
-    expect([after.albumMax, after.tickets, store.ledger.filter((l) => l.reason === 'album:1').map((l) => l.count)]).toEqual([26, 1, [-1]]);
+    expect([after.albumMax, after.tickets, store.ledger.filter((l) => l.reason === 'album:1').map((l) => l.count)]).toEqual([25, 1, [-1]]);
     for (let i = 0; i < 5; i++) await savePhoto(deps, 'u1', { dollId, picture: PNG_SMALL });
     const e = (await savePhoto(deps, 'u1', { dollId, picture: PNG_SMALL }).catch((x) => x)) as CloudError;
     expect([code(e), e.message, ALBUM_FULL === albumFull(20)]).toEqual(['refused', albumFull(25), true]);
@@ -533,7 +533,7 @@ describe('アルバムの枚数をふやす（albumMore。チケット 1 枚で 
     await userWith('u1', 3);
     await albumMore(deps, 'u1', 0);
     const again = await albumMore(deps, 'u1', 0);
-    expect([again.albumMax, again.tickets]).toEqual([26, 2]);
+    expect([again.albumMax, again.tickets]).toEqual([25, 2]);
     const more = await albumMore(deps, 'u1', 1);
     expect([more.albumMax, more.tickets]).toEqual([30, 1]);
   });
@@ -543,12 +543,12 @@ describe('アルバムの枚数をふやす（albumMore。チケット 1 枚で 
     expect((await signIn(deps, 'u1')).albumMax).toBe(20);
     deps.adminCodes = [(await signIn(deps, 'u1')).userCode];
     const after = await albumMore(deps, 'u1', 0);
-    expect([after.albumMax, after.tickets, store.ledger.filter((l) => l.reason === 'admin:album:1').length]).toEqual([26, 0, 1]);
+    expect([after.albumMax, after.tickets, store.ledger.filter((l) => l.reason === 'admin:album:1').length]).toEqual([25, 0, 1]);
   });
   it('関数の入口（handleCall）: op albumMore。have が数でなければ断る', async () => {
     await userWith('u1', 1);
     const answer = (await handleCall(deps, 'u1', { op: 'albumMore', have: 0 })) as { user: { albumMax: number; tickets: number } };
-    expect([answer.user.albumMax, answer.user.tickets]).toEqual([26, 0]);
+    expect([answer.user.albumMax, answer.user.tickets]).toEqual([25, 0]);
     for (const bad of [{ op: 'albumMore' }, { op: 'albumMore', have: -1 }, { op: 'albumMore', have: 0.5 }, { op: 'albumMore', have: '0' }]) expect(code(await handleCall(deps, 'u1', bad).catch((e) => e))).toBe('refused');
   });
   it('引き継ぎ（moveTickets）で、ふやした回数も移る（チケットが 0 枚でも。元は 0 に）', async () => {

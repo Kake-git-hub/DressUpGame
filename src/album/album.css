@@ -613,3 +613,31 @@
   font-weight: bold;
   color: #6d6275;
 }
+
+/* コラボ（v0.80.0） */
+.album-collab-open {
+  background: linear-gradient(135deg, #ff7eb3 0%, #ffb3d1 100%);
+}
+.album-collab-mark {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  font-size: 18px;
+  line-height: 1.2;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+.album-collab-note {
+  margin: 10px 0 0;
+  font-size: clamp(14px, 3.6vmin, 18px);
+  font-weight: bold;
+  color: #c0392b;
+  text-align: center;
+}
+@media (max-width: 560px) {
+  .album-collab-open {
+    order: 3;
+  }
+}
