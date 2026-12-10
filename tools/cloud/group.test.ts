@@ -188,6 +188,19 @@ describe('集合写真を始める（startJob）', () => {
     expect(code(await startJob(deps, 'u1', group(ids)).catch((e) => e))).toBe('no-tickets');
     expect([imageCalls, textCalls, (await store.listJobs('u1')).length]).toEqual([0, 0, 2]);
   });
+  it('断った頼みは、できなかった記録に残る（stage = start。理由の前に、断った印。v0.81.0）。通った頼みは、残さない', async () => {
+    const ids = await ready('u1', 2, 1);
+    await startJob(deps, 'u1', group([ids[0], 'my:none'], { target: { kind: 'group', itemIds: [ids[0], 'my:none'], pose: 'jump', look: 'crayon' } } as never)).catch(() => undefined);
+    await startJob(deps, 'u1', group(ids));
+    expect(code(await startJob(deps, 'u1', group(ids)).catch((e) => e))).toBe('no-tickets');
+    const failures = await store.listFailures(10);
+    expect(failures.map((f) => [f.uid, f.kind, f.stage, f.jobId, f.error, f.calls]).sort()).toEqual([
+      ['u1', 'group', 'start', '', '[no-tickets] チケットが足りません（のこり 0 枚、必要 1 枚）', []],
+      ['u1', 'group', 'start', '', '[refused] しゃしんを えらびなおしてください', []],
+    ]);
+    expect(failures.find((f) => f.error.startsWith('[refused]'))!.group).toEqual({ count: 2, pose: { id: 'jump' }, look: 'crayon' });
+    expect(new Set(failures.map((f) => f.id)).size).toBe(2);
+  });
   it('管理者は、引かずに台帳（admin:job:…）に残す', async () => {
     const ids = await ready('u1', 2, 0);
     deps.adminCodes = [(await signIn(deps, 'u1')).userCode];

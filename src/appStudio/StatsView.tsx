@@ -213,7 +213,7 @@ function Failures({ failures, labelOf }: { failures: WireFailure[]; labelOf: (us
   const groups = useMemo(() => {
     const count = new Map<string, number>();
     for (const f of failures) {
-      const key = `${KIND_LABEL[f.kind]}・${f.stage === 'plan' ? '企画' : failureLabel(f)}`;
+      const key = `${KIND_LABEL[f.kind]}・${f.stage === 'start' ? `ことわった: ${f.error}` : f.stage === 'plan' ? '企画' : failureLabel(f)}`;
       count.set(key, (count.get(key) ?? 0) + 1);
     }
     return [...count.entries()].sort((a, b) => b[1] - a[1]);
@@ -256,12 +256,14 @@ function Failures({ failures, labelOf }: { failures: WireFailure[]; labelOf: (us
           <li key={f.id} data-testid="stats-failure">
             <details>
               <summary>
-                <span className="stats-dim">{when(f.at)}</span> <b>{KIND_LABEL[f.kind]}</b> {f.stage === 'plan' ? '企画' : failureLabel(f)}
+                <span className="stats-dim">{when(f.at)}</span> <b>{KIND_LABEL[f.kind]}</b> {f.stage === 'start' ? `ことわった（たのんだ とき）${failureLabel(f)}` : f.stage === 'plan' ? '企画' : failureLabel(f)}
                 {f.theme ? `「${f.theme}」` : ''} <span className="stats-email">{labelOf(f.userCode)}</span>
                 <span className="stats-failure-error">{f.error}</span>
               </summary>
               {f.description && <p className="stats-dim">説明: {f.description}</p>}
               {f.pose?.text && <p className="stats-dim">じゆうに: {f.pose.text}</p>}
+              {f.group?.pose?.text && <p className="stats-dim">じゆうに: {f.group.pose.text}</p>}
+              {f.stage === 'start' && <p className="stats-dim">たのんだ ときに、サーバーが ことわりました（チケットは ひいていません。AI は よんでいません）。</p>}
               <ol className="stats-calls">
                 {f.calls.map((call, i) => (
                   <li key={i}>

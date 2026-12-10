@@ -34,6 +34,7 @@ import { drawHuntLots, pickHuntTheme } from './huntLots.ts';
 import { AiTally, kindOf } from './aiUsage.ts';
 import { failureError, recordAi } from './failureLog.ts';
 import type { CallLog } from './failureLog.ts';
+import type { StatsKind } from '../../src/cloud/wire.ts';
 import { customGroupPose, customGroupTheme, generateGroup, groupOmakaseLine, GROUP_POSE_PROMPTS, GROUP_THEME_PROMPTS, pickGroupVariant, recentGroupVariants } from './group.ts';
 import type { GroupStyle } from './group.ts';
 import { cleanLook, restyled } from './photoLook.ts';
@@ -229,11 +230,45 @@ async function planWidth(deps: CoreDeps, text: TextAi, uid: string, doll: Manife
 /**
  * 生成を始める: 入力を確かめ、チケットを引いて、順番待ちの仕事を作る。企画と絵は、まだ作らない（runJob）。
  */
-export async function startJob(
-  deps: CoreDeps,
-  uid: string,
-  input: { dollId: string; theme: string; styleId: string; target: Target; photo?: Buffer | null; picture?: Buffer | null; poseText?: string; color?: string },
-): Promise<{ jobId: string; cost: number }> {
+type StartInput = { dollId: string; theme: string; styleId: string; target: Target; photo?: Buffer | null; picture?: Buffer | null; poseText?: string; color?: string };
+export async function startJob(deps: CoreDeps, uid: string, input: StartInput): Promise<{ jobId: string; cost: number }> {
+  try {
+    return await startJobChecked(deps, uid, input);
+  } catch (error) {
+    // 断った頼みも、できなかった記録に残す（v0.81.0。調べもの用。書けなくても、同じ理由で断る）
+    await deps.store.addFailure(startFailure(deps, uid, input, error)).catch(() => undefined);
+    throw error;
+  }
+}
+const START_NAMES: Record<string, string> = { group: GROUP_NAME, pose: 'しゃしん', hunt: 'さがしもの', remake: 'リメイク', set: 'セット', background: 'はいけい' };
+// 断った頼みの記録（stage = start）。頼みの中身は、確かめる前のものなので、文字のものだけを、短くして控える
+function startFailure(deps: CoreDeps, uid: string, input: StartInput, error: unknown): FailureDoc {
+  const short = (value: unknown, max: number) => (typeof value === 'string' ? value.slice(0, max) : '');
+  const target = (typeof input.target === 'object' && input.target !== null ? input.target : {}) as Record<string, unknown>;
+  const kind = short(target.kind, 20);
+  const statsKind: StatsKind = kind === 'group' || kind === 'pose' || kind === 'hunt' || kind === 'set' || kind === 'background' ? kind : input.photo ? 'face' : 'clothes';
+  const look = short(target.look, 40);
+  const poseText = short(kind === 'pose' ? input.poseText : target.poseText, POSE_TEXT_MAX);
+  return {
+    id: `start-${deps.newId()}`,
+    at: deps.now(),
+    uid,
+    jobId: '',
+    kind: statsKind,
+    stage: 'start',
+    name: START_NAMES[kind] ?? short(target.categoryId, 100),
+    categoryId: short(target.categoryId, 100),
+    theme: short(input.theme, THEME_MAX),
+    styleId: short(input.styleId, 40),
+    ...(kind === 'pose' ? { pose: { id: short(target.poseId, 40), ...(poseText ? { text: poseText } : {}), ...(look ? { look } : {}) } } : {}),
+    ...(kind === 'group'
+      ? { group: { count: Array.isArray(target.itemIds) ? target.itemIds.length : 0, ...(short(target.pose, 40) ? { pose: { id: short(target.pose, 40), ...(poseText ? { text: poseText } : {}) } } : {}), ...(look ? { look } : {}) } }
+      : {}),
+    error: `[${error instanceof CloudError ? error.code : 'error'}] ${failureError(error)}`,
+    calls: [],
+  };
+}
+async function startJobChecked(deps: CoreDeps, uid: string, input: StartInput): Promise<{ jobId: string; cost: number }> {
   const user = await signIn(deps, uid);
   if (input.target?.kind === 'hunt') return startHuntJob(deps, uid, user, input);
   if (input.target?.kind === 'remake') return startRemakeJob(deps, uid, user, input.target);

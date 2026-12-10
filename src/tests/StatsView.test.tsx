@@ -34,6 +34,15 @@ describe('ぶんせきの表示（StatsView）', () => {
     expect(rows[0].textContent).toContain('$12.50');
     expect(rows[1].textContent).toContain('$0.0344');
   });
+  it('つくれなかったもの: 頼んだときに断った分（stage = start。v0.81.0）は、「ことわった」と、だれの頼みか・理由が出る', () => {
+    const base = stats(undefined);
+    const user = { userCode: 'ABCD1234', account: { kind: 'google', email: 'someone@example.com' }, admin: false, createdAt: 0, lastAt: null, tickets: 0, free: 0, bought: 0, jobs: 0, parts: 0, kept: 0, failed: 0, ticketsUsed: 0, images: 0, imagesToday: 0, kinds: noKinds };
+    const failure = { id: 'start-1', at: Date.UTC(2026, 11, 10), userCode: 'ABCD1234', jobId: '', kind: 'group', stage: 'start', name: 'しゅうごうしゃしん', categoryId: '', theme: '', styleId: '', group: { count: 2 }, error: '[refused] しゃしんを えらびなおしてください', calls: [] };
+    render(<StatsView stats={{ ...base, users: [user], failures: [failure] } as unknown as WireStats} />);
+    const row = screen.getByTestId('stats-failure').textContent ?? '';
+    for (const part of ['ことわった', 'しゅうごうしゃしん', 'someone@example.com', '[refused] しゃしんを えらびなおしてください']) expect(row).toContain(part);
+    expect(screen.getByTestId('stats-failures-groups').textContent).toContain('ことわった: [refused] しゃしんを えらびなおしてください ×1');
+  });
   it('古いサーバーの返事（days が無い）・呼び出しの無い返事（days が空）では、日ごとの表だけ出さない', () => {
     const { unmount } = render(<StatsView stats={stats(ai({}))} />);
     expect(screen.getByTestId('stats-ai-kinds')).toBeTruthy();
