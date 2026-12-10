@@ -454,7 +454,8 @@ export interface WireFailure {
   userCode: string;
   jobId: string;
   kind: StatsKind;
-  stage: 'plan' | 'make'; // plan = 企画を作れなかった、make = 絵を作れなかった（点検で落ちた・断られた・保存できなかった）
+  // start = 頼んだときに断った（v0.82.0。仕事は無い = jobId は空。理由の前に [refused] などの印）、plan = 企画を作れなかった、make = 絵を作れなかった（点検で落ちた・断られた・保存できなかった）
+  stage: 'start' | 'plan' | 'make';
   name: string; // 品目の名前（ポーズは「おまかせ」など）
   categoryId: string;
   theme: string;

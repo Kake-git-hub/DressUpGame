@@ -568,6 +568,30 @@
 .studio-nav {
   justify-content: space-between;
 }
+/* 🎲 ぜんぶ おまかせ（なにを作るか・テーマ・色・絵柄を、くじで決める） */
+.studio-panel button.studio-dice {
+  align-self: center;
+  min-height: 52px;
+  padding: 8px 26px;
+  border: 2px dashed #b48ae0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fff3c4, #ffd6e8, #d6e4ff);
+  font-size: 18px;
+  font-weight: bold;
+  color: #5a3a86;
+}
+.studio-panel button.studio-dice:active {
+  transform: scale(0.96);
+}
+.studio-panel button.studio-dice-again {
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 2px dashed #b48ae0;
+  border-radius: 999px;
+  background: #fff;
+  font-weight: bold;
+  color: #5a3a86;
+}
 .studio-nav button.primary {
   margin-left: auto;
   min-height: 48px;
