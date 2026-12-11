@@ -154,9 +154,9 @@ test('服のメニューに「なし」は無く、上下の ▲▼ がある', 
   await dragItemToDoll(page, 'トップス', 'red');
   await openCategory(page, 'トップス');
   await expect(page.locator('.palette-section button', { hasText: 'なし' })).toHaveCount(0);
-  await expect(page.getByTestId('menu-scroll-up')).toBeVisible();
-  await expect(page.getByTestId('menu-scroll-down')).toBeVisible();
-  await expect(page.getByTestId('menu-scroll-up')).toBeDisabled(); // いちばん上にいる
+  await expect(page.getByTestId('menu-items').getByTestId('menu-scroll-up')).toBeVisible();
+  await expect(page.getByTestId('menu-items').getByTestId('menu-scroll-down')).toBeVisible();
+  await expect(page.getByTestId('menu-items').getByTestId('menu-scroll-up')).toBeDisabled(); // いちばん上にいる
 });
 
 test('調整: 動かして完了すると位置が変わり、再読み込み後も保たれる', async ({ page }) => {
@@ -938,7 +938,7 @@ test('下の案内の文は無く、版数は右上に小さく出る（調整�
   expect(VIEW_W - (box.x + box.width)).toBeLessThan(12);
   expect(box.height).toBeLessThanOrEqual(14);
   // メニューの下の ▼ は画面の中
-  const down = (await page.getByTestId('menu-scroll-down').boundingBox())!;
+  const down = (await page.getByTestId('menu-items').getByTestId('menu-scroll-down').boundingBox())!;
   expect(down.y + down.height).toBeLessThanOrEqual(VIEW_H);
   // 調整中も出ていて、右上のボタンと重ならない
   await page.locator('.tool-button').click();
@@ -976,7 +976,7 @@ test('ホーム画面から開いたときは、上のバーの分（24px 以上
   expect(standalone.tool).toBe(96);
   // メニューの下端は、ブラウザで開いたときと同じだけ、画面の下からあいている（下の端に寄りすぎない）
   const menuBottom = async () => {
-    const box = (await page.getByTestId('menu-scroll-down').boundingBox())!;
+    const box = (await page.getByTestId('menu-items').getByTestId('menu-scroll-down').boundingBox())!;
     return VIEW_H - (box.y + box.height);
   };
   expect(await menuBottom()).toBeGreaterThanOrEqual(12);
