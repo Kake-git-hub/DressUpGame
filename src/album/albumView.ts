@@ -4,6 +4,9 @@
 import { isPoseItem, POSE_CATEGORY } from '../cloud/backend';
 import type { MyItem, StudioJob } from '../cloud/backend';
 
+// いまの利用者の写真か（userCode が分からない = まだつないでいない間は、決めない）
+export const isMine = (item: Pick<MyItem, 'owner'>, userCode: string | null): boolean => userCode === null || item.owner === userCode;
+
 // アルバムに出すのは、ポーズの絵だけ。新しい順（作った時刻の大きい順 → ID）
 export function albumItems(items: MyItem[]): MyItem[] {
   return items.filter(isPoseItem).sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

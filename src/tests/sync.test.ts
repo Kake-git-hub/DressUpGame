@@ -138,4 +138,15 @@ describe('端末の控えを、サーバーの一覧に合わせる', () => {
     const backend = server(['my:old'], [], { 'my:old': { createdAt: 7, order: 7, updatedAt: 7 } });
     expect((await syncLibrary(backend, library, ME)).updated).toBe(0);
   });
+
+  it('サーバーの一覧にある服は、持ち主の無い・ほかの利用者の印でも、いまの利用者の印に直す（絵は取り直さない）。サーバーに無い、ほかの利用者の服は、そのまま', async () => {
+    await library.put(myItem('my:none'));
+    await library.put(myItem('my:moved', 'OLD23456'));
+    await library.put(myItem('my:gone', 'OLD23456'));
+    const backend = server(['my:none', 'my:moved']);
+    expect(await syncLibrary(backend, library, ME)).toEqual({ added: 0, removed: 0, failed: 0, updated: 2 });
+    expect(backend.fetched).toEqual([]);
+    expect(Object.fromEntries((await library.all()).map((i) => [i.id, i.owner]))).toEqual({ 'my:none': ME, 'my:moved': ME, 'my:gone': 'OLD23456' });
+    expect((await syncLibrary(backend, library, ME)).updated).toBe(0);
+  });
 });

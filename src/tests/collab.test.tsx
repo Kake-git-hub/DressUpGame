@@ -36,7 +36,8 @@ afterEach(() => {
 });
 
 function world(items: MyItem[], fake: Parameters<typeof createFakeBackend>[0] = {}) {
-  const library: Library = { all: async () => [...items], put: async () => undefined, remove: async () => undefined };
+  // 持ち主の無い写真は、いまの利用者の写真（サーバーと合わせたあとの控えと同じ）。持ち主のある写真は、そのまま
+  const library: Library = { all: async () => items.map((i) => (i.owner ? i : { ...i, owner: session.getState().user?.userCode })), put: async () => undefined, remove: async () => undefined };
   const backend = createFakeBackend({ image: async () => blob('x'), delayMs: 0, planMs: 0, tickets: 2, ...fake });
   const session = createSession({ backend, library, onLibraryChanged: () => undefined });
   return { library, backend, session };
@@ -208,6 +209,12 @@ describe('コラボ: リンクを開いた窓（さそわれた側）', () => {
     fireEvent.click(screen.getByTestId('collab-join-make'));
     await screen.findByTestId('collab-join-done');
     expect([joined.mock.calls, track.mock.calls, screen.getByTestId('collab-join-done').textContent?.includes('つくっているよ！ できたら アルバムに とどくよ')]).toEqual([[['FAKECOLLAB', ['my:p1', 'my:p3']]], [['m1']], true]);
+  });
+
+  it('ほかの利用者だったころの写真（端末の控えにだけある）は、出さない', async () => {
+    join([...three(), { ...photo('my:o1', 9), owner: 'OLD23456' }]);
+    await screen.findByTestId('collab-join-photos');
+    expect(picks().map((p) => p.getAttribute('data-item'))).toEqual(['my:p3', 'my:p2', 'my:p1']);
   });
 
   it('断り: 読めない・自分の・使われた・もうできない は、文と「とじる」だけ', async () => {

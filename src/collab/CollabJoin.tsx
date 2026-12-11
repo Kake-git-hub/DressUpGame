@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { BackendError, isGroupItem, isPoseItem } from '../cloud/backend';
+import { isMine } from '../album/albumView';
 import type { CollabView, MyItem } from '../cloud/backend';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
@@ -56,7 +57,8 @@ export function CollabJoin({ code, session, library, onClose, onLogin }: CollabJ
         // つないだあとの控え（サーバーと合わせてある）から、自分の写真を読む
         const all = next.status === 'ok' ? await library.all() : [];
         if (!on) return;
-        setMine(all.filter((item) => isPoseItem(item) && !isGroupItem(item)).sort((a, b) => b.order - a.order));
+        const userCode = session.getState().user?.userCode ?? null;
+        setMine(all.filter((item) => isPoseItem(item) && !isGroupItem(item) && isMine(item, userCode)).sort((a, b) => b.order - a.order));
         setView(next);
       } catch (error) {
         if (on) setProblem(errorText(error));

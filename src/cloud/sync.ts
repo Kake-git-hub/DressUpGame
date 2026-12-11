@@ -53,7 +53,18 @@ export async function syncLibrary(backend: SyncSource, library: Library, userCod
   const byId = new Map(onServer.map((info) => [info.id, info]));
   for (const item of local) {
     const info = byId.get(item.id);
-    if (!info || info.updatedAt === item.updatedAt) continue;
+    if (!info) continue;
+    // サーバーの一覧にある服は、いまの利用者の服（前の版の控え・アカウントへ移した服も、印を付け直す。集合写真に選べるのは、この印の写真だけ）
+    if (info.updatedAt === item.updatedAt) {
+      if (item.owner === userCode) continue;
+      try {
+        await library.put({ ...item, owner: userCode });
+        result.updated++;
+      } catch {
+        result.failed++;
+      }
+      continue;
+    }
     // カテゴリを変えた服は、隠す所の絵も変わる（v0.70.0）: 絵ごと取り直す。取れなければ、次に開いたとき、もう一度ためす
     // べつのドールへ移した服（v0.76.0）も、同じ
     if (info.dollId !== item.dollId || info.item.category !== item.item.category || info.item.hide?.file !== item.item.hide?.file) {
@@ -68,7 +79,7 @@ export async function syncLibrary(backend: SyncSource, library: Library, userCod
     try {
       const { fit: _old, ...rest } = item;
       void _old;
-      await library.put({ ...rest, item: { ...item.item, name: info.item.name }, hue: info.hue, order: info.order, updatedAt: info.updatedAt, notes: info.notes, ...(info.fit ? { fit: info.fit } : {}) });
+      await library.put({ ...rest, item: { ...item.item, name: info.item.name }, hue: info.hue, order: info.order, updatedAt: info.updatedAt, notes: info.notes, owner: userCode, ...(info.fit ? { fit: info.fit } : {}) });
       result.updated++;
     } catch {
       result.failed++;
