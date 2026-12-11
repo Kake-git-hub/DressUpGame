@@ -116,7 +116,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
         if (!(await session.backend.canSavePhoto())) return toDevice.current();
         const picture = await takePicture().catch(() => null);
         if (!picture) {
-          setError('しゃしんを とれませんでした');
+          setError('しゃしんを とれなかったよ');
           setAsIs('idle');
           return;
         }
@@ -169,7 +169,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
     }
     if (!picture) {
       // 頼む前の失敗: 演出を閉じて、この画面にもどる（チケットは使っていない）
-      setError((now) => now ?? 'しゃしんを とれませんでした');
+      setError((now) => now ?? 'しゃしんを とれなかったよ');
       setPhase(null);
       ordering.current = false;
       return;
@@ -198,7 +198,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
     else void order();
   };
 
-  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} 枚` : `🎫 のこり ${user.tickets} 枚`) : '';
+  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} まい` : `🎫 のこり ${user.tickets} まい`) : '';
   return (
     <div className="studio-screen" data-testid="pose-screen">
       <div className="studio-panel pose-panel" inert={phase !== null || asIs !== 'idle'}>
@@ -215,62 +215,72 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
         </header>
 
         <section className="studio-wizard" data-testid="pose-wizard">
-          <div className="studio-tiles pose-tiles">
-            <button type="button" className="studio-tile" onClick={pressAsIs} data-testid="pose-asis" data-saving={asIs === 'saving' ? 'true' : undefined}>
-              <span className="studio-tile-emoji" aria-hidden="true">{AS_IS.emoji}</span>
-              <span>{AS_IS.label}</span>
+          {/* 2 つの かたまり（v0.86.0）: 上 = そのまま とる（むりょう・押すと すぐ）、下 = ポーズを つくる（チケット 1 まい） */}
+          <div className="pose-group pose-group-free">
+            <button type="button" className="pose-asis-button" onClick={pressAsIs} data-testid="pose-asis" data-saving={asIs === 'saving' ? 'true' : undefined}>
+              <span className="pose-asis-button-emoji" aria-hidden="true">{AS_IS.emoji}</span>
+              <span>{AS_IS.label} とる</span>
+              <i>むりょう</i>
             </button>
-            {POSE_TILES.map((tile) => (
-              <button type="button" key={tile.id} className="studio-tile" aria-pressed={chosen === tile.id} disabled={!dressed} onClick={() => choose(tile.id)} data-testid="pose-tile" data-pose={tile.id}>
-                <span className="studio-tile-emoji" aria-hidden="true">{tile.emoji}</span>
-                <span>{tile.label}</span>
-              </button>
-            ))}
           </div>
 
-          {isCustom && (
-            <input className="studio-theme-input pose-text" value={text} maxLength={POSE_TEXT_MAX} onChange={(e) => setText(e.target.value)} placeholder="例: ねこの まねを して にゃー" aria-label="ポーズ" data-testid="pose-text" />
-          )}
-
-          {chosen && canLook && asIs === 'idle' && (
-            <div className="pose-looks" data-testid="pose-looks">
-              <p className="pose-looks-title">{LOOK_TITLE}</p>
-              <div className="pose-look-tiles" role="group" aria-label={LOOK_TITLE}>
-                {LOOK_TILES.map((tile) => (
-                  <button type="button" key={tile.id} className="pose-look-tile" aria-pressed={look === tile.id} onClick={() => setLook(tile.id)} data-testid="pose-look" data-look={tile.id}>
-                    <span className="pose-look-emoji" aria-hidden="true">{tile.emoji}</span>
-                    <span>{tile.label}</span>
-                  </button>
-                ))}
-              </div>
+          <div className="pose-group pose-group-make">
+            <p className="pose-group-title" data-testid="pose-make-title">
+              <span aria-hidden="true">✨</span> ポーズを つくる <i>🎫 1 まい</i>
+            </p>
+            <div className="studio-tiles pose-tiles">
+              {POSE_TILES.map((tile) => (
+                <button type="button" key={tile.id} className="studio-tile" aria-pressed={chosen === tile.id} disabled={!dressed} onClick={() => choose(tile.id)} data-testid="pose-tile" data-pose={tile.id}>
+                  <span className="studio-tile-emoji" aria-hidden="true">{tile.emoji}</span>
+                  <span>{tile.label}</span>
+                </button>
+              ))}
             </div>
-          )}
 
-          {chosen && state.problem && (
-            <span className="studio-error" data-testid="pose-problem">
-              {state.problem}
-            </span>
-          )}
-          {canPose === false && (
-            <span className="studio-error" data-testid="pose-old">
-              まだ つかえません
-            </span>
-          )}
-          {error && (
-            <span className="studio-error" data-testid="pose-error">
-              {error}
-            </span>
-          )}
-
-          <div className="studio-row studio-nav pose-actions">
-            {chosen && ready && guest && (
-              <button type="button" onClick={onLogin} data-testid="pose-login">
-                Google で ログイン
-              </button>
+            {isCustom && (
+              <input className="studio-theme-input pose-text" value={text} maxLength={POSE_TEXT_MAX} onChange={(e) => setText(e.target.value)} placeholder="れい: ねこの まねを して にゃー" aria-label="ポーズ" data-testid="pose-text" />
             )}
-            <button type="button" className="primary pose-make" onClick={make} disabled={!canMake} data-testid="pose-make">
-              🎫 1 つくる
-            </button>
+
+            {chosen && canLook && asIs === 'idle' && (
+              <div className="pose-looks" data-testid="pose-looks">
+                <p className="pose-looks-title">{LOOK_TITLE}</p>
+                <div className="pose-look-tiles" role="group" aria-label={LOOK_TITLE}>
+                  {LOOK_TILES.map((tile) => (
+                    <button type="button" key={tile.id} className="pose-look-tile" aria-pressed={look === tile.id} onClick={() => setLook(tile.id)} data-testid="pose-look" data-look={tile.id}>
+                      <span className="pose-look-emoji" aria-hidden="true">{tile.emoji}</span>
+                      <span>{tile.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {chosen && state.problem && (
+              <span className="studio-error" data-testid="pose-problem">
+                {state.problem}
+              </span>
+            )}
+            {canPose === false && (
+              <span className="studio-error" data-testid="pose-old">
+                まだ つかえないよ
+              </span>
+            )}
+            {error && (
+              <span className="studio-error" data-testid="pose-error">
+                {error}
+              </span>
+            )}
+
+            <div className="studio-row studio-nav pose-actions">
+              {chosen && ready && guest && (
+                <button type="button" onClick={onLogin} data-testid="pose-login">
+                  Google で ログイン
+                </button>
+              )}
+              <button type="button" className="primary pose-make" onClick={make} disabled={!canMake} data-testid="pose-make">
+                ✨ つくる（チケット 1 まい）
+              </button>
+            </div>
           </div>
         </section>
       </div>

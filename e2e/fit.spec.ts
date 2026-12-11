@@ -2,7 +2,7 @@
  * E2E: クローゼットで、自分の服の「はじめの位置」を決める（v0.45.0）。裏側は、端末の中だけで動く偽物
  */
 import { test, expect, type Page } from '@playwright/test';
-import { dismissReveal, fakeState, openHome, openStudio, order, play, wear } from './helpers';
+import { dismissReveal, fakeState, openHome, openStudio, order, play, wear, openMore } from './helpers';
 
 type Fit = { x: number; y: number; scale: number; rotation: number };
 const savedFit = async (page: Page) => ((await fakeState(page))!.items[0] as unknown as { fit?: Fit }).fit;
@@ -17,6 +17,7 @@ async function openClosetItem(page: Page) {
   await page.getByTestId('home-closet').click();
   await page.getByTestId('closet-item').first().click({ timeout: 60_000 });
   await expect(page.getByTestId('closet-item-sheet')).toBeVisible();
+  await openMore(page);
 }
 // 調整画面で、服をなぞって動かす
 async function dragFrame(page: Page, testId: string, dx: number, dy: number) {
@@ -66,6 +67,7 @@ test('いちを きめる → 動かして ✓ → 覚える。着せると、�
   await page.getByTestId('home-back-button').click();
   await page.getByTestId('home-closet').click();
   await page.getByTestId('closet-item').first().click();
+  await openMore(page);
   await page.getByTestId('closet-fit-reset').click();
   await expect.poll(() => savedFit(page)).toBeUndefined();
   await expect(page.getByTestId('closet-fit-reset')).toHaveCount(0);

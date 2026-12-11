@@ -96,7 +96,7 @@ export function QrScan({ onCode, test }: QrScanProps) {
         <div className="trade-camera-error" data-testid="trade-camera-error">
           <p className="trade-big">{PROBLEM_TEXT[problem]}</p>
           <p>おとなの ひとに きいてね</p>
-          {problem === 'denied' && <p className="trade-small">端末の設定で、このアプリ（ブラウザ）のカメラを許可してください</p>}
+          {problem === 'denied' && <p className="trade-small">たんまつの せっていで、この アプリ（ブラウザ）の カメラを つかえるように してね</p>}
         </div>
       ) : (
         <>

@@ -10,7 +10,7 @@ export interface Layout {
   orientation: 'landscape' | 'portrait';
   // 縦: 上のあきの下に、幅いっぱい × 正方形の一辺。横: 画面いっぱい（top は使わない）
   canvas: { top: number; width: number; height: number };
-  menuOffset: number; // 横 160、縦 0
+  menuOffset: number; // 横 244（カテゴリの列 + 服の列）、縦 0
   rightOffset: number; // 横 60、縦 0
   itemRows: number; // 縦の、服の行の段数（1〜2）。横は 0
   itemTile: number; // 縦の、服の絵の一辺（px）。横は 0
@@ -19,7 +19,7 @@ export interface Layout {
 }
 
 // 横のメニュー幅と、右ボタン領域の幅（ボタン 44px + 余白 16px）
-export const MENU_WIDTH = 160;
+export const MENU_WIDTH = 244;
 export const RIGHT_BUTTON_WIDTH = 60;
 // 縦の、下のメニューの行の高さ
 export const CATEGORY_ROW = 84;

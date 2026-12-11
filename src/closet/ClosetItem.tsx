@@ -68,6 +68,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [more, setMore] = useState(false); // 「そのほか」を開いているか
   const hues = useMemo(() => ({ [item.id]: hue }), [item.id, hue]);
   const one = useMemo(() => [item], [item]);
   const layers = useItemLayers(one, hues, face);
@@ -78,7 +79,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
   // 失敗の扱い: 服がもう無ければ、知らせて閉じる。ほかは、理由を出す
   const failed = (e: unknown): boolean => {
     if (e instanceof BackendError && e.code === 'refused') {
-      window.alert('この ふくは、もう ありません（ほかの たんまつで けされたかもしれません）');
+      window.alert('この ふくは、もう ないよ（ほかの たんまつで けされたかも）');
       onGone();
       return true;
     }
@@ -194,12 +195,8 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
     <div className="closet-sheet-backdrop" data-testid="closet-item-sheet" onClick={onClose}>
       <div className="closet-sheet" onClick={(e) => e.stopPropagation()}>
         <CloseX onClick={onClose} testId="closet-item-done" />
-        {/* けす は、左上（右上の ✕ と、押しまちがえないように） */}
+        {/* 上の段は、くばる・こうかん だけ（v0.85.0。けす は、「そのほか」の中へ） */}
         <div className="closet-sheet-top">
-          <button type="button" className="danger" disabled={locked} onClick={() => setConfirming(true)} data-testid="closet-delete">
-            けす
-          </button>
-          {/* くばる・こうかん は、上のまんなか */}
           <div className="closet-sheet-give">
             {onShare && (
               <button type="button" disabled={locked} onClick={onShare} data-testid="closet-share">
@@ -219,7 +216,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
         <div className="closet-sheet-form">
           {!online && (
             <p className="closet-note" data-testid="closet-offline-note">
-              インターネットに つながっていないので、いまは なおせません
+              インターネットに つながっていないので、いまは なおせないよ
             </p>
           )}
           <label className="closet-field">
@@ -237,75 +234,6 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
               data-testid="closet-name"
             />
           </label>
-          {!background && categoryReady === true && categories.length > 1 && (
-            <label className="closet-field">
-              <span>しゅるい</span>
-              <select className="closet-category" value={known ? item.item.category : ''} disabled={locked} onChange={(e) => changeCategory(e.target.value)} aria-label="しゅるい" data-testid="closet-category">
-                {!known && <option value="">そのほか</option>}
-                {categories.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {moveReady === true && online && moveTo.length > 0 && (
-            <label className="closet-field">
-              <span>ドール</span>
-              <select className="closet-category" value={item.dollId} disabled={locked} onChange={(e) => moveDoll(e.target.value)} aria-label="ドール" data-testid="closet-doll-move">
-                <option value={item.dollId}>{doll?.name ?? 'いまの ドール'}</option>
-                {moveTo.map((target) => (
-                  <option key={target.id} value={target.id}>
-                    {target.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {!background && (
-            <>
-              <div className="closet-field">
-                <span>いろを ためす</span>
-                <div className="closet-hue-row">
-                  <input
-                    type="range"
-                    className="closet-hue"
-                    min={HUE_MIN}
-                    max={HUE_MAX}
-                    step={1}
-                    value={hue}
-                    onChange={(e) => setHue(Number(e.target.value))}
-                    aria-label="いろ"
-                    data-testid="closet-hue"
-                  />
-                  <button type="button" className="closet-hue-reset" disabled={hue === item.hue} onClick={() => setHue(item.hue)} aria-label="もとのいろ" data-testid="closet-hue-reset">
-                    ↺ もどす
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-          {onEditFit && doll && !background && (
-            <div className="closet-field">
-              <span>はじめの いち</span>
-              <div className="closet-row">
-                <button type="button" disabled={locked || fitReady !== true} onClick={onEditFit} data-testid="closet-fit">
-                  いちを きめる
-                </button>
-                {item.fit && (
-                  <button type="button" disabled={locked || fitReady !== true} onClick={() => void resetFit()} data-testid="closet-fit-reset">
-                    もとに もどす
-                  </button>
-                )}
-              </div>
-              {online && fitReady === false && (
-                <p className="closet-note" data-testid="closet-fit-old">
-                  いちを きめるのは、まだ つかえません（サーバーが ふるい はんです）
-                </p>
-              )}
-            </div>
-          )}
           {canRemake && (
             <div className="closet-field">
               <span>リメイク</span>
@@ -321,8 +249,92 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
             <div className="closet-field">
               <span>リメイク</span>
               <p className="closet-note" data-testid="closet-remake-old">
-                {remake.ready === false ? 'リメイクは、まだ つかえません（サーバーが ふるい はんです）' : 'リメイクが つかえるか、たしかめられませんでした。もういちど ひらいてね'}
+                {remake.ready === false ? 'リメイクは、まだ つかえないよ（サーバーが ふるい はんだよ）' : 'リメイクが つかえるか、たしかめられなかったよ。もういちど ひらいてね'}
               </p>
+            </div>
+          )}
+          {/* あまり使わない操作（しゅるい・ドール・いろ・いち・けす）は、「そのほか」に畳む（v0.85.0） */}
+          <button type="button" className="closet-more" aria-expanded={more} onClick={() => setMore((open) => !open)} data-testid="closet-more">
+            <span aria-hidden="true">{more ? '▲' : '▼'}</span> そのほか
+          </button>
+          {more && (
+            <div className="closet-more-body" data-testid="closet-more-body">
+              {!background && categoryReady === true && categories.length > 1 && (
+                <label className="closet-field">
+                  <span>しゅるい</span>
+                  <select className="closet-category" value={known ? item.item.category : ''} disabled={locked} onChange={(e) => changeCategory(e.target.value)} aria-label="しゅるい" data-testid="closet-category">
+                    {!known && <option value="">そのほか</option>}
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {moveReady === true && online && moveTo.length > 0 && (
+                <label className="closet-field">
+                  <span>ドール</span>
+                  <select className="closet-category" value={item.dollId} disabled={locked} onChange={(e) => moveDoll(e.target.value)} aria-label="ドール" data-testid="closet-doll-move">
+                    <option value={item.dollId}>{doll?.name ?? 'いまの ドール'}</option>
+                    {moveTo.map((target) => (
+                      <option key={target.id} value={target.id}>
+                        {target.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {!background && (
+                <>
+                  <div className="closet-field">
+                    <span>いろを ためす</span>
+                    <div className="closet-hue-row">
+                      <input
+                        type="range"
+                        className="closet-hue"
+                        min={HUE_MIN}
+                        max={HUE_MAX}
+                        step={1}
+                        value={hue}
+                        onChange={(e) => setHue(Number(e.target.value))}
+                        aria-label="いろ"
+                        data-testid="closet-hue"
+                      />
+                      <button type="button" className="closet-hue-reset" disabled={hue === item.hue} onClick={() => setHue(item.hue)} aria-label="もとのいろ" data-testid="closet-hue-reset">
+                        ↺ もどす
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+              {onEditFit && doll && !background && (
+                <div className="closet-field">
+                  <span>はじめの いち</span>
+                  <div className="closet-row">
+                    <button type="button" disabled={locked || fitReady !== true} onClick={onEditFit} data-testid="closet-fit">
+                      いちを きめる
+                    </button>
+                    {item.fit && (
+                      <button type="button" disabled={locked || fitReady !== true} onClick={() => void resetFit()} data-testid="closet-fit-reset">
+                        もとに もどす
+                      </button>
+                    )}
+                  </div>
+                  {online && fitReady === false && (
+                    <p className="closet-note" data-testid="closet-fit-old">
+                      いちを きめるのは、まだ つかえないよ（サーバーが ふるい はんだよ）
+                    </p>
+                  )}
+                </div>
+              )}
+              <div className="closet-field">
+                <div className="closet-row">
+                  <button type="button" className="danger" disabled={locked} onClick={() => setConfirming(true)} data-testid="closet-delete">
+                    <span aria-hidden="true">🗑</span> けす
+                  </button>
+                </div>
+              </div>
             </div>
           )}
           {item.set && <p className="closet-set">セット「{item.set.name}」</p>}
@@ -339,9 +351,9 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
             <div className="closet-confirm-thumb">
               <BlobImage blob={item.files[item.item.thumb]} alt="" hue={hue} keepSkin={face} dollId={item.dollId} />
             </div>
-            <p className="closet-remake-title">「{item.item.name}」を もとに、あたらしい ふくを つくります</p>
+            <p className="closet-remake-title">「{item.item.name}」を もとに、あたらしい ふくを つくるよ</p>
             <label className="closet-remake-comment">
-              <span>なおしたい ところ（かかなくても つくれます）</span>
+              <span>なおしたい ところ（かかなくても つくれるよ）</span>
               <textarea
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
@@ -352,10 +364,10 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
                 data-testid="closet-remake-comment"
               />
             </label>
-            <p className="closet-remake-note">もとの ふくは、そのまま のこります。</p>
+            <p className="closet-remake-note">もとの ふくは、そのまま のこるよ</p>
             {remake.user && (
               <p className="closet-remake-tickets" data-testid="closet-remake-tickets">
-                {remake.user.admin ? `管理者（制限なし）・🎫 のこり ${remake.user.tickets} 枚` : `🎫 のこり ${remake.user.tickets} 枚`}
+                {remake.user.admin ? `管理者（制限なし）・🎫 のこり ${remake.user.tickets} まい` : `🎫 のこり ${remake.user.tickets} まい`}
               </p>
             )}
             {remakeError && (
@@ -365,7 +377,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
             )}
             <div className="closet-row">
               <button type="button" className="primary" disabled={remaking === 'ordering' || !online || !canPay} onClick={() => (remake.askAdult ? setRemaking('gate') : void orderRemake())} data-testid="closet-remake-go">
-                {remaking === 'ordering' ? 'ちゅうもん しています…' : '🎫 1 つくりなおす'}
+                {remaking === 'ordering' ? 'ちゅうもん しているよ…' : '🎫 1 つくりなおす'}
               </button>
               <button type="button" disabled={remaking === 'ordering'} onClick={() => setRemaking(null)} data-testid="closet-remake-cancel">
                 やめる
@@ -390,9 +402,9 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
               <BlobImage blob={item.files[item.item.thumb]} alt="" hue={hue} keepSkin={face} dollId={item.dollId} />
             </div>
             <p>
-              「{item.item.name}」を けしますか？
+              「{item.item.name}」を けす？
               <br />
-              （もとに もどせません）
+              （もとに もどせないよ）
             </p>
             <div className="closet-row">
               <button type="button" className="danger" disabled={locked} onClick={() => void remove()} data-testid="closet-delete-yes">

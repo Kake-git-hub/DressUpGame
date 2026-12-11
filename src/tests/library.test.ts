@@ -59,7 +59,7 @@ describe('端末の中の「自分の服」（IndexedDB）', () => {
       await library.remove('my:1');
       expect(await library.all()).toEqual([]);
       // 覚えていない服は、消せなかったことが分かる
-      await expect(library.remove('my:9')).rejects.toThrow(/保存できません/);
+      await expect(library.remove('my:9')).rejects.toThrow(/ほぞんできないよ/);
     }
   });
 

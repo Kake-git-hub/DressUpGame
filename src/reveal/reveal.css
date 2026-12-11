@@ -32,7 +32,13 @@
   font-size: clamp(20px, 5.2vmin, 30px);
   color: #ff5fa2;
   letter-spacing: 0.04em;
+  /* 右上の ✕（44px）と重ならないよう、左右をあける。2 行になるときは、まとまりの間で折り返す */
+  padding: 0 54px;
   animation: reveal-pop 0.5s 0.9s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+.reveal-title-part {
+  display: inline-block;
+  white-space: nowrap;
 }
 .reveal-title.sorry {
   color: #6d6275;

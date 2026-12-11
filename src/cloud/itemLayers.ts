@@ -9,7 +9,7 @@ function readDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('絵を読めませんでした'));
+    reader.onerror = () => reject(new Error('えを よめなかったよ'));
     reader.readAsDataURL(blob.type ? blob : blob.slice(0, blob.size, 'image/png'));
   });
 }

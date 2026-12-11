@@ -22,7 +22,7 @@ test('限定公開の服は、相手の利用者にだけ出る（つないで�
     await expect(page.getByTestId('home-screen')).toBeVisible({ timeout: 60_000 });
     await play(page);
     await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
-    await expect(page.locator('.palette-section button', { hasText: 'もどる' })).toBeVisible();
+    await expect(page.getByTestId('menu-items')).toBeVisible();
   };
   const red = page.locator('.palette-section img[alt="red"]');
   const blue = page.locator('.palette-section img[alt="blue"]');

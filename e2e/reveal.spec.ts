@@ -127,23 +127,23 @@ test('セットの一部ができなかったら、同じ画面に知らせが�
   await page.getByTestId('order-ok').click({ timeout: 15_000 });
   await expect(reveal(page)).toBeVisible(ARRIVE);
   await expect(reveal(page)).toHaveAttribute('data-kind', 'arrived');
-  await expect(page.getByTestId('reveal-failed')).toHaveText('ボトムスは つくれませんでした。チケットは もどしました');
+  await expect(page.getByTestId('reveal-failed')).toHaveText('ボトムスは つくれなかったよ。チケットは もどしたよ');
   await page.getByTestId('reveal-close').click();
   await leaveClosetAfterOrder(page); // チケットを切ったあとは、クローゼットにいる（v0.78.0）
   await openStudio(page);
   // チケットは、できなかった 1 枚だけ戻っている
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 4 枚');
+  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 4 まい');
 
   // 1 点だけ（できないカテゴリ）
   await order(page, { label: 'ボトムス' });
   await expect(reveal(page)).toBeVisible(ARRIVE);
   await expect(reveal(page)).toHaveAttribute('data-kind', 'failed-only');
-  await expect(reveal(page)).toContainText('つくれませんでした');
-  await expect(page.getByTestId('reveal-failed')).toContainText('チケットは もどしました');
+  await expect(reveal(page)).toContainText('つくれなかったよ');
+  await expect(page.getByTestId('reveal-failed')).toContainText('チケットは もどしたよ');
   await expect(page.getByTestId('reveal-stage')).toHaveCount(0);
   await expect(page.getByTestId('reveal-try')).toHaveCount(0);
   await page.getByTestId('reveal-close').click();
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 4 枚');
+  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 4 まい');
   await page.reload();
   await expect(page.getByTestId('home-screen')).toBeVisible();
   await page.waitForTimeout(2500);

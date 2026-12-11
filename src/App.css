@@ -153,7 +153,7 @@ textarea {
 /* パレットセクション - 左端に固定 */
 .palette-section {
   flex-shrink: 0;
-  width: 160px;
+  width: 244px;
   height: 100%;
   z-index: 10;
 }
@@ -197,7 +197,7 @@ textarea {
   }
 
   .palette-section {
-    width: 160px;
+    width: 244px;
   }
 }
 

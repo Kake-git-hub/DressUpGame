@@ -211,14 +211,14 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           <h2>
             <span aria-hidden="true">👗</span> クローゼット
           </h2>
-          <button type="button" className="closet-close" onClick={onClose} aria-label="とじる" data-testid="closet-close">
-            ✕
+          <button type="button" className="closet-close" onClick={onClose} aria-label="ホームへ" data-testid="closet-close">
+            🏠
           </button>
         </header>
 
         {state.status === 'problem' && (
           <p className="closet-note" data-testid="closet-offline">
-            いまは サーバーに つながっていません。みることは できます。
+            いまは サーバーに つながっていないよ。みることは できるよ
           </p>
         )}
 
@@ -247,7 +247,7 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           <p className="closet-empty">よみこみちゅう…</p>
         ) : tabs.length === 0 ? (
           <p className="closet-empty" data-testid="closet-empty">
-            まだ ふくが ありません。「つくる」で つくれるよ
+            まだ ふくが ないよ。「つくる」で つくれるよ
           </p>
         ) : (
           groups.map((group) => (

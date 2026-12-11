@@ -45,8 +45,7 @@ import { cleanupLegacyData, deleteLegacyDatabase } from './content/legacyCleanup
 import { resolveStartState } from './content/startState';
 import { contentUrlsForDoll, prefetchUrls, waitForServiceWorkerControl } from './content/prefetch';
 import {
-  loadDollTransform,
-  saveDollTransform,
+  clearDollTransform,
   saveCurrentDollId,
   loadCurrentDollId,
   saveCurrentBackgroundId,
@@ -183,7 +182,7 @@ class StudioBoundary extends Component<{ children: ReactNode; onClose: () => voi
     return (
       <div className="studio-loading" data-testid="studio-load-failed">
         <div className="studio-load-failed">
-          <p>画面を読み込めませんでした。インターネットにつながっているか確かめて、もう一度ためしてください。</p>
+          <p>がめんを よみこめなかったよ。インターネットに つながっているか たしかめて、もういちど ためしてね</p>
           <button onClick={this.props.onClose}>とじる</button>
         </div>
       </div>
@@ -676,12 +675,8 @@ function App() {
   const handleAdjustButtonClick = useCallback(() => {
     if (isAdjustingItem) return;
 
-    if (equippedItems.length === 0) {
-      // 服がない場合のみドール調整モードに入る
-      setAdjustingItemId(null);
-      setIsAdjustingItem(true);
-      return;
-    }
+    // 何も着ていないときは、直すものが無い（ドールの位置・大きさの調整は、やめた。v0.88.0）
+    if (equippedItems.length === 0) return;
 
     // 最後に着せたアイテム（最大equipOrder）を調整する
     const lastItem = equippedItems.reduce((latest, item) =>
@@ -909,15 +904,11 @@ function App() {
     [resetAll, allBackgrounds, currentBackgroundId]
   );
 
-  // ドール位置・スケール調整（デフォルトは背景中央）
+  // ドールの位置・大きさは、いつも はじめの値（背景の中央）。前に動かしていた端末の覚えは、消す（v0.88.1）
   const [dollTransform, setDollTransform] = useState<DollTransform>(() => {
-    return loadDollTransform() ?? DEFAULT_DOLL_TRANSFORM;
+    clearDollTransform();
+    return DEFAULT_DOLL_TRANSFORM;
   });
-
-  // ドール位置変更時に保存
-  useEffect(() => {
-    saveDollTransform(dollTransform);
-  }, [dollTransform]);
 
   // 現在の背景
   const currentBackground = useMemo(() =>
@@ -1208,7 +1199,7 @@ function App() {
           <div className="status-screen studio-loading-screen" data-testid="studio-load-error">
             <p>インターネットにつないでね</p>
             <button onClick={handleRetryLoad}>もういちど</button>
-            <CloseX onClick={closeStudio} testId="studio-load-close" />
+            <CloseX onClick={closeStudio} testId="studio-load-close" home />
           </div>
         ) : (
           <div className="studio-loading studio-loading-screen">よみこみちゅう…</div>
@@ -1396,7 +1387,7 @@ function App() {
     <button
       className="reset-button-fixed"
       onClick={() => {
-        if (window.confirm('きせかえをリセットしますか？')) {
+        if (window.confirm('きている ふくを、ぜんぶ ぬぐ？')) {
           handleReset();
         }
       }}
@@ -1405,15 +1396,16 @@ function App() {
       🔄
     </button>
   );
-  const adjustButton = currentDoll && (
-    <button className="tool-button" onClick={handleAdjustButtonClick} title={equippedItems.length > 0 ? '服を調整' : 'ドール調整'} data-testid="adjust-button">
-      {equippedItems.length > 0 ? '👗' : '📐'}
+  // 服を着ているときだけ出す（ドールそのものを動かすボタンは、やめた。v0.88.0）
+  const adjustButton = currentDoll && equippedItems.length > 0 && (
+    <button className="tool-button" onClick={handleAdjustButtonClick} title="ふくを なおす" aria-label="ふくを なおす" data-testid="adjust-button">
+      👗
     </button>
   );
   // ホームにもどる
   const homeButton = (
-    <button className="home-back-button" onClick={() => setOnHome(true)} title="ホーム" aria-label="とじる（ホームへ）" data-testid="home-back-button">
-      ✕
+    <button className="home-back-button" onClick={() => setOnHome(true)} title="ホーム" aria-label="ホームへ" data-testid="home-back-button">
+      🏠
     </button>
   );
 
@@ -1463,7 +1455,7 @@ function App() {
             （リセットが出たり消えたりしても、ほかのボタンは動かない）。調整中は非表示 */}
         {/* 縦: ホームへの ✕ は、画面の右上（v0.58.0。横は、右の列のいちばん上） */}
         {portrait && !isAdjustingItem && <div className="play-close-portrait">{homeButton}</div>}
-        {!portrait && !isAdjustingItem && adjustButton && (
+        {!portrait && !isAdjustingItem && currentDoll && (
           <div className="tool-buttons">
             {homeButton}
             {adjustButton}

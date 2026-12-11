@@ -37,7 +37,7 @@ const done = (tx: IDBTransaction) =>
 // 前の版の控え（色・並び順を持たない服）は、もとの色・作った順として読む
 const withDefaults = (item: MyItem): MyItem => ({ ...item, hue: item.hue ?? 0, order: item.order ?? item.createdAt, updatedAt: item.updatedAt ?? item.createdAt, notes: item.notes ?? [] });
 
-const UNAVAILABLE = 'この端末では、服を保存できません（端末の保存領域が使えません）';
+const UNAVAILABLE = 'この たんまつでは、ふくを ほぞんできないよ（ほぞんする ばしょが つかえないよ）';
 
 // 絵を Blob のまま入れられない端末（プライベートブラウズ・アプリの中のブラウザの一部）では、中身（ArrayBuffer）と種類に直して入れる
 interface PackedFile {
@@ -200,7 +200,7 @@ export function openLibrary(factory: IDBFactory | null = globalThis.indexedDB ??
         await run(target, (s) => void s.delete(id));
       } catch (error) {
         console.error('自分の服を消せませんでした:', error);
-        throw new Error('この端末から、服を消せませんでした');
+        throw new Error('この たんまつから、ふくを けせなかったよ');
       }
     },
   };
@@ -212,7 +212,7 @@ function toDataUrl(source: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('絵を読めませんでした'));
+    reader.onerror = () => reject(new Error('えを よめなかったよ'));
     reader.readAsDataURL(blob);
   });
 }
@@ -234,14 +234,14 @@ function loadPixels(url: string, maxSide = 256): Promise<{ canvas: HTMLCanvasEle
         canvas.width = Math.max(1, Math.round(image.naturalWidth * k));
         canvas.height = Math.max(1, Math.round(image.naturalHeight * k));
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) return reject(new Error('絵を読めませんでした'));
+        if (!ctx) return reject(new Error('えを よめなかったよ'));
         ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
         resolve({ canvas, ctx, data: ctx.getImageData(0, 0, canvas.width, canvas.height) });
       } catch (error) {
         reject(error instanceof Error ? error : new Error(String(error)));
       }
     };
-    image.onerror = () => reject(new Error('絵を読めませんでした'));
+    image.onerror = () => reject(new Error('えを よめなかったよ'));
     image.src = url;
   });
 }

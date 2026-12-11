@@ -2,7 +2,6 @@
  * アプリ状態の永続化サービス
  * ブラウザを離れても状態を維持
  */
-import type { DollTransform } from '../types';
 
 const STORAGE_KEYS = {
   DOLL_TRANSFORM: 'dressup_doll_transform',
@@ -35,24 +34,12 @@ function checkAndMigrateVersion(): void {
 // 初期化時にバージョンチェック
 checkAndMigrateVersion();
 
-// ドール位置を保存
-export function saveDollTransform(transform: DollTransform): void {
+// ドールの位置・大きさは、もう変えられない（v0.88.1）。前に動かしていた端末の覚えを消して、はじめの位置に戻す
+export function clearDollTransform(): void {
   try {
-    localStorage.setItem(STORAGE_KEYS.DOLL_TRANSFORM, JSON.stringify(transform));
-  } catch (error) {
-    console.error('ドール位置保存エラー:', error);
-  }
-}
-
-// ドール位置を読み込み
-export function loadDollTransform(): DollTransform | null {
-  try {
-    const data = localStorage.getItem(STORAGE_KEYS.DOLL_TRANSFORM);
-    if (!data) return null;
-    return JSON.parse(data) as DollTransform;
-  } catch (error) {
-    console.error('ドール位置読み込みエラー:', error);
-    return null;
+    localStorage.removeItem(STORAGE_KEYS.DOLL_TRANSFORM);
+  } catch {
+    // 消せなくても、遊べる（読まないので、はじめの位置で出る）
   }
 }
 

@@ -10,10 +10,8 @@ const SKIN = [255, 224, 192];
 const TOP_Y = imgY(380);
 const menu = (page: Page, text: string) => page.locator('.palette-section button', { hasText: text }).first();
 async function openCategory(page: Page, category: string) {
-  const back = menu(page, 'もどる');
-  if (await back.isVisible()) await back.click();
   await menu(page, category).click();
-  await expect(menu(page, 'もどる')).toBeVisible();
+  await expect(menu(page, category)).toHaveAttribute('aria-pressed', 'true');
 }
 const mine = (page: Page) => page.locator('[data-testid="set-tile"][data-mine="true"]');
 const outfit = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('dressup_outfit') ?? '[]') as Record<string, unknown>[]).map((e) => { const rest = { ...e }; delete rest.equipOrder; return rest; }));

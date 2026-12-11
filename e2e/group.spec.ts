@@ -31,7 +31,6 @@ async function toAlbum(page: Page, count: number, options: Parameters<typeof ope
   await play(page);
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
   await wear(page, 'red');
-  await page.locator('.palette-section button', { hasText: 'もどる' }).click();
   const poses = ['random', 'random', 'random', 'random', 'random'];
   for (let i = 0; i < count; i++) {
     await makePose(page, poses[i]);
@@ -45,7 +44,7 @@ test('アルバム → しゅうごうしゃしん → 2 枚選ぶ → 頼む �
   await toAlbum(page, 3, { tickets: 5 });
   await shot(page, 'a-album');
   await page.getByTestId('album-group').click();
-  await expect(page.getByTestId('album-group-tickets')).toContainText('のこり 2 枚');
+  await expect(page.getByTestId('album-group-tickets')).toContainText('のこり 2 まい');
   await expect(page.getByTestId('album-group-make')).toBeDisabled();
   const items = page.getByTestId('album-item');
   const ids = await items.evaluateAll((els) => els.map((el) => el.getAttribute('data-item')!));
@@ -76,8 +75,8 @@ test('アルバム → しゅうごうしゃしん → 2 枚選ぶ → 頼む �
   await expect(page.getByTestId('order-slip')).toContainText('うみで みんなで ジャンプ');
   await shot(page, 'c-ordering');
   await expect(show).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
-  await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかいました（のこり 1 まい）');
-  await expect(show).toContainText('できたら アルバムに とどきます。');
+  await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかったよ（のこり 1 まい）');
+  await expect(show).toContainText('できたら アルバムに とどくよ');
   await shot(page, 'd-ticket');
   await page.getByTestId('order-ok').click();
   await expect(page.getByTestId('album-group-bar')).toHaveCount(0);
@@ -117,12 +116,12 @@ test('写真が 1 枚だけのときは、入り口のボタンが出ない', as
   await expect(page.getByTestId('album-group')).toHaveCount(0);
 });
 
-test('古いサーバー（noGroup）: 「まだ つかえません」で、頼めない', async ({ page }) => {
+test('古いサーバー（noGroup）: 「まだ つかえないよ」で、頼めない', async ({ page }) => {
   await toAlbum(page, 2, { tickets: 4, noGroup: true });
   await page.getByTestId('album-group').click();
   await page.getByTestId('album-item').nth(0).click();
   await page.getByTestId('album-item').nth(1).click();
-  await expect(page.getByTestId('album-group-old')).toHaveText('まだ つかえません');
+  await expect(page.getByTestId('album-group-old')).toHaveText('まだ つかえないよ');
   await expect(page.getByTestId('album-group-make')).toBeDisabled();
 });
 
@@ -213,13 +212,13 @@ test('写真の画風（v0.64.0）: 集合写真の札に 8 つのタイル。�
 test('アルバム（v0.69.0）: ＋5 で上限をふやす → 大きい画面でズーム → えらんで けす', async ({ page }) => {
   await toAlbum(page, 3, { tickets: 5 });
   // チケット 1 枚で、20 → 25 まい
-  await expect(page.getByTestId('album-total')).toHaveText('3 / 20');
+  await expect(page.getByTestId('album-total')).toHaveText('3 / 20 まい');
   await page.getByTestId('album-more').click();
   await expect(page.getByTestId('album-more-change')).toHaveText('20 まい → 25 まい');
-  await expect(page.getByTestId('album-more-tickets')).toContainText('のこり 2 枚');
+  await expect(page.getByTestId('album-more-tickets')).toContainText('のこり 2 まい');
   await shot(page, 'm-more-card');
   await page.getByTestId('album-more-yes').click();
-  await expect(page.getByTestId('album-total')).toHaveText('3 / 25');
+  await expect(page.getByTestId('album-total')).toHaveText('3 / 25 まい');
   expect((await fakeState(page))!.user).toMatchObject({ tickets: 1, albumMax: 25 });
   // 大きい画面: 2 回続けて押すと拡大。拡大中は、なぞっても次の写真へ進まない。もう一度で等倍
   const items = page.getByTestId('album-item');
@@ -248,10 +247,10 @@ test('アルバム（v0.69.0）: ＋5 で上限をふやす → 大きい画面�
   await expect(page.getByTestId('album-select-count')).toContainText('2 まい');
   await shot(page, 'm-select');
   await page.getByTestId('album-select-delete').click();
-  await expect(page.getByTestId('album-select-confirm')).toContainText('えらんだ 2 まいの しゃしんを けしますか？');
+  await expect(page.getByTestId('album-select-confirm')).toContainText('えらんだ 2 まいの しゃしんを けす？');
   await shot(page, 'm-select-confirm');
   await page.getByTestId('album-select-yes').click();
   await expect(items).toHaveCount(1);
   await expect(page.getByTestId('album-select-bar')).toHaveCount(0);
-  await expect(page.getByTestId('album-total')).toHaveText('1 / 25');
+  await expect(page.getByTestId('album-total')).toHaveText('1 / 25 まい');
 });
