@@ -118,7 +118,21 @@ test('横画面・タブレットの縦には、虫めがねは無い', async ({
     await page.setViewportSize({ width: w, height: h });
     await page.goto(APP_URL);
     await expect(page.locator('.app')).toHaveAttribute('data-phone', 'false');
-    await expect(page.getByTestId('adjust-button')).toBeVisible({ timeout: 60_000 });
+    // 調整ボタンは、服を着ているときだけ出る（v0.88.0）
+    await expect(page.getByTestId('screenshot-button')).toBeVisible({ timeout: 60_000 });
+    // 2 つめの大きさでは、もう着ている（保存されている）
+    if ((await page.getByTestId('adjust-button').count()) > 0) {
+      // そのまま
+    } else if (w > h) {
+      await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
+      const b = (await page.locator('.palette-section img[alt="red"]').first().boundingBox())!;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(244 + (w - 244 - 60) / 2, h / 2, { steps: 4 });
+      await page.mouse.up();
+    } else {
+      await tapItem(page, 'トップス', 'red');
+    }
     await page.getByTestId('adjust-button').click();
     await expect(page.locator('.item-adjust-overlay')).toBeVisible();
     await expect(page.getByTestId('adjust-loupe')).toHaveCount(0);

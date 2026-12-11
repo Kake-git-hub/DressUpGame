@@ -34,7 +34,7 @@ export function SetSheet({ sets, ready = [], onOverwriteReady, onRestoreReady, c
       <div className="set-sheet" onClick={(e) => e.stopPropagation()}>
         <CloseX onClick={onClose} testId="set-sheet-close" />
         <h2 className="set-sheet-title">セットに とうろく</h2>
-        <p className="set-sheet-lead">{canSave ? 'いま きている ふくを、セットに おぼえます。' : 'ふくを きせてから、とうろくしてね。'}</p>
+        <p className="set-sheet-lead">{canSave ? 'いま きている ふくを、セットに おぼえるよ' : 'ふくを きせてから、とうろくしてね。'}</p>
         <form
           className="set-sheet-new"
           onSubmit={(e) => {

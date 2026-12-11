@@ -184,7 +184,11 @@ describe('つくる: 「はいけい」のタイル', () => {
   }
   const tiles = () => Array.from(screen.getByTestId('studio-target').querySelectorAll(':scope > button')).map((b) => b.getAttribute('aria-label'));
   const stepOf = () => screen.getByTestId('studio-step').dataset.step;
-  const next = () => fireEvent.click(screen.getByTestId('studio-next'));
+  // 「つぎへ」があるのは、テーマの段と、セットを選んでいる間だけ（v0.86.0）。無い段では、何もしない
+  const next = () => {
+    const button = screen.queryByTestId('studio-next');
+    if (button) fireEvent.click(button);
+  };
 
   it('画面の題は「✨ つくる」', async () => {
     open();
@@ -192,7 +196,7 @@ describe('つくる: 「はいけい」のタイル', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('✨ つくる');
   });
 
-  it('「なにを 作る？」の段の最後（セットのあと）に「はいけい」。説明の文は足さない', async () => {
+  it('「なにを つくる？」の段の最後（セットのあと）に「はいけい」。説明の文は足さない', async () => {
     open();
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
     next();
@@ -215,7 +219,7 @@ describe('つくる: 「はいけい」のタイル', () => {
     expect(screen.getByTestId('studio-target-bg').querySelector('img')?.getAttribute('src')).toBe('all-thumb.jpg');
   });
 
-  it('選ぶと、1 点と同じ段取り（テーマ → 絵柄 → 確かめ）。チケット 1 枚。確かめの段に「はいけい」。作ると、背景の仕事になる', async () => {
+  it('選ぶと、1 点と同じ段取り（テーマ → 確かめ。絵柄は、確かめの行から）。チケット 1 枚。確かめの段に「はいけい」。作ると、背景の仕事になる', async () => {
     const { backend } = open({ tickets: 3 });
     const startJob = vi.spyOn(backend, 'startJob');
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
@@ -225,11 +229,14 @@ describe('つくる: 「はいけい」のタイル', () => {
     expect(stepOf()).toBe('theme');
     fireEvent.change(screen.getByTestId('studio-theme'), { target: { value: 'うみ' } });
     next();
+    expect(stepOf()).toBe('check');
+    // 絵柄は、かくにんの段の行から開く より道（選ぶと、かくにんに戻る）
+    fireEvent.click(screen.getByTestId('studio-summary-style'));
     expect(stepOf()).toBe('style');
     fireEvent.click(within(screen.getByTestId('studio-style')).getAllByRole('button')[0]);
     expect(stepOf()).toBe('check');
     expect(screen.getByTestId('studio-summary').textContent).toContain('はいけい');
-    expect(screen.getByTestId('studio-make').textContent).toContain('チケット 1 枚');
+    expect(screen.getByTestId('studio-make').textContent).toContain('チケット 1 まい');
     expect((screen.getByTestId('studio-make') as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByTestId('studio-make'));
     await waitFor(() => expect(startJob).toHaveBeenCalledWith({ dollId: 'girl', theme: 'うみ', styleId: expect.any(String), target: { kind: 'background' } }));
@@ -279,6 +286,7 @@ describe('クローゼット: 背景', () => {
   const openItem = (item: MyItem, backend: Partial<StudioBackend> = {}) => {
     const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn() };
     render(<ClosetItem item={item} doll={dolls[0]} online backend={backend as StudioBackend} library={library} fitReady onEditFit={() => undefined} {...handlers} />);
+    fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
     return handlers;
   };
   it('背景を開くと、名前と「けす」だけ（色・ならび・いちを きめる、は無い）。ドールは重ねない', () => {

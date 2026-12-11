@@ -616,7 +616,10 @@
 
 /* コラボ（v0.80.0） */
 .album-collab-open {
-  background: linear-gradient(135deg, #ff7eb3 0%, #ffb3d1 100%);
+  /* 小さめの、ふちだけのボタン（v0.86.0。「えらんで けす」と同じ大きさ。主役は写真） */
+  color: #d6457f;
+  background: #fff;
+  border: 2px solid #ffc2da;
 }
 .album-collab-mark {
   position: absolute;
@@ -639,5 +642,11 @@
 @media (max-width: 560px) {
   .album-collab-open {
     order: 3;
+    flex: 0 1 auto;
+    font-size: 15px;
+  }
+  .album-select-open {
+    flex: 0 1 auto;
+    font-size: 15px;
   }
 }

@@ -121,7 +121,7 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
   test('匿名のログインをして、関数を呼ぶ: チケットの残りが出る。作る → チケットの演出 → できたら、自分の服に入る。開き直しても、同じ利用者', async ({ page }) => {
     const fake = await fakeFirebase(page);
     await openStudio(page);
-    await expect(page.getByTestId('studio-tickets')).toContainText('のこり 2 枚');
+    await expect(page.getByTestId('studio-tickets')).toContainText('のこり 2 まい');
     await expect(page.getByTestId('studio-demo')).toHaveCount(0); // 確認用（偽物）の知らせは、出ない
     expect(fake.signUps).toBe(1);
     // 関数は、ログインした利用者の印（ID トークン）を付けて呼ばれる
@@ -133,21 +133,21 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
     await themeAndCheck(page, 'だめ');
     await page.getByTestId('studio-make').click();
     await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'refused', { timeout: 10_000 });
-    await expect(page.getByTestId('order-show')).toContainText('チケットは つかっていません。');
+    await expect(page.getByTestId('order-show')).toContainText('チケットは つかっていないよ');
     await expect(page.getByTestId('order-reason')).toHaveText('チケットが足りません（のこり 0 枚、必要 1 枚）');
     await page.getByTestId('order-back').click();
-    await expect(page.getByTestId('studio-tickets')).toContainText('のこり 2 枚');
+    await expect(page.getByTestId('studio-tickets')).toContainText('のこり 2 まい');
 
     // さいごの段のまま: テーマの段へもどって、入れ直す
     await page.getByTestId('studio-summary').getByText('「だめ」').click();
     await themeAndCheck(page, 'うみ');
     await page.getByTestId('studio-make').click();
-    await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかいました（のこり 1 まい）', { timeout: 10_000 });
+    await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかったよ（のこり 1 まい）', { timeout: 10_000 });
     await page.getByTestId('order-ok').click();
     // チケットを切ったあとの OK で、クローゼットへ（v0.78.0）。続きは、閉じて、「つくる」を開き直して見る
     await leaveClosetAfterOrder(page);
     await openStudio(page);
-    await expect(page.getByTestId('studio-tickets')).toContainText('のこり 1 枚');
+    await expect(page.getByTestId('studio-tickets')).toContainText('のこり 1 まい');
     await expect(page.getByTestId('studio-job')).toHaveCount(1);
     // アプリは、「進める」を呼ばない（サーバーの列が進める）。進み具合を聞くだけ
     await expect.poll(() => fake.calls.some((c) => c.op === 'jobs')).toBe(true);
@@ -188,7 +188,7 @@ test.describe('アプリの中のスタジオ（本物の裏側。Firebase は�
     await page.getByTestId('home-back-button').click();
     await page.getByTestId('home-create').click();
     await expect(page.getByTestId('app-studio')).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByTestId('studio-tickets')).toContainText('のこり 2 枚');
+    await expect(page.getByTestId('studio-tickets')).toContainText('のこり 2 まい');
     await expect(page.getByTestId('studio-demo')).toHaveCount(0);
     expect(fake.signUps).toBe(1);
     expect(fake.calls[0]).toMatchObject({ op: 'signIn' });

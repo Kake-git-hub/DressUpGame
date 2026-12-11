@@ -7,7 +7,7 @@ import { dismissReveal, openHome, openStudio, order, play, wear } from './helper
 const menu = (page: Page, text: string) => page.locator('.palette-section button', { hasText: text }).first();
 async function openCategory(page: Page, category: string) {
   await menu(page, category).click();
-  await expect(menu(page, 'もどる')).toBeVisible();
+  await expect(menu(page, category)).toHaveAttribute('aria-pressed', 'true');
 }
 const saved = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('dressup_outfit') ?? '[]') as { id: string; handsBack?: number }[]).filter((e) => e.id.startsWith('my:')).map((e) => e.handsBack ?? null));
 const mask = (page: Page) => page.getByTestId('adjust-preview').evaluate((el) => getComputedStyle(el).maskImage || getComputedStyle(el).webkitMaskImage);

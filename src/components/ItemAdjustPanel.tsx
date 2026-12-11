@@ -1041,7 +1041,7 @@ export function ItemAdjustPanel({
 
       {/* 右上ボタン（完了・リセット・カラー） */}
       <div className="item-adjust-top-buttons" ref={topButtonsRef}>
-        <button className="item-adjust-done-btn-small" onClick={handleClose} title="完了">
+        <button className="item-adjust-done-btn-small" onClick={handleClose} title="できた">
           ✓
         </button>
         {/* リセット（1 つだけ）: 位置・大きさ・向き・重なり・色を、全部もどす */}
@@ -1102,7 +1102,7 @@ export function ItemAdjustPanel({
           <div ref={pickerItemsRef} className={`item-adjust-picker-items${rowDrag ? ' sorting' : ''}`} data-testid="adjust-picker-items" data-overflow={overflow ? 'true' : 'false'}>
             {shownRows.map((i, index) =>
               i === null ? (
-                <div key="doll" className="item-adjust-picker-doll" style={rowStyle(index)} title="ドール（これより下は、ドールのうしろ）" data-testid="adjust-picker-doll">
+                <div key="doll" className="item-adjust-picker-doll" style={rowStyle(index)} title="ドール（これより したは、ドールの うしろ）" data-testid="adjust-picker-doll">
                   {doll && <img src={doll.bodyImageUrl} alt="ドール" draggable={false} />}
                 </div>
               ) : (

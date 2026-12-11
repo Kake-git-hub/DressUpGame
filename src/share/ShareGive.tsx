@@ -21,7 +21,7 @@ type Opened = { kind: 'loading' } | { kind: 'ready'; url: string; left: number }
 const PROBLEMS = {
   'not-movable': 'この ふくは くばれないよ',
   limit: 'きょうは もう くばれないよ。あした また ためしてね',
-  old: 'くばるのは まだ つかえません（サーバーが ふるい はんです）',
+  old: 'くばるのは まだ つかえないよ（サーバーが ふるい はんだよ）',
   offline: 'いまは サーバーに つながっていないよ',
   other: 'うまく いかなかったよ。もういちど ためしてね',
 };

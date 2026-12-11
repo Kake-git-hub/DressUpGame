@@ -252,7 +252,7 @@ describe('コラボ: リンクを開いた窓（さそわれた側）', () => {
 
   it('古いサーバー・つながらないとき: 文と「もういちど」。ログインしていない人には「ログイン」', async () => {
     join(three(), 'FAKECOLLAB', { noCollab: true });
-    await waitFor(() => expect(screen.getByTestId('collab-join-message').textContent).toBe('コラボは まだ つかえません（サーバーが ふるい はんです）'));
+    await waitFor(() => expect(screen.getByTestId('collab-join-message').textContent).toBe('コラボは まだ つかえないよ（サーバーが ふるい はんだよ）'));
     expect(screen.getByTestId('collab-join-retry')).toBeTruthy();
     cleanup();
     localStorage.clear();

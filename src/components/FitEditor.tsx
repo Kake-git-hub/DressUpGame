@@ -114,7 +114,7 @@ export function FitEditor({ doll, parts, fit, layout, onSave, onCancel }: FitEdi
       <div className="fit-editor-head">
         <span className="fit-editor-title">はじめの いち</span>
       </div>
-      {busy && <div className="fit-editor-note">きおくしています…</div>}
+      {busy && <div className="fit-editor-note">おぼえているよ…</div>}
       {error && (
         <div className="fit-editor-note fit-editor-error" data-testid="fit-error">
           {error}

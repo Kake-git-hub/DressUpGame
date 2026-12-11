@@ -11,7 +11,7 @@ type Rgb = [number, number, number];
 const VIEW_W = 1180;
 const VIEW_H = 820;
 const BASE_SCALE = (VIEW_H * 0.9) / 1024;
-const DOLL_X = 160 + (VIEW_W - 160 - 60) / 2;
+const DOLL_X = 244 + (VIEW_W - 244 - 60) / 2;
 const DOLL_Y = VIEW_H / 2;
 const at = (x: number, y: number) => ({ x: DOLL_X + (x - 512) * BASE_SCALE, y: DOLL_Y + (y - 512) * BASE_SCALE });
 

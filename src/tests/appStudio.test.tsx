@@ -26,18 +26,30 @@ const tiles = (testId: string) => Array.from(screen.getByTestId(testId).querySel
 const pressed = (testId: string) => Array.from(screen.getByTestId(testId).querySelectorAll('button[aria-pressed="true"]')).map((b) => b.getAttribute('aria-label'));
 const stepOf = () => screen.getByTestId('studio-step').dataset.step;
 const tap = (testId: string, label: string) => fireEvent.click(within(screen.getByTestId(testId)).getByRole('button', { name: label }));
-const next = () => fireEvent.click(screen.getByTestId('studio-next'));
+// 「つぎへ」があるのは、テーマの段と、セットを選んでいる間だけ（v0.86.0。ほかは、絵を押すと進む）。無い段では、何もしない
+const next = () => {
+  const button = screen.queryByTestId('studio-next');
+  if (button) fireEvent.click(button);
+};
+// かくにんの段の行から、より道（ドール・絵柄）を開く
+const openStyle = () => fireEvent.click(screen.getByTestId('studio-summary-style'));
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 describe('つくる', () => {
-  it('最初は、ドールを選ぶ段（最後に遊んだドール）。次は、カテゴリを絵で選ぶ（メニューの順。そのあとにセット、はいけい）', async () => {
+  it('最初は、なにを作るかの段（v0.86.0。段は 3 つ）。上に、だれの服かの札（最後に遊んだドール）。カテゴリを絵で選ぶ（メニューの順。そのあとにセット、はいけい）', async () => {
     open();
-    await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 5 枚'));
+    await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 5 まい'));
+    expect(stepOf()).toBe('what');
+    expect(screen.getByTestId('studio-step').querySelectorAll('.studio-steps li').length).toBe(3);
+    expect(screen.getByTestId('studio-doll-chip').textContent).toContain('おんなのこ');
+    expect(screen.queryByTestId('studio-next')).toBeNull(); // 絵を押すと進むので、「つぎへ」は無い
+    // 札を押すと、ドールを選ぶ より道。もどると、なにを の段
+    fireEvent.click(screen.getByTestId('studio-doll-chip'));
     expect(stepOf()).toBe('doll');
     expect(pressed('studio-doll')).toEqual(['おんなのこ']);
-    next();
+    fireEvent.click(screen.getByTestId('studio-back'));
     expect(stepOf()).toBe('what');
     // 「はいけい」は、サーバーが作れると分かってから出る（v0.49.0。セットのあと）
     await waitFor(() => expect(tiles('studio-target')).toEqual(['トップス', 'ドレス', 'かお', 'セット', 'はいけい']));
@@ -76,8 +88,10 @@ describe('つくる', () => {
   it('ドールの絵をタップすると、そのドールのカテゴリに替わり、先頭が選ばれる。セットに入れるものも、そのドールのもの', async () => {
     open();
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('studio-doll-chip'));
     tap('studio-doll', 'おとこのこ');
     expect(stepOf()).toBe('what');
+    expect(screen.getByTestId('studio-doll-chip').textContent).toContain('おとこのこ');
     await waitFor(() => expect(tiles('studio-target')).toEqual(['ズボン', 'くつ', 'セット', 'はいけい']));
     expect(pressed('studio-target')).toEqual(['ズボン']);
     tap('studio-target', 'セット');
@@ -89,9 +103,11 @@ describe('つくる', () => {
     const toStyle = async () => {
       await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
       expect(stepOf()).toBe('what');
-      next();
+      tap('studio-target', 'トップス');
       fireEvent.click(screen.getAllByTestId('studio-theme-idea')[0]);
       next();
+      expect(stepOf()).toBe('check');
+      openStyle(); // 絵柄は、かくにんの段の行から開く より道
       expect(stepOf()).toBe('style');
     };
     open({}, { dolls: [dolls[0]] });
@@ -119,8 +135,6 @@ describe('つくる', () => {
     const session = open();
     session.backend.startJob = startJob as unknown as typeof session.backend.startJob;
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
-    expect(screen.queryByTestId('studio-dice')).toBeNull(); // ドールの段には無い
-    next();
     await waitFor(() => expect(tiles('studio-target')).toContain('はいけい'));
     const random = vi.spyOn(Math, 'random').mockReturnValue(0);
     fireEvent.click(screen.getByTestId('studio-dice'));
@@ -149,14 +163,15 @@ describe('つくる', () => {
   it('選んであったドールが、いまは無ければ、先頭のドール', async () => {
     open({}, { initialDollId: 'gone' });
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
-    expect(pressed('studio-doll')).toEqual(['おんなのこ']);
+    expect(screen.getByTestId('studio-doll-chip').textContent).toContain('おんなのこ');
   });
 
-  it('ドールが 1 体なら、ドールの段は無い', async () => {
+  it('ドールが 1 体なら、だれの服かの札は無い', async () => {
     open({}, { dolls: [dolls[0]] });
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
     expect(stepOf()).toBe('what');
     expect(screen.queryByTestId('studio-back')).toBeNull();
+    expect(screen.queryByTestId('studio-doll-chip')).toBeNull();
   });
 
   it('セットに入れるものが 2 個より少ない・テーマが空の間は、つぎへを押せず、理由が出る。テーマの例をタップすると入る', async () => {
@@ -167,29 +182,32 @@ describe('つくる', () => {
     tap('studio-set-categories', 'トップス');
     tap('studio-set-categories', 'ドレス');
     expect((screen.getByTestId('studio-next') as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId('studio-hint').textContent).toBe('セットに入れるものを 2〜6 個選んでください（いま 0 個）。');
+    expect(screen.getByTestId('studio-hint').textContent).toBe('セットに いれる ものを 2〜6 こ えらんでね（いま 0 こ）');
     tap('studio-set-categories', 'かお');
     tap('studio-set-categories', 'ドレス');
     next();
     expect(stepOf()).toBe('theme');
     expect((screen.getByTestId('studio-next') as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId('studio-hint').textContent).toBe('テーマを入れてください。');
+    expect(screen.getByTestId('studio-hint').textContent).toBe('テーマを いれてね');
     fireEvent.click(screen.getAllByTestId('studio-theme-idea')[0]);
     expect((screen.getByTestId('studio-theme') as HTMLInputElement).value).toBe('うみ');
     next();
-    expect(stepOf()).toBe('style');
+    expect(stepOf()).toBe('check');
+    expect(screen.getByTestId('studio-summary').textContent).toContain('アニメ');
+    openStyle();
     expect(pressed('studio-style')).toEqual(['アニメ']);
     tap('studio-style', 'ポップ');
     expect(stepOf()).toBe('check');
+    expect(localStorage.getItem('dressup_studio_style')).toBe('pop'); // 次に開いたときも、この絵柄
     expect(screen.getByTestId('studio-summary').textContent).toContain('セット（ドレス・かお）');
     expect(screen.getByTestId('studio-summary').textContent).toContain('「うみ」');
     expect(screen.getByTestId('studio-summary').textContent).toContain('ポップ');
-    expect(screen.getByTestId('studio-make').textContent).toContain('作る（チケット 2 枚）');
+    expect(screen.getByTestId('studio-make').textContent).toContain('つくる（チケット 2 まい）');
   });
 
   it('チケットが足りないと、さいごの段で作るを押せず、理由が出る', async () => {
     open({ tickets: 1 });
-    await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 1 枚'));
+    await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 1 まい'));
     next();
     tap('studio-target', 'セット');
     next();
@@ -197,7 +215,7 @@ describe('つくる', () => {
     next();
     next();
     expect((screen.getByTestId('studio-make') as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId('studio-hint').textContent).toBe('チケットが足りません（のこり 1 枚、必要 2 枚）。');
+    expect(screen.getByTestId('studio-hint').textContent).toBe('チケットが たりないよ（のこり 1 まい、いるのは 2 まい）');
   });
 
   it('管理者でも、チケットを配る欄・ぶんせきは、ここには出ない（ホームの「チケット」の画面にある）', async () => {
@@ -267,15 +285,14 @@ describe('つくる', () => {
 
   it('つながっていないときは、そう知らせる（確かめ方も添える）', async () => {
     open({ offline: true });
-    await waitFor(() => expect(screen.getByTestId('studio-problem').textContent).toContain('インターネットにつながっていません'));
-    expect(screen.getByTestId('studio-problem').textContent).toContain('開き直してください');
+    await waitFor(() => expect(screen.getByTestId('studio-problem').textContent).toContain('インターネットに つながっていないよ'));
+    expect(screen.getByTestId('studio-problem').textContent).toContain('ひらきなおしてね');
   });
 
-  // テーマの段まで進む（ドールの段・なにをの段は、そのまま）
+  // テーマの段まで進む（なにを の段で、トップスを押す）
   async function toTheme() {
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
-    next();
-    next();
+    tap('studio-target', 'トップス');
     fireEvent.change(screen.getByTestId('studio-theme'), { target: { value: 'うみ' } });
   }
   it('チケットを切ったあとの OK で、onOrdered（クローゼットへ。v0.78.0）。onClose は呼ばない', async () => {
@@ -412,11 +429,9 @@ describe('つくる', () => {
     };
     render(<AppStudio session={session} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} />);
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
-    fireEvent.click(screen.getByTestId('studio-next')); // ドール
-    fireEvent.click(screen.getByTestId('studio-next')); // なにを
+    tap('studio-target', 'トップス'); // なにを
     fireEvent.change(screen.getByTestId('studio-theme'), { target: { value: 'うみ' } });
-    fireEvent.click(screen.getByTestId('studio-next')); // テーマ
-    fireEvent.click(screen.getByTestId('studio-next')); // 絵柄
+    fireEvent.click(screen.getByTestId('studio-next')); // テーマ → かくにん
     fireEvent.click(screen.getByTestId('studio-make'));
     await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).not.toBe('ordering'), { timeout: 4000 });
     return { phase: screen.getByTestId('order-show').dataset.phase, text: screen.getByTestId('order-show').textContent ?? '', refreshed: () => refreshed };
@@ -424,7 +439,7 @@ describe('つくる', () => {
   it('サーバーが理由つきで断ったら、「チケットは つかっていません」と伝える', async () => {
     const result = await orderWith(new BackendError('no-tickets', 'チケットが足りません（のこり 0 枚、必要 1 枚）'));
     expect(result.phase).toBe('refused');
-    expect(result.text).toContain('チケットは つかっていません。');
+    expect(result.text).toContain('チケットは つかっていないよ');
     expect(result.refreshed()).toBe(0);
   });
   it('返事が届かなかった（サーバーでは、もう注文できているかもしれない）ときは、そう伝えて、仕事とチケットを聞き直す', async () => {

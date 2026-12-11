@@ -10,7 +10,7 @@ type Rgba = [number, number, number, number];
 // 画面とレイアウト（App.tsx / PixiEngine.ts と同じ計算）
 const VIEW_W = 1180;
 const VIEW_H = 820;
-const MENU_W = 160;
+const MENU_W = 244;
 const RIGHT_W = 60;
 const IMG = 1024; // テスト画像の一辺
 const BASE_SCALE = (VIEW_H * 0.9) / 1024; // ドール・服の表示倍率
@@ -84,12 +84,10 @@ async function openApp(page: Page): Promise<void> {
 
 async function openCategory(page: Page, category: string): Promise<void> {
   await page.locator('.palette-section button', { hasText: category }).first().click();
-  await expect(page.locator('.palette-section button', { hasText: 'もどる' })).toBeVisible();
+  await expect(page.locator('.palette-section button', { hasText: category }).first()).toHaveAttribute('aria-pressed', 'true');
 }
 
 async function backToCategories(page: Page): Promise<void> {
-  const back = page.locator('.palette-section button', { hasText: 'もどる' });
-  if (await back.isVisible()) await back.click();
   await expect(page.locator('.palette-section button', { hasText: 'トップス' })).toBeVisible();
 }
 
@@ -156,9 +154,9 @@ test('服のメニューに「なし」は無く、上下の ▲▼ がある', 
   await dragItemToDoll(page, 'トップス', 'red');
   await openCategory(page, 'トップス');
   await expect(page.locator('.palette-section button', { hasText: 'なし' })).toHaveCount(0);
-  await expect(page.getByTestId('menu-scroll-up')).toBeVisible();
-  await expect(page.getByTestId('menu-scroll-down')).toBeVisible();
-  await expect(page.getByTestId('menu-scroll-up')).toBeDisabled(); // いちばん上にいる
+  await expect(page.getByTestId('menu-items').getByTestId('menu-scroll-up')).toBeVisible();
+  await expect(page.getByTestId('menu-items').getByTestId('menu-scroll-down')).toBeVisible();
+  await expect(page.getByTestId('menu-items').getByTestId('menu-scroll-up')).toBeDisabled(); // いちばん上にいる
 });
 
 test('調整: 動かして完了すると位置が変わり、再読み込み後も保たれる', async ({ page }) => {
@@ -307,19 +305,22 @@ test('ドラッグ中、プレビューは指の位置に付いてくる', async
   await page.mouse.up();
 });
 
-test('服を着ていないとき、調整ボタンでドールを動かせる', async ({ page }) => {
+test('服を着ていないとき、調整ボタンは出ない（ドールそのものは動かさない。v0.88.0）。着ると出る', async ({ page }) => {
   await openApp(page);
-  await page.locator('.tool-button').first().click();
-  await expect(page.locator('.item-adjust-overlay')).toBeVisible();
-  await page.mouse.move(DOLL_X, DOLL_Y);
-  await page.mouse.down();
-  await page.mouse.move(DOLL_X + ADJUST_DX, DOLL_Y, { steps: 6 });
-  await page.mouse.up();
-  await page.locator('.item-adjust-done-btn-small').click();
-  await expectPixel(page, DOLL_X + ADJUST_DX, TOP_Y, SKIN);
-  await expect
-    .poll(async () => (await canvasPixel(page, DOLL_X - 100, TOP_Y))[3], { timeout: 20_000 })
-    .toBe(0);
+  await expect(page.getByTestId('screenshot-button')).toBeVisible();
+  await expect(page.getByTestId('adjust-button')).toHaveCount(0);
+  await dragItemToDoll(page, 'トップス', 'red');
+  await expect(page.getByTestId('adjust-button')).toBeVisible();
+});
+
+test('前にドールを動かしていた端末でも、はじめの位置で出る（覚えていた値は消す。v0.88.1）', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => localStorage.setItem('dressup_doll_transform', '{"x":80,"y":50,"scale":0.5}'));
+  await page.reload();
+  await page.waitForSelector('.app');
+  await waitForMenu(page);
+  await expectPixel(page, DOLL_X, TOP_Y, SKIN);
+  expect(await page.evaluate(() => localStorage.getItem('dressup_doll_transform'))).toBeNull();
 });
 
 test('服の画像が読めなかった起動では、保存済みの服装を上書きしない', async ({ page }) => {
@@ -940,9 +941,10 @@ test('下の案内の文は無く、版数は右上に小さく出る（調整�
   expect(VIEW_W - (box.x + box.width)).toBeLessThan(12);
   expect(box.height).toBeLessThanOrEqual(14);
   // メニューの下の ▼ は画面の中
-  const down = (await page.getByTestId('menu-scroll-down').boundingBox())!;
+  const down = (await page.getByTestId('menu-items').getByTestId('menu-scroll-down').boundingBox())!;
   expect(down.y + down.height).toBeLessThanOrEqual(VIEW_H);
   // 調整中も出ていて、右上のボタンと重ならない
+  await dragItemToDoll(page, 'トップス', 'red');
   await page.locator('.tool-button').click();
   await expect(badge).toBeVisible();
   const b = (await badge.boundingBox())!;
@@ -962,7 +964,7 @@ async function reopenStandalone(page: Page): Promise<void> {
 test('ホーム画面から開いたときは、上のバーの分（24px 以上）をあける。ブラウザでは今までどおり', async ({ page }) => {
   await openApp(page);
   const tops = async () => ({
-    menu: (await page.locator('.palette-section select').boundingBox())!.y,
+    menu: (await page.getByTestId('menu-categories').boundingBox())!.y,
     tool: (await page.locator('.tool-buttons').boundingBox())!.y,
     badge: (await page.locator('.version-badge').boundingBox())!.y,
   });
@@ -978,12 +980,13 @@ test('ホーム画面から開いたときは、上のバーの分（24px 以上
   expect(standalone.tool).toBe(96);
   // メニューの下端は、ブラウザで開いたときと同じだけ、画面の下からあいている（下の端に寄りすぎない）
   const menuBottom = async () => {
-    const box = (await page.getByTestId('menu-scroll-down').boundingBox())!;
+    const box = (await page.getByTestId('menu-items').getByTestId('menu-scroll-down').boundingBox())!;
     return VIEW_H - (box.y + box.height);
   };
   expect(await menuBottom()).toBeGreaterThanOrEqual(12);
   expect(standalone.badge).toBeGreaterThanOrEqual(24);
   // 調整画面の上のボタンも下がる
+  await dragItemToDoll(page, 'トップス', 'red');
   await page.locator('.tool-button').click();
   expect((await page.locator('.item-adjust-top-buttons').boundingBox())!.y).toBe(40);
   // キャンバスは動かない（この段階では、描く位置を変えない）
@@ -1649,8 +1652,8 @@ test.describe('縦画面', () => {
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(360.5);
     }
-    // ボタンは 3 つとも押せる大きさで、画面の中
-    for (const selector of ['.tool-button', '.screenshot-button']) {
+    // ボタンは押せる大きさで、画面の中（何も着ていないときは、写真のボタンだけ。v0.88.0）
+    for (const selector of ['.screenshot-button']) {
       const b = (await page.getByTestId('portrait-tools').locator(selector).boundingBox())!;
       expect(b.width).toBeGreaterThanOrEqual(40);
       expect(b.x + b.width).toBeLessThanOrEqual(360);
@@ -1718,13 +1721,10 @@ test.describe('縦画面', () => {
       expect(band.y + band.height).toBeLessThanOrEqual(parts.done.y + 0.5);
       // 下の帯の高さ: 服の調整は 2 行（124px）
       expect(Math.round((await boxOf(page, '.item-adjust-top-buttons')).height)).toBe(124);
-      // ドールの調整（何も着ていないとき）では、色だけの行が無く、下の帯は 1 行（64px）
+      // 脱がせると、調整は終わる。何も着ていないときは、調整ボタンも無い（v0.88.0）
       await page.getByTestId('sticker-remove').click();
-      await expect(page.getByTestId('adjust-preview')).toHaveCount(0);
-      if ((await page.locator('.item-adjust-overlay').count()) === 0) await page.getByTestId('portrait-tools').locator('.tool-button').click();
-      await expect(page.locator('.item-adjust-overlay')).toHaveAttribute('data-mode', 'doll');
-      await expect(slider).toHaveCount(0);
-      expect(Math.round((await boxOf(page, '.item-adjust-top-buttons')).height)).toBe(64);
+      await expect(page.locator('.item-adjust-overlay')).toHaveCount(0);
+      await expect(page.getByTestId('adjust-button')).toHaveCount(0);
     });
   }
 

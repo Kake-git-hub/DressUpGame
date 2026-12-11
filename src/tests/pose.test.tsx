@@ -64,11 +64,15 @@ describe('ポーズの画面', () => {
     expect([fitInside(2048, 2048, 1024), fitInside(2000, 1000, 1024), fitInside(600, 600, 1024)]).toEqual([{ w: 1024, h: 1024 }, { w: 1024, h: 512 }, { w: 600, h: 600 }]);
   });
 
-  it('タイルは、そのまま ＋ 10 個（名前と絵文字）。説明の文は無い', () => {
+  it('2 つの かたまり（v0.86.0）: 上に「そのまま とる（むりょう）」の大きいボタン、下に「ポーズを つくる（🎫 1 まい）」の見出しと タイル 2 つ。説明の文は、見出しだけ', () => {
     setup();
-    expect(screen.getByTestId('pose-asis').textContent).toBe('📷そのまま');
+    expect(screen.getByTestId('pose-asis').textContent).toBe('📷そのまま とるむりょう');
     expect(screen.getAllByTestId('pose-tile').map((t) => `${t.getAttribute('data-pose')}:${t.textContent}`)).toEqual(['random:🎲おまかせ', 'custom:✏️じゆうに']);
-    expect(screen.getByTestId('pose-screen').querySelectorAll('p').length).toBe(0);
+    expect(screen.getByTestId('pose-make-title').textContent).toBe('✨ ポーズを つくる 🎫 1 まい');
+    expect(screen.getByTestId('pose-screen').querySelectorAll('p').length).toBe(1);
+    // そのまま は、ポーズの タイルの かたまりの外（上）
+    expect(screen.getByTestId('pose-asis').closest('.pose-group-make')).toBeNull();
+    expect(screen.getAllByTestId('pose-tile').every((t) => t.closest('.pose-group-make'))).toBe(true);
   });
 
   it('「つくる」と同じ作りの画面: 題は「📷 しゃしん」、タイルは studio-tiles / studio-tile、チケットは右上', async () => {
@@ -76,7 +80,7 @@ describe('ポーズの画面', () => {
     const screenEl = screen.getByTestId('pose-screen');
     expect(screenEl.classList.contains('studio-screen')).toBe(true);
     expect(screenEl.querySelector('.studio-header h2')!.textContent).toBe('📷 しゃしん');
-    expect(screenEl.querySelectorAll('.studio-tiles .studio-tile').length).toBe(3);
+    expect(screenEl.querySelectorAll('.studio-tiles .studio-tile').length).toBe(2);
     // 「つくる」の段と同じ入れ物（studio-wizard）の中に、タイルと、下の段（studio-nav）のボタン
     const wizard = screenEl.querySelector('.studio-panel > section.studio-wizard')!;
     expect(wizard.querySelector('.studio-tiles')).toBeTruthy();
@@ -141,20 +145,20 @@ describe('ポーズの画面', () => {
     expect(session.getState().user?.tickets).toBe(2);
   });
 
-  it('そのまま: 絵を撮れなかったら、「しゃしんを とれませんでした」（画面は開いたまま）', async () => {
+  it('そのまま: 絵を撮れなかったら、「しゃしんを とれなかったよ」（画面は開いたまま）', async () => {
     const { props } = setup({ tickets: 1 }, { takePicture: vi.fn(async () => null) });
     fireEvent.click(screen.getByTestId('pose-asis'));
-    await waitFor(() => expect(screen.getByTestId('pose-error').textContent).toBe('しゃしんを とれませんでした'));
+    await waitFor(() => expect(screen.getByTestId('pose-error').textContent).toBe('しゃしんを とれなかったよ'));
     expect([props.onSaveAsIs.mock.calls.length, props.onClose.mock.calls.length]).toEqual([0, 0]);
   });
 
-  it('タイルを選ぶと、つなぎ役を頼む。つながるまで、チケットの残りは出ず、ボタン「🎫 1 つくる」は押せない', () => {
+  it('タイルを選ぶと、つなぎ役を頼む。つながるまで、チケットの残りは出ず、ボタン「✨ つくる（チケット 1 まい）」は押せない', () => {
     const { props } = setup({}, { session: null });
     fireEvent.click(tile('random'));
     expect(props.onNeedSession).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('pose-tickets')).toBeNull();
     expect(screen.getByTestId('pose-make')).toBeDisabled();
-    expect(screen.getByTestId('pose-make').textContent).toBe('🎫 1 つくる');
+    expect(screen.getByTestId('pose-make').textContent).toBe('✨ つくる（チケット 1 まい）');
   });
 
   it('頼む（askAdult）: ボタン → 保護者の確認 → 通ると、注文の演出（写真屋さん）→ チケットを切る → OK で閉じる。「やめる」なら頼まれず、次も確認が出る（覚えない）', async () => {
@@ -162,7 +166,7 @@ describe('ポーズの画面', () => {
     const startJob = vi.spyOn(backend, 'startJob');
     fireEvent.click(tile('random'));
     await ready();
-    expect(screen.getByTestId('pose-tickets').textContent).toBe('🎫 のこり 2 枚');
+    expect(screen.getByTestId('pose-tickets').textContent).toBe('🎫 のこり 2 まい');
     fireEvent.click(screen.getByTestId('pose-make'));
     fireEvent.click(screen.getByTestId('adult-cancel'));
     expect([screen.queryByTestId('adult-gate'), startJob.mock.calls.length, screen.queryByTestId('order-show')]).toEqual([null, 0, null]);
@@ -193,8 +197,8 @@ describe('ポーズの画面', () => {
     expect(screen.getByTestId('pose-screen').querySelector('.studio-panel')!.hasAttribute('inert')).toBe(true); // うしろは触れない
     expect(props.onClose).not.toHaveBeenCalled();
     await ticketShown();
-    expect(screen.getByTestId('order-ticket-count').textContent).toBe('チケット 1 まい つかいました（のこり 1 まい）');
-    expect(show.textContent).toContain('できたら アルバムに とどきます。');
+    expect(screen.getByTestId('order-ticket-count').textContent).toBe('チケット 1 まい つかったよ（のこり 1 まい）');
+    expect(show.textContent).toContain('できたら アルバムに とどくよ');
     expect(show.textContent).not.toContain('クローゼット');
     expect(startJob).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId('order-ok'));
@@ -240,10 +244,10 @@ describe('ポーズの画面', () => {
     expect(screen.getByTestId('pose-asis')).not.toBeDisabled();
   });
 
-  it('古いサーバー（ポーズも そのまま も知らない）: 選ぶと「まだ つかえません」。作れない。そのまま は、端末に保存する', async () => {
+  it('古いサーバー（ポーズも そのまま も知らない）: 選ぶと「まだ つかえないよ」。作れない。そのまま は、端末に保存する', async () => {
     const { props } = setup({ tickets: 1, noPose: true, noAsIs: true });
     fireEvent.click(tile('random'));
-    await waitFor(() => expect(screen.getByTestId('pose-old').textContent).toBe('まだ つかえません'));
+    await waitFor(() => expect(screen.getByTestId('pose-old').textContent).toBe('まだ つかえないよ'));
     expect(screen.getByTestId('pose-make')).toBeDisabled();
     fireEvent.click(screen.getByTestId('pose-asis'));
     await waitFor(() => expect(props.onSaveAsIs).toHaveBeenCalledTimes(1));
@@ -252,7 +256,7 @@ describe('ポーズの画面', () => {
   it('チケット 0: 残りは「0 枚」で、作れない。残りを押しても、どこへも移らない', async () => {
     const { props } = setup({ tickets: 0 });
     fireEvent.click(tile('random'));
-    await waitFor(() => expect(screen.getByTestId('pose-tickets').textContent).toBe('🎫 のこり 0 枚'));
+    await waitFor(() => expect(screen.getByTestId('pose-tickets').textContent).toBe('🎫 のこり 0 まい'));
     expect(screen.getByTestId('pose-make')).toBeDisabled();
     expect(screen.getByTestId('pose-tickets').tagName).toBe('SPAN');
     fireEvent.click(screen.getByTestId('pose-tickets'));
@@ -266,7 +270,7 @@ describe('ポーズの画面', () => {
     await ready();
     fireEvent.click(screen.getByTestId('pose-make'));
     await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).toBe('refused'), { timeout: 4000 });
-    expect(screen.getByTestId('order-show').textContent).toContain('チケットは つかっていません。');
+    expect(screen.getByTestId('order-show').textContent).toContain('チケットは つかっていないよ');
     expect(screen.getByTestId('order-reason').textContent).toBe('だめ');
     expect(screen.queryByTestId('pose-error')).toBeNull();
     expect(props.onClose).not.toHaveBeenCalled();
@@ -276,21 +280,21 @@ describe('ポーズの画面', () => {
     expect(screen.getByTestId('pose-make')).not.toBeDisabled(); // もう一度、頼める
   });
 
-  it('絵が撮れなければ、頼まず、演出も出ない。「しゃしんを とれませんでした」だけ（pose-error）', async () => {
+  it('絵が撮れなければ、頼まず、演出も出ない。「しゃしんを とれなかったよ」だけ（pose-error）', async () => {
     const { props, backend } = setup({ tickets: 2 });
     const startJob = vi.spyOn(backend, 'startJob');
     fireEvent.click(tile('random'));
     await ready();
     props.takePicture.mockResolvedValueOnce(null);
     fireEvent.click(screen.getByTestId('pose-make'));
-    await waitFor(() => expect(screen.getByTestId('pose-error').textContent).toBe('しゃしんを とれませんでした'));
+    await waitFor(() => expect(screen.getByTestId('pose-error').textContent).toBe('しゃしんを とれなかったよ'));
     expect([startJob.mock.calls.length, screen.queryByTestId('order-show')]).toEqual([0, null]);
     expect(screen.getByTestId('pose-make')).not.toBeDisabled();
   });
 
-  it('古いサーバーが断った: 演出で断りを出し、もどると「まだ つかえません」', async () => {
+  it('古いサーバーが断った: 演出で断りを出し、もどると「まだ つかえないよ」', async () => {
     const { backend } = setup({ tickets: 2 });
-    vi.spyOn(backend, 'startJob').mockRejectedValue(new BackendError('old-server', 'まだ つかえません。'));
+    vi.spyOn(backend, 'startJob').mockRejectedValue(new BackendError('old-server', 'まだ つかえないよ。'));
     fireEvent.click(tile('random'));
     await ready();
     fireEvent.click(screen.getByTestId('pose-make'));

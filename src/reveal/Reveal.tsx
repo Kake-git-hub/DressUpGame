@@ -36,7 +36,13 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
         {arrived ? (
           <>
             <h2 className="reveal-title">
-              <span aria-hidden="true">✨</span> {view.pose ? 'あたらしい しゃしんが とどいたよ！' : view.background ? 'あたらしい はいけいが とどいたよ！' : 'あたらしい ふくが とどいたよ！'} <span aria-hidden="true">✨</span>
+              {/* せまい画面で 2 行になるときは、「…が」と「とどいたよ！」の間で折り返す（v0.84.0） */}
+              <span className="reveal-title-part">
+                <span aria-hidden="true">✨</span> {view.pose ? 'あたらしい しゃしんが' : view.background ? 'あたらしい はいけいが' : 'あたらしい ふくが'}
+              </span>{' '}
+              <span className="reveal-title-part">
+                とどいたよ！ <span aria-hidden="true">✨</span>
+              </span>
             </h2>
             <div className="reveal-scene">
               <div className="reveal-closet" style={{ width: size + 32 }}>
@@ -56,7 +62,7 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
             </p>
           </>
         ) : (
-          <h2 className="reveal-title sorry">つくれませんでした</h2>
+          <h2 className="reveal-title sorry">つくれなかったよ</h2>
         )}
 
         {arrived &&
@@ -68,7 +74,7 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
         {view.failed.map((failed, i) => (
           <div key={i} className="reveal-failed-box">
             <p className="reveal-failed" data-testid="reveal-failed">
-              {failed.noRefund ? failed.note || 'つくれませんでした' : `${arrived ? `${failed.label}は つくれませんでした。` : `${failed.label}: `}チケットは もどしました`}
+              {failed.noRefund ? failed.note || 'つくれなかったよ' : `${arrived ? `${failed.label}は つくれなかったよ。` : `${failed.label}: `}チケットは もどしたよ`}
             </p>
             {/* 理由（サーバーの知らせ。大人向けの文のまま、小さく） */}
             {failed.note && !failed.noRefund && (
@@ -80,7 +86,7 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
         ))}
         {view.missing > 0 && arrived && (
           <p className="reveal-failed" data-testid="reveal-store-failed">
-            まだ この たんまつに とどいていません。アプリを ひらきなおすと とどきます
+            まだ この たんまつに とどいていないよ。アプリを ひらきなおすと とどくよ
           </p>
         )}
 

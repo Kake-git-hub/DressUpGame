@@ -50,7 +50,7 @@ export function ShareInApp({ app, url, onHere, onClose, words = GIFT_WORDS }: Sh
             </p>
           )}
           <p className="trade-small share-adult">
-            ひらかないときは、画面の右上（または右下）の「…」や共有のボタンから「ブラウザで開く」「Safari で開く」を選んでください。
+            ひらかないときは、がめんの みぎうえ（または みぎした）の「…」や きょうゆうの ボタンから「ブラウザで開く」「Safari で開く」を えらんでね
           </p>
           <button type="button" className="share-here" onClick={onHere} data-testid="share-inapp-here">
             {words.here}

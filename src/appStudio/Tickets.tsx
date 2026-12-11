@@ -65,7 +65,7 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
   };
 
   const problem =
-    state.status === 'problem' ? (state.problemCode === 'offline' ? `${state.problem ?? ''}（インターネットにつながっているか確かめて、開き直してください）` : (state.problem ?? 'うまくいきませんでした')) : null;
+    state.status === 'problem' ? (state.problemCode === 'offline' ? `${state.problem ?? ''}（インターネットに つながっているか たしかめて、ひらきなおしてね）` : (state.problem ?? 'うまく いかなかったよ')) : null;
   const canBuy = Boolean(pay.shop?.open && pay.shop.packs.length > 0);
 
   return (
@@ -73,8 +73,8 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
       <div className="studio-panel">
         <header className="studio-header">
           <h2>🎫 チケット</h2>
-          <button type="button" onClick={onClose} aria-label="とじる" data-testid="tickets-close">
-            ✕
+          <button type="button" onClick={onClose} aria-label="ホームへ" data-testid="tickets-close">
+            🏠
           </button>
         </header>
 
@@ -97,19 +97,19 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
             {problem}
           </p>
         ) : !user ? (
-          <p className="studio-hint">準備しています…</p>
+          <p className="studio-hint">じゅんびしているよ…</p>
         ) : (
           <>
             <section className="tickets-left">
               <p className="tickets-count" data-testid="tickets-count">
-                のこり <b>{user.tickets}</b> 枚
+                のこり <b>{user.tickets}</b> まい
               </p>
               {user.admin && <p className="studio-hint">管理者（制限なし）</p>}
               {user.lots.length > 0 && (
                 <ul className="shop-lots tickets-lots" data-testid="tickets-lots">
                   {user.lots.map((lot) => (
                     <li key={lot.expiresAt}>
-                      うち {lot.left} 枚は {formatJstDate(lot.expiresAt)}まで
+                      うち {lot.left} まいは {formatJstDate(lot.expiresAt)}まで
                     </li>
                   ))}
                 </ul>
@@ -138,7 +138,7 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
               </div>
               {copied !== 'idle' && (
                 <p className="studio-hint" role="status" data-testid="tickets-code-status">
-                  {copied === 'copied' ? 'コピーしました' : 'コピーできませんでした。コードを 長押しして、コピーしてください'}
+                  {copied === 'copied' ? 'コピーしたよ' : 'コピーできなかったよ。コードを ながおしして、コピーしてね'}
                 </p>
               )}
             </section>

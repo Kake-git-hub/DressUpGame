@@ -29,7 +29,7 @@ function memoryLibrary(): Library & { items: Map<string, MyItem>; failPut: boole
 function wrap(backend: StudioBackend) {
   const state = { offline: false, ackFails: false, calls: { openJobs: 0, listMyItems: 0, ackJob: 0, signIn: 0 } };
   const guard = () => {
-    if (state.offline) throw new BackendError('offline', 'インターネットにつながっていません');
+    if (state.offline) throw new BackendError('offline', 'インターネットに つながっていないよ');
   };
   const wrapped: StudioBackend = {
     ...backend,
@@ -92,7 +92,7 @@ describe('つなぎ役', () => {
     await expect(Promise.all([session.connect(), session.connect()])).resolves.toBeDefined();
     expect(state.calls.signIn).toBe(1);
     expect(session.getState()).toMatchObject({ status: 'problem', problemCode: 'offline', user: null });
-    expect(session.getState().problem).toMatch(/つながっていません/);
+    expect(session.getState().problem).toMatch(/つながっていないよ/);
     expect(localStorage.getItem(USED_KEY)).toBeNull();
     state.offline = false;
     await session.refresh();

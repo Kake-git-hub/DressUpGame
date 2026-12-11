@@ -21,7 +21,6 @@ async function toPostCard(page: Page) {
   await play(page);
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
   await wear(page, 'red');
-  await page.locator('.palette-section button', { hasText: 'もどる' }).click();
   await page.getByTestId('screenshot-button').click();
   await page.locator('[data-testid="pose-tile"][data-pose="random"]').click();
   await expect(page.getByTestId('pose-make')).toBeEnabled({ timeout: 30_000 });
@@ -69,7 +68,7 @@ test('とうこう → Instagram: 絵をダウンロードして、Instagram を
   const [download, popup] = await Promise.all([page.waitForEvent('download'), page.waitForEvent('popup'), page.getByTestId('album-post-instagram').click()]);
   expect((await sharp(await download.path()).metadata()).height).toBe(632);
   await expect.poll(() => popup.url()).toBe('https://www.instagram.com/');
-  await expect(page.getByTestId('album-post-hint')).toContainText('コピーしました');
+  await expect(page.getByTestId('album-post-hint')).toContainText('コピーしたよ');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('http://localhost:4173/DressUpGame/'); // URL だけ（リンクのスタンプに、そのまま貼れる）
 });
 

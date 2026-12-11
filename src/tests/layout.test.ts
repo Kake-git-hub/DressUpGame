@@ -28,7 +28,7 @@ describe('画面の配置', () => {
     expect(computeLayout(1180, 820, { top: 24, bottom: 0 })).toEqual({
       orientation: 'landscape',
       canvas: { top: 0, width: 1180, height: 820 },
-      menuOffset: 160,
+      menuOffset: 244,
       rightOffset: 60,
       itemRows: 0,
       itemTile: 0,

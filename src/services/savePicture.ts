@@ -50,9 +50,9 @@ export async function toPng(blob: Blob): Promise<Blob> {
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('絵を変えられませんでした');
+    if (!ctx) throw new Error('えを かえられなかったよ');
     ctx.drawImage(bitmap, 0, 0);
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((out) => (out ? resolve(out) : reject(new Error('絵を変えられませんでした'))), 'image/png'));
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((out) => (out ? resolve(out) : reject(new Error('えを かえられなかったよ'))), 'image/png'));
   } finally {
     bitmap.close();
   }

@@ -84,11 +84,8 @@ export function DressUpMenu({
   setsOrder,
   making = NO_MAKING,
 }: DressUpMenuProps) {
-  // 背景選択画面の表示状態
-  const [showBackgrounds, setShowBackgrounds] = useState(false);
-  
-  // 現在選択中のカテゴリ（横画面用）
-  const [selectedCategoryLandscape, setSelectedCategoryLandscape] = useState<string | null>(null);
+  // 選んだカテゴリ（横画面用。背景は PORTRAIT_BACKGROUND、セットは SET_CATEGORY）
+  const [chosenLandscape, setChosenLandscape] = useState<string | null>(null);
   
   // スクロール用ref
 
@@ -148,12 +145,6 @@ export function DressUpMenu({
   const isSetWorn = (set: MenuSet) => set.items.every((i) => equippedIds.has(i.id));
   const dropSet = onSetDrop ?? (() => {});
   
-  // 選択中カテゴリのアイテム（横画面用）
-  const selectedCategoryItemsLandscape = useMemo(() => {
-    if (!selectedCategoryLandscape) return [];
-    return groupedItems.get(selectedCategoryLandscape) ?? [];
-  }, [selectedCategoryLandscape, groupedItems]);
-
   // 縦画面: カテゴリの行はいつも出ていて、選んだカテゴリの服がその下に並ぶ
   if (layout === 'portrait') {
     return (
@@ -185,231 +176,200 @@ export function DressUpMenu({
     );
   }
 
-  // 背景選択画面（横画面）
-  if (showBackgrounds) {
-    return (
-      <div style={styles.outerContainer}>
-        <div style={styles.container}>
-          {/* 戻るボタン */}
-          <button 
-            style={styles.backButton} 
-            onClick={() => setShowBackgrounds(false)}
-          >
-            ← もどる
-          </button>
+  // 横画面: 左にカテゴリの列、右に、選んだカテゴリの服の列を、いつも並べて出す（v0.87.0。「もどる」で行き来しなくてよい）
+  // 選んだカテゴリが無くなったら（ドールを替えたとき）、先頭のカテゴリに戻す
+  const selected =
+    chosenLandscape === PORTRAIT_BACKGROUND && showBackgroundButton
+      ? PORTRAIT_BACKGROUND
+      : chosenLandscape === SET_CATEGORY && showSets
+        ? SET_CATEGORY
+        : chosenLandscape !== null && chosenLandscape !== SET_CATEGORY && groupedItems.has(chosenLandscape)
+          ? chosenLandscape
+          : (categories[0] ?? (showSets ? SET_CATEGORY : showBackgroundButton ? PORTRAIT_BACKGROUND : null));
+  const selectedItems = selected && selected !== PORTRAIT_BACKGROUND && selected !== SET_CATEGORY ? (groupedItems.get(selected) ?? []) : [];
+  const railButton = (on: boolean, worn: boolean): CSSProperties => ({
+    ...styles.categoryButton,
+    ...(worn ? styles.categoryButtonEquipped : {}),
+    ...(on ? styles.categoryButtonChosen : {}),
+  });
 
-          {/* 背景の「なし」ボタン。いつも出しておく（選んだときに出てくると、背景の絵がずれて、押した指が「なし」に当たっていた。v0.58.0） */}
-          <button
-            style={{ ...styles.categoryRemoveButton, ...(currentBackgroundId === null ? styles.categoryRemoveButtonChosen : {}) }}
-            aria-pressed={currentBackgroundId === null}
-            onClick={() => onBackgroundChange?.(null)}
-            data-testid="background-none"
-          >
-            ✕ なし
-          </button>
-
-          {/* スクロール可能な背景リスト */}
-          <ScrollList>
-            <div style={styles.scrollContent}>
-              {making.backgrounds.map((slot) => (
-                <MakingTile key={slot.key} slot={slot} size={ITEM_SIZE} />
-              ))}
-              {backgrounds.map(bg => (
-                <DraggableBackground
-                  key={bg.id}
-                  bg={bg}
-                  isSelected={currentBackgroundId === bg.id}
-                  onDrop={onBackgroundChange!}
-                  dropTargetId={dropTargetId}
-                  onDragMove={onBackgroundDragMove}
-                  onDragEnd={onBackgroundDragEnd}
-                />
-              ))}
-
-              {backgrounds.length === 0 && making.backgrounds.length === 0 && (
-                <p style={styles.emptyMessage}>
-                  背景がありません<br />
-                  設定からプリセットを取り込んでください
-                </p>
-              )}
-            </div>
-          </ScrollList>
-        </div>
-      </div>
-    );
-  }
-
-  // セットの一覧（横画面）
-  if (selectedCategoryLandscape === SET_CATEGORY && showSets) {
-    return (
-      <div style={styles.outerContainer}>
-        <div style={styles.container}>
-          <button style={styles.backButton} onClick={() => setSelectedCategoryLandscape(null)}>
-            ← もどる
-          </button>
-          <ScrollList>
-            <div style={styles.scrollContent}>
-              {onSetAdd && <SetAddTile onClick={onSetAdd} />}
-              {sets.map((set) => (
-                <DraggableSet key={set.id} set={set} isWorn={isSetWorn(set)} onDrop={dropSet} onRemove={onItemRemove} dropTargetId={dropTargetId} onDragMove={onDragMove} onDragEnd={onDragEnd} />
-              ))}
-            </div>
-          </ScrollList>
-        </div>
-      </div>
-    );
-  }
-
-  // カテゴリ内アイテム表示（横画面）
-  if (selectedCategoryLandscape && selectedCategoryLandscape !== SET_CATEGORY) {
-    return (
-      <div style={styles.outerContainer}>
-        <div style={styles.container}>
-          {/* 戻るボタン */}
-          <button 
-            style={styles.backButton} 
-            onClick={() => setSelectedCategoryLandscape(null)}
-          >
-            ← もどる
-          </button>
-          
-          {/* スクロール可能なアイテムリスト */}
-          <ScrollList>
-            <div style={styles.scrollContent}>
-              {makingOf(selectedCategoryLandscape).map((slot) => (
-                <MakingTile key={slot.key} slot={slot} size={ITEM_SIZE} />
-              ))}
-              {selectedCategoryItemsLandscape.map(item => (
-                <DraggableItem
-                  key={item.id}
-                  item={item}
-                  isEquipped={equippedIds.has(item.id)}
-                  onDrop={onItemDrop}
-                  onRemove={onItemRemove}
-                  dropTargetId={dropTargetId}
-                  onDragMove={onDragMove}
-                  onDragEnd={onDragEnd}
-                />
-              ))}
-            </div>
-          </ScrollList>
-        </div>
-      </div>
-    );
-  }
-
-  // メインメニュー（カテゴリ一覧 - 横画面）
   return (
     <div style={styles.outerContainer}>
       <div style={styles.container}>
-        {/* ヘッダー：ドール選択 */}
-        <div style={styles.menuHeader}>
-          <select
-            style={styles.dollSelect}
-            value={currentDollId}
-            onChange={(e) => onDollChange(e.target.value)}
-            disabled={dolls.length === 0}
-          >
-            {dolls.length === 0 ? (
-              <option value="">ドールなし</option>
-            ) : (
-              dolls.map(doll => (
-                <option key={doll.id} value={doll.id}>
-                  {doll.name}
-                </option>
-              ))
-            )}
-          </select>
-        </div>
-
-        {/* スクロール可能なカテゴリリスト */}
-        <ScrollList>
-          <div style={styles.scrollContent}>
-            {/* 背景ボタン（カテゴリと同じサイズ） */}
-            {showBackgroundButton && (
+        {/* ドールを選ぶ（v0.88.0）: 名前のボタン。押すと替わる。2 人以上のときだけ出す（絵は付けない: 体の絵は、どのドールも似ている。v0.88.1） */}
+        {dolls.length > 1 && (
+          <div style={styles.menuHeader} data-testid="menu-dolls">
+            {dolls.map((doll) => (
               <button
-                style={{
-                  ...styles.categoryButton,
-                  ...(currentBackgroundId ? styles.categoryButtonEquipped : {}),
-                }}
-                onClick={() => setShowBackgrounds(true)}
+                key={doll.id}
+                type="button"
+                style={{ ...styles.dollButton, ...(doll.id === currentDollId ? styles.dollButtonChosen : {}) }}
+                aria-pressed={doll.id === currentDollId}
+                aria-label={doll.name}
+                title={doll.name}
+                data-testid="doll-button"
+                data-doll={doll.id}
+                onClick={() => doll.id !== currentDollId && onDollChange(doll.id)}
               >
-                <div style={styles.categoryThumbnail}>
-                  <span style={{ fontSize: '28px' }}>🖼️</span>
-                  {making.backgrounds[0] && <MakingBadge slot={making.backgrounds[0]} />}
-                  {currentBackgroundId && (
-                    <div style={styles.categoryEquippedBadge}>✓</div>
-                  )}
-                </div>
-                <span style={styles.categoryButtonLabel}>はいけい</span>
+                {doll.name}
               </button>
-            )}
-
-            {/* セット（あるドールだけ。位置は素材の一覧で決める。無ければ服のカテゴリより前） */}
-            {menuOrder.map(category => {
-              if (category === SET_CATEGORY) return (
-              <button
-                key={SET_CATEGORY}
-                style={{ ...styles.categoryButton, ...(sets.some(isSetWorn) ? styles.categoryButtonEquipped : {}) }}
-                onClick={() => setSelectedCategoryLandscape(SET_CATEGORY)}
-              >
-                <div style={styles.categoryThumbnail}>
-                  {sets[0] ? (
-                    <div style={styles.setMosaic}>
-                      {sets[0].items.slice(0, 4).map((item) => (
-                        <img key={item.id} src={item.thumbnailUrl || item.imageUrl} alt="" style={styles.setMosaicImage} draggable={false} loading="lazy" />
-                      ))}
-                    </div>
-                  ) : (
-                    <span style={styles.setAddMark} aria-hidden="true">＋</span>
-                  )}
-                  {sets.some(isSetWorn) && <div style={styles.categoryEquippedBadge}>✓</div>}
-                </div>
-                <span style={styles.categoryButtonLabel}>{SET_LABEL}</span>
-              </button>
-              );
-              const categoryItems = groupedItems.get(category) ?? [];
-              const firstItem = categoryItems[0];
-              const hasEquipped = equippedTypes.has(category as ClothingType);
-              
-              return (
-                <button
-                  key={category}
-                  style={{
-                    ...styles.categoryButton,
-                    ...(hasEquipped ? styles.categoryButtonEquipped : {}),
-                  }}
-                  onClick={() => setSelectedCategoryLandscape(category)}
-                >
-                  {/* サムネイル（先頭アイテム） */}
-                  <div style={styles.categoryThumbnail}>
-                    {firstItem && (
-                      <img
-                        src={firstItem.thumbnailUrl || firstItem.imageUrl}
-                        alt={category}
-                        style={styles.categoryThumbnailImage}
-                        draggable={false}
-                        loading="lazy"
-                      />
-                    )}
-                    {hasEquipped && (
-                      <div style={styles.categoryEquippedBadge}>✓</div>
-                    )}
-                    {makingOf(category)[0] && <MakingBadge slot={makingOf(category)[0]} />}
-                  </div>
-                  {/* カテゴリ名 */}
-                  <span style={styles.categoryButtonLabel}>{category}</span>
-                </button>
-              );
-            })}
-
-            {items.length === 0 && categories.length === 0 && (
-              <p style={styles.emptyMessage}>
-                まだ ふくが ありません
-              </p>
-            )}
+            ))}
           </div>
-        </ScrollList>
+        )}
+
+        <div style={styles.columns}>
+          {/* 左: カテゴリの列 */}
+          <div style={styles.rail} data-testid="menu-categories">
+            <ScrollList>
+              <div style={styles.railContent}>
+                {showBackgroundButton && (
+                  <button
+                    style={railButton(selected === PORTRAIT_BACKGROUND, !!currentBackgroundId)}
+                    aria-pressed={selected === PORTRAIT_BACKGROUND}
+                    onClick={() => setChosenLandscape(PORTRAIT_BACKGROUND)}
+                  >
+                    <div style={styles.categoryThumbnail}>
+                      <span style={{ fontSize: '26px' }}>🖼️</span>
+                      {making.backgrounds[0] && <MakingBadge slot={making.backgrounds[0]} />}
+                      {currentBackgroundId && (
+                        <div style={styles.categoryEquippedBadge}>✓</div>
+                      )}
+                    </div>
+                    <span style={styles.categoryButtonLabel}>はいけい</span>
+                  </button>
+                )}
+
+                {/* セット（あるドールだけ。位置は素材の一覧で決める。無ければ服のカテゴリより前） */}
+                {menuOrder.map(category => {
+                  if (category === SET_CATEGORY) return (
+                    <button
+                      key={SET_CATEGORY}
+                      style={railButton(selected === SET_CATEGORY, sets.some(isSetWorn))}
+                      aria-pressed={selected === SET_CATEGORY}
+                      onClick={() => setChosenLandscape(SET_CATEGORY)}
+                    >
+                      <div style={styles.categoryThumbnail}>
+                        {sets[0] ? (
+                          <div style={styles.setMosaic}>
+                            {sets[0].items.slice(0, 4).map((item) => (
+                              <img key={item.id} src={item.thumbnailUrl || item.imageUrl} alt="" style={styles.setMosaicImage} draggable={false} loading="lazy" />
+                            ))}
+                          </div>
+                        ) : (
+                          <span style={styles.setAddMark} aria-hidden="true">＋</span>
+                        )}
+                        {sets.some(isSetWorn) && <div style={styles.categoryEquippedBadge}>✓</div>}
+                      </div>
+                      <span style={styles.categoryButtonLabel}>{SET_LABEL}</span>
+                    </button>
+                  );
+                  const firstItem = (groupedItems.get(category) ?? [])[0];
+                  const hasEquipped = equippedTypes.has(category as ClothingType);
+                  return (
+                    <button
+                      key={category}
+                      style={railButton(selected === category, hasEquipped)}
+                      aria-pressed={selected === category}
+                      onClick={() => setChosenLandscape(category)}
+                    >
+                      {/* サムネイル（先頭アイテム） */}
+                      <div style={styles.categoryThumbnail}>
+                        {firstItem && (
+                          <img
+                            src={firstItem.thumbnailUrl || firstItem.imageUrl}
+                            alt={category}
+                            style={styles.categoryThumbnailImage}
+                            draggable={false}
+                            loading="lazy"
+                          />
+                        )}
+                        {hasEquipped && (
+                          <div style={styles.categoryEquippedBadge}>✓</div>
+                        )}
+                        {makingOf(category)[0] && <MakingBadge slot={makingOf(category)[0]} />}
+                      </div>
+                      {/* カテゴリ名 */}
+                      <span style={styles.categoryButtonLabel}>{category}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </ScrollList>
+          </div>
+
+          {/* 右: 選んだカテゴリの中身 */}
+          <div style={styles.panel} data-testid="menu-items">
+            {/* 背景の「なし」ボタン。いつも出しておく（選んだときに出てくると、背景の絵がずれて、押した指が「なし」に当たっていた。v0.58.0） */}
+            {selected === PORTRAIT_BACKGROUND && (
+              <button
+                style={{ ...styles.categoryRemoveButton, ...(currentBackgroundId === null ? styles.categoryRemoveButtonChosen : {}) }}
+                aria-pressed={currentBackgroundId === null}
+                onClick={() => onBackgroundChange?.(null)}
+                data-testid="background-none"
+              >
+                ✕ なし
+              </button>
+            )}
+            {/* カテゴリを替えたら、一覧は上から（key で作り直す） */}
+            <ScrollList key={selected ?? ''}>
+              <div style={styles.scrollContent}>
+                {selected === PORTRAIT_BACKGROUND ? (
+                  <>
+                    {making.backgrounds.map((slot) => (
+                      <MakingTile key={slot.key} slot={slot} size={ITEM_SIZE} />
+                    ))}
+                    {backgrounds.map(bg => (
+                      <DraggableBackground
+                        key={bg.id}
+                        bg={bg}
+                        isSelected={currentBackgroundId === bg.id}
+                        onDrop={onBackgroundChange!}
+                        dropTargetId={dropTargetId}
+                        onDragMove={onBackgroundDragMove}
+                        onDragEnd={onBackgroundDragEnd}
+                      />
+                    ))}
+                    {backgrounds.length === 0 && making.backgrounds.length === 0 && (
+                      <p style={styles.emptyMessage}>
+                        はいけいが ないよ
+                      </p>
+                    )}
+                  </>
+                ) : selected === SET_CATEGORY ? (
+                  <>
+                    {onSetAdd && <SetAddTile onClick={onSetAdd} />}
+                    {sets.map((set) => (
+                      <DraggableSet key={set.id} set={set} isWorn={isSetWorn(set)} onDrop={dropSet} onRemove={onItemRemove} dropTargetId={dropTargetId} onDragMove={onDragMove} onDragEnd={onDragEnd} />
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    {selected !== null && makingOf(selected).map((slot) => (
+                      <MakingTile key={slot.key} slot={slot} size={ITEM_SIZE} />
+                    ))}
+                    {selectedItems.map(item => (
+                      <DraggableItem
+                        key={item.id}
+                        item={item}
+                        isEquipped={equippedIds.has(item.id)}
+                        onDrop={onItemDrop}
+                        onRemove={onItemRemove}
+                        dropTargetId={dropTargetId}
+                        onDragMove={onDragMove}
+                        onDragEnd={onDragEnd}
+                      />
+                    ))}
+                  </>
+                )}
+                {items.length === 0 && categories.length === 0 && selected !== PORTRAIT_BACKGROUND && selected !== SET_CATEGORY && (
+                  <p style={styles.emptyMessage}>
+                    まだ ふくが ないよ
+                  </p>
+                )}
+              </div>
+            </ScrollList>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -550,7 +510,7 @@ function PortraitMenu({
             </button>
           );
         })}
-        {categories.length === 0 && <p className="portrait-empty">まだ ふくが ありません</p>}
+        {categories.length === 0 && <p className="portrait-empty">まだ ふくが ないよ</p>}
       </div>
       <div className="portrait-items" data-testid="portrait-items" style={grid}>
         {selected === PORTRAIT_BACKGROUND ? (
@@ -941,10 +901,14 @@ function ScrollList({ children }: { children: React.ReactNode }) {
   );
 }
 
-const MENU_WIDTH = 160;
-const SCROLL_PADDING = 30; // 右側のスクロール用余白
+// 横のメニュー: 左にカテゴリの列（RAIL）、右に服の列。合わせた幅は layout.ts の MENU_WIDTH と同じ
+const SCROLL_PADDING = 30; // 服の列の、右側のスクロール用余白（服はつかんで運ぶので、指で流す場所を空ける）
 const ITEM_PADDING = 4;
-const ITEM_SIZE = MENU_WIDTH - SCROLL_PADDING - ITEM_PADDING * 2 - 8;
+const ITEM_SIZE = 114;
+const RAIL_WIDTH = 80;
+const RAIL_TILE = RAIL_WIDTH - 4;
+const COLUMN_GAP = 4;
+const MENU_WIDTH = ITEM_PADDING * 2 + RAIL_WIDTH + COLUMN_GAP + ITEM_SIZE + 8 + SCROLL_PADDING;
 
 const styles: Record<string, CSSProperties> = {
   outerContainer: {
@@ -967,36 +931,65 @@ const styles: Record<string, CSSProperties> = {
     height: '100%',
     overflow: 'hidden',
   },
+  columns: {
+    display: 'flex',
+    flexDirection: 'row',
+    gap: `${COLUMN_GAP}px`,
+    flex: 1,
+    minHeight: 0,
+  },
+  rail: {
+    width: `${RAIL_WIDTH}px`,
+    flexShrink: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+    minHeight: 0,
+  },
+  railContent: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '4px',
+    width: '100%',
+  },
+  panel: {
+    flex: 1,
+    minWidth: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+    minHeight: 0,
+  },
   menuHeader: {
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'stretch',
+    overflowX: 'auto',
     gap: '4px',
     paddingBottom: '4px',
     borderBottom: '1px solid #e9ecef',
     flexShrink: 0,
   },
-  dollSelect: {
-    flex: 1,
-    padding: '4px 6px',
-    fontSize: '11px',
-    borderRadius: '6px',
-    border: '2px solid #e9ecef',
+  dollButton: {
+    flex: '1 1 0',
+    minWidth: 0,
+    minHeight: '40px',
+    padding: '4px 4px',
+    fontSize: '13px',
+    fontWeight: 'bold',
+    lineHeight: 1.2,
+    color: '#333',
     backgroundColor: 'white',
+    border: '2px solid #e9ecef',
+    borderRadius: '12px',
     cursor: 'pointer',
-    fontWeight: 'bold',
+    fontFamily: 'inherit',
+    wordBreak: 'break-all',
   },
-  backButton: {
-    width: '100%',
-    padding: '12px 8px',
-    fontSize: '12px',
-    fontWeight: 'bold',
-    color: '#666',
-    backgroundColor: '#e9ecef',
-    border: 'none',
-    borderRadius: '6px',
-    cursor: 'pointer',
-    flexShrink: 0,
-    marginBottom: '8px',
+  dollButtonChosen: {
+    border: '3px solid #ff69b4',
+    padding: '3px 3px',
+    backgroundColor: '#ffe3f1',
   },
   resetButton: {
     width: '100%',
@@ -1240,18 +1233,24 @@ const styles: Record<string, CSSProperties> = {
     border: '2px solid #e9ecef',
     borderRadius: '8px',
     cursor: 'pointer',
-    width: `${ITEM_SIZE}px`,
-    minHeight: `${ITEM_SIZE}px`,
+    width: `${RAIL_TILE}px`,
     flexShrink: 0,
+    fontFamily: 'inherit',
   },
   categoryButtonEquipped: {
     border: '2px solid #ff69b4',
     backgroundColor: '#fff5f8',
   },
+  // いま右に出ているカテゴリ
+  categoryButtonChosen: {
+    border: '3px solid #ff69b4',
+    padding: '3px',
+    backgroundColor: '#ffe3f1',
+  },
   categoryThumbnail: {
     position: 'relative',
     width: '100%',
-    height: `${ITEM_SIZE - 24}px`,
+    height: '52px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1281,7 +1280,7 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 'bold',
   },
   categoryButtonLabel: {
-    fontSize: '9px',
+    fontSize: '12px',
     fontWeight: 'bold',
     color: '#333',
     textAlign: 'center',

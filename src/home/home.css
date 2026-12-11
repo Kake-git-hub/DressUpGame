@@ -62,6 +62,21 @@
   pointer-events: none;
   -webkit-user-drag: none;
 }
+/* 絵の下の端に重ねる、名前の帯（v0.84.0） */
+.home-button-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0.28em 4px 0.32em;
+  font-size: clamp(15px, 3.4vmin, 24px);
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  color: #5a4a66;
+  background: rgba(255, 255, 255, 0.86);
+  border-radius: 0 0 32px 32px;
+  pointer-events: none;
+}
 .home-button:active {
   transform: translateY(4px);
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.12);
