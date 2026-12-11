@@ -17,7 +17,6 @@ async function toAlbum(page: Page, options: Parameters<typeof openHome>[1]) {
   await play(page);
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
   await wear(page, 'red');
-  await page.locator('.palette-section button', { hasText: 'もどる' }).click();
   await page.getByTestId('screenshot-button').click();
   await expect(page.getByTestId('pose-screen')).toBeVisible();
   await page.locator('[data-testid="pose-tile"][data-pose="random"]').click();

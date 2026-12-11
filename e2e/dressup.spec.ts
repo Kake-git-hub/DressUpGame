@@ -10,7 +10,7 @@ type Rgba = [number, number, number, number];
 // 画面とレイアウト（App.tsx / PixiEngine.ts と同じ計算）
 const VIEW_W = 1180;
 const VIEW_H = 820;
-const MENU_W = 160;
+const MENU_W = 244;
 const RIGHT_W = 60;
 const IMG = 1024; // テスト画像の一辺
 const BASE_SCALE = (VIEW_H * 0.9) / 1024; // ドール・服の表示倍率
@@ -84,12 +84,10 @@ async function openApp(page: Page): Promise<void> {
 
 async function openCategory(page: Page, category: string): Promise<void> {
   await page.locator('.palette-section button', { hasText: category }).first().click();
-  await expect(page.locator('.palette-section button', { hasText: 'もどる' })).toBeVisible();
+  await expect(page.locator('.palette-section button', { hasText: category }).first()).toHaveAttribute('aria-pressed', 'true');
 }
 
 async function backToCategories(page: Page): Promise<void> {
-  const back = page.locator('.palette-section button', { hasText: 'もどる' });
-  if (await back.isVisible()) await back.click();
   await expect(page.locator('.palette-section button', { hasText: 'トップス' })).toBeVisible();
 }
 

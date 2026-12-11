@@ -31,7 +31,6 @@ async function toAlbum(page: Page, count: number, options: Parameters<typeof ope
   await play(page);
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
   await wear(page, 'red');
-  await page.locator('.palette-section button', { hasText: 'もどる' }).click();
   const poses = ['random', 'random', 'random', 'random', 'random'];
   for (let i = 0; i < count; i++) {
     await makePose(page, poses[i]);

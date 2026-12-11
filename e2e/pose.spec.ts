@@ -12,7 +12,6 @@ const choose = (page: Page, id: string) => page.locator(`[data-testid="pose-tile
 async function dress(page: Page) {
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
   await wear(page, 'red');
-  await page.locator('.palette-section button', { hasText: 'もどる' }).click();
   await expect(page.locator('.palette-section button', { hasText: 'トップス' })).toBeVisible();
 }
 // ホーム → あそぶ → 服を着る → カメラ
@@ -359,7 +358,6 @@ test('ポーズの絵は、ゲームのメニュー・クローゼット・こ�
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
   await expect(page.locator(`.palette-section img[alt="${MINE}"]`)).toBeVisible(); // 同じ探し方で、ふつうの服は見つかる
   await expect(page.locator(`.palette-section img[alt="${poseName}"]`)).toHaveCount(0);
-  await page.locator('.palette-section button', { hasText: 'もどる' }).click();
   await page.getByTestId('home-back-button').click();
   // 写真は、アルバムを開いている間に届いた（チケットのあとは、アルバムにいる。v0.78.0）ので、もう見てある: 印は、どちらにも付かない
   await expect(page.getByTestId('home-album-dot')).toHaveCount(0);

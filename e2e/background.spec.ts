@@ -48,7 +48,7 @@ async function openCloset(page: Page) {
 // ゲームの、背景の一覧を開く
 async function openBackgrounds(page: Page) {
   await page.locator('.palette-section button', { hasText: 'はいけい' }).first().click();
-  await expect(page.locator('.palette-section button', { hasText: 'もどる' })).toBeVisible();
+  await expect(page.getByTestId('menu-items')).toBeVisible();
 }
 const menuBackgrounds = (page: Page) => page.locator('.palette-section [data-draggable] img').evaluateAll((list) => list.map((img) => (img as HTMLImageElement).alt));
 

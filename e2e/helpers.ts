@@ -10,7 +10,7 @@ export const FAKE = `${APP}&studio=fake`;
 export const VIEW_W = 1180;
 export const VIEW_H = 820;
 const BASE_SCALE = (VIEW_H * 0.9) / 1024;
-export const DOLL_X = 160 + (VIEW_W - 160 - 60) / 2;
+export const DOLL_X = 244 + (VIEW_W - 244 - 60) / 2;
 export const imgY = (y: number) => VIEW_H / 2 + (y - 512) * BASE_SCALE;
 // 偽物が作る絵の色（1 点目・2 点目）と、ドールのキャンバスの上の位置（中心）
 export const FIRST = [224, 64, 160];

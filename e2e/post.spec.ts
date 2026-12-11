@@ -21,7 +21,6 @@ async function toPostCard(page: Page) {
   await play(page);
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
   await wear(page, 'red');
-  await page.locator('.palette-section button', { hasText: 'もどる' }).click();
   await page.getByTestId('screenshot-button').click();
   await page.locator('[data-testid="pose-tile"][data-pose="random"]').click();
   await expect(page.getByTestId('pose-make')).toBeEnabled({ timeout: 30_000 });
