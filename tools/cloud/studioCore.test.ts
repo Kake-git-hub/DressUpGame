@@ -10,7 +10,8 @@ import { AiError } from '../studio/ai.ts';
 import { DollAssets } from '../studio/dollAssets.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
-import { ackJob, adoptUser, deleteItem, deleteOutfit, listOutfits, saveOutfit, drain, drainAdopted, EXPIRE_MS, QUEUE_WAIT_MS, REQUEUE_MS, listItems, normalizePhoto, offerHandoff, openJobs, orderItems, recentDescriptions, runJob, settleRefunds, signIn, startJob, sweep, tendJob, TRADE_CODE_MS, TRADE_CLAIMED_MS, TRADE_JOINED_MS, TRADE_OPEN_MS, TRADE_PER_DAY, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, workJob, shareOpen, shareTake, shareView, SHARE_PER_DAY, SHARE_TAKERS_MAX, SHARE_TAKE_PER_DAY } from './studioCore.ts';
+import { handleCall } from './api.ts';
+import { ackJob, adoptUser, deleteItem, deleteOutfit, listOutfits, saveOutfit, drain, drainAdopted, EXPIRE_MS, QUEUE_WAIT_MS, REQUEUE_MS, listItems, normalizePhoto, offerHandoff, openJobs, orderItems, recentDescriptions, runJob, settleRefunds, signIn, startJob, sweep, tendJob, TRADE_CODE_MS, TRADE_CLAIMED_MS, TRADE_JOINED_MS, TRADE_OPEN_MS, TRADE_PER_DAY, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, workJob, setNickname, shareOpen, shareTake, shareView, SHARE_PER_DAY, SHARE_TAKERS_MAX, SHARE_TAKE_PER_DAY } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 import type { CandidateDoc, ItemDoc, JobDoc } from './store.ts';
 
@@ -115,6 +116,24 @@ async function userWith(uid: string, tickets: number) {
   await signIn(deps, uid);
   if (tickets > 0) await store.addTickets(uid, tickets, 'test', clock);
 }
+
+describe('このアプリでの なまえ（v0.89.0）', () => {
+  it('決める・直す・消す。空白・見えない文字は取り、12 文字で切る。形のおかしい値は断る', async () => {
+    expect((await signIn(deps, 'u1')).nickname).toBeUndefined();
+    expect((await setNickname(deps, 'u1', '  はな\u200bこ \n ')).nickname).toBe('はなこ');
+    expect((await signIn(deps, 'u1')).nickname).toBe('はなこ');
+    expect((await setNickname(deps, 'u1', 'あいうえおかきくけこさしすせそ')).nickname).toBe('あいうえおかきくけこさし');
+    expect((await setNickname(deps, 'u1', '   ')).nickname).toBeUndefined();
+    expect((await store.getUser('u1'))?.nickname).toBeUndefined();
+    await expect(setNickname(deps, 'u1', 5)).rejects.toBeInstanceOf(CloudError);
+  });
+  it('op: setNickname（返事に利用者）。items の服には from が載る', async () => {
+    const answer = (await handleCall(deps, 'u2', { op: 'setNickname', nickname: 'ゆうと' })) as { user: { nickname?: string } };
+    expect(answer.user.nickname).toBe('ゆうと');
+    expect(((await handleCall(deps, 'u2', { op: 'signIn' })) as { user: { nickname?: string } }).user.nickname).toBe('ゆうと');
+    expect(((await handleCall(deps, 'u2', { op: 'setNickname' })) as { user: { nickname?: string } }).user.nickname).toBeUndefined();
+  });
+});
 
 describe('利用者', () => {
   it('初めてなら作る（チケット 0 枚、8 文字の利用者コード）。2 回目は同じ利用者', async () => {
@@ -1540,6 +1559,33 @@ describe('交換', () => {
     return tradeId;
   }
 
+  it('相手の なまえ（読み取ったあと）と、入れ替えた服の「だれから」（v0.89.0）。前の「だれから」は外れる', async () => {
+    await setNickname(deps, 'ua', 'あいこ');
+    await setNickname(deps, 'ub', 'ゆうと');
+    await giver('ua', 'my:x-0-1', { from: 'むかしの ひと' });
+    await giver('ub', 'my:y-0-1');
+    const { tradeId: id, code } = await tradeOpen(deps, 'ua', 'my:x-0-1');
+    expect((await tradeView(deps, 'ua', id)).theirName).toBeUndefined();
+    await tradeClaim(deps, 'ub', code);
+    expect((await tradeView(deps, 'ua', id)).theirName).toBe('ゆうと');
+    await tradeJoin(deps, 'ub', id, 'my:y-0-1');
+    expect((await tradeView(deps, 'ub', id)).theirName).toBe('あいこ');
+    clock += 1000;
+    await tradeAccept(deps, 'ua', id);
+    await tradeAccept(deps, 'ub', id);
+    expect((await store.getItem('ub', 'my:x-0-1'))?.from).toBe('あいこ');
+    expect((await store.getItem('ua', 'my:y-0-1'))?.from).toBe('ゆうと');
+    // なまえを決めていない相手からは、「だれから」が付かない（前のものも残らない）
+    await setNickname(deps, 'ua', '');
+    const { tradeId: id2, code: code2 } = await tradeOpen(deps, 'ub', 'my:x-0-1');
+    await tradeClaim(deps, 'ua', code2);
+    await tradeJoin(deps, 'ua', id2, 'my:y-0-1');
+    clock += 1000;
+    await tradeAccept(deps, 'ua', id2);
+    await tradeAccept(deps, 'ub', id2);
+    expect((await store.getItem('ua', 'my:x-0-1'))?.from).toBe('ゆうと');
+    expect((await store.getItem('ub', 'my:y-0-1'))?.from).toBeUndefined();
+  });
   it('trade swaps when both accept', async () => {
     const id = await joined();
     clock += 1000;
@@ -2292,6 +2338,18 @@ describe('くばる', () => {
     return opened.code!;
   };
 
+  it('リンクの中身と、もらった服に、配った人の なまえ（v0.89.0）。元の服の「だれから」は写さない', async () => {
+    await owner('ua', 'my:x-0-1', { from: 'むかしの ひと' });
+    const code = await open();
+    expect((await shareView(deps, 'ub', code)).from).toBeUndefined();
+    await setNickname(deps, 'ua', 'あいこ');
+    expect(await shareView(deps, 'ub', code)).toMatchObject({ status: 'ok', from: 'あいこ' });
+    const took = await shareTake(deps, 'ub', code);
+    expect((await store.getItem('ub', took.itemId!))?.from).toBe('あいこ');
+    await setNickname(deps, 'ua', null as unknown as string);
+    const took2 = await shareTake(deps, 'uc', code);
+    expect((await store.getItem('uc', took2.itemId!))?.from).toBeUndefined();
+  });
   it('a taker gets a copy, and the giver keeps the item', async () => {
     await owner('ua', 'my:x-0-1');
     const code = await open();

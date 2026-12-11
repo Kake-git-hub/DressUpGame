@@ -94,6 +94,7 @@ test('さそわれた: リンクを開く → あいての写真と、自分の�
   await page.goto(`${FAKE}&collab=FAKECOLLAB`);
   await expect(page.getByTestId('collab-join')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('collab-join-photos').locator('.collab-photo')).toHaveCount(1);
+  await expect(page.getByTestId('collab-join-from')).toHaveText('にせの ともだち からの おさそいだよ'); // さそった人の なまえ（v0.89.0）
   expect(page.url()).not.toContain('collab='); // 読んだら、URL から消す
   await expect(page.getByTestId('collab-join-make')).toBeDisabled();
   await page.getByTestId('collab-join-pick').first().click();
@@ -106,6 +107,10 @@ test('さそわれた: リンクを開く → あいての写真と、自分の�
   await page.getByTestId('reveal-album').click();
   await expect(page.getByTestId('album-item')).toHaveCount(2);
   await expect(page.getByTestId('album-collab-mark')).toHaveCount(1);
+  // 大きく見ると、だれとの コラボか（v0.89.0）
+  await page.locator('[data-testid="album-item"]', { has: page.getByTestId('album-collab-mark') }).click();
+  await expect(page.getByTestId('album-from')).toHaveText('🤝 にせの ともだち との コラボ');
+  await page.getByTestId('album-back').click();
   // チケットは、減っていない（1 枚 → 写真で 0 枚のまま）。コラボの入り口は、チケットが無くても出る（作るときに足りないと言う）
   await page.reload();
   await expect(page.getByTestId('home-screen')).toBeVisible({ timeout: 60_000 });

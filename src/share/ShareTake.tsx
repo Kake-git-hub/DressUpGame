@@ -1,6 +1,6 @@
 /**
  * もらう（v0.77.0）: 「くばる」のリンク（?gift=…）を開いた人に出す窓。「〇〇を もらう？」→ クローゼットに NEW で入る。
- * 配った人のことは、出さない。子どもも使う画面なので、ひらがな中心
+ * 配った人は、なまえだけ出す（決めていれば。v0.89.0）。子どもも使う画面なので、ひらがな中心
  */
 import { useEffect, useRef, useState } from 'react';
 import { BackendError } from '../cloud/backend';
@@ -98,6 +98,11 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
   };
 
   const item = view?.item;
+  const from = view?.from && (
+    <p className="share-from" data-testid="share-take-from">
+      <strong>{view.from}</strong> からの プレゼントだよ
+    </p>
+  );
   const face = !!item && isFaceLabel(categoriesByDoll[item.dollId]?.find((category) => category.id === item.categoryId)?.label);
   const card = item && (
     <div className="trade-received">
@@ -116,6 +121,7 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
     body = (
       <div data-testid="share-take-done">
         <p className="trade-big">もらったよ！</p>
+        {from}
         {card}
         {onOpenCloset && (
           <button type="button" className="trade-btn" onClick={onOpenCloset} data-testid="share-take-closet">
@@ -152,6 +158,7 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
   } else {
     body = (
       <>
+        {from}
         {card}
         <p className="trade-big" data-testid="share-take-ask">
           {item?.name ?? 'この ふく'}を もらう？

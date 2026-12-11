@@ -34,6 +34,7 @@ export interface UserDoc {
   welcomed?: true; // 最初に配る分を、もう配った
   collab?: string; // この利用者の、いま開いているコラボのリンクの印（collabs/{印}。1 本だけ。v0.80.0）
   albumExtra?: number; // アルバムの枚数をふやした回数（1 回 = ALBUM_STEP 枚。無ければ 0）
+  nickname?: string; // このアプリでの なまえ（コラボ・くばる・交換で、相手に見せる。v0.89.0。無ければ、見せない）
 }
 // 支払い（purchases/{Checkout Session の ID}）。expiresAt = 買ったチケットの期限
 export interface PurchaseDoc {
@@ -161,6 +162,7 @@ export interface ItemDoc {
   fit?: ItemFit; // はじめの位置（クローゼットで決める。無ければ、もとの位置）
   hunt?: { targets: HuntTarget[] }; // さがしものの絵（item.category が HUNT_CATEGORY）のお題
   share?: string; // この服の「くばる」リンクの印（shares/{印}。v0.77.0）
+  from?: string; // だれから もらったか・だれとのコラボか（相手の なまえ。もらった・作った時のもの。v0.89.0）
 }
 
 // くばる（shares/{id}。id = リンクの印）。uid・itemId = 配った人と、元の服。takers = もらった人
@@ -306,6 +308,8 @@ export interface CloudStore {
   updateCollab(id: string, change: (collab: CollabDoc) => CollabDoc | null): Promise<CollabDoc>;
   // 利用者の、いま開いているコラボの印を書く（null で消す）。利用者がいなければ CloudError('refused')
   setUserCollab(uid: string, collabId: string | null): Promise<void>;
+  // このアプリでの なまえを書く（null で消す）。利用者がいなければ CloudError('refused')
+  setUserNickname(uid: string, nickname: string | null): Promise<void>;
   // 1 回使ったと数える（kind = 何の数か）。その日（day）の上限（perDay）に達していたら CloudError('limit')（数は増えない）
   countUse(kind: string, uid: string, day: string, perDay: number): Promise<void>;
 

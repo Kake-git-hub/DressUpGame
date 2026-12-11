@@ -10,7 +10,7 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { COLLAB_API, CATEGORY_API, MOVE_DOLL_API, SHARE_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, RAINBOW_COLOR_API, MULTI_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { cleanNickname, NICKNAME_API, COLLAB_API, CATEGORY_API, MOVE_DOLL_API, SHARE_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, RAINBOW_COLOR_API, MULTI_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
 import { RAINBOW_COLOR } from './mainColors';
 import type { WireCollabJoin, WireCollabMine, WireCollabOpen, WireCollabView, WireShareOpen, WireShareTake, WireShareView, PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
@@ -64,8 +64,8 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     const wire = answer.user;
     // 古いサーバーの返事には、free・lots が無い（全部、配った分として扱う）
     const next = wire && { ...wire, free: wire.free ?? wire.tickets, lots: wire.lots ?? [], albumMax: wire.albumMax ?? ALBUM_MAX };
-    if (next && (!user || user.userCode !== next.userCode || user.tickets !== next.tickets || user.free !== next.free || JSON.stringify(user.lots) !== JSON.stringify(next.lots) || user.admin !== next.admin || user.albumMax !== next.albumMax)) {
-      user = { userCode: next.userCode, tickets: next.tickets, free: next.free, lots: next.lots, admin: next.admin, albumMax: next.albumMax };
+    if (next && (!user || user.userCode !== next.userCode || user.tickets !== next.tickets || user.free !== next.free || JSON.stringify(user.lots) !== JSON.stringify(next.lots) || user.admin !== next.admin || user.albumMax !== next.albumMax || user.nickname !== next.nickname)) {
+      user = { userCode: next.userCode, tickets: next.tickets, free: next.free, lots: next.lots, admin: next.admin, albumMax: next.albumMax, ...(next.nickname ? { nickname: next.nickname } : {}) };
       const snapshot = user;
       userListeners.forEach((listener) => listener({ ...snapshot }));
     }
@@ -131,6 +131,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     updatedAt: item.updatedAt ?? item.createdAt,
     notes: item.notes ?? [],
     ...(normalizeFit(item.fit) ? { fit: normalizeFit(item.fit) } : {}),
+    ...(cleanNickname(item.from) ? { from: cleanNickname(item.from)! } : {}),
   });
   const toMyItem = (item: WireItem, files: WireFiles, owner: string): MyItem => ({
     ...toInfo(item),
@@ -147,9 +148,11 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     thumb: toBlob(item.thumb, item.thumbType),
   });
   const toTrade = (wire: WireTrade): TradeState => {
-    const { mine, theirs, ...rest } = wire;
+    const { mine, theirs, theirName, ...rest } = wire;
+    const name = cleanNickname(theirName);
     return {
       ...rest,
+      ...(name ? { theirName: name } : {}),
       ...(mine ? { mine: toTradeItem(mine) } : {}),
       ...(theirs ? { theirs: toTradeItem(theirs) } : {}),
     };
@@ -217,6 +220,12 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       // 古いサーバーは、生成を列で進めない（アプリが呼ばないと、だれも進めない）ので、作らせない
       if (typeof answer.api !== 'number' || answer.api < MIN_API) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       return { ...user! };
+    },
+    canNickname: () => atLeast(NICKNAME_API),
+    async setNickname(nickname) {
+      if (!(await backend.canNickname())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      took(await transport.call<{ user: WireUser }>({ op: 'setNickname', nickname: cleanNickname(nickname) }));
+      return { ...(await me()) };
     },
     onUser(listener) {
       userListeners.add(listener);
@@ -422,7 +431,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     async shareView(code) {
       if (!(await backend.canShare())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       const answer = await transport.call<WireShareView>({ op: 'shareView', code });
-      return { status: answer.status, ...(answer.item ? { item: toTradeItem(answer.item) } : {}) };
+      return { status: answer.status, ...(answer.item ? { item: toTradeItem(answer.item) } : {}), ...(cleanNickname(answer.from) ? { from: cleanNickname(answer.from)! } : {}) };
     },
     async shareTake(code) {
       if (!(await backend.canShare())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
@@ -447,7 +456,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     async collabView(code) {
       await collabReady();
       const answer = await transport.call<WireCollabView>({ op: 'collabView', code });
-      return { status: answer.status, ...(answer.photos ? { photos: answer.photos.map((p) => toBlob(p.thumb, p.thumbType)) } : {}) };
+      return { status: answer.status, ...(answer.photos ? { photos: answer.photos.map((p) => toBlob(p.thumb, p.thumbType)) } : {}), ...(cleanNickname(answer.from) ? { from: cleanNickname(answer.from)! } : {}) };
     },
     async collabJoin(code, itemIds) {
       await collabReady();

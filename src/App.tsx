@@ -153,6 +153,8 @@ const START_ON_HOME = startsOnHome(window.location.search);
 const HomeScreen = lazy(() => import('./home/HomeScreen'));
 // ログインの結果の知らせ（Google から戻って来たあとだけ。出すときに読み込む）
 const LoginNotice = lazy(() => import('./home/LoginNotice'));
+// ログインの知らせの中の「なまえを きめてね」（v0.89.0。知らせを出すときだけ読み込む）
+const NicknameAsk = lazy(() => import('./appStudio/Nickname'));
 // 読み込み直しの前に置かれた知らせの文（キーは、cloud/account.ts の NOTICE_KEY と同じ。account.ts は、ここでは読み込まない）。
 // 1 回だけ読んで消す（開発用の設定で 2 回描かれても、消えないように、モジュールで 1 回）
 const STARTUP_NOTICE = ((): string | null => {
@@ -510,13 +512,18 @@ function App() {
     });
   }, [session, loadState]);
 
+  // ログインの知らせ。Google でログイン中で、このアプリでの なまえ が まだなら、知らせの中で きめてもらう（v0.89.0）
   const noticeLayer = loginNotice && (
     <Suspense fallback={null}>
-      <LoginNotice message={loginNotice} onClose={() => setLoginNotice(null)} />
+      <LoginNotice message={loginNotice} onClose={() => setLoginNotice(null)}>
+        {session && accountName && !guest && <NicknameAsk session={session} autoFocus onlyUnset />}
+      </LoginNotice>
     </Suspense>
   );
 
   const cloud = useSessionState(session);
+  // ホームとバッジに出す名前: このアプリでの なまえ があれば、それ。無ければ Google のアカウントの名前
+  const shownName = accountName && (cloud?.user?.nickname || accountName);
   // ホームの「クローゼット」の ●: 新しい服がある・作っている途中
   const dots = cloud ? homeDots(cloud.newItemIds, cloud.jobs, poseIds) : { closet: false, album: false };
   const closetDot = dots.closet;
@@ -944,9 +951,9 @@ function App() {
   const versionBadge = (
     <>
       <div className={`version-badge${onHome ? ' on-home' : ''}`} onClick={handleBadgeTap}>
-        {accountName && (
+        {shownName && (
           <span className="account-badge" data-testid="account-badge">
-            👤 {accountName}
+            👤 {shownName}
           </span>
         )}
         v{APP_VERSION}
@@ -1304,7 +1311,15 @@ function App() {
   const accountLayer = accountOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setAccountOpen(false)}>
       <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
-        {session ? <AccountRoot session={session} library={library} onClose={() => setAccountOpen(false)} /> : <div className="studio-loading">よみこみちゅう…</div>}
+        {session ? (
+          <AccountRoot
+            session={session}
+            library={library}
+            onClose={() => setAccountOpen(false)}
+          />
+        ) : (
+          <div className="studio-loading">よみこみちゅう…</div>
+        )}
       </Suspense>
     </StudioBoundary>
   );
@@ -1332,7 +1347,7 @@ function App() {
               albumDot={albumDot}
               onTickets={STUDIO_MODE ? () => setTicketsOpen(true) : undefined}
               onAccount={STUDIO_MODE ? () => setAccountOpen(true) : undefined}
-              accountName={accountName}
+              accountName={shownName}
               onGuideReset={() => {
                 resetGuides();
                 setGuideTick((t) => t + 1);

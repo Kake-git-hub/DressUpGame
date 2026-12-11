@@ -24,7 +24,7 @@ import { isFaceCategory } from '../studio/processFace.ts';
 import { CloudError } from './store.ts';
 import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
-import { albumFull, albumMaxOf, COLLAB_FILE, COLLAB_MAX_EACH, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
+import { albumFull, albumMaxOf, cleanNickname, COLLAB_FILE, COLLAB_MAX_EACH, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
 import type { PhotoLookId, PoseId, UserOutfit } from '../../src/cloud/wire.ts';
 import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX } from '../../src/cloud/wire.ts';
 import { HUNT_CATEGORY, HUNT_FILE, HUNT_MAX, HUNT_THUMB } from '../../src/cloud/wire.ts';
@@ -77,6 +77,7 @@ export interface UserView {
   lots: { count: number; left: number; expiresAt: number }[]; // 買った分（期限内で、残りがあるものだけ。期限の早い順）
   admin: boolean;
   albumMax: number; // アルバムの上限（ALBUM_MAX + ふやした分）
+  nickname?: string; // このアプリでの なまえ（無ければ、まだ決めていない。v0.89.0）
 }
 // background = そのドール用の背景を 1 枚（チケット 1 枚）／ pose = いまの姿を、ポーズの絵に 1 枚（チケット 1 枚）／ group = 自分のポーズの絵 2〜4 枚から、集合写真を 1 枚（チケット 1 枚）
 export type Target = { kind: 'category'; categoryId: string } | { kind: 'remake'; itemId: string; comment: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId; look?: string } | { kind: 'hunt' } | { kind: 'group'; itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string };
@@ -163,8 +164,32 @@ export async function signIn(deps: CoreDeps, uid: string): Promise<UserView> {
     .filter((l) => l.expiresAt > now && l.left > 0)
     .sort((a, b) => a.expiresAt - b.expiresAt)
     .map((l) => ({ count: l.count, left: l.left, expiresAt: l.expiresAt }));
-  return { userCode: user.userCode, tickets: usableCount(wallet, now), free: wallet.free, lots, admin: deps.adminCodes.includes(user.userCode), albumMax: albumMaxOf(user.albumExtra) };
+  const nickname = cleanNickname(user.nickname);
+  return { userCode: user.userCode, tickets: usableCount(wallet, now), free: wallet.free, lots, admin: deps.adminCodes.includes(user.userCode), albumMax: albumMaxOf(user.albumExtra), ...(nickname ? { nickname } : {}) };
 }
+
+// ── このアプリでの なまえ（v0.89.0）: コラボ・くばる・交換で、相手に見せる。空なら消す ──
+export async function setNickname(deps: CoreDeps, uid: string, value: unknown): Promise<UserView> {
+  if (value !== null && typeof value !== 'string') throw new CloudError('refused', '呼び出しの形が正しくありません');
+  await signIn(deps, uid);
+  await deps.store.setUserNickname(uid, cleanNickname(value));
+  return signIn(deps, uid);
+}
+// その人（移った先を追う）の なまえ。無ければ・読めなければ undefined
+async function nicknameOf(deps: CoreDeps, uid: string): Promise<string | undefined> {
+  try {
+    return cleanNickname((await deps.store.getUser(await movedUid(deps, uid)))?.nickname) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+// 服に「だれから」を付ける（無ければ外す）
+const withFrom = (item: ItemDoc, from: string | undefined): ItemDoc => {
+  const next: ItemDoc = { ...item };
+  if (from) next.from = from;
+  else delete next.from;
+  return next;
+};
 
 async function dollOf(deps: CoreDeps, dollId: string): Promise<ManifestDoll> {
   const doll = (await deps.content.manifest()).dolls.find((d) => d.id === dollId);
@@ -791,7 +816,7 @@ async function saveBackground(deps: CoreDeps, uid: string, doll: ManifestDoll, i
 
 // できたポーズの絵を、自分のポーズ（そのドール用）として保存する。背景と同じ形（カテゴリが、ポーズの印）。
 // 絵は、長い辺 1024 の WebP と、256 のサムネイル
-async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId: string, source: { name: string; png: Buffer; group?: boolean; collab?: boolean }): Promise<ItemDoc> {
+async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId: string, source: { name: string; png: Buffer; group?: boolean; collab?: boolean; from?: string }): Promise<ItemDoc> {
   // 集合写真は、絵の名前で見分ける（GROUP_FILE）
   const stem = source.collab ? 'collab' : source.group ? 'group' : 'pose';
   const base = sharp(source.png).flatten({ background: '#ffffff' });
@@ -803,7 +828,7 @@ async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId:
   await deps.files.put(paths[item.image.file], main.data, 'image/webp');
   await deps.files.put(paths[item.thumb], thumb, 'image/webp');
   const now = deps.now();
-  const doc: ItemDoc = { id: itemId, dollId: doll.id, item, paths, createdAt: now, hue: 0, order: now, updatedAt: now };
+  const doc: ItemDoc = { id: itemId, dollId: doll.id, item, paths, createdAt: now, hue: 0, order: now, updatedAt: now, ...(source.from ? { from: source.from } : {}) };
   await deps.store.putItem(uid, doc);
   return doc;
 }
@@ -1145,7 +1170,9 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
           } else if (c.categoryId === POSE_CATEGORY && first.group) {
             const png = await generateGroup({ text, image, budget: { spend } }, { pictures: await groupPictures(deps, uid, first.group), style: groupStyleLines(first.group) });
             const collab = !!first.group.collab;
-            made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png, group: true, collab }) };
+            // コラボは、さそわれた人の なまえを付ける（「〇〇 との コラボ」）
+            const from = first.group.collab ? await nicknameOf(deps, first.group.collab.uid) : undefined;
+            made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png, group: true, collab, from }) };
           } else if (c.categoryId === POSE_CATEGORY) {
             if (!photo || !first.pose) throw new Error('もとの絵が見つかりません');
             const png = await generatePose({ text, image, budget: { spend } }, { picture: photo, pose: poseLine(first.pose), ...(first.pose.id === 'custom' ? { free: true } : {}), ...(first.pose.look ? { look: first.pose.look } : {}) });
@@ -1815,10 +1842,13 @@ async function wireTrade(deps: CoreDeps, uid: string, t: TradeDoc): Promise<Wire
   const myItem = await tradeItem(deps, owners, mine?.itemId);
   // 相手の服は、読み取ったあと（claimed 以降）から
   const theirItem = t.status === 'open' ? undefined : await tradeItem(deps, owners, theirs?.itemId);
+  // 相手の なまえは、読み取ったあと（claimed 以降）から
+  const theirName = t.status === 'open' || !theirs ? undefined : await nicknameOf(deps, theirs.uid);
   return {
     id: t.id,
     status: t.status,
     me,
+    ...(theirName ? { theirName } : {}),
     ...(myItem ? { mine: myItem } : {}),
     ...(theirItem ? { theirs: theirItem } : {}),
     myAccepted: !!mine?.accepted,
@@ -1844,8 +1874,25 @@ export async function tradeAccept(deps: CoreDeps, uid: string, tradeId: string):
   });
   // 自分の分を立てたあとの交換を読み直して、両方立っていれば入れ替える（相手が先に立てていても、あとでも）
   let latest = await settleTrade(deps, (await deps.store.getTrade(tradeId)) ?? marked);
-  if (latest.status === 'joined' && latest.a.accepted && latest.b?.accepted) latest = await deps.store.swapTrade(tradeId, deps.now());
+  if (latest.status === 'joined' && latest.a.accepted && latest.b?.accepted) {
+    latest = await deps.store.swapTrade(tradeId, deps.now());
+    if (latest.status === 'done') await markTradeFrom(deps, latest).catch(() => undefined);
+  }
   return wireTrade(deps, uid, latest);
+}
+
+// 入れ替えた服に、「だれから」（渡した人の なまえ）を付ける。前の「だれから」は、外す。2 人が同時に呼んでも、同じ中身になる
+async function markTradeFrom(deps: CoreDeps, t: TradeDoc): Promise<void> {
+  if (!t.b) return;
+  const now = deps.now();
+  for (const [to, from] of [
+    [t.b, t.a],
+    [t.a, t.b],
+  ] as const) {
+    if (!from.itemId) continue;
+    const name = await nicknameOf(deps, from.uid);
+    await deps.store.updateItem(to.uid, from.itemId, (cur) => (cur.from === name ? null : { ...withFrom(cur, name), updatedAt: now })).catch(() => undefined);
+  }
 }
 
 export async function tradeCancel(deps: CoreDeps, uid: string, tradeId: string): Promise<void> {
@@ -1896,13 +1943,14 @@ function shareStatus(share: ShareDoc | null, source: ItemDoc | null, uid: string
   return 'ok';
 }
 
-// リンクの中身（もらう前に見せる。配った人のことは、返さない）
+// リンクの中身（もらう前に見せる。配った人は、なまえだけ（決めていれば。v0.89.0））
 export async function shareView(deps: CoreDeps, uid: string, code: string): Promise<WireShareView> {
   const share = await deps.store.getShare(code);
   const source = share ? await shareSource(deps, share) : null;
   const status = shareStatus(share, source, uid);
   const item = share && source ? await tradeItem(deps, [share.uid], share.itemId) : undefined;
-  return { status, ...(item ? { item } : {}) };
+  const from = share && source ? await nicknameOf(deps, share.uid) : undefined;
+  return { status, ...(item ? { item } : {}), ...(from ? { from } : {}) };
 }
 
 // もらう: 枠を取ってから、服と絵を写す（写せなければ、枠を返す）。元の服は、そのまま
@@ -1935,8 +1983,8 @@ export async function shareTake(deps: CoreDeps, uid: string, code: string): Prom
       paths[file] = `${itemPrefix(uid, id)}${file.split('/').pop()}`;
       await deps.files.put(paths[file], data, file.endsWith('.webp') ? 'image/webp' : file.endsWith('.png') ? 'image/png' : 'image/jpeg');
     }
-    // 色・名前・はじめの位置は そのまま。セットの印・リンクの印は、写さない。そのカテゴリの先頭に入る
-    const copy: ItemDoc = { ...source, id, item: { ...source.item, id }, paths, createdAt: now, order: now, updatedAt: now };
+    // 色・名前・はじめの位置は そのまま。セットの印・リンクの印は、写さない。そのカテゴリの先頭に入る。「だれから」は、配った人の なまえ
+    const copy: ItemDoc = withFrom({ ...source, id, item: { ...source.item, id }, paths, createdAt: now, order: now, updatedAt: now }, await nicknameOf(deps, share.uid));
     delete copy.set;
     delete copy.share;
     await deps.store.putItem(uid, copy);
@@ -2044,7 +2092,7 @@ export async function collabCancel(deps: CoreDeps, uid: string, code: string): P
   if ((await deps.store.getUser(uid))?.collab === code) await deps.store.setUserCollab(uid, null);
 }
 
-// リンクの中身（参加する前に見せる）: さそった人の写真のサムネイルだけ。さそった人のことは、返さない
+// リンクの中身（参加する前に見せる）: さそった人の写真のサムネイルと、なまえ（決めていれば。v0.89.0）
 export async function collabView(deps: CoreDeps, uid: string, code: string): Promise<WireCollabView> {
   const collab = await collabRepaired(deps, code);
   const owner = collab ? await movedUid(deps, collab.uid) : '';
@@ -2057,7 +2105,8 @@ export async function collabView(deps: CoreDeps, uid: string, code: string): Pro
     const data = await deps.files.get(item.paths[item.item.thumb] ?? '');
     photos.push({ thumb: data ? data.toString('base64') : '', thumbType: THUMB_TYPES[item.item.thumb.split('.').pop()?.toLowerCase() ?? ''] ?? 'image/webp' });
   }
-  return { status, photos };
+  const from = await nicknameOf(deps, owner);
+  return { status, photos, ...(from ? { from } : {}) };
 }
 
 // 参加する: 確かめる（何も変えない）→ リンクを押さえる（先に押した 1 人だけ）→ A から 1 枚引いて、A の仕事を作る → B の写しの仕事を作る。
@@ -2174,7 +2223,8 @@ export async function syncMirror(deps: CoreDeps, owner: string, jobId: string, o
         await deps.files.put(paths[file], data, 'image/webp');
       }
       const now = deps.now();
-      await deps.store.putItem(to.uid, { ...original, id: itemId, item: { ...original.item, id: itemId }, paths, createdAt: now, order: now, updatedAt: now });
+      // 「だれと」は、さそった人の なまえ
+      await deps.store.putItem(to.uid, withFrom({ ...original, id: itemId, item: { ...original.item, id: itemId }, paths, createdAt: now, order: now, updatedAt: now }, await nicknameOf(deps, owner)));
       change = { status: 'kept', notes: [], itemId };
     } catch {
       // 重なった別の回が、もう届け終えていたら、その絵には触らない

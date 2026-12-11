@@ -11,7 +11,7 @@ import { SERVER_API } from '../../src/cloud/wire.ts';
 import { normalizeFit } from '../../src/engine/fit.ts';
 import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
-import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
+import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, setNickname, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 
 
@@ -54,6 +54,7 @@ const itemView = (item: ItemDoc): ItemView => ({
   notes: item.notes ?? [],
   ...(item.fit ? { fit: item.fit } : {}),
   ...(item.hunt ? { hunt: item.hunt } : {}),
+  ...(item.from ? { from: item.from } : {}),
 });
 
 const refused = (message = '呼び出しの形が正しくありません') => new CloudError('refused', message);
@@ -207,6 +208,9 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       // 止まっていれば、列に入れ直す（列のやり直しが尽きた・列に入れるのに失敗した仕事を、ここで拾う）
       return { job: jobView(await tendJob(deps, uid, job)), user: await user() };
     }
+    // このアプリでの なまえ（v0.89.0。空・null で消す）
+    case 'setNickname':
+      return { user: await setNickname(deps, uid, d.nickname ?? null) };
     case 'jobs':
       // さがしものの絵の仕事は、さがしものゲーム（hunt: true を付けて聞く）にだけ返す。きせかえのアプリには、きせかえの仕事だけ
       return { jobs: (await openJobs(deps, uid)).filter((job) => isHuntJob(job) === (d.hunt === true)).map(jobView), user: await user() };

@@ -14,7 +14,7 @@ import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
-import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import { byOutfitOrder, cleanNickname, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import { RAINBOW_COLOR } from './mainColors';
 import type { CollabStatus, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
@@ -34,6 +34,8 @@ export interface FakeOptions {
   silentFail?: boolean; // 画面なしの行き来（prompt=none）を、Google が interaction_required で断ったことにする
   noShare?: boolean; // くばる が、サーバーが古い版のときの動き
   noCollab?: boolean; // コラボ が、サーバーが古い版のときの動き
+  noNickname?: boolean; // このアプリでの なまえ を知らない、古い版（27）のサーバーのときの動き（old-server。相手の なまえも来ない）
+  friendName?: string; // にせの あいて（交換・くばる・コラボ）の なまえ（既定 FAKE_FRIEND。'' なら、なまえを決めていない あいて）
   collabJoinMs?: number; // コラボの「にせの あいて」が、こちらがリンクを作ってから、参加するまで（無ければ、参加しない）
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
   noRemake?: boolean; // リメイクを知らない、古い版（20）のサーバーのときの動き（「リメイク」を出さない。頼むと old-server）
@@ -94,6 +96,7 @@ interface SavedItem {
   fit?: ItemFit;
   group?: number; // 集合写真（写っている人数）
   collab?: boolean; // コラボの写真（絵の名前が COLLAB_FILE）
+  from?: string; // だれから もらったか・だれとのコラボか
 }
 // 交換 1 件。にせの あいては、時刻で動く（呼ばれたときに、過ぎた分を進める）
 interface FakeTrade {
@@ -111,6 +114,7 @@ interface FakeTrade {
   receivedId?: string;
 }
 const FAKE_CODE = 'FAKE';
+export const FAKE_FRIEND = 'にせの ともだち';
 const FAKE_INDEX = 3;
 
 // にせの支払い 1 件。status は、にせの支払いページが決める（open → paid / cancel）
@@ -417,7 +421,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         current.itemId = id;
         state.items = [
           ...state.items,
-          { id, dollId: job.dollId, name: current.name, categoryId: current.categoryId, index: current.index, ...(job.set ? { set: job.set } : {}), ...(job.group ? { group: job.group.itemIds.length } : {}), ...(job.collab ? { collab: true } : {}), createdAt: job.dueAt, hue: 0, order: job.dueAt, updatedAt: job.dueAt },
+          { id, dollId: job.dollId, name: current.name, categoryId: current.categoryId, index: current.index, ...(job.set ? { set: job.set } : {}), ...(job.group ? { group: job.group.itemIds.length } : {}), ...(job.collab ? { collab: true } : {}), ...(job.collab && friend() ? { from: friend() } : {}), createdAt: job.dueAt, hue: 0, order: job.dueAt, updatedAt: job.dueAt },
         ];
       }
       const next = job.candidates.find((c) => c.status === 'waiting');
@@ -545,6 +549,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     updatedAt: saved.updatedAt,
     notes: [],
     ...(saved.fit ? { fit: saved.fit } : {}),
+    ...(saved.from ? { from: saved.from } : {}),
   });
   const toMyItem = async (saved: SavedItem): Promise<MyItem> => {
     if (saved.group) {
@@ -560,6 +565,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     return saved;
   };
 
+  // にせの あいての なまえ（古いサーバーなら、来ない）
+  function friend(): string | undefined {
+    return options.noNickname || options.oldServer ? undefined : (cleanNickname(options.friendName ?? FAKE_FRIEND) ?? undefined);
+  }
   // ---- 交換 ----
   const tradeOld = () => {
     if (options.noTrade || options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
@@ -655,7 +664,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     if (trade.status === 'joined' && now >= trade.joinedAt + acceptMs) trade.theirAccepted = true;
     if (trade.status === 'joined' && trade.myAccepted && trade.theirAccepted && trade.mine) {
       // 入れ替え: こちらの服を外し、にせの服を、自分の服として足す
-      state.items = [...state.items.filter((i) => i.id !== trade.mine!.id), { ...trade.theirs, createdAt: now, order: now, updatedAt: now }];
+      state.items = [...state.items.filter((i) => i.id !== trade.mine!.id), { ...trade.theirs, createdAt: now, order: now, updatedAt: now, ...(friend() ? { from: friend() } : {}) }];
       trade.status = 'done';
       trade.receivedId = trade.theirs.id;
       save();
@@ -678,6 +687,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       me: trade.me,
       ...(trade.mine ? { mine: await tradeItem(trade.mine) } : {}),
       ...(showTheirs ? { theirs: await tradeItem(trade.theirs) } : {}),
+      ...(showTheirs && friend() ? { theirName: friend() } : {}),
       myAccepted: trade.myAccepted,
       theirAccepted: trade.theirAccepted,
       ...(trade.reason ? { reason: trade.reason } : {}),
@@ -722,6 +732,21 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         save();
         welcomeListeners.forEach((l) => l(options.welcome!));
       }
+      return { ...state.user };
+    },
+    async canNickname() {
+      online();
+      return !(options.noNickname || options.oldServer);
+    },
+    async setNickname(nickname) {
+      online();
+      if (options.noNickname || options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      const { nickname: _old, ...rest } = state.user;
+      void _old;
+      const name = cleanNickname(nickname);
+      state = { ...state, user: { ...rest, ...(name ? { nickname: name } : {}) } };
+      save();
+      userListeners.forEach((l) => l({ ...state.user }));
       return { ...state.user };
     },
     onUser(listener) {
@@ -1158,7 +1183,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       shareOld();
       const status = shareStatusOf(code);
-      return status === 'ok' || status === 'taken' || status === 'full' ? { status, item: await tradeItem({ ...partnerItem(state.items[0]?.dollId ?? 'doll', 'トップス'), name: 'もらった ふく' }) } : { status };
+      return status === 'ok' || status === 'taken' || status === 'full' ? { status, item: await tradeItem({ ...partnerItem(state.items[0]?.dollId ?? 'doll', 'トップス'), name: 'もらった ふく' }), ...(friend() ? { from: friend() } : {}) } : { status };
     },
     async shareTake(code) {
       online();
@@ -1166,7 +1191,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const status = shareStatusOf(code);
       if (status !== 'ok') return { status };
       const now = Date.now();
-      const item = { ...partnerItem(state.items[0]?.dollId ?? 'doll', 'トップス'), name: 'もらった ふく', createdAt: now, order: now, updatedAt: now };
+      const item = { ...partnerItem(state.items[0]?.dollId ?? 'doll', 'トップス'), name: 'もらった ふく', createdAt: now, order: now, updatedAt: now, ...(friend() ? { from: friend() } : {}) };
       state.items = [...state.items, item];
       state.sharesTaken = [...(state.sharesTaken ?? []), code.trim().toUpperCase()];
       save();
@@ -1209,7 +1234,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       collabOld();
       const status = collabStatusOf(code);
-      return status === 'ok' ? { status, photos: [await makePose(colorOf(3))] } : { status };
+      return status === 'ok' ? { status, photos: [await makePose(colorOf(3))], ...(friend() ? { from: friend() } : {}) } : { status };
     },
     async collabJoin(code, itemIds) {
       online();

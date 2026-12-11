@@ -77,9 +77,10 @@ export async function syncLibrary(backend: SyncSource, library: Library, userCod
       continue;
     }
     try {
-      const { fit: _old, ...rest } = item;
+      const { fit: _old, from: _oldFrom, ...rest } = item;
       void _old;
-      await library.put({ ...rest, item: { ...item.item, name: info.item.name }, hue: info.hue, order: info.order, updatedAt: info.updatedAt, notes: info.notes, owner: userCode, ...(info.fit ? { fit: info.fit } : {}) });
+      void _oldFrom;
+      await library.put({ ...rest, item: { ...item.item, name: info.item.name }, hue: info.hue, order: info.order, updatedAt: info.updatedAt, notes: info.notes, owner: userCode, ...(info.fit ? { fit: info.fit } : {}), ...(info.from ? { from: info.from } : {}) });
       result.updated++;
     } catch {
       result.failed++;

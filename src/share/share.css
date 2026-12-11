@@ -130,3 +130,13 @@ a.share-link-btn {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* だれから（v0.89.0。相手が なまえを決めていれば） */
+.share-from {
+  margin: 0 0 6px;
+  font-size: 16px;
+  color: #6a4a86;
+}
+.share-from strong {
+  color: #b0287a;
+}

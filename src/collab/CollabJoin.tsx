@@ -97,14 +97,23 @@ export function CollabJoin({ code, session, library, onClose, onLogin }: CollabJ
     }
   };
 
+  // さそった人の なまえ（決めていれば。v0.89.0）
+  const from = view?.from && (
+    <p className="share-from" data-testid="collab-join-from">
+      <strong>{view.from}</strong> からの おさそいだよ
+    </p>
+  );
   const theirs = view?.photos && (
-    <div className="collab-photos" data-testid="collab-join-photos">
-      {view.photos.map((photo, index) => (
-        <span key={index} className="collab-photo">
-          <BlobImage blob={photo} alt="" />
-        </span>
-      ))}
-    </div>
+    <>
+      {from}
+      <div className="collab-photos" data-testid="collab-join-photos">
+        {view.photos.map((photo, index) => (
+          <span key={index} className="collab-photo">
+            <BlobImage blob={photo} alt="" />
+          </span>
+        ))}
+      </div>
+    </>
   );
 
   let body;

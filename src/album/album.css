@@ -157,6 +157,13 @@
   opacity: 0.85;
   letter-spacing: 0.08em;
 }
+.album-from {
+  margin: 0;
+  font-size: 15px;
+  font-weight: bold;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
 .album-arrow {
   position: absolute;
   top: 50%;

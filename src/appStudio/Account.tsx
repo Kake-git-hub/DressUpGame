@@ -2,9 +2,9 @@
  * 「アカウント」の欄（Google のアカウントでログイン・ログアウト）。ホームのアカウントの窓（accountRoot.tsx）にだけ置く（v0.75.0）。
  *
  * ゲストのときは、「Google で ログイン」のボタン 1 つだけ（画面を移る方法）。説明の文は置かない・たたまない（v0.48.0）。
- * ログイン中は、名前と「ログアウト」。準備（口・client_id・端末が空か）は、欄が出たときに済ませておく。
+ * ログイン中は、Google のアカウントの名前とメールアドレス（どのアカウントか分かるように。v0.89.0）、このアプリでの なまえ（Nickname.tsx）、「ログアウト」。準備（口・client_id・端末が空か）は、欄が出たときに済ませておく。
  * ログインの結果の仕上げ（もう使われているときの合わせる・入ったあとの読み込み直し）は、account.ts の settleLogin に任せる。
- * 文は、設計書 7.1・7.2・7.4・8.8 のとおり（大人向け）。メールアドレスは、きろく・console には出さない（画面にだけ出す）。
+ * 文は、設計書 7.1・7.2・7.4・8.8 のとおり（大人向け）。メールアドレスは、きろく・console には出さない（この窓の画面にだけ出す）。
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { browserSettleDeps, deviceEmpty, forgetAccount, intentFor, LOGIN_MESSAGES, settleLogin } from '../cloud/account';
@@ -13,6 +13,7 @@ import type { StudioUser } from '../cloud/backend';
 import type { LoginIntent } from '../cloud/googleRedirect';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
+import { Nickname } from './Nickname';
 
 interface Props {
   session: CloudSession;
@@ -187,8 +188,16 @@ export function Account({ session, library, reload = () => window.location.reloa
       {info?.kind === 'google' ? (
         <>
           <div className="studio-row studio-account-row">
-            <span className="studio-account-email" data-testid="account-email">
-              {info.name.trim() ? `${info.name.trim()} でログイン中` : 'ログイン中'}
+            <span className="studio-account-who">
+              <span className="studio-account-label">ログイン中の Google アカウント</span>
+              <span className="studio-account-email" data-testid="account-email">
+                {info.name.trim() ? `${info.name.trim()} でログイン中` : 'ログイン中'}
+              </span>
+              {info.email.trim() && (
+                <span className="studio-account-address" data-testid="account-address">
+                  {info.email.trim()}
+                </span>
+              )}
             </span>
             {!confirming && (
               <button type="button" onClick={() => setConfirming(true)} disabled={busy} data-testid="account-logout">
@@ -196,6 +205,7 @@ export function Account({ session, library, reload = () => window.location.reloa
               </button>
             )}
           </div>
+          {!confirming && <Nickname session={session} />}
           {confirming && (
             <div className="studio-account-confirm" data-testid="account-logout-confirm">
               <p>{TEXT.logoutConfirm}</p>

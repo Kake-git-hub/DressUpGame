@@ -410,6 +410,11 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
       case 'confirm':
         body = trade && (
           <>
+            {trade.theirName && (
+              <p className="trade-from" data-testid="trade-partner-name">
+                <strong>{trade.theirName}</strong> と こうかん
+              </p>
+            )}
             <div className="trade-swap">
               <Card item={trade.mine} face={faceOf(trade.mine)} />
               <span className="trade-arrow" aria-hidden="true">
@@ -445,6 +450,11 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
         ) : (
           <div data-testid="trade-done">
             <p className="trade-big">こうかん できたよ！</p>
+            {trade?.theirName && (
+              <p className="trade-from" data-testid="trade-done-from">
+                <strong>{trade.theirName}</strong> から もらったよ
+              </p>
+            )}
             <div className="trade-received">
               <Card item={trade?.theirs} face={faceOf(trade?.theirs)} isNew />
             </div>

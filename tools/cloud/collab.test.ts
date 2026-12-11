@@ -14,7 +14,7 @@ import { DollAssets } from '../studio/dollAssets.ts';
 import { collectStats } from './analytics.ts';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
-import { ackJob, adoptUser, collabCancel, collabJoin, collabMine, collabOpen, collabView, COLLAB_DAYS, COLLAB_JOIN_PER_DAY, COLLAB_PER_DAY, COLLAB_REPAIR_MS, deleteItem, isCollab, isGroup, offerHandoff, openJobs, runJob, savePhoto, signIn, startJob, sweep, syncMirror } from './studioCore.ts';
+import { ackJob, adoptUser, collabCancel, collabJoin, collabMine, collabOpen, collabView, COLLAB_DAYS, COLLAB_JOIN_PER_DAY, COLLAB_PER_DAY, COLLAB_REPAIR_MS, deleteItem, isCollab, isGroup, offerHandoff, openJobs, runJob, savePhoto, setNickname, signIn, startJob, sweep, syncMirror } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 
 let dir: string;
@@ -101,7 +101,7 @@ async function joined(a = 1, b = 1, t = 2) {
 
 describe('コラボの印', () => {
   it('版と数', () => {
-    expect([SERVER_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([27, 26, 2, 'files/collab.webp', 7, 30, 30, 300_000]);
+    expect([SERVER_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([28, 26, 2, 'files/collab.webp', 7, 30, 30, 300_000]);
   });
 });
 
@@ -325,6 +325,18 @@ describe('はいる（collabJoin）', () => {
 });
 
 describe('つくる所（runJob）と、写しの仕事', () => {
+  it('なまえ（v0.89.0）: リンクの中身に、さそった人の なまえ。できた写真は、A の側に B の、B の側に A の なまえ', async () => {
+    const mine = await ready('A', 1, 1);
+    const theirs = await ready('B', 1, 0);
+    const code = await open('A', mine);
+    expect((await collabView(deps, 'B', code)).from).toBeUndefined();
+    await setNickname(deps, 'A', 'あいこ');
+    await setNickname(deps, 'B', 'ゆうと');
+    expect(await collabView(deps, 'B', code)).toMatchObject({ status: 'ok', from: 'あいこ' });
+    expect((await collabJoin(deps, 'B', code, theirs)).status).toBe('ok');
+    expect(await runJob(deps, 'A', (await aJob('A'))!.id)).toBe('done');
+    expect([(await poses('A')).find(isCollab)?.from, (await poses('B')).find(isCollab)?.from]).toEqual(['ゆうと', 'あいこ']);
+  });
   it('できたら、A と B のアルバムに 1 枚ずつ（絵の名前はコラボの印・中身は同じ・置き場は別）。写しの仕事は kept・done。AI に渡る絵は A → B の順', async () => {
     const { mine, theirs } = await joined(2, 2, 1);
     const job = (await aJob('A'))!;

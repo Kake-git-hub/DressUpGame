@@ -36,7 +36,18 @@ import type { SetRef, StudioUser } from './backend';
 //   25 = 「つくる」のメインカラーの「にじいろ」（color: 'rainbow'。24 までのサーバーは、知らない色を おまかせ にするので、アプリは出さない。v0.78.0）
 //   26 = コラボ（op: 'collabOpen'・'collabMine'・'collabCancel'・'collabView'・'collabJoin'。べつの利用者 2 人の写真で、集合写真を 1 枚。チケットは、さそった人だけ。v0.80.0）
 //   27 = 「つくる」のメインカラーを複数（color に、id をカンマでつなぐ。3 つまで。26 までのサーバーは、知らない色 = おまかせ にするので、アプリは 1 つだけ選ばせる。v0.83.0）
-export const SERVER_API = 27;
+//   28 = このアプリでの なまえ（op: 'setNickname'。利用者の nickname）と、だれから・だれと（服の from、くばる・コラボのリンクの from、交換の theirName。v0.89.0）
+export const SERVER_API = 28;
+// このアプリでの なまえ（v0.89.0）に要るサーバーの版と、長さの上限
+export const NICKNAME_API = 28;
+export const NICKNAME_MAX = 12;
+// なまえを、見せてよい形にする（前後の空白・改行などの見えない文字を取り、長すぎれば切る）。空なら null
+export const cleanNickname = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  // eslint-disable-next-line no-control-regex -- 見えない文字（制御文字など）を取るため
+  const text = Array.from(value.replace(/\s+/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').trim()).slice(0, NICKNAME_MAX).join('').trim();
+  return text || null;
+};
 // メインカラーを複数（v0.83.0）に要るサーバーの版
 export const MULTI_COLOR_API = 27;
 // コラボ（v0.80.0）に要るサーバーの版。1 人が出せる写真の数。コラボの絵の名前（集合写真は GROUP_FILE。どちらも、次の集合写真・コラボには選べない）
@@ -282,6 +293,7 @@ export interface WireItem {
   notes: string[]; // 検品で気づいたこと
   fit?: ItemFit; // はじめの位置（無ければ、もとの位置。版 7 から）
   hunt?: { targets: HuntTarget[] }; // さがしものの絵のお題（版 15 から。op: 'huntItems' の品目だけ）
+  from?: string; // だれから もらったか・だれとのコラボか（相手の なまえ。版 28 から）
 }
 
 // 絵の名前（item の中の file・thumb など）→ base64
@@ -309,10 +321,11 @@ export interface WireShareOpen {
   code?: string;
   left?: number;
 }
-// リンクの中身（もらう前に見せる。配った人のことは、入れない）
+// リンクの中身（もらう前に見せる。配った人は、なまえだけ。版 28 から・決めていれば）
 export interface WireShareView {
   status: ShareStatus;
   item?: WireTradeItem;
+  from?: string;
 }
 // もらった返事。itemId = 自分のクローゼットに入った服
 export interface WireShareTake {
@@ -329,10 +342,11 @@ export interface WireCollabOpen {
 }
 // 自分のリンク: open = まだ使われていない、joined = 使われた（jobId = 自分の仕事。その結果を見るまで）。無ければ null
 export type WireCollabMine = { status: 'open'; code: string; itemIds: string[] } | { status: 'joined'; jobId: string } | null;
-// リンクの中身（さそった人の写真のサムネイルだけ。さそった人のことは、入れない）
+// リンクの中身（さそった人の写真のサムネイルと、なまえ（版 28 から・決めていれば））
 export interface WireCollabView {
   status: CollabStatus;
   photos?: { thumb: string; thumbType: string }[]; // base64
+  from?: string;
 }
 // 参加した返事。jobId = 自分の側の「写しの仕事」
 export interface WireCollabJoin {
@@ -350,6 +364,7 @@ export interface WireTrade {
   theirAccepted: boolean;
   reason?: 'cancel' | 'expired' | 'gone' | 'conflict' | 'replaced';
   receivedId?: string; // done のとき、もらった服の ID
+  theirName?: string; // 相手の なまえ（読み取ったあと・決めていれば。版 28 から）
 }
 
 // 支払いを断るときの理由。CloudError('refused') の message の先頭に `pay:{理由}` を付けて渡す

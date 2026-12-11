@@ -338,6 +338,11 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
             </div>
           )}
           {item.set && <p className="closet-set">セット「{item.set.name}」</p>}
+          {item.from && (
+            <p className="closet-set closet-from" data-testid="closet-from">
+              🎁 {item.from} から もらったよ
+            </p>
+          )}
           {error && (
             <p className="closet-error" data-testid="closet-error">
               {error}

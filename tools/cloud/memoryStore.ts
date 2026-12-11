@@ -384,6 +384,11 @@ export class MemoryStore implements CloudStore {
     if (collabId === null) delete user.collab;
     else user.collab = collabId;
   }
+  async setUserNickname(uid: string, nickname: string | null): Promise<void> {
+    const user = this.mustUser(uid);
+    if (nickname === null) delete user.nickname;
+    else user.nickname = nickname;
+  }
   async countUse(kind: string, uid: string, day: string, perDay: number): Promise<void> {
     const key = `${kind}:${day}:${uid}`;
     const used = this.usage.get(key) ?? 0;

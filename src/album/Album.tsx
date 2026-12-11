@@ -748,6 +748,12 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
           <p className="album-count" data-testid="album-count">
             {index + 1} / {pictures.length}
           </p>
+          {/* だれとの コラボか（相手が なまえを決めていれば。v0.89.0） */}
+          {isCollabItem(open) && open.from && (
+            <p className="album-from" data-testid="album-from">
+              🤝 {open.from} との コラボ
+            </p>
+          )}
           <div className="album-big-picture" data-testid="album-big-image" data-item={open.id} data-zoom={zoom.scale.toFixed(2)} ref={windowRef}>
             <div className="album-track" data-testid="album-track" data-dragging={dragging ? 'true' : undefined} style={{ transform: `translateX(${dx}px)`, transition: dragging || instant ? 'none' : `transform ${SETTLE_MS}ms ease-out` }}>
               {/* 前・いま・次の 3 枚を、同じ列に並べる（切り替わっても、絵は作り直さない） */}

@@ -488,6 +488,14 @@ export class FirestoreStore implements CloudStore {
       tx.update(ref, { collab: collabId ?? FieldValue.delete() });
     });
   }
+  async setUserNickname(uid: string, nickname: string | null): Promise<void> {
+    await this.db.runTransaction(async (tx) => {
+      const ref = this.user(uid);
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new CloudError('refused', '利用者が見つかりません');
+      tx.update(ref, { nickname: nickname ?? FieldValue.delete() });
+    });
+  }
   async countUse(kind: string, uid: string, day: string, perDay: number): Promise<void> {
     await this.db.runTransaction(async (tx) => {
       const ref = this.db.collection('system').doc(`${docId(kind)}-${docId(day)}-${docId(uid)}`);

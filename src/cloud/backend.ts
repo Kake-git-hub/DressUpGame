@@ -17,6 +17,7 @@ export interface StudioUser {
   lots: { count: number; left: number; expiresAt: number }[]; // 買った分（期限内で、残りがあるものだけ。期限の早い順）
   admin: boolean;
   albumMax: number; // アルバムの上限（ALBUM_MAX + ふやした分。古いサーバーなら ALBUM_MAX）
+  nickname?: string; // このアプリでの なまえ（コラボ・くばる・交換で、相手に見せる。無ければ、まだ決めていない。v0.89.0）
 }
 
 // remake（v0.71.0）= 自分の服 1 点を、もとの絵とコメントで作り直して、新しい 1 点にする（dollId・theme・styleId は見ない）
@@ -83,6 +84,7 @@ export interface MyItem {
   updatedAt: number; // 名前・色・並び順を最後に変えた時刻
   notes: string[]; // 検品で気づいたこと（注意あり）
   fit?: ItemFit; // はじめの位置（クローゼットで決める。無ければ、もとの位置）
+  from?: string; // だれから もらったか・だれとのコラボか（相手の なまえ。v0.89.0）
 }
 // 一覧に載る中身（絵は含まない）
 export type MyItemInfo = Omit<MyItem, 'files' | 'owner'>;
@@ -130,6 +132,7 @@ export type ShareOpened = { status: 'ok'; code: string; left: number } | { statu
 export interface ShareView {
   status: ShareStatus;
   item?: TradeItem;
+  from?: string; // 配った人の なまえ（決めていれば）
 }
 export type ShareTaken = { status: 'ok'; itemId: string } | { status: Exclude<ShareStatus, 'ok'> | 'limit' };
 
@@ -139,6 +142,7 @@ export type CollabMine = { status: 'open'; code: string; itemIds: string[] } | {
 export interface CollabView {
   status: CollabStatus;
   photos?: Blob[]; // さそった人の写真（サムネイル）
+  from?: string; // さそった人の なまえ（決めていれば）
 }
 export type CollabJoined = { status: 'ok'; jobId: string } | { status: Exclude<CollabStatus, 'ok'> };
 
@@ -153,6 +157,9 @@ export interface StudioBackend {
   readonly account: StudioAccount;
   // 利用者を確かめる（初めてなら作る）。サーバーが古い版なら BackendError('old-server')
   signIn(): Promise<StudioUser>;
+  // このアプリでの なまえを決める（空なら消す。v0.89.0）。変えたあとの利用者を返す。サーバーが NICKNAME_API 未満なら BackendError('old-server')
+  canNickname(): Promise<boolean>;
+  setNickname(nickname: string): Promise<StudioUser>;
   // チケットの残りなどが変わったら知らせる。返り値を呼ぶと、知らせを止める
   onUser(listener: (user: StudioUser) => void): () => void;
   // 生成を始める。チケットは、ここで引かれる（できなかった品目の分は、あとで戻る）。

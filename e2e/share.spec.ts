@@ -54,6 +54,7 @@ test('もらう: リンクを開くと「もらう？」→ クローゼット�
   await expect(page.getByTestId('share-take')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId('share-take-ask')).toContainText(`${GIFT}を もらう？`);
   expect(page.url()).not.toContain('gift='); // 読んだら、URL から消す
+  await expect(page.getByTestId('share-take-from')).toHaveText('にせの ともだち からの プレゼントだよ'); // 配った人の なまえ（v0.89.0）
   await page.getByTestId('share-take-yes').click();
   await expect(page.getByTestId('share-take-done')).toContainText('もらったよ');
   await page.getByTestId('share-take-closet').click();
@@ -62,6 +63,11 @@ test('もらう: リンクを開くと「もらう？」→ クローゼット�
   await expect(items).toHaveCount(2);
   await expect(items.first()).toContainText(GIFT);
   await expect(items.first().getByTestId('closet-new')).toHaveCount(1);
+  // クローゼットで開くと、だれから もらったか（v0.89.0）
+  await items.first().click();
+  await expect(page.getByTestId('closet-from')).toHaveText('🎁 にせの ともだち から もらったよ');
+  await page.getByTestId('closet-item-done').click();
+  await expect(page.getByTestId('closet-item-sheet')).toHaveCount(0);
   await page.getByTestId('closet-close').click();
   await play(page);
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();

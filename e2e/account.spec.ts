@@ -427,3 +427,25 @@ test('ログアウトのボタンは、ホームのアカウントの窓の中�
   await openAccount(page);
   await expect(page.getByTestId('account-logout')).toBeVisible();
 });
+
+test.describe('このアプリでの なまえ（v0.89.0）', () => {
+  test('ログインした直後の知らせで なまえを きめる → ホームのボタンに出る。アカウントの窓には、Google の名前とメールアドレスと なまえ', async ({ page }) => {
+    await openHome(page);
+    await openAccount(page);
+    await sectionReady(page);
+    await redirectButton(page).click();
+    await expect(page.getByTestId('login-notice')).toContainText(MSG.done, { timeout: 30_000 });
+    await expect(page.getByTestId('login-notice').getByTestId('account-nickname-ask')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('account-nickname-input').fill('はなこ');
+    await page.getByTestId('account-nickname-save').click();
+    await expect(page.getByTestId('account-nickname-message')).toHaveText('なまえを きめました');
+    await page.getByTestId('login-notice-ok').click();
+    await expect(page.getByTestId('login-notice')).toHaveCount(0);
+    await expect(page.getByTestId('home-account')).toContainText('はなこ');
+    await openAccount(page);
+    await expect(page.getByTestId('account-email')).toHaveText(`${NAME} でログイン中`);
+    await expect(page.getByTestId('account-address')).toHaveText(EMAIL);
+    await expect(page.getByTestId('account-nickname-input')).toHaveValue('はなこ');
+    await expect(page.getByTestId('account-nickname-ask')).toHaveCount(0);
+  });
+});
