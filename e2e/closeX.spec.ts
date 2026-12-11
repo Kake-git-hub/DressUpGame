@@ -24,7 +24,7 @@ test('横: 背景の「なし」は、はじめから先頭にあり（選んで
   await page.locator('.palette-section button', { hasText: 'はいけい' }).first().click();
   const none = page.getByTestId('background-none');
   await expect(none).toHaveAttribute('aria-pressed', 'true');
-  const tile = page.locator('.palette-section img').first();
+  const tile = page.getByTestId('menu-items').locator('img').first();
   const before = (await tile.boundingBox())!;
   await page.mouse.click(before.x + before.width / 2, before.y + before.height / 2);
   await expect(none).toHaveAttribute('aria-pressed', 'false');
