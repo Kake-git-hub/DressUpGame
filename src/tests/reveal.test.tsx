@@ -55,7 +55,7 @@ describe('服が届いた演出', () => {
     expect(screen.queryByTestId('reveal-store-failed')).toBeNull();
     cleanup();
     open(view({ items: [], missing: 1 }), { canTryOn: false });
-    expect(screen.getByTestId('reveal-store-failed').textContent).toBe('この たんまつに ほぞんできませんでした（あきが たりないかもしれません）');
+    expect(screen.getByTestId('reveal-store-failed').textContent).toBe('まだ この たんまつに とどいていません。アプリを ひらきなおすと とどきます');
     expect(screen.getByTestId('reveal').dataset.kind).toBe('arrived');
   });
 
