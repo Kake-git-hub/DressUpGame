@@ -254,3 +254,13 @@ test('アルバム（v0.69.0）: ＋5 で上限をふやす → 大きい画面�
   await expect(page.getByTestId('album-select-bar')).toHaveCount(0);
   await expect(page.getByTestId('album-total')).toHaveText('1 / 25 まい');
 });
+
+test('アルバムの 🏠 は、入り口のボタンが全部出ても、どの画面の中にも収まる（タブレットで、右の外へ押し出されていた）', async ({ page }) => {
+  await toAlbum(page, 2, { tickets: 4 });
+  await expect(page.getByTestId('album-select')).toBeVisible();
+  for (const [width, height] of [[1024, 768], [768, 1024], [744, 1133], [1180, 820], [390, 844], [667, 375]]) {
+    await page.setViewportSize({ width, height });
+    const box = (await page.getByTestId('album-close').boundingBox())!;
+    expect([width, box.x >= 0, box.x + box.width <= width, box.y >= 0]).toEqual([width, true, true, true]);
+  }
+});
