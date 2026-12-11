@@ -31,6 +31,13 @@ export interface HomeScreenProps {
 // ボタンいっぱいに敷く絵（作り方: tools/art/homeArt.ts）
 const Art = ({ src }: { src: string }) => <img className="home-button-art" src={src} alt="" draggable={false} />;
 
+// 絵の下の端に重ねる、名前の帯（v0.84.0。絵だけでは、何のボタンか分かりにくいため）
+const Label = ({ children }: { children: string }) => (
+  <span className="home-button-label" aria-hidden="true">
+    {children}
+  </span>
+);
+
 type CopyState = 'copying' | 'copied' | 'failed';
 
 export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onAlbum, albumDot = false, onTickets, onAccount, accountName = null, onGuideReset }: HomeScreenProps) {
@@ -54,21 +61,25 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
       <div className={`home-main-buttons${buttons >= 3 ? ' many' : ''}${buttons >= 4 ? ' four' : ''}`}>
         <button className="home-button home-play" onClick={onPlay} data-testid="home-play" aria-label="あそぶ">
           <Art src={playArt} />
+          <Label>あそぶ</Label>
         </button>
         {onCreate && (
           <button className="home-button home-create" onClick={onCreate} data-testid="home-create" aria-label="つくる">
             <Art src={createArt} />
+            <Label>つくる</Label>
           </button>
         )}
         {onCloset && (
           <button className="home-button home-closet" onClick={onCloset} data-testid="home-closet" aria-label="クローゼット">
             <Art src={closetArt} />
+            <Label>クローゼット</Label>
             {closetDot && <span className="home-dot" data-testid="home-closet-dot" aria-label="あたらしい ふくが あります" />}
           </button>
         )}
         {onAlbum && (
           <button className="home-button home-album" onClick={onAlbum} data-testid="home-album" aria-label="アルバム">
             <Art src={albumArt} />
+            <Label>アルバム</Label>
             {albumDot && <span className="home-dot" data-testid="home-album-dot" aria-label="あたらしい しゃしんが あります" />}
           </button>
         )}

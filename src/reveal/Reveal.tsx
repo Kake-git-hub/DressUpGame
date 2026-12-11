@@ -36,7 +36,13 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
         {arrived ? (
           <>
             <h2 className="reveal-title">
-              <span aria-hidden="true">✨</span> {view.pose ? 'あたらしい しゃしんが とどいたよ！' : view.background ? 'あたらしい はいけいが とどいたよ！' : 'あたらしい ふくが とどいたよ！'} <span aria-hidden="true">✨</span>
+              {/* せまい画面で 2 行になるときは、「…が」と「とどいたよ！」の間で折り返す（v0.84.0） */}
+              <span className="reveal-title-part">
+                <span aria-hidden="true">✨</span> {view.pose ? 'あたらしい しゃしんが' : view.background ? 'あたらしい はいけいが' : 'あたらしい ふくが'}
+              </span>{' '}
+              <span className="reveal-title-part">
+                とどいたよ！ <span aria-hidden="true">✨</span>
+              </span>
             </h2>
             <div className="reveal-scene">
               <div className="reveal-closet" style={{ width: size + 32 }}>

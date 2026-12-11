@@ -211,8 +211,8 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           <h2>
             <span aria-hidden="true">👗</span> クローゼット
           </h2>
-          <button type="button" className="closet-close" onClick={onClose} aria-label="とじる" data-testid="closet-close">
-            ✕
+          <button type="button" className="closet-close" onClick={onClose} aria-label="ホームへ" data-testid="closet-close">
+            🏠
           </button>
         </header>
 

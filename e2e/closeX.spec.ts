@@ -49,10 +49,10 @@ test('縦: 背景の「なし」は、はじめから先頭。背景をタップ
   await shot(page, 'r-bg-portrait');
 });
 
-test('あそぶ画面: ホームへは右上の ✕（横・縦とも）。押すとホーム', async ({ page }) => {
+test('あそぶ画面: ホームへは右上の 🏠（v0.84.0。その前は ✕。横・縦とも）。押すとホーム', async ({ page }) => {
   await openHome(page);
   await play(page);
-  await expect(page.getByTestId('home-back-button')).toHaveText('✕');
+  await expect(page.getByTestId('home-back-button')).toHaveText('🏠');
   await expectTopRight(page, 'home-back-button');
   await shot(page, 's-play-landscape');
   await page.setViewportSize({ width: 390, height: 844 });

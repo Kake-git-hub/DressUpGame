@@ -569,8 +569,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
               <span aria-hidden="true">🗑</span> えらんで けす
             </button>
           )}
-          <button type="button" className="album-close" onClick={onClose} aria-label="とじる" data-testid="album-close">
-            ✕
+          <button type="button" className="album-close" onClick={onClose} aria-label="ホームへ" data-testid="album-close">
+            🏠
           </button>
         </header>
 

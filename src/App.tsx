@@ -1208,7 +1208,7 @@ function App() {
           <div className="status-screen studio-loading-screen" data-testid="studio-load-error">
             <p>インターネットにつないでね</p>
             <button onClick={handleRetryLoad}>もういちど</button>
-            <CloseX onClick={closeStudio} testId="studio-load-close" />
+            <CloseX onClick={closeStudio} testId="studio-load-close" home />
           </div>
         ) : (
           <div className="studio-loading studio-loading-screen">よみこみちゅう…</div>
@@ -1412,8 +1412,8 @@ function App() {
   );
   // ホームにもどる
   const homeButton = (
-    <button className="home-back-button" onClick={() => setOnHome(true)} title="ホーム" aria-label="とじる（ホームへ）" data-testid="home-back-button">
-      ✕
+    <button className="home-back-button" onClick={() => setOnHome(true)} title="ホーム" aria-label="ホームへ" data-testid="home-back-button">
+      🏠
     </button>
   );
 

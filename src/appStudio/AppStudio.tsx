@@ -281,8 +281,8 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
               {ticketText}
             </span>
           )}
-          <button type="button" onClick={onClose} aria-label="とじる" data-testid="studio-close">
-            ✕
+          <button type="button" onClick={onClose} aria-label="ホームへ" data-testid="studio-close">
+            🏠
           </button>
         </header>
         {user && user.lots.length > 0 && (

@@ -73,8 +73,8 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
       <div className="studio-panel">
         <header className="studio-header">
           <h2>🎫 チケット</h2>
-          <button type="button" onClick={onClose} aria-label="とじる" data-testid="tickets-close">
-            ✕
+          <button type="button" onClick={onClose} aria-label="ホームへ" data-testid="tickets-close">
+            🏠
           </button>
         </header>
 
