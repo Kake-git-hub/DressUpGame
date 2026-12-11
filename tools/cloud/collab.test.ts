@@ -336,6 +336,11 @@ describe('つくる所（runJob）と、写しの仕事', () => {
     expect((await collabJoin(deps, 'B', code, theirs)).status).toBe('ok');
     expect(await runJob(deps, 'A', (await aJob('A'))!.id)).toBe('done');
     expect([(await poses('A')).find(isCollab)?.from, (await poses('B')).find(isCollab)?.from]).toEqual(['ゆうと', 'あいこ']);
+    // あとで なまえ を変えると、相手の一覧では新しい なまえ
+    await setNickname(deps, 'A', 'あいちゃん');
+    await setNickname(deps, 'B', '');
+    const listed = async (uid: string) => ((await handleCall(deps, uid, { op: 'items' })) as { items: { item: { image: { file: string } }; from?: string }[] }).items.find((i) => i.item.image.file === COLLAB_FILE)?.from;
+    expect([await listed('A'), await listed('B')]).toEqual([undefined, 'あいちゃん']);
   });
   it('できたら、A と B のアルバムに 1 枚ずつ（絵の名前はコラボの印・中身は同じ・置き場は別）。写しの仕事は kept・done。AI に渡る絵は A → B の順', async () => {
     const { mine, theirs } = await joined(2, 2, 1);

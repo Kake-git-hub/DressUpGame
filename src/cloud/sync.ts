@@ -56,9 +56,13 @@ export async function syncLibrary(backend: SyncSource, library: Library, userCod
     if (!info) continue;
     // サーバーの一覧にある服は、いまの利用者の服（前の版の控え・アカウントへ移した服も、印を付け直す。集合写真に選べるのは、この印の写真だけ）
     if (info.updatedAt === item.updatedAt) {
-      if (item.owner === userCode) continue;
+      // 「だれから」は、相手が なまえ を変えると、updatedAt は そのままで変わる（v0.89.0）
+      const sameFrom = (info.from ?? '') === (item.from ?? '');
+      if (item.owner === userCode && sameFrom) continue;
       try {
-        await library.put({ ...item, owner: userCode });
+        const { from: _from, ...base } = item;
+        void _from;
+        await library.put({ ...base, owner: userCode, ...(info.from ? { from: info.from } : {}) });
         result.updated++;
       } catch {
         result.failed++;

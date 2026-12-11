@@ -162,7 +162,8 @@ export interface ItemDoc {
   fit?: ItemFit; // はじめの位置（クローゼットで決める。無ければ、もとの位置）
   hunt?: { targets: HuntTarget[] }; // さがしものの絵（item.category が HUNT_CATEGORY）のお題
   share?: string; // この服の「くばる」リンクの印（shares/{印}。v0.77.0）
-  from?: string; // だれから もらったか・だれとのコラボか（相手の なまえ。もらった・作った時のもの。v0.89.0）
+  from?: string; // だれから もらったか・だれとのコラボか（相手の なまえ。もらった・作った時のもの。fromUid が読めないときの控え。v0.89.0）
+  fromUid?: string; // その相手の uid（返すときに、いまの なまえ を引き直す。相手が なまえ を変えたら、新しい なまえ になる）
 }
 
 // くばる（shares/{id}。id = リンクの印）。uid・itemId = 配った人と、元の服。takers = もらった人

@@ -59,6 +59,17 @@ describe('端末の控えを、サーバーの一覧に合わせる', () => {
     expect((await library.all()).every((i) => i.owner === ME)).toBe(true);
   });
 
+  it('「だれから」の なまえ が変わった（相手が なまえ を変えた。updatedAt は同じ）: 控えも変わる。消えたら消える（絵は取り直さない）', async () => {
+    await library.put({ ...myItem('my:1', ME), from: 'あいこ' });
+    await library.put({ ...myItem('my:2', ME), from: 'ゆうと' });
+    const backend = server(['my:1', 'my:2'], [], { 'my:1': { from: 'あいちゃん' } });
+    expect(await syncLibrary(backend, library, ME)).toEqual({ added: 0, removed: 0, failed: 0, updated: 2 });
+    expect(backend.fetched).toEqual([]);
+    const all = await library.all();
+    expect([all.find((i) => i.id === 'my:1')?.from, all.find((i) => i.id === 'my:2')?.from]).toEqual(['あいちゃん', undefined]);
+    expect(await syncLibrary(backend, library, ME)).toEqual({ added: 0, removed: 0, failed: 0, updated: 0 });
+  });
+
   it('ほかの端末でカテゴリを変えた服（カテゴリ・隠す所が違う）は、絵ごと取り直す', async () => {
     await library.put({ ...myItem('my:1', ME), item: { ...myItem('my:1', ME).item, category: 'べつ' } });
     await library.put(myItem('my:2', ME));

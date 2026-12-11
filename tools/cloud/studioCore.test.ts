@@ -2346,6 +2346,11 @@ describe('くばる', () => {
     expect(await shareView(deps, 'ub', code)).toMatchObject({ status: 'ok', from: 'あいこ' });
     const took = await shareTake(deps, 'ub', code);
     expect((await store.getItem('ub', took.itemId!))?.from).toBe('あいこ');
+    // 配った人が なまえ を変えると、一覧（op: items・itemFiles）では、新しい なまえ になる。消すと、出ない
+    const fromIn = async (op: string) => ((await handleCall(deps, 'ub', op === 'items' ? { op } : { op, id: took.itemId })) as { items?: { id: string; from?: string }[]; item?: { from?: string } });
+    await setNickname(deps, 'ua', 'あいちゃん');
+    expect((await fromIn('items')).items?.find((i) => i.id === took.itemId)?.from).toBe('あいちゃん');
+    expect((await fromIn('itemFiles')).item?.from).toBe('あいちゃん');
     await setNickname(deps, 'ua', null as unknown as string);
     const took2 = await shareTake(deps, 'uc', code);
     expect((await store.getItem('uc', took2.itemId!))?.from).toBeUndefined();

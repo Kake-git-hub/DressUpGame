@@ -183,13 +183,47 @@ async function nicknameOf(deps: CoreDeps, uid: string): Promise<string | undefin
     return undefined;
   }
 }
-// 服に「だれから」を付ける（無ければ外す）
-const withFrom = (item: ItemDoc, from: string | undefined): ItemDoc => {
+// 服に「だれから」を付ける（相手の uid と、いまの なまえ。相手がいなければ外す）
+const withFrom = (item: ItemDoc, fromUid: string | undefined, from: string | undefined): ItemDoc => {
   const next: ItemDoc = { ...item };
+  if (fromUid) next.fromUid = fromUid;
+  else delete next.fromUid;
   if (from) next.from = from;
   else delete next.from;
   return next;
 };
+/**
+ * 返す前に、「だれから」を、相手の いまの なまえ に引き直す（相手が なまえ を変えた・消したら、それに合わせる）。
+ * 同じ相手は 1 回だけ聞く。読めなかったら、控えの なまえ のまま
+ */
+export async function withCurrentNames(deps: CoreDeps, items: ItemDoc[]): Promise<ItemDoc[]> {
+  const names = new Map<string, Promise<{ ok: boolean; name?: string }>>();
+  const lookup = (uid: string) => {
+    let found = names.get(uid);
+    if (!found) {
+      found = (async () => {
+        try {
+          return { ok: true, name: cleanNickname((await deps.store.getUser(await movedUid(deps, uid)))?.nickname) ?? undefined };
+        } catch {
+          return { ok: false };
+        }
+      })();
+      names.set(uid, found);
+    }
+    return found;
+  };
+  return Promise.all(
+    items.map(async (item) => {
+      if (!item.fromUid) return item;
+      const now = await lookup(item.fromUid);
+      if (!now.ok) return item;
+      const next: ItemDoc = { ...item };
+      if (now.name) next.from = now.name;
+      else delete next.from;
+      return next;
+    }),
+  );
+}
 
 async function dollOf(deps: CoreDeps, dollId: string): Promise<ManifestDoll> {
   const doll = (await deps.content.manifest()).dolls.find((d) => d.id === dollId);
@@ -816,7 +850,7 @@ async function saveBackground(deps: CoreDeps, uid: string, doll: ManifestDoll, i
 
 // できたポーズの絵を、自分のポーズ（そのドール用）として保存する。背景と同じ形（カテゴリが、ポーズの印）。
 // 絵は、長い辺 1024 の WebP と、256 のサムネイル
-async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId: string, source: { name: string; png: Buffer; group?: boolean; collab?: boolean; from?: string }): Promise<ItemDoc> {
+async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId: string, source: { name: string; png: Buffer; group?: boolean; collab?: boolean; from?: string; fromUid?: string }): Promise<ItemDoc> {
   // 集合写真は、絵の名前で見分ける（GROUP_FILE）
   const stem = source.collab ? 'collab' : source.group ? 'group' : 'pose';
   const base = sharp(source.png).flatten({ background: '#ffffff' });
@@ -828,7 +862,7 @@ async function savePose(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId:
   await deps.files.put(paths[item.image.file], main.data, 'image/webp');
   await deps.files.put(paths[item.thumb], thumb, 'image/webp');
   const now = deps.now();
-  const doc: ItemDoc = { id: itemId, dollId: doll.id, item, paths, createdAt: now, hue: 0, order: now, updatedAt: now, ...(source.from ? { from: source.from } : {}) };
+  const doc: ItemDoc = { id: itemId, dollId: doll.id, item, paths, createdAt: now, hue: 0, order: now, updatedAt: now, ...(source.fromUid ? { fromUid: source.fromUid } : {}), ...(source.from ? { from: source.from } : {}) };
   await deps.store.putItem(uid, doc);
   return doc;
 }
@@ -1171,8 +1205,9 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
             const png = await generateGroup({ text, image, budget: { spend } }, { pictures: await groupPictures(deps, uid, first.group), style: groupStyleLines(first.group) });
             const collab = !!first.group.collab;
             // コラボは、さそわれた人の なまえを付ける（「〇〇 との コラボ」）
-            const from = first.group.collab ? await nicknameOf(deps, first.group.collab.uid) : undefined;
-            made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png, group: true, collab, from }) };
+            const fromUid = first.group.collab?.uid;
+            const from = fromUid ? await nicknameOf(deps, fromUid) : undefined;
+            made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png, group: true, collab, from, fromUid }) };
           } else if (c.categoryId === POSE_CATEGORY) {
             if (!photo || !first.pose) throw new Error('もとの絵が見つかりません');
             const png = await generatePose({ text, image, budget: { spend } }, { picture: photo, pose: poseLine(first.pose), ...(first.pose.id === 'custom' ? { free: true } : {}), ...(first.pose.look ? { look: first.pose.look } : {}) });
@@ -1891,7 +1926,7 @@ async function markTradeFrom(deps: CoreDeps, t: TradeDoc): Promise<void> {
   ] as const) {
     if (!from.itemId) continue;
     const name = await nicknameOf(deps, from.uid);
-    await deps.store.updateItem(to.uid, from.itemId, (cur) => (cur.from === name ? null : { ...withFrom(cur, name), updatedAt: now })).catch(() => undefined);
+    await deps.store.updateItem(to.uid, from.itemId, (cur) => (cur.fromUid === from.uid && cur.from === name ? null : { ...withFrom(cur, from.uid, name), updatedAt: now })).catch(() => undefined);
   }
 }
 
@@ -1984,7 +2019,7 @@ export async function shareTake(deps: CoreDeps, uid: string, code: string): Prom
       await deps.files.put(paths[file], data, file.endsWith('.webp') ? 'image/webp' : file.endsWith('.png') ? 'image/png' : 'image/jpeg');
     }
     // 色・名前・はじめの位置は そのまま。セットの印・リンクの印は、写さない。そのカテゴリの先頭に入る。「だれから」は、配った人の なまえ
-    const copy: ItemDoc = withFrom({ ...source, id, item: { ...source.item, id }, paths, createdAt: now, order: now, updatedAt: now }, await nicknameOf(deps, share.uid));
+    const copy: ItemDoc = withFrom({ ...source, id, item: { ...source.item, id }, paths, createdAt: now, order: now, updatedAt: now }, share.uid, await nicknameOf(deps, share.uid));
     delete copy.set;
     delete copy.share;
     await deps.store.putItem(uid, copy);
@@ -2224,7 +2259,7 @@ export async function syncMirror(deps: CoreDeps, owner: string, jobId: string, o
       }
       const now = deps.now();
       // 「だれと」は、さそった人の なまえ
-      await deps.store.putItem(to.uid, withFrom({ ...original, id: itemId, item: { ...original.item, id: itemId }, paths, createdAt: now, order: now, updatedAt: now }, await nicknameOf(deps, owner)));
+      await deps.store.putItem(to.uid, withFrom({ ...original, id: itemId, item: { ...original.item, id: itemId }, paths, createdAt: now, order: now, updatedAt: now }, owner, await nicknameOf(deps, owner)));
       change = { status: 'kept', notes: [], itemId };
     } catch {
       // 重なった別の回が、もう届け終えていたら、その絵には触らない

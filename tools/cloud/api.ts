@@ -11,7 +11,7 @@ import { SERVER_API } from '../../src/cloud/wire.ts';
 import { normalizeFit } from '../../src/engine/fit.ts';
 import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
-import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, setNickname, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
+import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, setNickname, withCurrentNames, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 
 
@@ -148,6 +148,8 @@ export function callerOfToken(token: unknown): Caller {
 export async function handleCall(deps: CoreDeps, uid: string, data: unknown, caller: Caller = { anonymous: true }): Promise<unknown> {
   const d = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
   const user = (): Promise<UserView> => signIn(deps, uid);
+  // 服の「だれから」を、相手の いまの なまえ にして返す（v0.89.0）
+  const named = (items: ItemDoc[]) => withCurrentNames(deps, items);
   switch (d.op) {
     case 'signIn': {
       const view = await user();
@@ -195,7 +197,7 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       // 「そのまま」の写真（PNG の base64）を、アルバムに入れる（絵は、いつもの合わせ方で、あとからアプリが取る）
       const picture = Buffer.from(str(d.picture, Math.ceil((PHOTO_MAX_BYTES * 4) / 3) + 4), 'base64');
       const item = await savePhoto(deps, uid, { dollId: str(d.dollId), picture });
-      return { item: itemView(item) };
+      return { item: (await named([item])).map(itemView)[0] };
     }
     case 'albumMore': {
       // アルバムの枚数をふやす（チケット 1 枚で 5 枚）。have = アプリが見ている、ふやした回数
@@ -219,13 +221,13 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return { ok: true };
     case 'items':
       // さがしものの絵は、きせかえのアプリには見せない（クローゼットやアルバムに出さない）
-      return { items: (await listItems(deps, uid)).filter((item) => !isHunt(item)).map(itemView) };
+      return { items: (await named((await listItems(deps, uid)).filter((item) => !isHunt(item)))).map(itemView) };
     case 'huntItems':
       return { items: (await listItems(deps, uid)).filter(isHunt).map(itemView) };
     case 'itemFiles': {
       const item = await deps.store.getItem(uid, str(d.id, 100));
       if (!item) throw refused('この服は見つかりません');
-      return { item: itemView(item), files: await filesOf(deps, item) };
+      return { item: (await named([item])).map(itemView)[0], files: await filesOf(deps, item) };
     }
     case 'updateItem': {
       if (d.name !== undefined && typeof d.name !== 'string') throw refused();
@@ -239,11 +241,11 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       if (d.dollId !== undefined && (typeof d.dollId !== 'string' || d.dollId.length === 0 || d.dollId.length > 100)) throw refused();
       if (d.name === undefined && d.hue === undefined && d.fit === undefined && d.category === undefined && d.dollId === undefined) throw refused();
       const change = { ...(typeof d.name === 'string' ? { name: d.name.slice(0, 200) } : {}), ...(typeof d.hue === 'number' ? { hue: d.hue } : {}), ...(fit !== undefined ? { fit } : {}), ...(typeof d.category === 'string' ? { category: d.category } : {}), ...(typeof d.dollId === 'string' ? { dollId: d.dollId } : {}) };
-      return { item: itemView(await updateItem(deps, uid, str(d.id, 100), change)) };
+      return { item: (await named([await updateItem(deps, uid, str(d.id, 100), change)])).map(itemView)[0] };
     }
     case 'orderItems': {
       if (!Array.isArray(d.ids) || d.ids.length > 500) throw refused();
-      return { items: (await orderItems(deps, uid, d.ids.map((id) => str(id, 100)))).map(itemView) };
+      return { items: (await named(await orderItems(deps, uid, d.ids.map((id) => str(id, 100))))).map(itemView) };
     }
     case 'deleteItem':
       await deleteItem(deps, uid, str(d.id, 100));
