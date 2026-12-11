@@ -146,6 +146,7 @@ test('「Google で ログイン」で結び付ける: 画面を移って戻る�
   expect(page.url()).not.toContain('#');
   await openAccount(page);
   await expect(page.getByTestId('account-email')).toHaveText(`${NAME} でログイン中`);
+  await expect(page.getByTestId('account-address')).toHaveText(EMAIL); // どのアカウントか分かるように（v0.88.3）
   await expectTickets(page, 4);
 
   // 右上に、名前だけを薄く出す（メールアドレスは出さない）

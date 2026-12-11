@@ -280,6 +280,21 @@
   overflow-wrap: anywhere;
   font-weight: bold;
 }
+.studio-account-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.studio-account-label {
+  font-size: 12px;
+  color: #7a6a88;
+}
+.studio-account-address {
+  font-size: 14px;
+  color: #4a3a5a;
+  overflow-wrap: anywhere;
+}
 .studio-account-confirm {
   display: flex;
   flex-direction: column;

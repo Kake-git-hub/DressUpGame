@@ -380,9 +380,16 @@ describe('「アカウント」の欄', () => {
     expect(screen.queryByTestId('account-email')).toBeNull();
   });
 
-  it('ログイン中: 名前（メールアドレスではない）と「ログアウト」。名前が空なら「ログイン中」だけ', async () => {
+  it('ログイン中: 名前とメールアドレス（どのアカウントか分かるように。v0.88.3）と「ログアウト」', async () => {
+    setup({ info: GOOGLE });
+    await waitFor(() => expect(screen.getByTestId('account-email').textContent).toBe('ためし はなこ でログイン中'));
+    expect(screen.getByTestId('account-address').textContent).toBe(EMAIL);
+  });
+
+  it('ログイン中: 名前もメールアドレスも空なら「ログイン中」だけ', async () => {
     setup({ info: { kind: 'google', email: '', name: '' } });
     await waitFor(() => expect(screen.getByTestId('account-email').textContent).toBe('ログイン中'));
+    expect(screen.queryByTestId('account-address')).toBeNull();
     expect(screen.getByTestId('account-logout').textContent).toBe('ログアウト');
     expect(screen.queryByTestId('account-login-redirect')).toBeNull();
   });
