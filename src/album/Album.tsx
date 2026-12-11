@@ -23,7 +23,7 @@ import { ALBUM_MAX, ALBUM_STEP, COLLAB_MAX_EACH, GROUP_MAX, GROUP_MIN } from '..
 import { AdultGate } from '../appStudio/AdultGate';
 import { clampZoom, NO_ZOOM, ZOOM_TAP, zoomAt } from './zoom';
 import type { Zoom } from './zoom';
-import { albumItems } from './albumView';
+import { albumItems, isMine } from './albumView';
 import { makingSlots } from '../cloud/making';
 import { MakingTile } from '../components/MakingRing';
 import { GroupOrder } from './GroupOrder';
@@ -149,7 +149,9 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   }, [pictures, state.newItemIds, session]);
 
   // 集合写真に選べる写真（集合写真でないもの）。消えた写真は、選んだ中からも外す
-  const pickable = useMemo(() => new Set(pictures.filter((item) => !isGroupItem(item)).map((item) => item.id)), [pictures]);
+  // 端末の控えには、ほかの利用者だったころの写真も残る（サーバーには無いので、選ぶと断られる）。つないだあとは、いまの利用者の写真だけ
+  const userCode = state.user?.userCode ?? null;
+  const pickable = useMemo(() => new Set(pictures.filter((item) => !isGroupItem(item) && isMine(item, userCode)).map((item) => item.id)), [pictures, userCode]);
   const chosen = useMemo(() => picked.filter((id) => pickable.has(id)), [picked, pickable]);
   const togglePick = (id: string) => {
     if (!pickable.has(id)) return;

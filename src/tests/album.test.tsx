@@ -45,6 +45,8 @@ function setup(items: MyItem[], newIds: string[] = [], extra: { askAdult?: boole
     remove: async (id) => void (list = list.filter((i) => i.id !== id)),
   };
   const backend = createFakeBackend({ image: async () => blob('x'), delayMs: 0, planMs: 0, ...extra.fake });
+  // サーバーにあるのは、控えの服のうち、持ち主の無いもの（合わせると、いまの利用者の印が付く）。ほかの利用者の印の服は、サーバーに無い
+  vi.spyOn(backend, 'listMyItems').mockImplementation(async () => list.filter((i) => !i.owner || i.owner === session.getState().user?.userCode).map((i) => ({ id: i.id, dollId: i.dollId, item: i.item, createdAt: i.createdAt, hue: i.hue, order: i.order, updatedAt: i.updatedAt, notes: i.notes })));
   const session = createSession({ backend, library, onLibraryChanged: () => undefined });
   for (const id of newIds) session.markNew(id);
   const save = vi.fn<(blob: Blob, name: string) => Promise<void>>(async () => undefined);
@@ -415,6 +417,19 @@ describe('アルバム: 集合写真', () => {
     unmount();
     setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), myItem('my:b', 'girl', POSE_CATEGORY, 2)]);
     expect((await screen.findByTestId('album-group')).textContent).toContain('しゅうごうしゃしん');
+  });
+
+  it('ほかの利用者だったころの写真（端末の控えにだけある。サーバーに無い）は、選べない。選べる写真が 2 枚なければ、入り口も出ない', async () => {
+    const other = (id: string, order: number) => ({ ...myItem(id, 'girl', POSE_CATEGORY, order), owner: 'OLD23456' });
+    const { unmount } = setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), other('my:o1', 2)]);
+    await screen.findAllByTestId('album-item');
+    await waitFor(() => expect(screen.getByTestId('album-total')).toBeTruthy());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByTestId('album-group')).toBeNull();
+    unmount();
+    setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), myItem('my:b', 'girl', POSE_CATEGORY, 2), other('my:o1', 3)], [], { fake: { tickets: 3 } });
+    fireEvent.click(await screen.findByTestId('album-group'));
+    expect([tile('my:o1').hasAttribute('disabled'), tile('my:a').hasAttribute('disabled'), tile('my:b').hasAttribute('disabled')]).toEqual([true, false, false]);
   });
 
   it('選ぶ: 押した順に 1・2・3 の印。もう一度押すと外れて、番号がつまる。4 枚まで。集合写真は選べない。大きい画面は開かない。2 枚から頼める。やめる で元にもどる', async () => {
