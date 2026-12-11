@@ -45,8 +45,7 @@ import { cleanupLegacyData, deleteLegacyDatabase } from './content/legacyCleanup
 import { resolveStartState } from './content/startState';
 import { contentUrlsForDoll, prefetchUrls, waitForServiceWorkerControl } from './content/prefetch';
 import {
-  loadDollTransform,
-  saveDollTransform,
+  clearDollTransform,
   saveCurrentDollId,
   loadCurrentDollId,
   saveCurrentBackgroundId,
@@ -905,15 +904,11 @@ function App() {
     [resetAll, allBackgrounds, currentBackgroundId]
   );
 
-  // ドール位置・スケール調整（デフォルトは背景中央）
+  // ドールの位置・大きさは、いつも はじめの値（背景の中央）。前に動かしていた端末の覚えは、消す（v0.88.1）
   const [dollTransform, setDollTransform] = useState<DollTransform>(() => {
-    return loadDollTransform() ?? DEFAULT_DOLL_TRANSFORM;
+    clearDollTransform();
+    return DEFAULT_DOLL_TRANSFORM;
   });
-
-  // ドール位置変更時に保存
-  useEffect(() => {
-    saveDollTransform(dollTransform);
-  }, [dollTransform]);
 
   // 現在の背景
   const currentBackground = useMemo(() =>

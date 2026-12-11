@@ -196,7 +196,7 @@ export function DressUpMenu({
   return (
     <div style={styles.outerContainer}>
       <div style={styles.container}>
-        {/* ドールを選ぶ（v0.88.0）: ドールの絵の丸いボタン。2 人以上のときだけ出す（その前は、文字だけのプルダウン） */}
+        {/* ドールを選ぶ（v0.88.0）: 名前のボタン。押すと替わる。2 人以上のときだけ出す（絵は付けない: 体の絵は、どのドールも似ている。v0.88.1） */}
         {dolls.length > 1 && (
           <div style={styles.menuHeader} data-testid="menu-dolls">
             {dolls.map((doll) => (
@@ -211,10 +211,7 @@ export function DressUpMenu({
                 data-doll={doll.id}
                 onClick={() => doll.id !== currentDollId && onDollChange(doll.id)}
               >
-                <span style={styles.dollFace}>
-                  <img src={doll.bodyImageUrl} alt="" style={styles.dollFaceImage} draggable={false} />
-                </span>
-                <span style={styles.dollName}>{doll.name}</span>
+                {doll.name}
               </button>
             ))}
           </div>
@@ -974,52 +971,25 @@ const styles: Record<string, CSSProperties> = {
     flexShrink: 0,
   },
   dollButton: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: '2px',
-    flex: '1 0 56px',
-    maxWidth: '116px',
+    flex: '1 1 0',
     minWidth: 0,
-    padding: '3px 2px',
+    minHeight: '40px',
+    padding: '4px 4px',
+    fontSize: '13px',
+    fontWeight: 'bold',
+    lineHeight: 1.2,
+    color: '#333',
     backgroundColor: 'white',
     border: '2px solid #e9ecef',
     borderRadius: '12px',
     cursor: 'pointer',
     fontFamily: 'inherit',
+    wordBreak: 'break-all',
   },
   dollButtonChosen: {
     border: '3px solid #ff69b4',
-    padding: '2px 1px',
+    padding: '3px 3px',
     backgroundColor: '#ffe3f1',
-  },
-  // 丸い窓に、ドールの上半身を大きく出す
-  dollFace: {
-    width: '40px',
-    height: '40px',
-    borderRadius: '50%',
-    overflow: 'hidden',
-    backgroundColor: '#fff5f8',
-    flexShrink: 0,
-  },
-  dollFaceImage: {
-    width: '100%',
-    height: '100%',
-    objectFit: 'cover',
-    objectPosition: '50% 0%',
-    transform: 'scale(2.2)',
-    transformOrigin: '50% 0%',
-    pointerEvents: 'none',
-  },
-  dollName: {
-    fontSize: '11px',
-    fontWeight: 'bold',
-    color: '#333',
-    width: '100%',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    textAlign: 'center',
   },
   resetButton: {
     width: '100%',

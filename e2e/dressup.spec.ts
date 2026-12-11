@@ -313,6 +313,16 @@ test('服を着ていないとき、調整ボタンは出ない（ドールそ�
   await expect(page.getByTestId('adjust-button')).toBeVisible();
 });
 
+test('前にドールを動かしていた端末でも、はじめの位置で出る（覚えていた値は消す。v0.88.1）', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => localStorage.setItem('dressup_doll_transform', '{"x":80,"y":50,"scale":0.5}'));
+  await page.reload();
+  await page.waitForSelector('.app');
+  await waitForMenu(page);
+  await expectPixel(page, DOLL_X, TOP_Y, SKIN);
+  expect(await page.evaluate(() => localStorage.getItem('dressup_doll_transform'))).toBeNull();
+});
+
 test('服の画像が読めなかった起動では、保存済みの服装を上書きしない', async ({ page }) => {
   await openApp(page);
   // 画像が見つからない服だけを着ていた、という保存データを置く（読み込み失敗と同じ結果になる）
