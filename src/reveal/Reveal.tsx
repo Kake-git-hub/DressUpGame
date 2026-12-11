@@ -80,7 +80,7 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
         ))}
         {view.missing > 0 && arrived && (
           <p className="reveal-failed" data-testid="reveal-store-failed">
-            この たんまつに ほぞんできませんでした（あきが たりないかもしれません）
+            まだ この たんまつに とどいていません。アプリを ひらきなおすと とどきます
           </p>
         )}
 

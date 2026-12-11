@@ -34,7 +34,8 @@ export async function syncLibrary(backend: SyncSource, library: Library, userCod
   for (const [i, info] of missing.entries()) {
     let fetched: MyItem;
     try {
-      fetched = await backend.fetchMyItem(info.id);
+      // 取れなかったら、もう 1 回だけためす（通信の一時的な失敗で、できた服が「届かない」にならないように）
+      fetched = await backend.fetchMyItem(info.id).catch(() => backend.fetchMyItem(info.id));
     } catch {
       result.failed++;
       continue;

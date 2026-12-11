@@ -4,6 +4,7 @@
  * アプリのスタジオで作った服（と、作者に届けてもらった服）の控えを、IndexedDB に持つ。
  * ゲームを開くときは、サーバーに聞かずに、この控えを公開の素材に重ねて出す（オフラインでも着られる）。
  * 自分の服は、公開の服より先に並ぶ。
+ * 端末に残せないとき（保存領域が使えない・空きが無い）は、この回の間だけ覚える（服はサーバーにある。次に開いたときに取り直す）。
  * データベースの名前は、旧方式の片付け（legacyCleanup.ts）が消す `DressUpAssets` とは別にする。
  */
 import { isPlainFit } from '../engine/fit';
@@ -13,6 +14,7 @@ import type { ManifestImage } from '../content/manifest';
 import { isDarkImage, isFaceLabel, recolor, skinTone } from '../pipeline/recolor';
 import { dollSkin } from '../engine/dollSkin';
 import type { BackgroundData, ClothingItemData } from '../types';
+import { diag } from '../services/diag';
 import { byClosetOrder, isBackgroundItem, isPoseItem } from './backend';
 import type { MyItem } from './backend';
 
@@ -37,55 +39,170 @@ const withDefaults = (item: MyItem): MyItem => ({ ...item, hue: item.hue ?? 0, o
 
 const UNAVAILABLE = 'この端末では、服を保存できません（端末の保存領域が使えません）';
 
-// IndexedDB が使えない端末（プライベートブラウズなど）では、読むと空（落ちない）。書くと、保存できなかったことを知らせる。
-// openTimeoutMs: 開くのに返事が無いとき、これだけ待ったら「使えない」として進む（ゲームの起動を止めない）
-export function openLibrary(factory: IDBFactory | null = globalThis.indexedDB ?? null, openTimeoutMs = 1500): Library {
-  let opened: Promise<IDBDatabase | null> | null = null;
-  const open = (): Promise<IDBDatabase | null> => {
-    opened ??= new Promise<IDBDatabase | null>((resolve) => {
-      try {
-        if (!factory) return resolve(null);
-        setTimeout(() => resolve(null), openTimeoutMs);
-        const request = factory.open(DATABASE, 1);
-        request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => resolve(null);
-        request.onblocked = () => resolve(null);
-      } catch {
+// 絵を Blob のまま入れられない端末（プライベートブラウズ・アプリの中のブラウザの一部）では、中身（ArrayBuffer）と種類に直して入れる
+interface PackedFile {
+  bytes: ArrayBuffer;
+  type: string;
+}
+type StoredItem = Omit<MyItem, 'files'> & { files: Record<string, Blob | PackedFile> };
+// instanceof ArrayBuffer では見ない（保存から戻った値は、別の領域の ArrayBuffer のことがある）
+const isPacked = (file: Blob | PackedFile): file is PackedFile => !(file instanceof Blob) && typeof (file as PackedFile)?.bytes?.byteLength === 'number';
+const bytesOf = (blob: Blob): Promise<ArrayBuffer> =>
+  typeof blob.arrayBuffer === 'function'
+    ? blob.arrayBuffer()
+    : new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.onerror = () => reject(new Error('絵を読めませんでした'));
+        reader.readAsArrayBuffer(blob);
+      });
+async function pack(item: MyItem): Promise<StoredItem> {
+  const files: Record<string, PackedFile> = {};
+  for (const [name, blob] of Object.entries(item.files)) files[name] = { bytes: await bytesOf(blob), type: blob.type };
+  return { ...item, files };
+}
+function unpack(stored: StoredItem): MyItem {
+  if (!stored?.files || !Object.values(stored.files).some(isPacked)) return stored as MyItem;
+  const files: Record<string, Blob> = {};
+  for (const [name, file] of Object.entries(stored.files)) files[name] = isPacked(file) ? new Blob([file.bytes], { type: file.type }) : file;
+  return { ...stored, files };
+}
+
+const sleep = (ms: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
+
+/**
+ * 端末の控えを開く。
+ *
+ * - 読むとき: 開くのに返事が無ければ、openTimeoutMs だけ待って、いま分かる分だけ返す（ゲームの起動を止めない）。
+ *   遅れて開いたら、次からは使う（初めて開く端末は、データベースを作るので遅い。待ち時間切れを、その回ずっと引きずらない）。
+ * - 書くとき: 開くのを writeTimeoutMs まで待つ。Blob のまま入らなければ、中身に直して入れ直す。
+ *   それでも端末に残せないとき（IndexedDB が使えない・空きが無い）は、この回の間だけ覚えておく（服はサーバーにあるので、次に開いたときに取り直す）。
+ *   作った服が「保存できませんでした」で着られない、を無くす。
+ */
+export function openLibrary(factory: IDBFactory | null = globalThis.indexedDB ?? null, openTimeoutMs = 1500, writeTimeoutMs = 15_000): Library {
+  let db: IDBDatabase | null = null;
+  let opening: Promise<IDBDatabase | null> | null = null;
+  let slow = false; // 書くときに待っても開かなかった（次からは、長く待たない）
+  const memory = new Map<string, MyItem>(); // 端末に残せなかった服（この回の間だけ）
+
+  const start = (): Promise<IDBDatabase | null> => {
+    if (opening) return opening;
+    const attempt = new Promise<IDBDatabase | null>((resolve) => {
+      const failed = (error: unknown) => {
+        diag.note('library', 'open-failed', error);
         resolve(null);
+      };
+      try {
+        const request = factory!.open(DATABASE, 1);
+        request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' });
+        request.onsuccess = () => {
+          const opened = request.result;
+          const reset = () => {
+            if (db === opened) db = null;
+            opening = null;
+          };
+          opened.onclose = reset;
+          opened.onversionchange = () => {
+            opened.close();
+            reset();
+          };
+          db = opened;
+          resolve(opened);
+        };
+        request.onerror = () => failed(request.error);
+      } catch (error) {
+        failed(error);
       }
     });
-    return opened;
+    opening = attempt;
+    // 開けなかったら、次に呼ばれたとき、もう一度ためす
+    void attempt.then((opened) => {
+      if (!opened && opening === attempt) opening = null;
+    });
+    return attempt;
   };
-  // 書き込みは、失敗したら Error（黙って失わない。画面が知らせる）
-  const write = async (work: (store: IDBObjectStore) => void): Promise<void> => {
-    const db = await open();
-    if (!db) throw new Error(UNAVAILABLE);
+  const open = async (waitMs: number): Promise<IDBDatabase | null> => {
+    if (db) return db;
+    if (!factory) return null;
+    return Promise.race([start(), sleep(waitMs)]);
+  };
+
+  const run = async (target: IDBDatabase, work: (store: IDBObjectStore) => void): Promise<void> => {
+    const tx = target.transaction(STORE, 'readwrite');
+    work(tx.objectStore(STORE));
+    await done(tx);
+  };
+  // 端末に入れる。入ったら true。Blob のまま入らなければ、中身に直して入れ直す
+  const store = async (target: IDBDatabase, item: MyItem): Promise<boolean> => {
     try {
-      const tx = db.transaction(STORE, 'readwrite');
-      work(tx.objectStore(STORE));
-      await done(tx);
+      await run(target, (s) => void s.put(item));
+      return true;
     } catch (error) {
+      diag.note('library', 'put-failed', error);
+    }
+    try {
+      const packed = await pack(item);
+      await run(target, (s) => void s.put(packed));
+      return true;
+    } catch (error) {
+      diag.note('library', 'put-packed-failed', error);
       console.error('自分の服を保存できませんでした:', error);
-      throw new Error('この端末に、服を保存できませんでした（空きが足りないかもしれません）');
+      return false;
     }
   };
+  const openForWrite = async (): Promise<IDBDatabase | null> => {
+    const target = await open(slow ? openTimeoutMs : writeTimeoutMs);
+    if (!target && factory) {
+      if (!slow) diag.note('library', 'open-timeout');
+      slow = true;
+    }
+    return target;
+  };
+
   return {
     async all() {
-      const db = await open();
-      if (!db) return [];
+      const target = await open(openTimeoutMs);
+      let stored: MyItem[] = [];
+      if (target) {
+        // 前に残せなかった服を、入れ直してみる
+        for (const item of [...memory.values()]) {
+          if (await store(target, item).catch(() => false)) memory.delete(item.id);
+        }
+        try {
+          const tx = target.transaction(STORE, 'readonly');
+          const request = tx.objectStore(STORE).getAll();
+          await done(tx);
+          stored = (request.result as StoredItem[]).map(unpack);
+        } catch (error) {
+          console.error('自分の服を読めませんでした:', error);
+        }
+      }
+      const items = [...stored.filter((item) => !memory.has(item.id)), ...memory.values()];
+      return items.map(withDefaults).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+    },
+    async put(item) {
+      const target = await openForWrite();
+      if (target && (await store(target, item))) {
+        memory.delete(item.id);
+        return;
+      }
+      memory.set(item.id, item);
+    },
+    async remove(id) {
+      const remembered = memory.delete(id);
+      const target = await openForWrite();
+      if (!target) {
+        // この回の間だけ覚えていた服は、忘れれば済む。端末の控えに届かないときは、消せなかったことを知らせる
+        if (remembered) return;
+        throw new Error(UNAVAILABLE);
+      }
       try {
-        const tx = db.transaction(STORE, 'readonly');
-        const request = tx.objectStore(STORE).getAll();
-        await done(tx);
-        return (request.result as MyItem[]).map(withDefaults).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+        await run(target, (s) => void s.delete(id));
       } catch (error) {
-        console.error('自分の服を読めませんでした:', error);
-        return [];
+        console.error('自分の服を消せませんでした:', error);
+        throw new Error('この端末から、服を消せませんでした');
       }
     },
-    put: (item) => write((store) => void store.put(item)),
-    remove: (id) => write((store) => void store.delete(id)),
   };
 }
 
