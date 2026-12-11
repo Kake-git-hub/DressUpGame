@@ -17,6 +17,9 @@ const TEXT = {
   ask: 'なまえを きめてください。だれから もらったか・だれとの コラボか が、あいてに わかるように なります',
   placeholder: 'れい: はなこ',
   save: 'きめる',
+  change: 'かえる',
+  changed: 'なまえを かえました',
+  changeHint: 'あとから いつでも、ここで かえられます',
   saving: 'きめています…',
   saved: 'なまえを きめました',
   cleared: 'なまえを けしました',
@@ -70,7 +73,7 @@ export function Nickname({ session, autoFocus = false, onlyUnset = false }: { se
     try {
       await session.backend.setNickname(next);
       setDraft(null);
-      setMessage(next ? TEXT.saved : TEXT.cleared);
+      setMessage(!next ? TEXT.cleared : current ? TEXT.changed : TEXT.saved);
     } catch (error) {
       const code = error instanceof BackendError ? error.code : '';
       setMessage(code === 'old-server' ? TEXT.old : code === 'offline' ? TEXT.offline : TEXT.failed);
@@ -110,10 +113,11 @@ export function Nickname({ session, autoFocus = false, onlyUnset = false }: { se
           data-testid="account-nickname-input"
         />
         <button type="submit" disabled={busy || !changed} data-testid="account-nickname-save">
-          {busy ? TEXT.saving : TEXT.save}
+          {busy ? TEXT.saving : current ? TEXT.change : TEXT.save}
         </button>
       </div>
       <p className="studio-hint">{TEXT.hint}</p>
+      <p className="studio-hint">{TEXT.changeHint}</p>
       {message && (
         <p className="studio-account-message" role="status" data-testid="account-nickname-message">
           {message}

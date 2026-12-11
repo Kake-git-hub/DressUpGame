@@ -51,6 +51,11 @@ describe('Nickname', () => {
     const { session } = make();
     render(<Nickname session={session} />);
     await waitFor(() => expect((screen.getByTestId('account-nickname-input') as HTMLInputElement).value).toBe('ゆうと'));
+    expect(screen.getByTestId('account-nickname-save').textContent).toBe('かえる');
+    fireEvent.change(screen.getByTestId('account-nickname-input'), { target: { value: 'ゆうき' } });
+    fireEvent.click(screen.getByTestId('account-nickname-save'));
+    await waitFor(() => expect(screen.getByTestId('account-nickname-message').textContent).toBe('なまえを かえました'));
+    expect(session.getState().user?.nickname).toBe('ゆうき');
     fireEvent.change(screen.getByTestId('account-nickname-input'), { target: { value: '' } });
     fireEvent.click(screen.getByTestId('account-nickname-save'));
     await waitFor(() => expect(screen.getByTestId('account-nickname-message').textContent).toBe('なまえを けしました'));
