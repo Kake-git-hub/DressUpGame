@@ -196,25 +196,29 @@ export function DressUpMenu({
   return (
     <div style={styles.outerContainer}>
       <div style={styles.container}>
-        {/* ヘッダー：ドール選択 */}
-        <div style={styles.menuHeader}>
-          <select
-            style={styles.dollSelect}
-            value={currentDollId}
-            onChange={(e) => onDollChange(e.target.value)}
-            disabled={dolls.length === 0}
-          >
-            {dolls.length === 0 ? (
-              <option value="">ドールなし</option>
-            ) : (
-              dolls.map(doll => (
-                <option key={doll.id} value={doll.id}>
-                  {doll.name}
-                </option>
-              ))
-            )}
-          </select>
-        </div>
+        {/* ドールを選ぶ（v0.88.0）: ドールの絵の丸いボタン。2 人以上のときだけ出す（その前は、文字だけのプルダウン） */}
+        {dolls.length > 1 && (
+          <div style={styles.menuHeader} data-testid="menu-dolls">
+            {dolls.map((doll) => (
+              <button
+                key={doll.id}
+                type="button"
+                style={{ ...styles.dollButton, ...(doll.id === currentDollId ? styles.dollButtonChosen : {}) }}
+                aria-pressed={doll.id === currentDollId}
+                aria-label={doll.name}
+                title={doll.name}
+                data-testid="doll-button"
+                data-doll={doll.id}
+                onClick={() => doll.id !== currentDollId && onDollChange(doll.id)}
+              >
+                <span style={styles.dollFace}>
+                  <img src={doll.bodyImageUrl} alt="" style={styles.dollFaceImage} draggable={false} />
+                </span>
+                <span style={styles.dollName}>{doll.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <div style={styles.columns}>
           {/* 左: カテゴリの列 */}
@@ -962,21 +966,60 @@ const styles: Record<string, CSSProperties> = {
   },
   menuHeader: {
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'stretch',
+    overflowX: 'auto',
     gap: '4px',
     paddingBottom: '4px',
     borderBottom: '1px solid #e9ecef',
     flexShrink: 0,
   },
-  dollSelect: {
-    flex: 1,
-    padding: '4px 6px',
-    fontSize: '11px',
-    borderRadius: '6px',
-    border: '2px solid #e9ecef',
+  dollButton: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '2px',
+    flex: '1 0 56px',
+    maxWidth: '116px',
+    minWidth: 0,
+    padding: '3px 2px',
     backgroundColor: 'white',
+    border: '2px solid #e9ecef',
+    borderRadius: '12px',
     cursor: 'pointer',
+    fontFamily: 'inherit',
+  },
+  dollButtonChosen: {
+    border: '3px solid #ff69b4',
+    padding: '2px 1px',
+    backgroundColor: '#ffe3f1',
+  },
+  // 丸い窓に、ドールの上半身を大きく出す
+  dollFace: {
+    width: '40px',
+    height: '40px',
+    borderRadius: '50%',
+    overflow: 'hidden',
+    backgroundColor: '#fff5f8',
+    flexShrink: 0,
+  },
+  dollFaceImage: {
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+    objectPosition: '50% 0%',
+    transform: 'scale(2.2)',
+    transformOrigin: '50% 0%',
+    pointerEvents: 'none',
+  },
+  dollName: {
+    fontSize: '11px',
     fontWeight: 'bold',
+    color: '#333',
+    width: '100%',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    textAlign: 'center',
   },
   resetButton: {
     width: '100%',

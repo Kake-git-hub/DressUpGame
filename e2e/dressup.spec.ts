@@ -960,7 +960,7 @@ async function reopenStandalone(page: Page): Promise<void> {
 test('ホーム画面から開いたときは、上のバーの分（24px 以上）をあける。ブラウザでは今までどおり', async ({ page }) => {
   await openApp(page);
   const tops = async () => ({
-    menu: (await page.locator('.palette-section select').boundingBox())!.y,
+    menu: (await page.getByTestId('menu-categories').boundingBox())!.y,
     tool: (await page.locator('.tool-buttons').boundingBox())!.y,
     badge: (await page.locator('.version-badge').boundingBox())!.y,
   });
