@@ -3,7 +3,7 @@
  * 裏側は、端末の中だけで動く偽物（?studio=fake。にせの背景は、空と地面の絵）
  */
 import { test, expect, type Page } from '@playwright/test';
-import { DOLL_X, dismissReveal, fakeState, openHome, openStudio, order, leaveClosetAfterOrder, play, chooseTarget, themeAndCheck } from './helpers';
+import { DOLL_X, dismissReveal, fakeState, openHome, openStudio, order, leaveClosetAfterOrder, play, chooseTarget, themeAndCheck, openMore } from './helpers';
 
 const BG_NAME = 'うみのはいけい';
 const BG_Y = 20; // ドールの外（背景だけが見える位置）
@@ -137,6 +137,7 @@ test('クローゼット: 「はいけい」の組に出る。開くと、名前
   await group.getByTestId('closet-item').click();
   await expect(page.getByTestId('closet-item-sheet')).toBeVisible();
   await expect(page.getByTestId('closet-stage').locator('img')).toHaveCount(1); // 背景の絵だけ（ドールは重ねない）
+  await openMore(page);
   await expect(page.getByTestId('closet-hue')).toHaveCount(0);
   await expect(page.getByTestId('closet-fit')).toHaveCount(0);
   await expect(page.getByTestId('closet-delete')).toBeVisible();
@@ -163,6 +164,7 @@ test('選んでいる背景を、クローゼットで消しても、ゲーム�
   await expect(page.getByTestId('home-screen')).toBeVisible();
   await openCloset(page);
   await page.getByTestId('closet-item').first().click();
+  await openMore(page);
   await page.getByTestId('closet-delete').click();
   await page.getByTestId('closet-delete-yes').click();
   await expect(page.getByTestId('closet-empty')).toBeVisible();

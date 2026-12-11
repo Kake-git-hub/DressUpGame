@@ -191,3 +191,11 @@ export const watch = async (page: Page) => {
   );
   return { scripts, outside };
 };
+
+// クローゼットの服 1 点の画面: 「そのほか」（しゅるい・ドール・いろ・いち・けす。v0.85.0 から畳んである）を開く。もう開いていれば、何もしない
+export async function openMore(page: Page) {
+  const more = page.getByTestId('closet-more');
+  await expect(more).toBeVisible();
+  if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
+  await expect(page.getByTestId('closet-more-body')).toBeVisible();
+}

@@ -44,13 +44,25 @@ function open(backend: Partial<StudioBackend>, options: { online?: boolean } = {
   const a = item('a', 2);
   const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn() };
   render(<ClosetItem item={a} doll={null} online={options.online ?? true} backend={backend as StudioBackend} library={library} {...handlers} />);
+  fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
   return { a, handlers };
 }
 
 describe('クローゼットの、服 1 点の画面', () => {
+  it('「そのほか」（v0.85.0）: はじめは畳んである（いろ・けす は出ない。なまえ は出る）。押すと出て、もう一度押すと畳む', () => {
+    const a = item('a', 2);
+    render(<ClosetItem item={a} doll={null} online backend={{} as StudioBackend} library={library} onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
+    const more = screen.getByTestId('closet-more');
+    expect([more.getAttribute('aria-expanded'), screen.queryByTestId('closet-hue'), screen.queryByTestId('closet-delete'), Boolean(screen.queryByTestId('closet-name'))]).toEqual(['false', null, null, true]);
+    fireEvent.click(more);
+    expect([more.getAttribute('aria-expanded'), Boolean(screen.queryByTestId('closet-hue')), Boolean(screen.queryByTestId('closet-delete'))]).toEqual(['true', true, true]);
+    fireEvent.click(more);
+    expect([more.getAttribute('aria-expanded'), screen.queryByTestId('closet-delete')]).toEqual(['false', null]);
+  });
   it('検品で気づいたこと（notes）は、出さない（作者の報告、Issue 7。子どもも見る画面なので）', () => {
     const a = { ...item('a', 2), notes: ['そでの形が、少しくずれています'] };
     render(<ClosetItem item={a} doll={null} online backend={{} as StudioBackend} library={library} onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
+    fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
     expect(screen.queryByText(/そでの形/)).toBeNull();
     expect(screen.queryByTestId('closet-item-notes')).toBeNull();
   });
@@ -63,6 +75,7 @@ describe('クローゼットの、服 1 点の画面', () => {
       const a = item('a', 2);
       const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn(), onMoved: vi.fn() };
       render(<ClosetItem item={a} doll={here} online={options.online ?? true} backend={backend as StudioBackend} library={library} moveTo={options.moveTo ?? targets} moveReady={options.ready === undefined ? true : options.ready} {...handlers} />);
+      fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
       return handlers;
     };
     it('選ぶと、サーバーを変えてから、絵ごと取り直して、控えに書き、移した先を知らせる', async () => {
@@ -105,6 +118,7 @@ describe('クローゼットの、服 1 点の画面', () => {
       const a = item('a', 2);
       const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn() };
       render(<ClosetItem item={a} doll={null} online backend={backend as StudioBackend} library={library} categories={categories} categoryReady={ready} {...handlers} />);
+      fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
       return handlers;
     };
     it('選ぶと、サーバーを変えてから、絵ごと取り直して、控えに書く。入れ替えの付け外しは、画面に出ない', async () => {
@@ -129,6 +143,7 @@ describe('クローゼットの、服 1 点の画面', () => {
       cleanup();
       const bg = { ...item('a', 2), item: { ...item('a', 2).item, category: '__background' } };
       render(<ClosetItem item={bg} doll={null} online backend={{} as StudioBackend} library={library} categories={categories} categoryReady onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
+      fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
       expect(screen.queryByTestId('closet-category')).toBeNull();
     });
     it('断られたら、控えは変えずに、理由を出す', async () => {
@@ -186,11 +201,13 @@ describe('クローゼットの、服 1 点の画面', () => {
     const onTrade = vi.fn();
     const base = { item: a, doll: null, online: true, backend: {} as StudioBackend, library, onChanged: async () => undefined, onGone: () => undefined, onClose: () => undefined };
     const first = render(<ClosetItem {...base} />);
+    fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
     expect(screen.queryByTestId('closet-share')).toBeNull();
     expect(screen.queryByTestId('closet-trade')).toBeNull();
     expect(screen.queryByTestId('closet-move-back')).toBeNull();
     first.unmount();
     render(<ClosetItem {...base} onShare={onShare} onTrade={onTrade} />);
+    fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
     fireEvent.click(screen.getByTestId('closet-share'));
     fireEvent.click(screen.getByTestId('closet-trade'));
     expect([onShare.mock.calls.length, onTrade.mock.calls.length]).toEqual([1, 1]);

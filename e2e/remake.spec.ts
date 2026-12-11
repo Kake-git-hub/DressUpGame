@@ -2,7 +2,7 @@
  * E2Eテスト: リメイク（クローゼットの服を、コメントを付けて作り直す。新しい 1 点が届き、もとは残る）。裏側は、端末の中だけで動く偽物
  */
 import { test, expect, type Page } from '@playwright/test';
-import { dismissReveal, fakeState, openHome, openStudio, order } from './helpers';
+import { dismissReveal, fakeState, openHome, openStudio, order, openMore } from './helpers';
 
 const items = (page: Page) => page.getByTestId('closet-item');
 async function makeTop(page: Page) {
@@ -73,6 +73,7 @@ test('リメイク: チケットが無いときは、押せない。サーバー
   await openCloset(page);
   await items(page).first().click();
   await expect(page.getByTestId('closet-name')).toBeVisible();
+  await openMore(page);
   await expect(page.getByTestId('closet-fit')).toBeEnabled();
   await expect(page.getByTestId('closet-remake')).toHaveCount(0);
   // だまって消さずに、理由を出す

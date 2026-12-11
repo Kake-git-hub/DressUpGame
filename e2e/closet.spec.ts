@@ -2,7 +2,7 @@
  * E2Eテスト: クローゼット（自分の服の一覧と、名前・既定の色・並び・消す）。裏側は、端末の中だけで動く偽物
  */
 import { test, expect, type Page } from '@playwright/test';
-import { DOLL_X, dismissReveal, FIRST, FIRST_Y, expectPixel, fakeState, openHome, openStudio, order, play, wear } from './helpers';
+import { DOLL_X, dismissReveal, FIRST, FIRST_Y, expectPixel, fakeState, openHome, openStudio, order, play, wear, openMore } from './helpers';
 
 const items = (page: Page) => page.getByTestId('closet-item');
 // 「つくる」で n 点作って、できあがるまで待ち、ホームにもどる
@@ -80,6 +80,7 @@ test('色をためす（v0.83.0）: 動かすと、その場の絵の色が変�
   await makeItems(page, ['うみ']);
   await openCloset(page);
   await items(page).first().click();
+  await openMore(page);
   await expect(page.getByTestId('closet-hue-reset')).toBeDisabled();
   await page.getByTestId('closet-hue').fill('120');
   // 着た絵は、その場で色が変わる（色を付けた絵は、キャンバスで描く）
@@ -177,6 +178,7 @@ test('けす: やめる、では消えない。けす、で一覧とメニュー
   await makeItems(page, ['うみ']);
   await openCloset(page);
   await items(page).first().click();
+  await openMore(page);
   await page.getByTestId('closet-delete').click();
   await expect(page.getByTestId('closet-confirm')).toContainText('けしますか？');
   await expect(page.getByTestId('closet-confirm')).toContainText('もとに もどせません');
@@ -247,6 +249,7 @@ test('ゲームに出ていないドールの服は「いまは つかえない 
   await items(page).first().click();
   // ドールの絵は出ない（服の絵だけ）が、消せる
   await expect(page.getByTestId('closet-stage')).toBeVisible();
+  await openMore(page);
   await page.getByTestId('closet-delete').click();
   await page.getByTestId('closet-delete-yes').click();
   await expect(page.getByTestId('closet-empty')).toBeVisible();
@@ -271,6 +274,7 @@ test('つながっていないと、一覧は見えるが、直せない', async
   await items(page).first().click();
   await expect(page.getByTestId('closet-offline-note')).toContainText('いまは なおせません');
   await expect(page.getByTestId('closet-name')).toBeDisabled();
+  await openMore(page);
   await expect(page.getByTestId('closet-hue')).toBeEnabled();
   await expect(page.getByTestId('closet-delete')).toBeDisabled();
 });
@@ -285,17 +289,28 @@ for (const [w, h] of [[360, 640], [390, 844]]) {
     await expect(page.getByTestId('closet-remake')).toBeVisible();
     const sheet = page.locator('.closet-sheet');
     expect(await sheet.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
-    for (const id of ['closet-delete', 'closet-share', 'closet-trade', 'closet-item-done', 'closet-name', 'closet-hue', 'closet-hue-reset', 'closet-fit', 'closet-remake']) {
+    // ふだん見えているのは、くばる・こうかん・✕・なまえ・つくりなおす・そのほか（v0.85.0。しゅるい・いろ・いち・けす は「そのほか」の中）
+    for (const id of ['closet-hue', 'closet-fit', 'closet-delete']) await expect(page.getByTestId(id)).toHaveCount(0);
+    for (const id of ['closet-share', 'closet-trade', 'closet-item-done', 'closet-name', 'closet-remake', 'closet-more']) {
       const box = (await page.getByTestId(id).boundingBox())!;
       expect(box.x, id).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width, id).toBeLessThanOrEqual(w);
       expect(box.y + box.height, id).toBeLessThanOrEqual(h);
     }
-    // くばる・こうかん は、上のまんなか（けす と ✕ の間）
-    const [del, share, trade, done] = await Promise.all(['closet-delete', 'closet-share', 'closet-trade', 'closet-item-done'].map(async (id) => (await page.getByTestId(id).boundingBox())!));
-    expect(del.x + del.width).toBeLessThanOrEqual(share.x);
+    // くばる・こうかん は、上のまんなか（✕ の左）
+    const [share, trade, done] = await Promise.all(['closet-share', 'closet-trade', 'closet-item-done'].map(async (id) => (await page.getByTestId(id).boundingBox())!));
     expect(share.x + share.width).toBeLessThanOrEqual(trade.x);
     expect(trade.x + trade.width).toBeLessThanOrEqual(done.x);
+    expect(Math.abs(share.x + (trade.x + trade.width - share.x) / 2 - w / 2)).toBeLessThanOrEqual(24);
+    // 「そのほか」を開くと、いろ・いち・けす が出る（はみ出す分は、札の中でスクロール）
+    await openMore(page);
+    for (const id of ['closet-hue', 'closet-fit', 'closet-delete']) {
+      await page.getByTestId(id).scrollIntoViewIfNeeded();
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.x, id).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, id).toBeLessThanOrEqual(w);
+      expect(box.y + box.height, id).toBeLessThanOrEqual(h);
+    }
     const reset = (await page.getByTestId('closet-hue-reset').boundingBox())!;
     const hue = (await page.getByTestId('closet-hue').boundingBox())!;
     expect(reset.width).toBeLessThan(hue.width / 2);
@@ -309,7 +324,9 @@ test('スマホの縦でも、一覧と、服の画面のボタンが、画面�
   await makeItems(page, ['うみ']);
   await openCloset(page);
   await items(page).first().click();
+  await openMore(page);
   for (const id of ['closet-name', 'closet-hue', 'closet-delete', 'closet-item-done']) {
+    await page.getByTestId(id).scrollIntoViewIfNeeded();
     const box = (await page.getByTestId(id).boundingBox())!;
     expect(box.x, id).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width, id).toBeLessThanOrEqual(390);
@@ -325,6 +342,7 @@ test('しゅるい（カテゴリ）を変えると、移した先の組に入�
   await openCloset(page);
   await expect(page.getByTestId('closet-group')).toContainText('トップス');
   await items(page).first().click();
+  await openMore(page);
   const select = page.getByTestId('closet-category');
   await expect(select).toBeVisible();
   await expect(page.getByTestId('closet-item-sheet')).not.toContainText('いれかえ');
@@ -348,11 +366,13 @@ test('べつのドールへ移すと、移した先のドールに入る（読�
   await openCloset(page);
   await expect(page.getByTestId('closet-unusable')).toBeVisible();
   await items(page).first().click();
+  await openMore(page);
   const select = page.getByTestId('closet-doll-move');
   await expect(select).toBeVisible();
   await expect(select.locator('option')).toHaveCount(2);
   await select.selectOption({ index: 1 });
   // 移した先のドールの服として出る（ドールの絵が出て、しゅるいも選べる）
+  await openMore(page);
   await expect(page.getByTestId('closet-category')).toBeVisible();
   await expect(page.getByTestId('closet-doll-move')).toHaveCount(0); // ほかに、移せるドールは無い
   await page.getByTestId('closet-item-done').click();
@@ -372,6 +392,7 @@ test('サーバーが古い版なら、「ドール」の欄は出ない', async
   await openCloset(page);
   await items(page).first().click();
   await expect(page.getByTestId('closet-name')).toBeVisible();
+  await openMore(page);
   await expect(page.getByTestId('closet-delete')).toBeVisible();
   await expect(page.getByTestId('closet-doll-move')).toHaveCount(0);
 });
@@ -382,5 +403,6 @@ test('サーバーが古い版なら、「しゅるい」の欄は出ない', as
   await openCloset(page);
   await items(page).first().click();
   await expect(page.getByTestId('closet-name')).toBeVisible();
+  await openMore(page);
   await expect(page.getByTestId('closet-category')).toHaveCount(0);
 });

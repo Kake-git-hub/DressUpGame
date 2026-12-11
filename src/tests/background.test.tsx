@@ -279,6 +279,7 @@ describe('クローゼット: 背景', () => {
   const openItem = (item: MyItem, backend: Partial<StudioBackend> = {}) => {
     const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn() };
     render(<ClosetItem item={item} doll={dolls[0]} online backend={backend as StudioBackend} library={library} fitReady onEditFit={() => undefined} {...handlers} />);
+    fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
     return handlers;
   };
   it('背景を開くと、名前と「けす」だけ（色・ならび・いちを きめる、は無い）。ドールは重ねない', () => {

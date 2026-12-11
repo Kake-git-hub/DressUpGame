@@ -351,12 +351,29 @@
 .closet-sheet-top {
   flex: 0 0 100%;
   display: grid;
-  grid-template-columns: 1fr auto 1fr; /* 左 = けす、まんなか = くばる・こうかん、右 = ✕ の場所 */
+  grid-template-columns: 1fr; /* まんなか = くばる・こうかん（右上は ✕ の場所） */
+  justify-items: center;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
 }
-.closet-sheet-top > .danger {
-  justify-self: start;
+/* 「そのほか」: あまり使わない操作を畳む（v0.85.0） */
+.closet-sheet button.closet-more {
+  align-self: flex-start;
+  min-height: 40px;
+  padding: 4px 14px;
+  font-size: 15px;
+  color: #7a6a8c;
+  background: #f6f1fc;
+  border-color: #e4d9f5;
+  border-radius: 999px;
+}
+.closet-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 4px;
+  border-top: 2px dashed #e4d9f5;
 }
 .closet-sheet-give {
   display: flex;
@@ -471,8 +488,7 @@
     border-radius: 20px;
   }
   .closet-sheet-top {
-    padding-right: 44px; /* ✕ の場所 */
-    grid-template-columns: auto 1fr;
+    padding: 0 44px; /* ✕ の場所（左右をそろえて、まんなかに） */
   }
   .closet-sheet-give {
     justify-self: center;
