@@ -33,8 +33,12 @@
 }
 .home-button {
   white-space: nowrap;
-  width: clamp(200px, 36vmin, 300px);
-  height: clamp(110px, 22vmin, 180px);
+  /* 絵（640×478）と同じ縦横の比にして、絵が見切れないようにする。幅は「置ける幅」と「置ける高さ × 比」の小さいほう */
+  --art-ratio: calc(640 / 478);
+  aspect-ratio: 640 / 478;
+  box-sizing: border-box;
+  width: min(clamp(200px, 36vmin, 300px), clamp(110px, 22vmin, 180px) * var(--art-ratio));
+  height: auto;
   font-size: clamp(32px, 8vmin, 56px);
   font-weight: bold;
   color: white;
@@ -108,7 +112,7 @@
 /* ボタンが 3 つのとき、縦では、背を低くして 1 画面に収める */
 @media (orientation: portrait) {
   .home-screen .home-main-buttons.many .home-button {
-    height: clamp(72px, 15vmin, 150px);
+    width: min(clamp(200px, 36vmin, 300px), clamp(72px, 15vmin, 150px) * var(--art-ratio));
   }
   .home-screen .home-main-buttons.many {
     gap: clamp(10px, 3vmin, 24px);
@@ -120,8 +124,8 @@
     flex-wrap: nowrap;
   }
   .home-screen .home-main-buttons.many .home-button {
-    width: min(clamp(200px, 36vmin, 300px), calc((100vw - 32px - 2 * clamp(16px, 4vmin, 32px)) / 3));
-    padding: 0 4px;
+    width: min(clamp(110px, 22vmin, 180px) * var(--art-ratio), calc((100vw - 32px - 2 * clamp(16px, 4vmin, 32px)) / 3));
+    padding: 0;
   }
   .home-screen .home-main-buttons.many .home-closet {
     font-size: min(clamp(24px, 6vmin, 44px), calc((100vw - 64px) / 20));
@@ -131,14 +135,13 @@
 @media (orientation: portrait) {
   .home-screen .home-main-buttons.four {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, auto);
+    justify-content: center;
     gap: clamp(20px, 6vw, 48px);
-    width: min(94vw, 720px);
   }
   .home-screen .home-main-buttons.four .home-button {
-    width: 100%;
-    height: clamp(88px, min(28vw, 20vh), 240px);
-    padding: 0 4px;
+    width: min((min(94vw, 720px) - clamp(20px, 6vw, 48px)) / 2, clamp(88px, min(34vw, 20vh), 240px) * var(--art-ratio));
+    padding: 0;
     font-size: min(clamp(26px, 7vmin, 56px), 7.5vw);
   }
   /* 「クローゼット」（6 文字）は、ボタンの幅に 1 行で収める */
@@ -150,14 +153,13 @@
 @media (orientation: landscape) and (min-height: 560px) {
   .home-screen .home-main-buttons.four {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, auto);
+    justify-content: center;
     gap: clamp(24px, 5vh, 48px) clamp(32px, 5vw, 64px);
-    width: min(84vw, 800px);
   }
   .home-screen .home-main-buttons.four .home-button {
-    width: 100%;
-    height: clamp(120px, 22vh, 220px);
-    padding: 0 4px;
+    width: min((min(84vw, 800px) - clamp(32px, 5vw, 64px)) / 2, clamp(120px, 24vh, 240px) * var(--art-ratio));
+    padding: 0;
     font-size: clamp(32px, 6.5vh, 56px);
   }
   .home-screen .home-main-buttons.four .home-closet {
@@ -172,9 +174,8 @@
     gap: var(--four-gap);
   }
   .home-screen .home-main-buttons.four .home-button {
-    width: var(--four-w);
-    height: clamp(110px, 34vh, 180px);
-    padding: 0 4px;
+    width: min(var(--four-w), clamp(110px, 34vh, 180px) * var(--art-ratio));
+    padding: 0;
     font-size: min(clamp(24px, 7vh, 44px), calc(var(--four-w) / 7));
   }
 }
