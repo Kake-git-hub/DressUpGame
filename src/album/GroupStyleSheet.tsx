@@ -40,7 +40,7 @@ export function GroupStyleSheet({ prefix, pose, poseText, look, canLook, onPose,
           ))}
         </div>
         {pose === 'custom' && (
-          <input className="album-style-text" value={poseText} maxLength={POSE_TEXT_MAX} onChange={(e) => onPoseText(e.target.value)} placeholder="例: うみで みんなで てを つないで ジャンプ" aria-label="ポーズ" data-testid={`${prefix}-pose-text`} />
+          <input className="album-style-text" value={poseText} maxLength={POSE_TEXT_MAX} onChange={(e) => onPoseText(e.target.value)} placeholder="れい: うみで みんなで てを つないで ジャンプ" aria-label="ポーズ" data-testid={`${prefix}-pose-text`} />
         )}
         {canLook && (
           <>

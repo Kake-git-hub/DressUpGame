@@ -88,13 +88,13 @@ export function OrderShow({ phase, lines, art, words = CLOTHES_SHOP, onDone }: P
               <>
                 <p className="order-snip">チョキン！</p>
                 <p className="order-text" data-testid="order-ticket-count">
-                  チケット {phase.cost} まい つかいました（のこり {phase.left} まい）
+                  チケット {phase.cost} まい つかったよ（のこり {phase.left} まい）
                 </p>
               </>
             )}
             <p className="order-done">ごちゅうもん かんりょう！</p>
             <p className="order-text">もう とじても だいじょうぶ。</p>
-            <p className="order-text">{`できたら ${words.home}に とどきます。`}</p>
+            <p className="order-text">{`できたら ${words.home}に とどくよ`}</p>
             <button type="button" className="order-button" onClick={onDone} data-testid="order-ok">
               OK
             </button>
@@ -103,7 +103,7 @@ export function OrderShow({ phase, lines, art, words = CLOTHES_SHOP, onDone }: P
 
         {phase.kind === 'unsure' && (
           <>
-            <p className="order-done">ごちゅうもんが とどいたか わかりません。</p>
+            <p className="order-done">ごちゅうもんが とどいたか わからないよ</p>
             <p className="order-text">{`チケットの のこりと ${words.home}を たしかめてね。`}</p>
             <p className="order-reason" data-testid="order-reason">
               {phase.message}
@@ -116,8 +116,8 @@ export function OrderShow({ phase, lines, art, words = CLOTHES_SHOP, onDone }: P
 
         {phase.kind === 'refused' && (
           <>
-            <p className="order-done">ごちゅうもんを うけられませんでした。</p>
-            <p className="order-text">チケットは つかっていません。</p>
+            <p className="order-done">ごちゅうもんを うけられなかったよ</p>
+            <p className="order-text">チケットは つかっていないよ</p>
             <p className="order-reason" data-testid="order-reason">
               {phase.message}
             </p>

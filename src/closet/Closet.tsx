@@ -218,7 +218,7 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
 
         {state.status === 'problem' && (
           <p className="closet-note" data-testid="closet-offline">
-            いまは サーバーに つながっていません。みることは できます。
+            いまは サーバーに つながっていないよ。みることは できるよ
           </p>
         )}
 
@@ -247,7 +247,7 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           <p className="closet-empty">よみこみちゅう…</p>
         ) : tabs.length === 0 ? (
           <p className="closet-empty" data-testid="closet-empty">
-            まだ ふくが ありません。「つくる」で つくれるよ
+            まだ ふくが ないよ。「つくる」で つくれるよ
           </p>
         ) : (
           groups.map((group) => (

@@ -567,6 +567,43 @@
 }
 .studio-nav {
   justify-content: space-between;
+  /* スクロールしても、「もどる／つぎへ」は、いつも下に見える（v0.86.0） */
+  position: sticky;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 4px);
+  z-index: 2;
+  padding: 8px;
+  margin: 0 -8px;
+  background: rgba(255, 255, 255, 0.92);
+  border-radius: 14px;
+}
+.studio-nav:empty {
+  display: none;
+}
+/* だれの服か（「なにを」の段の上。押すと、ドールを選ぶ） */
+.studio-panel button.studio-doll-chip {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 4px 14px 4px 6px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: bold;
+}
+.studio-doll-chip img {
+  width: 36px;
+  height: 40px;
+  object-fit: contain;
+}
+.studio-doll-chip i {
+  font-style: normal;
+  font-size: 13px;
+  font-weight: normal;
+  color: #7a4fb0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #f1e9fb;
 }
 /* 🎲 ぜんぶ おまかせ（なにを作るか・テーマ・色・絵柄を、くじで決める） */
 .studio-panel button.studio-dice {

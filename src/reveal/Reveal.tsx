@@ -62,7 +62,7 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
             </p>
           </>
         ) : (
-          <h2 className="reveal-title sorry">つくれませんでした</h2>
+          <h2 className="reveal-title sorry">つくれなかったよ</h2>
         )}
 
         {arrived &&
@@ -74,7 +74,7 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
         {view.failed.map((failed, i) => (
           <div key={i} className="reveal-failed-box">
             <p className="reveal-failed" data-testid="reveal-failed">
-              {failed.noRefund ? failed.note || 'つくれませんでした' : `${arrived ? `${failed.label}は つくれませんでした。` : `${failed.label}: `}チケットは もどしました`}
+              {failed.noRefund ? failed.note || 'つくれなかったよ' : `${arrived ? `${failed.label}は つくれなかったよ。` : `${failed.label}: `}チケットは もどしたよ`}
             </p>
             {/* 理由（サーバーの知らせ。大人向けの文のまま、小さく） */}
             {failed.note && !failed.noRefund && (
@@ -86,7 +86,7 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
         ))}
         {view.missing > 0 && arrived && (
           <p className="reveal-failed" data-testid="reveal-store-failed">
-            この たんまつに ほぞんできませんでした（あきが たりないかもしれません）
+            この たんまつに ほぞんできなかったよ（あきが たりないかも）
           </p>
         )}
 

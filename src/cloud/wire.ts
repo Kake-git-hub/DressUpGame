@@ -79,7 +79,7 @@ export const OUTFIT_MAX = 50; // 1 人のセットの数
 export const OUTFIT_ENTRIES_MAX = 40; // 1 個のセットの服の数
 export const OUTFIT_NAME_MAX = 20;
 export const OUTFIT_ID_PREFIX = 'uset:';
-export const OUTFIT_FULL = `セットが いっぱいです（${OUTFIT_MAX} こ）。いらない セットを けしてから、ためしてね`;
+export const OUTFIT_FULL = `セットが いっぱいだよ（${OUTFIT_MAX} こ）。いらない セットを けしてから、ためしてね`;
 const OUTFIT_NUMBERS = ['adjustOffsetX', 'adjustOffsetY', 'adjustScale', 'adjustRotation', 'layerAdjust', 'handsBack', 'colorHue', 'setLayer'] as const;
 // 送られてきた（保存してあった）セットの形を確かめて、知っている項目だけにする。形が違えば null
 export function normalizeOutfit(value: unknown): Omit<UserOutfit, 'updatedAt'> | null {
@@ -231,7 +231,7 @@ export const ALBUM_MAX = 20;
 // 「そのまま」の写真の名前
 export const ASIS_NAME = 'そのまま';
 // 上限のときの文（サーバーも偽物も、この文で断る）
-export const albumFull = (max: number): string => `アルバムが いっぱいです（${max} まい）。しゃしんを けしてから、ためしてね`;
+export const albumFull = (max: number): string => `アルバムが いっぱいだよ（${max} まい）。しゃしんを けしてから、ためしてね`;
 export const ALBUM_FULL = albumFull(ALBUM_MAX);
 // アルバムの枚数をふやす（v0.69.0）のに要るサーバーの版。チケット 1 枚で、上限が ALBUM_STEP 枚ふえる（ふやした分は、ずっと残る）
 export const ALBUM_MORE_API = 19;

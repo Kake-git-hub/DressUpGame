@@ -79,7 +79,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
   // 失敗の扱い: 服がもう無ければ、知らせて閉じる。ほかは、理由を出す
   const failed = (e: unknown): boolean => {
     if (e instanceof BackendError && e.code === 'refused') {
-      window.alert('この ふくは、もう ありません（ほかの たんまつで けされたかもしれません）');
+      window.alert('この ふくは、もう ないよ（ほかの たんまつで けされたかも）');
       onGone();
       return true;
     }
@@ -216,7 +216,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
         <div className="closet-sheet-form">
           {!online && (
             <p className="closet-note" data-testid="closet-offline-note">
-              インターネットに つながっていないので、いまは なおせません
+              インターネットに つながっていないので、いまは なおせないよ
             </p>
           )}
           <label className="closet-field">
@@ -249,7 +249,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
             <div className="closet-field">
               <span>リメイク</span>
               <p className="closet-note" data-testid="closet-remake-old">
-                {remake.ready === false ? 'リメイクは、まだ つかえません（サーバーが ふるい はんです）' : 'リメイクが つかえるか、たしかめられませんでした。もういちど ひらいてね'}
+                {remake.ready === false ? 'リメイクは、まだ つかえないよ（サーバーが ふるい はんだよ）' : 'リメイクが つかえるか、たしかめられなかったよ。もういちど ひらいてね'}
               </p>
             </div>
           )}
@@ -323,7 +323,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
                   </div>
                   {online && fitReady === false && (
                     <p className="closet-note" data-testid="closet-fit-old">
-                      いちを きめるのは、まだ つかえません（サーバーが ふるい はんです）
+                      いちを きめるのは、まだ つかえないよ（サーバーが ふるい はんだよ）
                     </p>
                   )}
                 </div>
@@ -351,9 +351,9 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
             <div className="closet-confirm-thumb">
               <BlobImage blob={item.files[item.item.thumb]} alt="" hue={hue} keepSkin={face} dollId={item.dollId} />
             </div>
-            <p className="closet-remake-title">「{item.item.name}」を もとに、あたらしい ふくを つくります</p>
+            <p className="closet-remake-title">「{item.item.name}」を もとに、あたらしい ふくを つくるよ</p>
             <label className="closet-remake-comment">
-              <span>なおしたい ところ（かかなくても つくれます）</span>
+              <span>なおしたい ところ（かかなくても つくれるよ）</span>
               <textarea
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
@@ -364,10 +364,10 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
                 data-testid="closet-remake-comment"
               />
             </label>
-            <p className="closet-remake-note">もとの ふくは、そのまま のこります。</p>
+            <p className="closet-remake-note">もとの ふくは、そのまま のこるよ</p>
             {remake.user && (
               <p className="closet-remake-tickets" data-testid="closet-remake-tickets">
-                {remake.user.admin ? `管理者（制限なし）・🎫 のこり ${remake.user.tickets} 枚` : `🎫 のこり ${remake.user.tickets} 枚`}
+                {remake.user.admin ? `管理者（制限なし）・🎫 のこり ${remake.user.tickets} まい` : `🎫 のこり ${remake.user.tickets} まい`}
               </p>
             )}
             {remakeError && (
@@ -377,7 +377,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
             )}
             <div className="closet-row">
               <button type="button" className="primary" disabled={remaking === 'ordering' || !online || !canPay} onClick={() => (remake.askAdult ? setRemaking('gate') : void orderRemake())} data-testid="closet-remake-go">
-                {remaking === 'ordering' ? 'ちゅうもん しています…' : '🎫 1 つくりなおす'}
+                {remaking === 'ordering' ? 'ちゅうもん しているよ…' : '🎫 1 つくりなおす'}
               </button>
               <button type="button" disabled={remaking === 'ordering'} onClick={() => setRemaking(null)} data-testid="closet-remake-cancel">
                 やめる
@@ -402,9 +402,9 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
               <BlobImage blob={item.files[item.item.thumb]} alt="" hue={hue} keepSkin={face} dollId={item.dollId} />
             </div>
             <p>
-              「{item.item.name}」を けしますか？
+              「{item.item.name}」を けす？
               <br />
-              （もとに もどせません）
+              （もとに もどせないよ）
             </p>
             <div className="closet-row">
               <button type="button" className="danger" disabled={locked} onClick={() => void remove()} data-testid="closet-delete-yes">

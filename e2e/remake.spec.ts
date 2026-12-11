@@ -29,7 +29,7 @@ test('リメイク: コメントを書いて頼む → チケット 1 枚 → �
   const card = page.getByTestId('closet-remake-card');
   await expect(card).toBeVisible();
   await expect(card).toContainText('うみのトップス');
-  await expect(page.getByTestId('closet-remake-tickets')).toContainText('のこり 2 枚');
+  await expect(page.getByTestId('closet-remake-tickets')).toContainText('のこり 2 まい');
   // やめる: 何も起きない
   await page.getByTestId('closet-remake-cancel').click();
   await expect(card).toHaveCount(0);
@@ -43,7 +43,7 @@ test('リメイク: コメントを書いて頼む → チケット 1 枚 → �
   await expect(show).toBeVisible();
   await expect(show).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
   await expect(page.getByTestId('order-ticket')).toHaveCount(1);
-  await expect(page.getByTestId('order-ticket-count')).toContainText('チケット 1 まい つかいました（のこり 1 まい）');
+  await expect(page.getByTestId('order-ticket-count')).toContainText('チケット 1 まい つかったよ（のこり 1 まい）');
   await page.getByTestId('order-ok').click();
   // チケットを切ったら、服の画面だけ閉じて、クローゼットに残る（v0.78.0。その前は、ホームへ）
   await expect(page.getByTestId('closet-item-sheet')).toHaveCount(0);
@@ -64,7 +64,7 @@ test('リメイク: チケットが無いときは、押せない。サーバー
   await openCloset(page);
   await items(page).first().click();
   await page.getByTestId('closet-remake').click();
-  await expect(page.getByTestId('closet-remake-tickets')).toContainText('のこり 0 枚');
+  await expect(page.getByTestId('closet-remake-tickets')).toContainText('のこり 0 まい');
   await expect(page.getByTestId('closet-remake-go')).toBeDisabled();
   // 古いサーバー
   await page.evaluate(() => localStorage.setItem('dressup_fake_options', JSON.stringify({ delayMs: 300, planMs: 200, noRemake: true })));

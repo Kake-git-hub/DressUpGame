@@ -53,18 +53,18 @@ describe('端末の中の「自分の服」（IndexedDB）', () => {
   it('IndexedDB が使えない端末では、読むと空（落ちない）。書くと、保存できなかったことが分かる（黙って失わない）', async () => {
     const library = openLibrary(null);
     expect(await library.all()).toEqual([]);
-    await expect(library.put(myItem('my:1'))).rejects.toThrow(/保存できません/);
-    await expect(library.remove('my:1')).rejects.toThrow(/保存できません/);
+    await expect(library.put(myItem('my:1'))).rejects.toThrow(/ほぞんできないよ/);
+    await expect(library.remove('my:1')).rejects.toThrow(/ほぞんできないよ/);
     const broken = { open: () => { throw new Error('使えません'); } } as unknown as IDBFactory;
     expect(await openLibrary(broken).all()).toEqual([]);
-    await expect(openLibrary(broken).put(myItem('my:1'))).rejects.toThrow(/保存できません/);
+    await expect(openLibrary(broken).put(myItem('my:1'))).rejects.toThrow(/ほぞんできないよ/);
   });
 
   it('開くのに返事が無いときは、待ちつづけない', async () => {
     const hanging = { open: () => ({}) } as unknown as IDBFactory;
     const library = openLibrary(hanging, 50);
     expect(await library.all()).toEqual([]);
-    await expect(library.put(myItem('my:1'))).rejects.toThrow(/保存できません/);
+    await expect(library.put(myItem('my:1'))).rejects.toThrow(/ほぞんできないよ/);
   });
 });
 

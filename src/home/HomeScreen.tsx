@@ -73,14 +73,14 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
           <button className="home-button home-closet" onClick={onCloset} data-testid="home-closet" aria-label="クローゼット">
             <Art src={closetArt} />
             <Label>クローゼット</Label>
-            {closetDot && <span className="home-dot" data-testid="home-closet-dot" aria-label="あたらしい ふくが あります" />}
+            {closetDot && <span className="home-dot" data-testid="home-closet-dot" aria-label="あたらしい ふくが あるよ" />}
           </button>
         )}
         {onAlbum && (
           <button className="home-button home-album" onClick={onAlbum} data-testid="home-album" aria-label="アルバム">
             <Art src={albumArt} />
             <Label>アルバム</Label>
-            {albumDot && <span className="home-dot" data-testid="home-album-dot" aria-label="あたらしい しゃしんが あります" />}
+            {albumDot && <span className="home-dot" data-testid="home-album-dot" aria-label="あたらしい しゃしんが あるよ" />}
           </button>
         )}
       </div>
@@ -127,7 +127,7 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
               ひらいた ともだちにも、「ホームがめんに ついか」の あんないが でるよ
             </p>
             <p className={`home-share-status ${copy}`} data-testid="home-share-status">
-              {copy === 'copied' ? 'URL をコピーしたよ！' : copy === 'failed' ? 'コピーできなかったよ。QR コードをよみとってね' : 'コピーしています…'}
+              {copy === 'copied' ? 'URL をコピーしたよ！' : copy === 'failed' ? 'コピーできなかったよ。QR コードをよみとってね' : 'コピーしているよ…'}
             </p>
             <div className="home-share-actions">
               {copy === 'failed' && (

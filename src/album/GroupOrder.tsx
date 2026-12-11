@@ -121,7 +121,7 @@ export function GroupOrder({ session, picked, askAdult, onLogin, onCancel, onDon
     else void order();
   };
 
-  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} 枚` : `🎫 のこり ${user.tickets} 枚`) : '';
+  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} まい` : `🎫 のこり ${user.tickets} まい`) : '';
   return (
     <>
       <div className="album-group-bar" data-testid="album-group-bar" inert={phase !== null || choosing}>
@@ -141,7 +141,7 @@ export function GroupOrder({ session, picked, askAdult, onLogin, onCancel, onDon
           )}
           {canGroup === false && (
             <span className="album-error" data-testid="album-group-old">
-              まだ つかえません
+              まだ つかえないよ
             </span>
           )}
         </div>

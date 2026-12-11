@@ -52,7 +52,7 @@ async function openBackgrounds(page: Page) {
 }
 const menuBackgrounds = (page: Page) => page.locator('.palette-section [data-draggable] img').evaluateAll((list) => list.map((img) => (img as HTMLImageElement).alt));
 
-test('「つくる」の題は「✨ つくる」。「なにを 作る？」の最後に「はいけい」（絵と名前だけ）。チケット 1 枚で作れて、届いたら「つかってみる」でゲームの背景になる', async ({ page }) => {
+test('「つくる」の題は「✨ つくる」。「なにを つくる？」の最後に「はいけい」（絵と名前だけ）。チケット 1 枚で作れて、届いたら「つかってみる」でゲームの背景になる', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await openHome(page, { delayMs: 1500 });
@@ -67,11 +67,11 @@ test('「つくる」の題は「✨ つくる」。「なにを 作る？」の
   await chooseTarget(page, 'はいけい');
   await themeAndCheck(page, 'うみ');
   await expect(page.getByTestId('studio-summary')).toContainText('はいけい');
-  await expect(page.getByTestId('studio-make')).toContainText('チケット 1 枚');
+  await expect(page.getByTestId('studio-make')).toContainText('チケット 1 まい');
   await page.getByTestId('studio-make').click();
   await expect(page.getByTestId('order-slip')).toContainText('はいけい ・ アニメ');
   await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
-  await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかいました（のこり 4 まい）');
+  await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかったよ（のこり 4 まい）');
   await page.getByTestId('order-ok').click();
   // チケットを切ったあとの OK で、クローゼットへ（v0.78.0）。続きは、閉じて、「つくる」を開き直して見る
   await leaveClosetAfterOrder(page);
@@ -187,7 +187,7 @@ test('選んでいる背景を、クローゼットで消しても、ゲーム�
 test('古いサーバー（背景を作れない版）では、「はいけい」のタイルが出ない（知らせも出ない）。服は、いままでどおり作れる', async ({ page }) => {
   await openHome(page, { noBackground: true });
   await openStudio(page);
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 5 枚');
+  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 5 まい');
   await expect(page.getByTestId('studio-target').getByRole('button', { name: 'セット', exact: true })).toBeVisible();
   // つないだあと、しばらく待っても出ない
   await page.waitForTimeout(1500);
@@ -204,8 +204,8 @@ test('背景ができなかったら、チケットが戻る（「はいけい�
   await openHome(page, { tickets: 1, failCategories: ['__background'], delayMs: 2500 });
   await openStudio(page);
   await order(page, { label: 'はいけい' });
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 0 枚');
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 1 枚', { timeout: 15_000 });
+  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 0 まい');
+  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 1 まい', { timeout: 15_000 });
   await expect(page.getByTestId('reveal')).toHaveAttribute('data-kind', 'failed-only', { timeout: 30_000 });
   await expect(page.getByTestId('reveal-failed')).toContainText('はいけい');
   expect((await fakeState(page))!.items).toEqual([]);

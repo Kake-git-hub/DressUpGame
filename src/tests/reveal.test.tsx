@@ -55,13 +55,13 @@ describe('服が届いた演出', () => {
     expect(screen.queryByTestId('reveal-store-failed')).toBeNull();
     cleanup();
     open(view({ items: [], missing: 1 }), { canTryOn: false });
-    expect(screen.getByTestId('reveal-store-failed').textContent).toBe('この たんまつに ほぞんできませんでした（あきが たりないかもしれません）');
+    expect(screen.getByTestId('reveal-store-failed').textContent).toBe('この たんまつに ほぞんできなかったよ（あきが たりないかも）');
     expect(screen.getByTestId('reveal').dataset.kind).toBe('arrived');
   });
 
   it('一部できなかった: 品目ごとに知らせる。理由（サーバーの知らせ）があれば、小さく添える', () => {
     open(view({ failed: [{ label: 'ぼうし', note: '今日は、作れる枚数の上限に達しました' }, { label: 'くつ', note: '' }] }));
-    expect(screen.getAllByTestId('reveal-failed').map((p) => p.textContent)).toEqual(['ぼうしは つくれませんでした。チケットは もどしました', 'くつは つくれませんでした。チケットは もどしました']);
+    expect(screen.getAllByTestId('reveal-failed').map((p) => p.textContent)).toEqual(['ぼうしは つくれなかったよ。チケットは もどしたよ', 'くつは つくれなかったよ。チケットは もどしたよ']);
     expect(screen.getAllByTestId('reveal-reason').map((p) => p.textContent)).toEqual(['今日は、作れる枚数の上限に達しました']);
   });
 
@@ -70,9 +70,9 @@ describe('服が届いた演出', () => {
     expect(screen.getByTestId('reveal-warning').textContent).toContain('そでが みじかいかもしれません');
   });
 
-  it('コラボの、さそわれた側（チケットを使っていない）: できなかったとき、「チケットは もどしました」を出さず、理由だけ出す', () => {
-    open(view({ kind: 'failed-only', items: [], failed: [{ label: 'しゃしん', note: 'コラボしゃしんを つくれませんでした', noRefund: true }], title: '' }));
-    expect(screen.getByTestId('reveal-failed').textContent).toBe('コラボしゃしんを つくれませんでした');
+  it('コラボの、さそわれた側（チケットを使っていない）: できなかったとき、「チケットは もどしたよ」を出さず、理由だけ出す', () => {
+    open(view({ kind: 'failed-only', items: [], failed: [{ label: 'しゃしん', note: 'コラボしゃしんを つくれなかったよ', noRefund: true }], title: '' }));
+    expect(screen.getByTestId('reveal-failed').textContent).toBe('コラボしゃしんを つくれなかったよ');
     expect(screen.getByTestId('reveal').textContent).not.toContain('チケット');
     expect(screen.queryByTestId('reveal-reason')).toBeNull();
   });
@@ -81,9 +81,9 @@ describe('服が届いた演出', () => {
     const handlers = open(view({ kind: 'failed-only', items: [], failed: [{ label: 'トップス', note: '' }], title: '' }));
     const reveal = screen.getByTestId('reveal');
     expect(reveal.dataset.kind).toBe('failed-only');
-    expect(reveal.textContent).toContain('つくれませんでした');
+    expect(reveal.textContent).toContain('つくれなかったよ');
     expect(reveal.textContent).not.toContain('とどいたよ');
-    expect(screen.getByTestId('reveal-failed').textContent).toBe('トップス: チケットは もどしました');
+    expect(screen.getByTestId('reveal-failed').textContent).toBe('トップス: チケットは もどしたよ');
     for (const id of ['reveal-stage', 'reveal-try', 'reveal-closet', 'reveal-name', 'reveal-store-failed']) expect(screen.queryByTestId(id), id).toBeNull();
     fireEvent.click(screen.getByTestId('reveal-close'));
     expect(handlers.onClose).toHaveBeenCalledTimes(1);

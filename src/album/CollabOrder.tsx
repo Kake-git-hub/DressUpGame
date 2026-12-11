@@ -93,7 +93,7 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, onOp
     else void open();
   };
 
-  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} 枚` : `🎫 のこり ${user.tickets} 枚`) : '';
+  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} まい` : `🎫 のこり ${user.tickets} まい`) : '';
   return (
     <>
       <div className="album-group-bar" data-testid="album-collab-bar" inert={choosing}>

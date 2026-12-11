@@ -362,7 +362,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   };
 
   const online = () => {
-    if (options.offline) throw new BackendError('offline', 'インターネットにつながっていません');
+    if (options.offline) throw new BackendError('offline', 'インターネットに つながっていないよ');
   };
   const notifyUser = () => userListeners.forEach((l) => l({ ...state.user }));
   const jobOf = (id: string) => state.jobs.find((j) => j.id === id);
@@ -1040,7 +1040,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         } catch {
           // 数が置けなくても、この 1 回は失敗にする
         }
-        throw new BackendError('offline', 'インターネットにつながっていません');
+        throw new BackendError('offline', 'インターネットに つながっていないよ');
       }
       const have = new Set(state.items.map((i) => i.id));
       const added = handoff.world.items.filter((i) => !have.has(i.id));

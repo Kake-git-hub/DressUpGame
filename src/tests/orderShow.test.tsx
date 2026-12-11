@@ -31,10 +31,10 @@ describe('注文の演出', () => {
     const show = screen.getByTestId('order-show');
     expect(show.dataset.phase).toBe('ticket');
     expect(show.textContent).toContain('チョキン！');
-    expect(screen.getByTestId('order-ticket-count').textContent).toBe('チケット 2 まい つかいました（のこり 3 まい）');
+    expect(screen.getByTestId('order-ticket-count').textContent).toBe('チケット 2 まい つかったよ（のこり 3 まい）');
     expect(show.textContent).toContain('ごちゅうもん かんりょう！');
     expect(show.textContent).toContain('もう とじても だいじょうぶ。');
-    expect(show.textContent).toContain('できたら クローゼットに とどきます。');
+    expect(show.textContent).toContain('できたら クローゼットに とどくよ');
     expect(show.textContent).not.toContain('とじないでね');
     // 切れたチケットは、使った枚数だけ
     expect(screen.getAllByTestId('order-ticket')).toHaveLength(2);
@@ -45,7 +45,7 @@ describe('注文の演出', () => {
   it('ticket: 枚数が多いときも、切れたチケットの絵は 6 枚まで（枚数は文で分かる）', () => {
     render(<OrderShow phase={{ kind: 'ticket', cost: 9, left: 0, admin: false }} lines={lines} onDone={() => undefined} />);
     expect(screen.getAllByTestId('order-ticket')).toHaveLength(6);
-    expect(screen.getByTestId('order-ticket-count').textContent).toBe('チケット 9 まい つかいました（のこり 0 まい）');
+    expect(screen.getByTestId('order-ticket-count').textContent).toBe('チケット 9 まい つかったよ（のこり 0 まい）');
   });
 
   it('ticket（管理者）: チケットは切らない（チョキンと枚数の行が無い）', () => {
@@ -62,8 +62,8 @@ describe('注文の演出', () => {
     render(<OrderShow phase={{ kind: 'refused', message: 'チケットが足りません（のこり 0 枚、必要 1 枚）' }} lines={lines} onDone={onDone} />);
     const show = screen.getByTestId('order-show');
     expect(show.dataset.phase).toBe('refused');
-    expect(show.textContent).toContain('ごちゅうもんを うけられませんでした。');
-    expect(show.textContent).toContain('チケットは つかっていません。');
+    expect(show.textContent).toContain('ごちゅうもんを うけられなかったよ');
+    expect(show.textContent).toContain('チケットは つかっていないよ');
     expect(show.textContent).toContain('チケットが足りません（のこり 0 枚、必要 1 枚）');
     fireEvent.click(screen.getByRole('button', { name: 'もどる' }));
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -76,7 +76,7 @@ describe('注文の演出（結果が分からないとき）', () => {
     render(<OrderShow phase={{ kind: 'unsure', message: 'サーバーから返事がありません' }} lines={lines} onDone={onDone} />);
     const show = screen.getByTestId('order-show');
     expect(show.dataset.phase).toBe('unsure');
-    expect(show.textContent).toContain('ごちゅうもんが とどいたか わかりません。');
+    expect(show.textContent).toContain('ごちゅうもんが とどいたか わからないよ');
     expect(show.textContent).toContain('チケットの のこりと クローゼットを たしかめてね。');
     expect(show.textContent).not.toContain('チケットは つかっていません');
     expect(screen.getByTestId('order-reason').textContent).toBe('サーバーから返事がありません');
@@ -126,11 +126,11 @@ describe('注文の演出: 写真屋さん（お店ごとの語を、外から�
     expect(show.textContent).not.toContain('ようふくやさん');
   });
 
-  it('ticket: 「できたら アルバムに とどきます。」。クローゼットとは言わない', () => {
+  it('ticket: 「できたら アルバムに とどくよ」。クローゼットとは言わない', () => {
     render(<OrderShow phase={{ kind: 'ticket', cost: 1, left: 1, admin: false }} lines={['ピース']} words={PHOTO_SHOP} onDone={() => undefined} />);
     const show = screen.getByTestId('order-show');
     expect(show.textContent).toContain('ごちゅうもん かんりょう！');
-    expect(show.textContent).toContain('できたら アルバムに とどきます。');
+    expect(show.textContent).toContain('できたら アルバムに とどくよ');
     expect(show.textContent).not.toContain('クローゼット');
   });
 

@@ -13,7 +13,7 @@ const jobs = (page: import('@playwright/test').Page) => page.getByTestId('studio
 test('「つくる」は、ひとつの画面: 遊ぶ画面の上には重ならない（うしろに遊ぶ画面は無い・透けない）。閉じると、ホームにもどる。「クローゼットを見る」は無い', async ({ page }) => {
   await openHome(page);
   await openStudio(page);
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 5 枚');
+  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 5 まい');
   // 遊ぶ画面（ドールのキャンバス・服のメニュー・ホームへのボタン）には、入っていない
   await expect(page.locator('#avatar-canvas')).toHaveCount(0);
   await expect(page.locator('.palette-section')).toHaveCount(0);
@@ -45,7 +45,7 @@ test('「つくる」は、ひとつの画面: 遊ぶ画面の上には重なら
 test('1 点作る: 注文の演出 → チケットの演出（のこりが 1 減る）→ 作りかけ。できた服は、メニューの先頭に出て着せられる。読み込み直しても残る', async ({ page }) => {
   await openHome(page, { delayMs: 1500, planMs: 900 });
   await openStudio(page);
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 5 枚');
+  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 5 まい');
   // 確認用（偽物の裏側）のときは、そうと分かる知らせを出す
   await expect(page.getByTestId('studio-demo')).toContainText('確認用');
   // 写真のボタンと、色のテーマの欄は無い
@@ -57,9 +57,9 @@ test('1 点作る: 注文の演出 → チケットの演出（のこりが 1 �
   await expect(page.getByTestId('studio-target').getByRole('button', { name: 'トップス', exact: true }).locator('img')).toHaveAttribute('src', /.+/);
   await chooseTarget(page, 'トップス');
   await expect(page.getByTestId('studio-next')).toBeDisabled(); // テーマがまだ
-  await expect(page.getByTestId('studio-hint')).toHaveText('テーマを入れてください。');
+  await expect(page.getByTestId('studio-hint')).toHaveText('テーマを いれてね');
   await themeAndCheck(page, 'うみ');
-  await expect(page.getByTestId('studio-make')).toContainText('チケット 1 枚');
+  await expect(page.getByTestId('studio-make')).toContainText('チケット 1 まい');
   await page.getByTestId('studio-make').click();
 
   // 注文の演出: 伝票に頼んだ内容。閉じないように促す。まだ、チケットは減っていない
@@ -71,14 +71,14 @@ test('1 点作る: 注文の演出 → チケットの演出（のこりが 1 �
   expect((await fakeState(page))!.user.tickets).toBe(5);
   // チケットを切る演出: 使った枚数と、残り
   await expect(show).toHaveAttribute('data-phase', 'ticket', { timeout: 10_000 });
-  await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかいました（のこり 4 まい）');
+  await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかったよ（のこり 4 まい）');
   await expect(show).toContainText('もう とじても だいじょうぶ。');
   await page.getByTestId('order-ok').click();
   await expect(show).toHaveCount(0);
   // チケットを切ったあとの OK で、クローゼットへ（v0.78.0）。続きは、閉じて、「つくる」を開き直して見る
   await leaveClosetAfterOrder(page);
   await openStudio(page);
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 4 枚');
+  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 4 まい');
   await expect(jobs(page)).toHaveCount(1);
   await expect(page.getByTestId('studio-making')).not.toContainText('この画面を閉じても');
 
@@ -105,7 +105,7 @@ test('1 点作る: 注文の演出 → チケットの演出（のこりが 1 �
 test('注文の演出の間は、後ろのボタンを押せない。連打しても、仕事は 1 つ、引かれるチケットも 1 枚', async ({ page }) => {
   await openHome(page, { delayMs: 60_000, planMs: 1500 });
   await openStudio(page);
-  await expect(page.getByTestId('studio-tickets')).toContainText('枚');
+  await expect(page.getByTestId('studio-tickets')).toContainText('まい');
   await chooseTarget(page, 'トップス');
   await themeAndCheck(page, 'うみ');
   const make = (await page.getByTestId('studio-make').boundingBox())!;
@@ -132,15 +132,15 @@ test('セット: 入れるものを選ぶと、その数だけチケットを使
   await openStudio(page);
   // いったん全部外す: 進めず、理由が出る。そのあと、トップスとボトムスだけにする
   await chooseSet(page, []);
-  await expect(page.getByTestId('studio-hint')).toContainText('2〜6 個');
+  await expect(page.getByTestId('studio-hint')).toContainText('2〜6 こ');
   await expect(page.getByTestId('studio-next')).toBeDisabled();
   await chooseSet(page, ['トップス', 'ボトムス']);
   await page.getByTestId('studio-next').click();
   await themeAndCheck(page, 'うみ');
-  await expect(page.getByTestId('studio-make')).toContainText('チケット 2 枚');
+  await expect(page.getByTestId('studio-make')).toContainText('チケット 2 まい');
   await page.getByTestId('studio-make').click();
   await expect(page.getByTestId('order-slip')).toContainText('セット（2 てん） ・ アニメ');
-  await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 2 まい つかいました（のこり 3 まい）', { timeout: 10_000 });
+  await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 2 まい つかったよ（のこり 3 まい）', { timeout: 10_000 });
   await expect(page.getByTestId('order-ticket')).toHaveCount(2);
   await page.getByTestId('order-ok').click();
   // チケットを切ったあとの OK で、クローゼットへ（v0.78.0）。続きは、閉じて、「つくる」を開き直して見る
@@ -171,11 +171,11 @@ test('チケットが足りないときは作れず、理由が出る。でき�
   await page.getByTestId('studio-next').click();
   await themeAndCheck(page, 'うみ');
   await expect(page.getByTestId('studio-make')).toBeDisabled();
-  await expect(page.getByTestId('studio-hint')).toContainText('チケットが足りません');
+  await expect(page.getByTestId('studio-hint')).toContainText('チケットが たりないよ');
   // 1 点なら作れるが、できない品目（テスト用）なので、チケットが戻る
   await order(page, { label: 'トップス' });
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 0 枚');
-  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 1 枚', { timeout: 15_000 });
+  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 0 まい');
+  await expect(page.getByTestId('studio-tickets')).toContainText('のこり 1 まい', { timeout: 15_000 });
   expect((await fakeState(page))!.items).toEqual([]);
 });
 
@@ -190,7 +190,7 @@ test('作っている間に、読み込み直しても（閉じたつもり）�
   await expect(page.getByTestId('home-closet-dot')).toBeVisible({ timeout: 15_000 });
   await openStudio(page);
   await expect(jobs(page)).toHaveCount(1);
-  await expect(page.getByTestId('studio-job-notice')).toContainText('作っています');
+  await expect(page.getByTestId('studio-job-notice')).toContainText('つくっているよ');
   // アプリを開かないまま、時間がたつ
   await page.goto('about:blank');
   await page.waitForTimeout(9000);
@@ -342,7 +342,7 @@ test('前に「つくる」を使った端末は、URL に何も付けなくて�
   // まだ 1 回もつないでいない: 何もしない
   expect(await page.evaluate(() => localStorage.getItem('dressup_cloud_used'))).toBeNull();
   await openStudio(page);
-  await expect(page.getByTestId('studio-tickets')).toContainText('枚');
+  await expect(page.getByTestId('studio-tickets')).toContainText('まい');
   expect(await page.evaluate(() => localStorage.getItem('dressup_cloud_used'))).toBe('1');
   await order(page, { label: 'トップス' });
   await page.goto('about:blank');

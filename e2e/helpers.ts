@@ -93,14 +93,13 @@ export async function openTickets(page: Page) {
   await page.getByTestId('home-tickets').click();
   await expect(page.getByTestId('tickets-count')).toBeVisible({ timeout: 60_000 });
 }
-// 「つくる」の段: 何を作るか（カテゴリの絵をタップ。テーマの段へ進む）。ドールの段にいれば、先に進める
+// 「つくる」の段: 何を作るか（カテゴリの絵をタップ。テーマの段へ進む）
 export async function chooseTarget(page: Page, label: string) {
-  await expect(page.getByTestId('studio-tickets')).toContainText(/枚|管理者/);
+  await expect(page.getByTestId('studio-tickets')).toContainText(/まい|管理者/);
   const step = page.getByTestId('studio-step');
   if ((await step.getAttribute('data-step')) !== 'what') {
-    // 最初の段（ドール）から、なにを の段へ
+    // ほかの段にいれば、なにを の段へ もどる
     while ((await step.getAttribute('data-step')) !== 'what' && (await page.getByTestId('studio-back').count()) > 0) await page.getByTestId('studio-back').click();
-    if ((await step.getAttribute('data-step')) === 'doll') await page.getByTestId('studio-next').click();
   }
   await page.getByTestId('studio-target').getByRole('button', { name: label, exact: true }).click();
 }
@@ -112,11 +111,10 @@ export async function chooseSet(page: Page, labels: string[]) {
   while ((await on.count()) > 0) await on.first().click();
   for (const label of labels) await box.getByRole('button', { name: label, exact: true }).click();
 }
-// テーマを入れて、絵柄の段（そのまま）を通って、さいごの段へ
+// テーマを入れて、さいごの段（かくにん）へ（v0.86.0: 絵柄は、かくにんの行から開く より道。そのままなら、通らない）
 export async function themeAndCheck(page: Page, theme = 'うみ') {
   await expect(page.getByTestId('studio-step')).toHaveAttribute('data-step', 'theme');
   await page.getByTestId('studio-theme').fill(theme);
-  await page.getByTestId('studio-next').click();
   await page.getByTestId('studio-next').click();
   await expect(page.getByTestId('studio-step')).toHaveAttribute('data-step', 'check');
 }

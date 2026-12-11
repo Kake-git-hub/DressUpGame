@@ -69,7 +69,7 @@ test('とうこう → Instagram: 絵をダウンロードして、Instagram を
   const [download, popup] = await Promise.all([page.waitForEvent('download'), page.waitForEvent('popup'), page.getByTestId('album-post-instagram').click()]);
   expect((await sharp(await download.path()).metadata()).height).toBe(632);
   await expect.poll(() => popup.url()).toBe('https://www.instagram.com/');
-  await expect(page.getByTestId('album-post-hint')).toContainText('コピーしました');
+  await expect(page.getByTestId('album-post-hint')).toContainText('コピーしたよ');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('http://localhost:4173/DressUpGame/'); // URL だけ（リンクのスタンプに、そのまま貼れる）
 });
 

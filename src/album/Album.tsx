@@ -51,7 +51,7 @@ export interface AlbumProps {
 }
 
 // 裏側の文（日本語）だけ、そのまま出す。ブラウザなどの文は、見せない
-const messageOf = (error: unknown) => (error instanceof BackendError && error.message ? error.message : 'うまくいきませんでした');
+const messageOf = (error: unknown) => (error instanceof BackendError && error.message ? error.message : 'うまく いかなかったよ');
 
 const SETTLE_MS = 220; // はなしたあと、となりの絵がすべって入る時間
 // スライドの決まり: これより少ない動きは「押した」（ボタンの上から始めたときの見分け）。幅の 2 割より多く動かすか、すばやくはじいたら進む
@@ -65,8 +65,8 @@ const DOUBLE_PX = 30;
 const REAL_POST = { x: postToX, instagram: postToInstagram, stamp: stampPicture };
 // 投稿のあとに出す、ひとこと（共有の窓を閉じたときは、何も出さない）
 const POST_HINT: Record<'x' | 'instagram', Record<PostResult, string>> = {
-  x: { shared: '', cancelled: '', opened: 'しゃしんを ダウンロードしました。X の がめんで、しゃしんを つけてね' },
-  instagram: { shared: 'URL を コピーしました。ストーリーズの リンクや キャプションに はりつけてね', cancelled: '', opened: 'しゃしんを ダウンロードして、URL を コピーしました。Instagram で、しゃしんを えらんで、はりつけてね' },
+  x: { shared: '', cancelled: '', opened: 'しゃしんを ダウンロードしたよ。X の がめんで、しゃしんを つけてね' },
+  instagram: { shared: 'URL を コピーしたよ。ストーリーズの リンクや キャプションに はりつけてね', cancelled: '', opened: 'しゃしんを ダウンロードして、URL を コピーしたよ。Instagram で、しゃしんを えらんで、はりつけてね' },
 };
 
 export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onLogin, onOrdered, art }: AlbumProps) {
@@ -541,13 +541,13 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
             {/* 何枚あるか（上限は、その人の albumMax。そのまま・ポーズ・集合写真を合わせて） */}
             {!picking && !selecting && items !== null && (
               <span className="album-total" data-testid="album-total" data-full={pictures.length >= albumMax ? 'true' : undefined}>
-                {pictures.length} / {albumMax}
+                {pictures.length} / {albumMax} まい
               </span>
             )}
             {/* 枚数をふやす（チケット 1 枚で 5 枚。ふやせるサーバーに、つながっているときだけ） */}
             {!picking && !selecting && items !== null && ready && user && canMore && (
               <button type="button" className="album-more" onClick={() => (setError(null), setAdding(true))} aria-label={`${ALBUM_STEP} まい ふやす`} data-testid="album-more">
-                ＋{ALBUM_STEP}
+                ＋ ふやす
               </button>
             )}
           </h2>
@@ -676,9 +676,9 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                 ))}
             </div>
             <p>
-              えらんだ {doomed.length} まいの しゃしんを けしますか？
+              えらんだ {doomed.length} まいの しゃしんを けす？
               <br />
-              （もとに もどせません）
+              （もとに もどせないよ）
             </p>
             <div className="album-confirm-row">
               <button type="button" className="danger" disabled={busy} onClick={() => void sweep()} data-testid="album-select-yes">
@@ -699,13 +699,13 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
             <p className="album-more-title">
               <span aria-hidden="true">🎫</span> チケット 1 まいで、
               <br />
-              アルバムを {ALBUM_STEP} まい ふやします
+              アルバムを {ALBUM_STEP} まい ふやすよ
             </p>
             <p className="album-more-change" data-testid="album-more-change">
               {albumMax} まい → <b>{albumMax + ALBUM_STEP} まい</b>
             </p>
             <p className="album-more-tickets" data-testid="album-more-tickets">
-              {user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} 枚` : `🎫 のこり ${user.tickets} 枚`}
+              {user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} まい` : `🎫 のこり ${user.tickets} まい`}
             </p>
             {error && (
               <p className="album-error" data-testid="album-more-error">
@@ -832,9 +832,9 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                   <BlobImage blob={open.files[open.item.thumb]} alt="" />
                 </div>
                 <p>
-                  この しゃしんを けしますか？
+                  この しゃしんを けす？
                   <br />
-                  （もとに もどせません）
+                  （もとに もどせないよ）
                 </p>
                 <div className="album-confirm-row">
                   <button type="button" className="danger" disabled={busy} onClick={() => void remove(open)} data-testid="album-delete-yes">

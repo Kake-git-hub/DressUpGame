@@ -163,7 +163,7 @@ export function usePay(session: CloudSession, payReturn: PayReturn | null) {
     welcomed.current = welcome;
     // 外（つなぎ役）から届いた 1 回かぎりの知らせを、画面の知らせにする
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    add(`ようこそ！ チケットを ${welcome} 枚 プレゼント`);
+    add(`ようこそ！ チケットを ${welcome} まい プレゼント`);
     session.clearWelcome();
   }, [welcome, session]);
 

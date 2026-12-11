@@ -37,7 +37,7 @@ async function savedWidth(download: import('@playwright/test').Download) {
 test('カメラ → おまかせ → 頼む → 届く → アルバム → ほぞん → けす（保護者の確認は出ない）', async ({ page }) => {
   await toPose(page);
   await choose(page, 'random');
-  await expect(page.getByTestId('pose-tickets')).toContainText('のこり 2 枚');
+  await expect(page.getByTestId('pose-tickets')).toContainText('のこり 2 まい');
   await page.getByTestId('pose-make').click();
   await expect(page.getByTestId('adult-gate')).toHaveCount(0);
   // 注文の演出（写真屋さん）: 伝票にポーズの呼び名。まだ、チケットは減っていない。ポーズの画面は、うしろに残っている
@@ -49,8 +49,8 @@ test('カメラ → おまかせ → 頼む → 届く → アルバム → ほ�
   await expect(page.getByTestId('pose-screen')).toBeVisible();
   // チケットを切る演出: 使った枚数と、残り。できたらアルバムに届く
   await expect(show).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
-  await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかいました（のこり 1 まい）');
-  await expect(show).toContainText('できたら アルバムに とどきます。');
+  await expect(page.getByTestId('order-ticket-count')).toHaveText('チケット 1 まい つかったよ（のこり 1 まい）');
+  await expect(show).toContainText('できたら アルバムに とどくよ');
   await expect(show).not.toContainText('クローゼット');
   await expect(page.getByTestId('pose-screen')).toBeVisible(); // OK を押すまでは閉じない
   await page.getByTestId('order-ok').click();
@@ -242,7 +242,7 @@ test('カメラ → そのまま: 確認なし・チケットなしで、アル�
   await expect(page.getByTestId('pose-screen')).toHaveCount(0);
   await expect(page.getByTestId('album-item')).toHaveCount(1);
   await expect(page.getByTestId('album-new')).toHaveCount(1);
-  await expect(page.getByTestId('album-total')).toHaveText('1 / 20');
+  await expect(page.getByTestId('album-total')).toHaveText('1 / 20 まい');
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/p-album-total.png` });
   // アルバムからは、いままでどおりダウンロードできる
   await page.getByTestId('album-item').click();
@@ -302,7 +302,7 @@ test('服を着ていないと、ポーズは選べない（そのまま は、�
   await expect(page.getByTestId('pose-asis-done')).toBeVisible({ timeout: 30_000 });
 });
 
-test('古いサーバー（noPose）: タイルを選んだ所で「まだ つかえません」。そのまま は使える', async ({ page }) => {
+test('古いサーバー（noPose）: タイルを選んだ所で「まだ つかえないよ」。そのまま は使える', async ({ page }) => {
   await toPose(page, { tickets: 2, noPose: true });
   await choose(page, 'random');
   await expect(page.getByTestId('pose-old')).toBeVisible({ timeout: 30_000 });

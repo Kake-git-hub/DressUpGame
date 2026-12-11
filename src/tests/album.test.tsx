@@ -129,7 +129,7 @@ describe('アルバムの画面', () => {
 
   it('題の横に、何枚あるか（上限 20 枚。服は数えない）。選んでいる間は、出さない', async () => {
     setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), myItem('my:b', 'girl', POSE_CATEGORY, 2), myItem('my:top', 'girl', 'トップス', 3)]);
-    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('2 / 20'));
+    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('2 / 20 まい'));
     expect(screen.getByTestId('album-total').getAttribute('data-full')).toBeNull();
     fireEvent.click(screen.getByTestId('album-group'));
     expect(screen.queryByTestId('album-total')).toBeNull();
@@ -148,7 +148,7 @@ describe('アルバムの画面', () => {
     await waitFor(() => expect(download).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^dressup-pose-\d+\.png$/)));
     fireEvent.click(screen.getByTestId('album-delete'));
     // クローゼットと同じ確かめ: 絵・たずねる文・けす／やめる
-    expect(screen.getByTestId('album-confirm').textContent).toContain('けしますか？');
+    expect(screen.getByTestId('album-confirm').textContent).toContain('けす？');
     expect(screen.getByTestId('album-confirm').querySelector('img, canvas, .album-confirm-thumb')).toBeTruthy();
     fireEvent.click(screen.getByTestId('album-delete-no'));
     expect([del.mock.calls.length, screen.queryByTestId('album-confirm')]).toEqual([0, null]);
@@ -220,12 +220,12 @@ describe('アルバム: ダウンロードと、きょうゆう', () => {
     expect(screen.getByTestId('album-download')).toBeTruthy();
   });
 
-  it('失敗の文: 裏側の文（BackendError）だけそのまま。ほかは「うまくいきませんでした」', async () => {
+  it('失敗の文: 裏側の文（BackendError）だけそのまま。ほかは「うまく いかなかったよ」', async () => {
     const { download } = setup(three());
     download.mockRejectedValueOnce(new Error('NotAllowedError: boom'));
     await openFirst();
     fireEvent.click(screen.getByTestId('album-download'));
-    await waitFor(() => expect(screen.getByTestId('album-error').textContent).toBe('うまくいきませんでした'));
+    await waitFor(() => expect(screen.getByTestId('album-error').textContent).toBe('うまく いかなかったよ'));
   });
 });
 
@@ -422,7 +422,7 @@ describe('アルバム: 集合写真', () => {
     fireEvent.click(await screen.findByTestId('album-group'));
     expect(screen.getByTestId('album').getAttribute('data-picking')).toBe('true');
     expect([tile('my:g').hasAttribute('disabled'), screen.getByTestId('album-group-count').textContent]).toEqual([true, '👥 0 / 4']);
-    await waitFor(() => expect(screen.getByTestId('album-group-tickets').textContent).toBe('🎫 のこり 3 枚'));
+    await waitFor(() => expect(screen.getByTestId('album-group-tickets').textContent).toBe('🎫 のこり 3 まい'));
     fireEvent.click(tile('my:p3'));
     expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true); // 1 枚では頼めない
     fireEvent.click(tile('my:p5'));
@@ -573,12 +573,12 @@ describe('アルバム: 集合写真', () => {
     await waitFor(() => expect(screen.queryByTestId('making-tile')).toBeNull());
   });
 
-  it('古いサーバー（noGroup）: 「まだ つかえません」。頼めない', async () => {
+  it('古いサーバー（noGroup）: 「まだ つかえないよ」。頼めない', async () => {
     setup(five(), [], { fake: { tickets: 2, noGroup: true } });
     fireEvent.click(await screen.findByTestId('album-group'));
     fireEvent.click(tile('my:p2'));
     fireEvent.click(tile('my:p4'));
-    await waitFor(() => expect(screen.getByTestId('album-group-old').textContent).toBe('まだ つかえません'));
+    await waitFor(() => expect(screen.getByTestId('album-group-old').textContent).toBe('まだ つかえないよ'));
     expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true);
   });
 
@@ -588,7 +588,7 @@ describe('アルバム: 集合写真', () => {
     fireEvent.click(await screen.findByTestId('album-group'));
     fireEvent.click(tile('my:p2'));
     fireEvent.click(tile('my:p4'));
-    await waitFor(() => expect(screen.getByTestId('album-group-tickets').textContent).toBe('🎫 のこり 0 枚'));
+    await waitFor(() => expect(screen.getByTestId('album-group-tickets').textContent).toBe('🎫 のこり 0 まい'));
     expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true);
     expect(screen.getByTestId('album-group-tickets').tagName).toBe('SPAN');
     fireEvent.click(screen.getByTestId('album-group-tickets'));
@@ -639,14 +639,14 @@ describe('アルバム: とうこう', () => {
     await waitFor(() => expect(screen.getByTestId('album-post-hint').textContent).toContain('キャプションに はりつけてね'));
     expect([post.instagram.mock.calls.length, post.instagram.mock.calls[0][2], post.x.mock.calls.length]).toEqual([1, 'https://example.test/app/', 0]);
   });
-  it('共有の窓を閉じただけなら、札のまま、何も出さない。失敗したら「うまくいきませんでした」', async () => {
+  it('共有の窓を閉じただけなら、札のまま、何も出さない。失敗したら「うまく いかなかったよ」', async () => {
     const { unmount } = setup(three(), [], { postResult: { x: 'cancelled', instagram: new Error('boom') } });
     await openCard();
     fireEvent.click(screen.getByTestId('album-post-x'));
     await waitFor(() => expect(screen.getByTestId('album-post-x').hasAttribute('disabled')).toBe(false));
     expect([screen.queryByTestId('album-post-hint'), screen.getByTestId('album-post-card') !== null]).toEqual([null, true]);
     fireEvent.click(screen.getByTestId('album-post-instagram'));
-    await waitFor(() => expect(screen.getByTestId('album-post-error').textContent).toBe('うまくいきませんでした'));
+    await waitFor(() => expect(screen.getByTestId('album-post-error').textContent).toBe('うまく いかなかったよ'));
     unmount();
   });
   it('札を出したまま、次の絵へ動くと、札は閉じる（べつの絵を投稿しない）', async () => {
@@ -664,12 +664,12 @@ describe('アルバム: 枚数をふやす（v0.69.0）', () => {
   it('「＋5」→ 札（20 → 25 まい・のこりのチケット）→ ふやす で、チケットが 1 枚減って、上限が 25 に。やめる なら、何も変わらない', async () => {
     const { session } = setup(two(), [], { fake: { tickets: 3 } });
     fireEvent.click(await screen.findByTestId('album-more'));
-    expect([screen.getByTestId('album-more-change').textContent, screen.getByTestId('album-more-tickets').textContent]).toEqual(['20 まい → 25 まい', '🎫 のこり 3 枚']);
+    expect([screen.getByTestId('album-more-change').textContent, screen.getByTestId('album-more-tickets').textContent]).toEqual(['20 まい → 25 まい', '🎫 のこり 3 まい']);
     fireEvent.click(screen.getByTestId('album-more-no'));
-    expect([screen.queryByTestId('album-more-card'), session.getState().user?.tickets, screen.getByTestId('album-total').textContent]).toEqual([null, 3, '2 / 20']);
+    expect([screen.queryByTestId('album-more-card'), session.getState().user?.tickets, screen.getByTestId('album-total').textContent]).toEqual([null, 3, '2 / 20 まい']);
     fireEvent.click(screen.getByTestId('album-more'));
     fireEvent.click(screen.getByTestId('album-more-yes'));
-    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('2 / 25'));
+    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('2 / 25 まい'));
     expect([screen.queryByTestId('album-more-card'), session.getState().user?.tickets]).toEqual([null, 2]);
     // もう 1 回ふやせる（25 → 30）
     fireEvent.click(screen.getByTestId('album-more'));
@@ -680,7 +680,7 @@ describe('アルバム: 枚数をふやす（v0.69.0）', () => {
     await waitFor(() => expect(screen.getByTestId('album-total').getAttribute('data-full')).toBe('true'));
     fireEvent.click(await screen.findByTestId('album-more'));
     fireEvent.click(screen.getByTestId('album-more-yes'));
-    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('20 / 25'));
+    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('20 / 25 まい'));
     expect(screen.getByTestId('album-total').getAttribute('data-full')).toBeNull();
     expect((await backend.signIn()).albumMax).toBe(25);
   });
@@ -701,11 +701,11 @@ describe('アルバム: 枚数をふやす（v0.69.0）', () => {
     vi.spyOn(backend, 'addAlbumRoom').mockRejectedValue(new BackendError('refused', 'いまは ふやせません'));
     fireEvent.click(screen.getByTestId('album-more-yes'));
     await waitFor(() => expect(screen.getByTestId('album-more-error').textContent).toBe('いまは ふやせません'));
-    expect(screen.getByTestId('album-total').textContent).toBe('2 / 20');
+    expect(screen.getByTestId('album-total').textContent).toBe('2 / 20 まい');
   });
   it('ふやせないサーバー（古い版）では、「＋5」を出さない（上限は 20 のまま）', async () => {
     setup(two(), [], { fake: { noAlbumMore: true } });
-    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('2 / 20'));
+    await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('2 / 20 まい'));
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByTestId('album-more')).toBeNull();
   });
@@ -726,12 +726,12 @@ describe('アルバム: まとめて消す（v0.69.0）', () => {
     fireEvent.click(tile('my:b')); // 外す
     expect([screen.getAllByTestId('album-check').length, screen.getByTestId('album-select-count').textContent, screen.queryByTestId('album-big')]).toEqual([2, '🗑 2 まい', null]);
     fireEvent.click(screen.getByTestId('album-select-delete'));
-    expect(screen.getByTestId('album-select-confirm').textContent).toContain('えらんだ 2 まいの しゃしんを けしますか？');
+    expect(screen.getByTestId('album-select-confirm').textContent).toContain('えらんだ 2 まいの しゃしんを けす？');
     expect(gone).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('album-select-yes'));
     await waitFor(() => expect(ids()).toEqual(['my:c', 'my:b']));
     expect([gone.mock.calls.map((c) => c[0]).sort(), (await library.all()).map((i) => i.id).sort(), onLibraryChanged.mock.calls.length, screen.queryByTestId('album-select-bar')]).toEqual([['my:a', 'my:g'], ['my:b', 'my:c'], 1, null]);
-    expect(screen.getByTestId('album-total').textContent).toBe('2 / 20');
+    expect(screen.getByTestId('album-total').textContent).toBe('2 / 20 まい');
   });
   it('たずねられて やめる・帯の やめる: 何も消えない', async () => {
     const { backend } = setup(three());

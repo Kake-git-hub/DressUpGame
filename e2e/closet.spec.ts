@@ -23,7 +23,7 @@ async function openCloset(page: Page) {
 test('まだ服が無いとき: そう出る。作ると、読み込み直しても（閉じたつもり）、クローゼットに入っている。NEW は、押すと消える', async ({ page }) => {
   await openHome(page, { delayMs: 6000 });
   await openCloset(page);
-  await expect(page.getByTestId('closet-empty')).toContainText('まだ ふくが ありません');
+  await expect(page.getByTestId('closet-empty')).toContainText('まだ ふくが ないよ');
   await page.getByTestId('closet-close').click();
   await openStudio(page);
   await order(page, { label: 'トップス' });
@@ -180,8 +180,8 @@ test('けす: やめる、では消えない。けす、で一覧とメニュー
   await items(page).first().click();
   await openMore(page);
   await page.getByTestId('closet-delete').click();
-  await expect(page.getByTestId('closet-confirm')).toContainText('けしますか？');
-  await expect(page.getByTestId('closet-confirm')).toContainText('もとに もどせません');
+  await expect(page.getByTestId('closet-confirm')).toContainText('けす？');
+  await expect(page.getByTestId('closet-confirm')).toContainText('もとに もどせないよ');
   await page.getByTestId('closet-delete-no').click();
   await expect(page.getByTestId('closet-confirm')).toHaveCount(0);
   await page.getByTestId('closet-delete').click();
@@ -272,7 +272,7 @@ test('つながっていないと、一覧は見えるが、直せない', async
   await expect(page.getByTestId('closet-offline')).toBeVisible({ timeout: 20_000 });
   await expect(items(page)).toHaveCount(1);
   await items(page).first().click();
-  await expect(page.getByTestId('closet-offline-note')).toContainText('いまは なおせません');
+  await expect(page.getByTestId('closet-offline-note')).toContainText('いまは なおせないよ');
   await expect(page.getByTestId('closet-name')).toBeDisabled();
   await openMore(page);
   await expect(page.getByTestId('closet-hue')).toBeEnabled();

@@ -183,7 +183,7 @@ class StudioBoundary extends Component<{ children: ReactNode; onClose: () => voi
     return (
       <div className="studio-loading" data-testid="studio-load-failed">
         <div className="studio-load-failed">
-          <p>画面を読み込めませんでした。インターネットにつながっているか確かめて、もう一度ためしてください。</p>
+          <p>がめんを よみこめなかったよ。インターネットに つながっているか たしかめて、もういちど ためしてね</p>
           <button onClick={this.props.onClose}>とじる</button>
         </div>
       </div>
@@ -1396,7 +1396,7 @@ function App() {
     <button
       className="reset-button-fixed"
       onClick={() => {
-        if (window.confirm('きせかえをリセットしますか？')) {
+        if (window.confirm('きている ふくを、ぜんぶ ぬぐ？')) {
           handleReset();
         }
       }}
@@ -1406,7 +1406,7 @@ function App() {
     </button>
   );
   const adjustButton = currentDoll && (
-    <button className="tool-button" onClick={handleAdjustButtonClick} title={equippedItems.length > 0 ? '服を調整' : 'ドール調整'} data-testid="adjust-button">
+    <button className="tool-button" onClick={handleAdjustButtonClick} title={equippedItems.length > 0 ? 'ふくを なおす' : 'ドールを なおす'} data-testid="adjust-button">
       {equippedItems.length > 0 ? '👗' : '📐'}
     </button>
   );

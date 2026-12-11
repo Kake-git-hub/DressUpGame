@@ -176,10 +176,10 @@ describe('クローゼットの、服 1 点の画面', () => {
   });
 
   it('サーバーが通さなかったら（つながらない、など）、端末の控えは変えずに、理由を出す', async () => {
-    const { handlers } = open({ updateMyItem: async () => Promise.reject(new BackendError('offline', 'インターネットにつながっていません')) });
+    const { handlers } = open({ updateMyItem: async () => Promise.reject(new BackendError('offline', 'インターネットに つながっていないよ')) });
     fireEvent.change(screen.getByTestId('closet-name'), { target: { value: 'べつのなまえ' } });
     fireEvent.blur(screen.getByTestId('closet-name'));
-    await waitFor(() => expect(screen.getByTestId('closet-error').textContent).toBe('インターネットにつながっていません'));
+    await waitFor(() => expect(screen.getByTestId('closet-error').textContent).toBe('インターネットに つながっていないよ'));
     expect(puts).toEqual([]);
     expect(handlers.onChanged).not.toHaveBeenCalled();
     expect(handlers.onGone).not.toHaveBeenCalled();
@@ -191,7 +191,7 @@ describe('クローゼットの、服 1 点の画面', () => {
     fireEvent.change(screen.getByTestId('closet-name'), { target: { value: 'べつのなまえ' } });
     fireEvent.blur(screen.getByTestId('closet-name'));
     await waitFor(() => expect(handlers.onGone).toHaveBeenCalledTimes(1));
-    expect(alert).toHaveBeenCalledWith(expect.stringContaining('もう ありません'));
+    expect(alert).toHaveBeenCalledWith(expect.stringContaining('もう ないよ'));
     expect(puts).toEqual([]);
   });
 
@@ -229,7 +229,7 @@ describe('クローゼットの、服 1 点の画面', () => {
 
   it('つながっていないときは、直す・消すを押せない', () => {
     open({}, { online: false });
-    expect(screen.getByTestId('closet-offline-note').textContent).toContain('いまは なおせません');
+    expect(screen.getByTestId('closet-offline-note').textContent).toContain('いまは なおせないよ');
     for (const id of ['closet-name', 'closet-delete']) expect((screen.getByTestId(id) as HTMLButtonElement).disabled, id).toBe(true);
     // 色をためすのは、その場で見るだけなので、つながっていなくても動かせる（v0.83.0）
     expect((screen.getByTestId('closet-hue') as HTMLInputElement).disabled).toBe(false);

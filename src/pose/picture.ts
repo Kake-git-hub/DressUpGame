@@ -15,7 +15,7 @@ const load = (src: string) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('絵を読めませんでした'));
+    image.onerror = () => reject(new Error('えを よめなかったよ'));
     image.src = src;
   });
 
@@ -27,7 +27,7 @@ export async function shrinkPicture(dataUrl: string, side: number = POSE_PICTURE
   canvas.width = size.w;
   canvas.height = size.h;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('絵を縮められませんでした');
+  if (!ctx) throw new Error('えを ちいさく できなかったよ');
   ctx.drawImage(image, 0, 0, size.w, size.h);
   return canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
 }

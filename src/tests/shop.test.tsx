@@ -38,7 +38,7 @@ describe('Shop（パック → 最終確認）', () => {
     expect(confirm).toContain('チケット 10 枚');
     expect(confirm).toContain('返品・返金はできません');
     // チケットが戻るのは、服ができあがらなかったときだけ（思っていたものとちがうのは、失敗ではない）
-    expect(confirm).toContain('服が できあがらなかった（「つくれませんでした」と出た）ときだけ');
+    expect(confirm).toContain('服が できあがらなかった（「つくれなかったよ」と出た）ときだけ');
     expect(confirm).toContain('思っていたものと ちがっても、チケットは 戻りません');
     expect(screen.getByTestId('shop-until').textContent).toContain(`${formatJstDate(addMonthsJst(Date.now(), 6))}まで`);
     expect(['tokushoho', 'terms', 'privacy'].map((id) => screen.getByTestId(`shop-link-${id}`).getAttribute('href'))).toEqual(['/legal/tokushoho.html', '/legal/terms.html', '/legal/privacy.html']);
@@ -134,7 +134,7 @@ describe('「チケット」の画面', () => {
   it('残りの枚数と、売っているときは「チケットを買う」が出る', async () => {
     await open();
     await waitFor(() => expect(screen.getByTestId('tickets-buy')).toBeTruthy());
-    expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 5 枚');
+    expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 5 まい');
     expect(screen.getByTestId('tickets-buy').textContent).toBe('チケットを買う');
   });
 
@@ -170,9 +170,9 @@ describe('「チケット」の画面', () => {
 
   it('買った分の期限が、残りの下に、ぜんぶ出る', async () => {
     await open({ tickets: 2, fakeLots: [{ count: 10, daysLeft: 100 }, { count: 30, daysLeft: 150 }] });
-    await waitFor(() => expect(screen.getByTestId('tickets-lots').textContent).toContain('うち 10 枚は'));
-    expect(screen.getByTestId('tickets-lots').textContent).toContain('うち 30 枚は');
-    expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 42 枚');
+    await waitFor(() => expect(screen.getByTestId('tickets-lots').textContent).toContain('うち 10 まいは'));
+    expect(screen.getByTestId('tickets-lots').textContent).toContain('うち 30 まいは');
+    expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 42 まい');
   });
 
   it('利用者コードが出て、「コピー」でコピーできる。コードの文字は、選べる', async () => {
@@ -184,7 +184,7 @@ describe('「チケット」の画面', () => {
     expect(screen.getByTestId('tickets-user-code').className).toContain('tickets-code-text');
     expect(screen.queryByTestId('tickets-code-status')).toBeNull();
     fireEvent.click(screen.getByTestId('tickets-code-copy'));
-    await waitFor(() => expect(screen.getByTestId('tickets-code-status').textContent).toBe('コピーしました'));
+    await waitFor(() => expect(screen.getByTestId('tickets-code-status').textContent).toBe('コピーしたよ'));
     expect(copy).toHaveBeenCalledWith(code);
   });
 
@@ -192,7 +192,7 @@ describe('「チケット」の画面', () => {
     await open({}, null, async () => false);
     await waitFor(() => expect(screen.getByTestId('tickets-user-code')).toBeTruthy());
     fireEvent.click(screen.getByTestId('tickets-code-copy'));
-    await waitFor(() => expect(screen.getByTestId('tickets-code-status').textContent).toContain('コピーできませんでした'));
+    await waitFor(() => expect(screen.getByTestId('tickets-code-status').textContent).toContain('コピーできなかったよ'));
   });
 
   it('管理者でなければ、チケットを配る欄・ぶんせきは出ない。管理者なら出て、自分のコードに配れる（偽物の世界）', async () => {
@@ -210,7 +210,7 @@ describe('「チケット」の画面', () => {
     fireEvent.change(screen.getByTestId('gift-count'), { target: { value: '3' } });
     fireEvent.click(screen.getByTestId('gift-give'));
     await waitFor(() => expect(screen.getByTestId('gift-message').textContent).toContain(`${code} さんに 3 枚 配りました（いま 3 枚）`));
-    await waitFor(() => expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 3 枚'));
+    await waitFor(() => expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 3 まい'));
     fireEvent.change(screen.getByTestId('gift-code'), { target: { value: 'ZZZZZZZZ' } });
     fireEvent.click(screen.getByTestId('gift-give'));
     await waitFor(() => expect(screen.getByTestId('gift-message').textContent).toContain('見つかりません'));
@@ -239,7 +239,7 @@ describe('「チケット」の画面', () => {
     render(ticketsEl(session, { kind: 'done', session: made.session }));
     await waitFor(() => expect(screen.getByTestId('pay-return').getAttribute('data-status')).toBe('paid'));
     expect(screen.getByTestId('pay-return').textContent).toContain('チケットが 10 枚 ふえました');
-    await waitFor(() => expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 15 枚'));
+    await waitFor(() => expect(screen.getByTestId('tickets-count').textContent).toBe('のこり 15 まい'));
   });
 
   it('戻り done: 足されないまま 30 秒たつと「じかんが かかっています」。cancel は「やめました」', async () => {
@@ -283,7 +283,7 @@ describe('「チケット」の画面', () => {
 describe('「つくる」の支払いまわり', () => {
   it('チケットの残りは、ただの文（押せない）。買う入口・利用者コードは、ここには無い', async () => {
     await openStudio();
-    await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toBe('🎫 のこり 5 枚'));
+    await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toBe('🎫 のこり 5 まい'));
     await act(async () => undefined);
     expect(screen.getByTestId('studio-tickets').tagName).toBe('SPAN');
     expect(screen.queryByTestId('studio-buy')).toBeNull();
@@ -297,16 +297,16 @@ describe('「つくる」の支払いまわり', () => {
 
   it('買った分の期限が、残りの下に出る（2 つ以上なら、ほか）', async () => {
     await openStudio({ tickets: 2, fakeLots: [{ count: 10, daysLeft: 100 }, { count: 30, daysLeft: 150 }] });
-    await waitFor(() => expect(screen.getByTestId('studio-lot').textContent).toContain('うち 10 枚は'));
-    expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 42 枚');
+    await waitFor(() => expect(screen.getByTestId('studio-lot').textContent).toContain('うち 10 まいは'));
+    expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 42 まい');
     expect(screen.queryByTestId('studio-lots-list')).toBeNull();
     fireEvent.click(screen.getByTestId('studio-lots-more'));
-    expect(screen.getByTestId('studio-lots-list').textContent).toContain('うち 30 枚は');
+    expect(screen.getByTestId('studio-lots-list').textContent).toContain('うち 30 まいは');
   });
 
   it('ようこそは、「つくる」を開く前のログインで届いていても、1 回だけ出る', async () => {
     await openStudio({ welcome: 3 });
-    await waitFor(() => expect(screen.getByTestId('pay-notice').textContent).toContain('ようこそ！ チケットを 3 枚 プレゼント'));
+    await waitFor(() => expect(screen.getByTestId('pay-notice').textContent).toContain('ようこそ！ チケットを 3 まい プレゼント'));
     expect(screen.getAllByTestId('pay-notice')).toHaveLength(1);
   });
 });

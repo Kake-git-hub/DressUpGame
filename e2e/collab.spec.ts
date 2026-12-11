@@ -42,7 +42,7 @@ test('さそう: アルバム → コラボ → 1 枚選ぶ → リンクを つ
   await toAlbum(page, { tickets: 3, collabJoinMs: 5000 });
   await shot(page, 'a-album');
   await page.getByTestId('album-collab').click();
-  await expect(page.getByTestId('album-collab-tickets')).toContainText('のこり 2 枚');
+  await expect(page.getByTestId('album-collab-tickets')).toContainText('のこり 2 まい');
   await expect(page.getByTestId('album-collab-make')).toBeDisabled();
   await page.getByTestId('album-item').first().click();
   await expect(page.getByTestId('album-collab-count')).toContainText('1 / 2');
@@ -70,7 +70,7 @@ test('さそう: アルバム → コラボ → 1 枚選ぶ → リンクを つ
   await shot(page, 'f-album-after');
   // チケットは、あいてが選んだ時に 1 枚（3 → 写真 1 → コラボ 1 = のこり 1）。コラボの写真は、次のコラボには選べない
   await page.getByTestId('album-collab').click();
-  await expect(page.getByTestId('album-collab-tickets')).toContainText('のこり 1 枚');
+  await expect(page.getByTestId('album-collab-tickets')).toContainText('のこり 1 まい');
   await expect(page.locator('[data-testid="album-item"]:has([data-testid="album-collab-mark"])')).toBeDisabled();
 });
 
@@ -126,12 +126,12 @@ test('さそわれた: もう使われたリンクは「もう つかわれた�
   await expect(page.getByTestId('collab-join-make')).toBeEnabled();
 });
 
-test('古いサーバー（noCollab）: 「コラボ」のボタンが出ない。リンクを開くと「まだ つかえません」', async ({ page }) => {
+test('古いサーバー（noCollab）: 「コラボ」のボタンが出ない。リンクを開くと「まだ つかえないよ」', async ({ page }) => {
   await toAlbum(page, { tickets: 1, noCollab: true });
   await expect(page.getByTestId('album-select')).toBeVisible();
   await expect(page.getByTestId('album-collab')).toHaveCount(0);
   await page.goto(`${FAKE}&collab=FAKECOLLAB`);
-  await expect(page.getByTestId('collab-join-message')).toHaveText('コラボは まだ つかえません（サーバーが ふるい はんです）', { timeout: 60_000 });
+  await expect(page.getByTestId('collab-join-message')).toHaveText('コラボは まだ つかえないよ（サーバーが ふるい はんだよ）', { timeout: 60_000 });
 });
 
 test('スマホの縦（360×640）でも、帯・さそう画面・リンクの窓が、画面に収まる', async ({ page }) => {

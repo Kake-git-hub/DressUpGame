@@ -29,8 +29,8 @@ describe('Firebase の失敗を、画面に出せる形に直す', () => {
     // 自分で作った BackendError は、そのまま
     expect(toBackendError(new BackendError('refused', 'だめ')).uncertain).toBe(false);
   });
-  it('端末がオフラインなら、どの失敗でも「つながっていません」', () => {
-    expect(of({ code: 'functions/not-found' }, false)).toEqual({ code: 'offline', message: 'インターネットにつながっていません' });
+  it('端末がオフラインなら、どの失敗でも「つながっていないよ」', () => {
+    expect(of({ code: 'functions/not-found' }, false)).toEqual({ code: 'offline', message: 'インターネットに つながっていないよ' });
     expect(of({ code: 'functions/internal', message: 'internal' }, false).code).toBe('offline');
     expect(of(new TypeError('Failed to fetch'), false).code).toBe('offline');
     expect(of({ code: 'auth/network-request-failed' }).code).toBe('offline');
@@ -50,7 +50,7 @@ describe('Firebase の失敗を、画面に出せる形に直す', () => {
     }
   });
   it('知らない理由・変な値でも、落ちずに、英語のままの文章は出さない', () => {
-    expect(of({ code: 'functions/failed-precondition', message: 'raw english', details: { code: 'hacked' } })).toMatchObject({ code: 'unknown', message: expect.stringMatching(/^うまくいきません/) });
+    expect(of({ code: 'functions/failed-precondition', message: 'raw english', details: { code: 'hacked' } })).toMatchObject({ code: 'unknown', message: expect.stringMatching(/^うまく いかなかったよ/) });
     for (const odd of [null, undefined, 'x', 5, new Error('boom'), { details: null }]) expect(of(odd).code).toBe('unknown');
     const same = new BackendError('refused', 'そのまま');
     expect(toBackendError(same)).toBe(same);

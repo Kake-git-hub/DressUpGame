@@ -51,12 +51,32 @@ const clock = () => Date.now();
 const isFaceLabel = (label: string) => /かお|顔|face|メイク|makeup/i.test(label);
 const messageOf = (e: unknown) => (e instanceof BackendError || e instanceof Error ? e.message : String(e));
 type Step = 'doll' | 'what' | 'theme' | 'style' | 'check';
+// 段は 3 つ（v0.86.0。その前は 5 つ）: なにを → テーマ → かくにん。
+// ドールと絵柄は、段に入れない「より道」: ドールは「なにを」の上の札から、絵柄は「かくにん」の行から開いて、選ぶと もとの段に戻る
+const MAIN_STEPS: Step[] = ['what', 'theme', 'check'];
+// 絵柄は、前に選んだものを覚えておく（端末の保存。読めなければ、いつもの絵柄）
+const STYLE_KEY = 'dressup_studio_style';
+const readStyle = (): string => {
+  try {
+    const saved = window.localStorage.getItem(STYLE_KEY);
+    return saved && STYLE_PRESETS.some((st) => st.id === saved) ? saved : DEFAULT_STYLE_ID;
+  } catch {
+    return DEFAULT_STYLE_ID;
+  }
+};
+const saveStyle = (id: string) => {
+  try {
+    window.localStorage.setItem(STYLE_KEY, id);
+  } catch {
+    // 保存できなくても、そのまま使える
+  }
+};
 const STEP_TITLE: Record<Step, string> = {
-  doll: 'どの子に 作る？',
-  what: 'なにを 作る？',
+  doll: 'どのこに つくる？',
+  what: 'なにを つくる？',
   theme: 'どんな テーマ？',
-  style: 'どんな 絵に する？',
-  check: 'これで 作る？',
+  style: 'どんな えに する？',
+  check: 'これで つくる？',
 };
 // テーマの例（タップで入る）
 const THEME_IDEAS = [
@@ -77,9 +97,9 @@ function Thumb({ src, label }: { src: string | undefined; label: string }) {
   return src ? <img className="studio-thumb" src={src} alt="" draggable={false} /> : <span className="studio-thumb studio-thumb-none" aria-hidden="true">{label.slice(0, 1)}</span>;
 }
 const NOTICE = {
-  waiting: '順番を待っています…',
-  working: '作っています…（1 分くらい）',
-  crowded: 'こみあっています。できたら、クローゼットに入ります。',
+  waiting: 'じゅんばんを まっているよ…',
+  working: 'つくっているよ…（1 ぷんくらい）',
+  crowded: 'こみあっているよ。できたら、クローゼットに はいるよ',
 };
 
 export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOTHING, backgrounds = NO_BACKGROUNDS, initialDollId, onClose, onOrdered, demo = false, art }: Props) {
@@ -97,11 +117,12 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const [target, setTarget] = useState<string>(() => targets[0]?.id ?? SET);
   const [setCats, setSetCats] = useState<string[]>(() => defaultSet(targets));
   const [theme, setTheme] = useState('');
-  const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
+  const [savedStyleId, setStyleId] = useState(readStyle);
   const [colorIds, setColorIds] = useState<string[]>([]); // メインカラー（空 = おまかせ。複数は 3 つまで。にじいろ は 1 つだけ。v0.83.0）
-  const steps: Step[] = dolls.length > 1 ? ['doll', 'what', 'theme', 'style', 'check'] : ['what', 'theme', 'style', 'check'];
+  const steps = MAIN_STEPS;
   const [step, setStep] = useState<Step>(steps[0]);
-  const stepIndex = Math.max(0, steps.indexOf(step));
+  const side = step === 'doll' || step === 'style'; // より道（段の数に入れない）
+  const stepIndex = step === 'doll' ? 0 : step === 'style' ? steps.length - 1 : Math.max(0, steps.indexOf(step));
   // カテゴリの ID → 先頭の服のサムネイル（公開の服を先に。自分の服しか無いカテゴリは、自分の服）
   const thumbs = useMemo(() => {
     const map: Record<string, string> = {};
@@ -119,6 +140,8 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const [newStyles, setNewStyles] = useState(false); // 新しい絵柄を知っているサーバーか（聞くまでは、前からの 6 つ）
   const [origami, setOrigami] = useState(false); // 絵柄「おりがみ」（v0.73.0）を知っているサーバーか
   const styles = stylesFor(!newStyles ? PHOTO_LOOK_API - 1 : origami ? ORIGAMI_STYLE_API : ORIGAMI_STYLE_API - 1);
+  // 覚えていた絵柄を、このサーバーが知らなければ、いつもの絵柄
+  const styleId = styles.some((st) => st.id === savedStyleId) ? savedStyleId : DEFAULT_STYLE_ID;
   const [canColor, setCanColor] = useState(false); // メインカラーを知っているサーバーか（聞くまでは、出さない・送らない）
   const [canRainbow, setCanRainbow] = useState(false); // 「にじいろ」（v0.78.0）を知っているサーバーか
   const colors = canRainbow ? MAIN_COLORS : MAIN_COLORS.filter((c) => c.id !== RAINBOW_COLOR);
@@ -213,33 +236,34 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const cost = ticketCost(current);
   const text = theme.trim();
   const problem =
-    state.status === 'problem' ? (state.problemCode === 'offline' ? `${state.problem ?? ''}（インターネットにつながっているか確かめて、開き直してください）` : (state.problem ?? 'うまくいきませんでした')) : null;
+    state.status === 'problem' ? (state.problemCode === 'offline' ? `${state.problem ?? ''}（インターネットに つながっているか たしかめて、ひらきなおしてね）` : (state.problem ?? 'うまく いかなかったよ')) : null;
   // 「作る」を押せない理由（押せるなら null）
   const blocked = !user
-    ? '準備しています…'
+    ? 'じゅんびしているよ…'
     : !doll || (targets.length === 0 && !isBg)
-      ? 'このドールには、作れるものがありません。'
+      ? 'この ドールには、つくれる ものが ないよ'
       : !text
-        ? 'テーマを入れてください。'
+        ? 'テーマを いれてね'
         : isSet && (chosen.length < SET_MIN || chosen.length > SET_MAX)
-          ? `セットに入れるものを ${SET_MIN}〜${SET_MAX} 個選んでください（いま ${chosen.length} 個）。`
+          ? `セットに いれる ものを ${SET_MIN}〜${SET_MAX} こ えらんでね（いま ${chosen.length} こ）`
           : !user.admin && user.tickets < cost
-            ? `チケットが足りません（のこり ${user.tickets} 枚、必要 ${cost} 枚）。`
+            ? `チケットが たりないよ（のこり ${user.tickets} まい、いるのは ${cost} まい）`
             : null;
 
   // この段から先へ進めない理由（進めるなら null）
   const stepBlocked =
     step === 'what'
       ? targets.length === 0 && !isBg
-        ? 'このドールには、作れるものがありません。'
+        ? 'この ドールには、つくれる ものが ないよ'
         : isSet && (chosen.length < SET_MIN || chosen.length > SET_MAX)
-          ? `セットに入れるものを ${SET_MIN}〜${SET_MAX} 個選んでください（いま ${chosen.length} 個）。`
+          ? `セットに いれる ものを ${SET_MIN}〜${SET_MAX} こ えらんでね（いま ${chosen.length} こ）`
           : null
       : step === 'theme' && !text
-        ? 'テーマを入れてください。'
+        ? 'テーマを いれてね'
         : null;
   const goNext = () => setStep((now) => steps[Math.min(steps.length - 1, steps.indexOf(now) + 1)] ?? now);
-  const goBack = () => setStep((now) => steps[Math.max(0, steps.indexOf(now) - 1)] ?? now);
+  // より道からは、もとの段へ（ドール →「なにを」、絵柄 →「かくにん」）
+  const goBack = () => setStep((now) => (now === 'doll' ? 'what' : now === 'style' ? 'check' : (steps[Math.max(0, steps.indexOf(now) - 1)] ?? now)));
 
   const labelOf = (forDoll: string, id: string) => (id === BG ? BACKGROUND_LABEL : id === POSE_CATEGORY ? POSE_LABEL : (categoriesByDoll[forDoll]?.find((c) => c.id === id)?.label ?? id));
   const make = async () => {
@@ -268,8 +292,8 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
 
   // 作りかけの仕事（どのドールの分も）。終わった仕事は、ここには出さない（届いた知らせが出る）
   const making = state.jobs.filter((job) => !job.done);
-  const dollName = (id: string) => dolls.find((d) => d.id === id)?.name ?? 'いまは選べないドール';
-  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} 枚` : `🎫 のこり ${user.tickets} 枚`) : '';
+  const dollName = (id: string) => dolls.find((d) => d.id === id)?.name ?? 'いまは えらべない ドール';
+  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} まい` : `🎫 のこり ${user.tickets} まい`) : '';
 
   return (
     <div className="studio-screen" data-testid="app-studio">
@@ -288,7 +312,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
         {user && user.lots.length > 0 && (
           <div className="shop-lots" data-testid="studio-lots">
             <span data-testid="studio-lot">
-              うち {user.lots[0].left} 枚は {formatJstDate(user.lots[0].expiresAt)}まで
+              うち {user.lots[0].left} まいは {formatJstDate(user.lots[0].expiresAt)}まで
             </span>
             {user.lots.length > 1 && (
               <>
@@ -300,7 +324,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                   <ul data-testid="studio-lots-list">
                     {user.lots.slice(1).map((lot) => (
                       <li key={lot.expiresAt}>
-                        うち {lot.left} 枚は {formatJstDate(lot.expiresAt)}まで
+                        うち {lot.left} まいは {formatJstDate(lot.expiresAt)}まで
                       </li>
                     ))}
                   </ul>
@@ -334,7 +358,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
             <section className="studio-wizard" data-testid="studio-step" data-step={step}>
               <ol className="studio-steps" aria-label="すすみぐあい">
                 {steps.map((id, i) => (
-                  <li key={id} data-on={id === step ? 'true' : undefined} data-done={i < stepIndex ? 'true' : undefined}>
+                  <li key={id} data-on={i === stepIndex ? 'true' : undefined} data-done={i < stepIndex ? 'true' : undefined}>
                     <button type="button" onClick={() => i < stepIndex && setStep(id)} disabled={i >= stepIndex} aria-label={STEP_TITLE[id]}>
                       {i + 1}
                     </button>
@@ -346,7 +370,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
               {step === 'doll' && (
                 <div className="studio-tiles" data-testid="studio-doll">
                   {dolls.map((d) => (
-                    <button type="button" key={d.id} className="studio-tile studio-tile-doll" data-value={d.id} aria-pressed={d.id === doll?.id} aria-label={d.name} onClick={() => { changeDoll(d.id); goNext(); }}>
+                    <button type="button" key={d.id} className="studio-tile studio-tile-doll" data-value={d.id} aria-pressed={d.id === doll?.id} aria-label={d.name} onClick={() => { changeDoll(d.id); setStep('what'); }}>
                       <img src={d.bodyImageUrl} alt="" draggable={false} />
                       <span>{d.name}</span>
                     </button>
@@ -356,6 +380,14 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
 
               {step === 'what' && (
                 <>
+                  {/* だれの服か（ドールが 2 人以上のとき）。押すと、ドールを選ぶ より道へ */}
+                  {dolls.length > 1 && doll && (
+                    <button type="button" className="studio-doll-chip" onClick={() => setStep('doll')} aria-label={`${doll.name}（かえる）`} data-testid="studio-doll-chip">
+                      <img src={doll.bodyImageUrl} alt="" draggable={false} />
+                      <span>{doll.name}</span>
+                      <i aria-hidden="true">かえる</i>
+                    </button>
+                  )}
                   {(targets.length > 0 || canBg) && (
                     <button type="button" className="studio-dice" onClick={roll} data-testid="studio-dice">
                       <span aria-hidden="true">🎲</span> ぜんぶ おまかせ
@@ -406,7 +438,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
 
               {step === 'theme' && (
                 <div className="studio-group">
-                  <input className="studio-theme-input" value={theme} maxLength={THEME_MAX} onChange={(e) => setTheme(e.target.value)} placeholder="例: うみのおひめさま" aria-label="テーマ" data-testid="studio-theme" />
+                  <input className="studio-theme-input" value={theme} maxLength={THEME_MAX} onChange={(e) => setTheme(e.target.value)} placeholder="れい: うみの おひめさま" aria-label="テーマ" data-testid="studio-theme" />
                   <div className="studio-ideas">
                     {THEME_IDEAS.map((idea) => (
                       <button type="button" key={idea.word} className="studio-idea" aria-pressed={text === idea.word} onClick={() => setTheme(idea.word)} data-testid="studio-theme-idea">
@@ -434,7 +466,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
               {step === 'style' && (
                 <div className="studio-tiles" data-testid="studio-style">
                   {styles.map((st) => (
-                    <button type="button" key={st.id} className="studio-tile studio-tile-style" data-value={st.id} aria-pressed={styleId === st.id} aria-label={st.label} onClick={() => { setStyleId(st.id); goNext(); }}>
+                    <button type="button" key={st.id} className="studio-tile studio-tile-style" data-value={st.id} aria-pressed={styleId === st.id} aria-label={st.label} onClick={() => { setStyleId(st.id); saveStyle(st.id); setStep('check'); }}>
                       <span className="studio-tile-emoji" data-style={st.id} aria-hidden="true">
                         {STYLE_EMOJI[st.id] ?? '🎨'}
                       </span>
@@ -447,7 +479,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
               {step === 'check' && (
                 <div className="studio-check-list" data-testid="studio-summary">
                   {dolls.length > 1 && doll && (
-                    <button type="button" className="studio-summary" onClick={() => setStep('doll')}>
+                    <button type="button" className="studio-summary" onClick={() => setStep('doll')} data-testid="studio-summary-doll">
                       <img src={doll.bodyImageUrl} alt="" className="studio-summary-doll" />
                       <span>{doll.name}</span>
                     </button>
@@ -474,7 +506,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                       <span>メインカラー: {colorLabel}</span>
                     </button>
                   )}
-                  <button type="button" className="studio-summary" onClick={() => setStep('style')}>
+                  <button type="button" className="studio-summary" onClick={() => setStep('style')} data-testid="studio-summary-style">
                     <span className="studio-tile-emoji" aria-hidden="true">{STYLE_EMOJI[styleId] ?? '🎨'}</span>
                     <span>{STYLE_PRESETS.find((st) => st.id === styleId)?.label}</span>
                   </button>
@@ -482,7 +514,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
               )}
 
               <div className="studio-row studio-nav">
-                {stepIndex > 0 && (
+                {(side || stepIndex > 0) && (
                   <button type="button" onClick={goBack} data-testid="studio-back">
                     ← もどる
                   </button>
@@ -494,13 +526,14 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                 )}
                 {step === 'check' ? (
                   <button type="button" className="primary studio-make" onClick={() => void make()} disabled={phase !== null || blocked !== null} data-testid="studio-make">
-                    {phase?.kind === 'ordering' ? '準備中…' : `✨ 作る（チケット ${cost} 枚）`}
+                    {phase?.kind === 'ordering' ? 'じゅんびちゅう…' : `✨ つくる（チケット ${cost} まい）`}
                   </button>
-                ) : (
+                ) : step === 'theme' || (step === 'what' && isSet) ? (
+                  // 「つぎへ」は、文字を入れる段（テーマ）と、いくつも選ぶ とき（セット）だけ。ほかは、絵を押すと進む
                   <button type="button" className="primary" onClick={goNext} disabled={stepBlocked !== null} data-testid="studio-next">
                     つぎへ →
                   </button>
-                )}
+                ) : null}
               </div>
               {(step === 'check' ? blocked : stepBlocked) && (
                 <span className="studio-hint" data-testid="studio-hint">
@@ -511,7 +544,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
 
             {making.length > 0 && (
               <section data-testid="studio-making">
-                <h3>作っているもの</h3>
+                <h3>つくっている もの</h3>
                 <div className="studio-cards">
                   {making.map((job) => (
                     <div key={job.id} className="studio-candidate" data-testid="studio-job" data-notice={jobNotice(job, now)}>
@@ -524,7 +557,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                         <ul className="studio-parts">
                           {job.candidates.map((c) => (
                             <li key={c.index} data-status={c.status}>
-                              {labelOf(job.dollId, c.categoryId)}「{c.name}」: {c.status === 'kept' ? 'できました' : c.status === 'failed' ? (c.notes.join(' ') || 'できませんでした（チケットは戻しました）') : c.status === 'working' ? '作っています' : '順番待ち'}
+                              {labelOf(job.dollId, c.categoryId)}「{c.name}」: {c.status === 'kept' ? 'できたよ' : c.status === 'failed' ? (c.notes.join(' ') || 'つくれなかったよ（チケットは もどしたよ）') : c.status === 'working' ? 'つくっているよ' : 'じゅんばんまち'}
                             </li>
                           ))}
                         </ul>

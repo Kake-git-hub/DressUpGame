@@ -100,7 +100,7 @@ test('サーバーが古いとき: そう出る。カメラは開かない', asy
     };
   });
   await ready(page, { noTrade: true });
-  await expect(page.getByTestId('trade-old-server')).toContainText('サーバーが ふるい はんです');
+  await expect(page.getByTestId('trade-old-server')).toContainText('サーバーが ふるい はんだよ');
   await expect(page.getByTestId('trade-show')).toHaveCount(0);
   await expect(page.getByTestId('trade-scan')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { __camera: number }).__camera)).toBe(0);
