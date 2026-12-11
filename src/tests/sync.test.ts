@@ -106,7 +106,7 @@ describe('端末の控えを、サーバーの一覧に合わせる', () => {
   });
 
   it('端末に保存できないときは、絵を取りに行くのをやめる（1 点目で分かる）', async () => {
-    const broken = openLibrary(null);
+    const broken = { ...openLibrary(null), put: () => Promise.reject(new Error('保存できません')) };
     const backend = server(['my:1', 'my:2', 'my:3']);
     expect(await syncLibrary(backend, broken, ME)).toEqual({ added: 0, removed: 0, failed: 3, updated: 0 });
     expect(backend.fetched).toEqual(['my:1']);

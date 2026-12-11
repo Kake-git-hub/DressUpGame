@@ -50,21 +50,117 @@ describe('端末の中の「自分の服」（IndexedDB）', () => {
     expect(items[0].item.name).toBe('あたらしい');
   });
 
-  it('IndexedDB が使えない端末では、読むと空（落ちない）。書くと、保存できなかったことが分かる（黙って失わない）', async () => {
-    const library = openLibrary(null);
-    expect(await library.all()).toEqual([]);
-    await expect(library.put(myItem('my:1'))).rejects.toThrow(/ほぞんできないよ/);
-    await expect(library.remove('my:1')).rejects.toThrow(/ほぞんできないよ/);
+  it('IndexedDB が使えない端末でも、作った服は、この回の間は着られる（覚えておく）。消すこともできる', async () => {
     const broken = { open: () => { throw new Error('使えません'); } } as unknown as IDBFactory;
-    expect(await openLibrary(broken).all()).toEqual([]);
-    await expect(openLibrary(broken).put(myItem('my:1'))).rejects.toThrow(/ほぞんできないよ/);
+    for (const library of [openLibrary(null), openLibrary(broken)]) {
+      expect(await library.all()).toEqual([]);
+      await library.put(myItem('my:1'));
+      expect((await library.all()).map((i) => i.id)).toEqual(['my:1']);
+      await library.remove('my:1');
+      expect(await library.all()).toEqual([]);
+      // 覚えていない服は、消せなかったことが分かる
+      await expect(library.remove('my:9')).rejects.toThrow(/ほぞんできないよ/);
+    }
   });
 
-  it('開くのに返事が無いときは、待ちつづけない', async () => {
+  it('開くのに返事が無いときは、待ちつづけない。作った服は、この回の間だけ覚える', async () => {
     const hanging = { open: () => ({}) } as unknown as IDBFactory;
-    const library = openLibrary(hanging, 50);
+    const library = openLibrary(hanging, 50, 100);
     expect(await library.all()).toEqual([]);
-    await expect(library.put(myItem('my:1'))).rejects.toThrow(/ほぞんできないよ/);
+    await library.put(myItem('my:1'));
+    expect((await library.all()).map((i) => i.id)).toEqual(['my:1']);
+  });
+
+  // 初めて開く端末: データベースを作るので、開くのが遅い。読むほうは待たずに進むが、そのあとの保存は、開くのを待って端末に入れる
+  it('開くのが遅い端末: はじめの読みは空で進み、あとから作った服は、端末に残る（開き直しても残る）', async () => {
+    const slow = {
+      open: (...args: Parameters<IDBFactory['open']>) => {
+        const real = factory.open(...args);
+        const request = {} as { result?: IDBDatabase; onupgradeneeded?: () => void; onsuccess?: () => void };
+        real.onupgradeneeded = () => {
+          request.result = real.result;
+          request.onupgradeneeded?.();
+        };
+        real.onsuccess = () => setTimeout(() => {
+          request.result = real.result;
+          request.onsuccess?.();
+        }, 200);
+        return request;
+      },
+    } as unknown as IDBFactory;
+    const library = openLibrary(slow, 20, 2000);
+    expect(await library.all()).toEqual([]); // 待ち時間切れ
+    await library.put(myItem('my:1'));
+    expect((await library.all()).map((i) => i.id)).toEqual(['my:1']);
+    expect((await openLibrary(factory).all()).map((i) => i.id)).toEqual(['my:1']);
+  });
+
+  it('開けなかったら、次に、もう一度ためす', async () => {
+    let fail = true;
+    const flaky = {
+      open: (...args: Parameters<IDBFactory['open']>) => {
+        if (fail) throw new Error('いまは使えません');
+        return factory.open(...args);
+      },
+    } as unknown as IDBFactory;
+    const library = openLibrary(flaky);
+    await library.put(myItem('my:1')); // 覚えるだけ
+    fail = false;
+    expect((await library.all()).map((i) => i.id)).toEqual(['my:1']); // 開けたので、端末に入れ直す
+    expect((await openLibrary(factory).all()).map((i) => i.id)).toEqual(['my:1']);
+  });
+
+  it('絵を Blob のまま入れられない端末では、中身に直して入れる。読むと、絵（Blob）に戻る', async () => {
+    const hasBlob = (value: unknown) => Object.values((value as MyItem).files).some((file) => file instanceof Blob);
+    const noBlob = {
+      open: (...args: Parameters<IDBFactory['open']>) => {
+        const real = factory.open(...args);
+        const proxyDb = (db: IDBDatabase) =>
+          new Proxy(db, {
+            get(target, key) {
+              if (key !== 'transaction') {
+                const value = Reflect.get(target, key) as unknown;
+                return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+              }
+              return (...a: Parameters<IDBDatabase['transaction']>) => {
+                const tx = target.transaction(...a);
+                const objectStore = tx.objectStore.bind(tx);
+                tx.objectStore = (name: string) => {
+                  const store = objectStore(name);
+                  const put = store.put.bind(store);
+                  store.put = (value: unknown, ...rest: []) => {
+                    if (hasBlob(value)) throw new DOMException('Error preparing Blob/File data to be stored in object store', 'UnknownError');
+                    return put(value, ...rest);
+                  };
+                  return store;
+                };
+                return tx;
+              };
+            },
+          });
+        const request = {} as { result?: IDBDatabase; onupgradeneeded?: () => void; onsuccess?: () => void };
+        real.onupgradeneeded = () => {
+          request.result = real.result;
+          request.onupgradeneeded?.();
+        };
+        real.onsuccess = () => {
+          request.result = proxyDb(real.result);
+          request.onsuccess?.();
+        };
+        return request;
+      },
+    } as unknown as IDBFactory;
+    await openLibrary(noBlob).put(myItem('my:1'));
+    const items = await openLibrary(factory).all();
+    expect(items.map((i) => i.id)).toEqual(['my:1']);
+    expect(items[0].files.image).toBeInstanceOf(Blob);
+    expect(items[0].files.image.type).toBe('image/png');
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(items[0].files.image);
+    });
+    expect(text).toBe('image-my:1');
   });
 });
 
