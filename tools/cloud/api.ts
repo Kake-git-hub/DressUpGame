@@ -13,7 +13,7 @@ import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
 import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
-import { plazaLeave, plazaPost, plazaView } from './plaza.ts';
+import { plazaLeave, plazaPost, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
 
 
 export type CandidateView = WireCandidate;
@@ -80,7 +80,8 @@ function target(value: unknown): Target {
   const v = value as { kind?: unknown; categoryId?: unknown; categoryIds?: unknown } | null;
   if (typeof v !== 'object' || v === null) throw refused();
   if (v.kind === 'category') return { kind: 'category', categoryId: str(v.categoryId) };
-  if (v.kind === 'background') return { kind: 'background' };
+  // plaza = ひろば用の背景（v0.92.0。できたら、作った ひろば の背景になる）
+  if (v.kind === 'background') return (v as { plaza?: unknown }).plaza === true ? { kind: 'background', plaza: true } : { kind: 'background' };
   // リメイク（v0.71.0）。中身（自分の服か・コメントの長さ）の確かめは startJob
   if (v.kind === 'remake') {
     const r = v as { itemId?: unknown; comment?: unknown };
@@ -292,12 +293,25 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return await collabJoin(deps, uid, str(d.code, 200), idList(d.itemIds));
     // ひろば（着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める。v0.89.0）。断るときも、返事の status で返す
     case 'plazaPost':
-      return await plazaPost(deps, uid, caller, { dollId: str(d.dollId, 200), picture: str(d.picture, 400_000) });
+      return await plazaPost(deps, uid, caller, { dollId: str(d.dollId, 200), picture: str(d.picture, 400_000), ...(d.room === undefined ? {} : { room: str(d.room, 40) }) });
     case 'plazaLeave':
-      await plazaLeave(deps, uid);
+      await plazaLeave(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
       return { ok: true };
     case 'plazaView':
-      return await plazaView(deps, uid);
+      return await plazaView(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
+    // フレンドひろば（あいことばで入る ひろば。1 人 1 つ作れる。v0.92.0）。room = あいことば
+    case 'plazaStage':
+      return await plazaStage(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
+    case 'roomOpen':
+      return await roomOpen(deps, uid, caller);
+    case 'roomMine':
+      return await roomMine(deps, uid);
+    case 'roomClose':
+      await roomClose(deps, uid);
+      return { ok: true };
+    case 'roomBackground':
+      // itemId = 手持ちの「はいけい」。null = なし
+      return await roomBackground(deps, uid, d.itemId === null ? null : str(d.itemId, 100));
     // 支払い（チケットを買う）
     case 'shop':
       return { ...(await shop(deps, uid)), user: await user() };

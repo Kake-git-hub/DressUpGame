@@ -34,7 +34,7 @@ import { headHide, isFaceCategory } from '../../src/pipeline/headHide.ts';
 import type { DollTemplate } from './processGenerated.ts';
 import { alphaToPng, pngToRgba, renderSilhouette, rgbaToPng } from './silhouette.ts';
 import { findStyle } from '../../src/studio/stylePresets.ts';
-import { BACKGROUND_CATEGORY } from '../../src/cloud/wire.ts';
+import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_BG_HORIZON } from '../../src/cloud/wire.ts';
 
 const run = promisify(execFile);
 
@@ -67,6 +67,7 @@ export interface StudioOptions {
 
 // アプリのサーバーを待つ上限
 const CLOUD_TIMEOUT_MS = 60_000;
+const STAGE_PICTURE_MAX = 1024; // みんなのひろばの背景として送る絵の、長い辺
 
 // 公開されている素材の取り込みの結果。
 // state: updated = 取り込んだ / latest = もう最新 / blocked = 新しいものがあるが取り込めない / offline = 確かめられない / no-repo = git の作業フォルダでない
@@ -497,6 +498,43 @@ export class StudioApi {
         if (typeof b.code !== 'string' || !b.code.trim()) throw new HttpError(400, 'code を指定してください');
         return json(await this.cloud({ op: key.endsWith('/remove') ? 'plazaRemove' : 'plazaUnblock', userCode: b.code }));
       }
+      // フレンドひろば（v0.92.0）: 一覧・のぞく・消す（作った人は、ひろばに出せなく・作れなくなる）
+      case 'GET /api/cloud/rooms': {
+        const text = req.query.get('before');
+        if (text === null) return json(await this.cloud({ op: 'rooms' }));
+        const before = text.trim() === '' ? NaN : Number(text);
+        if (!Number.isFinite(before)) throw new HttpError(400, 'before は、数で指定してください');
+        return json(await this.cloud({ op: 'rooms', before }));
+      }
+      case 'GET /api/cloud/rooms/look': {
+        const code = this.param(req, 'code').trim();
+        if (!code) throw new HttpError(400, 'code を指定してください');
+        return json(await this.cloud({ op: 'roomLook', code }));
+      }
+      case 'POST /api/cloud/rooms/remove': {
+        const b = this.body<{ code: string }>(req);
+        if (typeof b.code !== 'string' || !b.code.trim()) throw new HttpError(400, 'code を指定してください');
+        return json(await this.cloud({ op: 'roomRemove', code: b.code.trim() }));
+      }
+      // みんなのひろば の背景（v0.92.0）: いまの背景を読む／スタジオの背景から置く（id = null で外す）
+      case 'GET /api/cloud/plaza/stage':
+        return json(await this.cloud({ op: 'plazaStage' }));
+      case 'POST /api/cloud/plaza/stage': {
+        const b = this.body<{ id: string | null; plaza?: boolean }>(req);
+        if (b.id === null) return json(await this.cloud({ op: 'plazaStageSet', picture: null }));
+        if (typeof b.id !== 'string' || !b.id) throw new HttpError(400, 'id を指定してください');
+        const manifest = await this.store.read();
+        const bg = [...manifest.backgrounds, ...manifest.dolls.flatMap((d) => d.backgrounds)].find((x) => x.id === b.id);
+        if (!bg) throw new HttpError(404, `背景「${b.id}」がありません`);
+        let data: Buffer;
+        try {
+          data = await sharp(path.join(this.store.dir, bg.file)).resize(STAGE_PICTURE_MAX, STAGE_PICTURE_MAX, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
+        } catch {
+          throw new HttpError(422, '背景の絵を読めませんでした');
+        }
+        // ひろば用に作った絵は、地平線が まん中。ふつうの背景は、地面が 下 1/4
+        return json(await this.cloud({ op: 'plazaStageSet', picture: `data:image/webp;base64,${data.toString('base64')}`, horizon: b.plaza === true ? PLAZA_BG_HORIZON : GAME_BG_HORIZON }));
+      }
       case 'POST /api/cloud/tickets': {
         // 利用者に、チケットを配る
         const b = this.body<{ code: string; count: number }>(req);
@@ -780,7 +818,8 @@ export class StudioApi {
         return json({ id: job.id });
       }
       case 'POST /api/background-jobs': {
-        const b = this.body<{ dollId?: string | null; theme: string; count: number; styleId?: string }>(req);
+        const b = this.body<{ dollId?: string | null; theme: string; count: number; styleId?: string; plaza?: boolean }>(req);
+        const plaza = b.plaza === true; // ひろば用（地面を広く、地平線を まん中に）
         const { text, image } = this.requireAi();
         const manifest = await this.store.read();
         const doll = b.dollId ? manifest.dolls.find((d) => d.id === b.dollId) : undefined;
@@ -791,10 +830,10 @@ export class StudioApi {
         if (!(count >= 1 && count <= 10)) throw new HttpError(400, '枚数は 1〜10 で指定してください');
         await this.options.budget.check(count);
         const existing = [...manifest.backgrounds, ...manifest.dolls.flatMap((d) => d.backgrounds)].map((x) => x.name);
-        const planned = await planBackgrounds(text, { theme, count, existing });
+        const planned = await planBackgrounds(text, { theme, count, existing, plaza });
         const style = findStyle(b.styleId).prompt;
         const job = this.startJob('backgrounds', doll?.id ?? null, planned.map((item): BackgroundCandidate => ({ item, status: 'waiting', attempts: 0, notes: [] })), (c) =>
-          generateBackground({ text, image, budget: this.options.budget, style }, c as BackgroundCandidate),
+          generateBackground({ text, image, budget: this.options.budget, style, plaza }, c as BackgroundCandidate),
         );
         return json({ id: job.id });
       }

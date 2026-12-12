@@ -33,6 +33,8 @@ export interface UserDoc {
   ticketsWritten?: number; // 最後に書いた tickets（手で書き換えた差を見分ける）
   welcomed?: true; // 最初に配る分を、もう配った
   collab?: string; // この利用者の、いま開いているコラボのリンクの印（collabs/{印}。1 本だけ。v0.80.0）
+  room?: string; // この利用者が作った フレンドひろば（rooms/{あいことば}。1 つだけ。v0.92.0）
+  plazaRooms?: string[]; // ドールを出している フレンドひろば（消すときに、たどる）
   plazaBlocked?: boolean; // ひろばに出せない（作者が、投稿を消した。v0.89.0）
   albumExtra?: number; // アルバムの枚数をふやした回数（1 回 = ALBUM_STEP 枚。無ければ 0）
 }
@@ -43,6 +45,14 @@ export interface PlazaDoc {
   type: 'webp' | 'png';
   createdAt: number;
   rand: number;
+}
+// フレンドひろば（rooms/{あいことば}。v0.92.0）。ドールは rooms/{id}/dolls/{uid}（PlazaDoc と同じ形）。lastAt = 最後に だれかが出した時刻。bg = 背景（絵は、置き場の rooms/{id}/background）
+export interface RoomDoc {
+  id: string;
+  uid: string;
+  createdAt: number;
+  lastAt: number;
+  bg?: { at: number; horizon: number };
 }
 // 支払い（purchases/{Checkout Session の ID}）。expiresAt = 買ったチケットの期限
 export interface PurchaseDoc {
@@ -145,6 +155,8 @@ export interface JobDoc {
   width?: { level: 'tight' | 'normal' | 'wide' | 'none'; hints: string[] };
   // 企画（品目の名前・説明・色、セットの名前）が、まだ（v0.65.0）。runJob が、絵の前に作って、この印を消す。それまで、品目の名前はカテゴリの名前・説明は空
   planning?: true;
+  // ひろば用の背景の仕事（v0.92.0）。できたら、作った ひろば の背景にする
+  plaza?: true;
   // メインカラー（v0.67.0。mainColors.ts の id）。企画のときに「この色を主役に」と足す。無ければ、おまかせ
   color?: string;
   // リメイク（v0.71.0）: この服（自分の服）の絵をもとに、コメントの直しを入れて、新しい 1 点を作る
@@ -322,13 +334,36 @@ export interface CloudStore {
   findCollabCode(code: string, now: number): Promise<string | null>;
   freeCollabCode(code: string, collabId: string): Promise<void>;
   // ── ひろば（v0.89.0）──
-  putPlaza(doc: PlazaDoc): Promise<void>;
-  getPlaza(uid: string): Promise<PlazaDoc | null>;
-  deletePlaza(uid: string): Promise<void>; // 無くても、失敗しない
+  // room = フレンドひろば の あいことば（無ければ、みんなのひろば）
+  putPlaza(doc: PlazaDoc, room?: string): Promise<void>;
+  getPlaza(uid: string, room?: string): Promise<PlazaDoc | null>;
+  deletePlaza(uid: string, room?: string): Promise<void>; // 無くても、失敗しない
   // rand >= from の投稿を、rand の小さい順に max 件
-  pickPlaza(from: number, max: number): Promise<PlazaDoc[]>;
+  pickPlaza(from: number, max: number, room?: string): Promise<PlazaDoc[]>;
   // 新しい順に max 件（before があれば、createdAt < before の投稿から）
-  listPlaza(max: number, before?: number): Promise<PlazaDoc[]>;
+  listPlaza(max: number, before?: number, room?: string): Promise<PlazaDoc[]>;
+  // ── フレンドひろば（v0.92.0）──
+  // 作る。同じ あいことば が、もうあれば false（書かない）
+  createRoom(room: RoomDoc): Promise<boolean>;
+  getRoom(id: string): Promise<RoomDoc | null>;
+  // 読んで直す（null を返したら、書かない）。無ければ CloudError('refused')
+  updateRoom(id: string, change: (room: RoomDoc) => RoomDoc | null): Promise<void>;
+  // ひろばと、その下のドールの記録を消す（無くても、失敗しない）
+  deleteRoom(id: string): Promise<void>;
+  // 新しい順に max 件（before があれば、createdAt < before から）
+  listRooms(max: number, before?: number): Promise<RoomDoc[]>;
+  // lastAt < before の ひろば を、古い順に max 件
+  listRoomsIdleBefore(before: number, max: number): Promise<RoomDoc[]>;
+  // 利用者の印。利用者がいなければ CloudError('refused')
+  setUserRoom(uid: string, roomId: string | null): Promise<void>;
+  setUserPlazaRooms(uid: string, roomIds: string[]): Promise<void>; // 空なら、消す
+  // 利用者の「ドールを出している ひろば」を、読んで書くまで ひと続きで変える。返り値は、変えたあとの並び（利用者がいなければ、空）
+  changeUserPlazaRooms(uid: string, change: (now: string[]) => string[]): Promise<string[]>;
+  // 利用者の ひろば を、ひと続きで決める: もう ひろば（記録のある物）を持っていれば、その ID を返す。無ければ roomId を書いて、それを返す
+  claimUserRoom(uid: string, roomId: string): Promise<string>;
+  // みんなのひろばの背景の印（絵は、置き場の plaza-stage/background）
+  getPlazaStage(): Promise<{ at: number; horizon: number } | null>;
+  setPlazaStage(stage: { at: number; horizon: number } | null): Promise<void>;
   // createdAt < before の投稿を、古い順に max 件
   listPlazaBefore(before: number, max: number): Promise<PlazaDoc[]>;
   // ひろばに出せない印を、付け外しする。利用者がいなければ CloudError('refused')

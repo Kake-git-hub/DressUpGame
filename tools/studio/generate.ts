@@ -960,7 +960,12 @@ export interface PlannedBackground {
   description: string;
 }
 
-export async function planBackgrounds(text: TextAi, input: { theme: string; count: number; existing: string[]; extra?: string[] }): Promise<PlannedBackground[]> {
+// ひろば用（v0.92.0）: 小さなドールが何体も歩き回る、広い地面のある絵
+const PLAZA_PLAN_LINE = 'These backgrounds are stages for a plaza where many small dolls walk around: describe a wide, open, flat ground (a lawn, a beach, a town square, a floor) that fills the lower half of the picture, with the scenery only in the upper half. Nothing stands on the ground.';
+const PLAZA_IMAGE_RULES =
+  'Rules: no people, no characters, no animals, no text, no frame. Composition: a straight-on view with the horizon exactly at the middle of the picture. The lower half is one wide, open, flat, evenly lit ground with nothing standing on it (no furniture, no trees, no rocks, no paths with strong lines) because many small dolls will walk there. All scenery (sky, buildings, trees, hills) stays in the upper half, behind the ground.';
+
+export async function planBackgrounds(text: TextAi, input: { theme: string; count: number; existing: string[]; extra?: string[]; plaza?: boolean }): Promise<PlannedBackground[]> {
   const result = await text.json<{ items: PlannedBackground[] }>({
     system: 'You plan background scenes for a paper-doll dress-up game played by young children in Japan. Reply with JSON only.',
     prompt: withExtra([
@@ -971,7 +976,7 @@ export async function planBackgrounds(text: TextAi, input: { theme: string; coun
       '- name: a short Japanese name in hiragana/katakana only, at most 12 characters, unique.',
       '- description: one or two English sentences describing the scene. No people, no animals in the foreground, no text. The centre of the picture must be calm and uncluttered because a doll stands there.',
       NO_NAMES.replace('an outfit', 'a scene'),
-    ], input.extra),
+    ], [...(input.plaza ? [PLAZA_PLAN_LINE] : []), ...(input.extra ?? [])]),
     schema: BACKGROUND_PLAN_SCHEMA,
   });
   const seen = new Set(input.existing);
@@ -992,7 +997,7 @@ export interface BackgroundCandidate {
   notes: string[];
 }
 
-export async function generateBackground(ctx: { text: TextAi; image: ImageAi; budget: ImageBudget; style: string }, candidate: BackgroundCandidate): Promise<void> {
+export async function generateBackground(ctx: { text: TextAi; image: ImageAi; budget: ImageBudget; style: string; plaza?: boolean }, candidate: BackgroundCandidate): Promise<void> {
   candidate.status = 'working';
   // 内容の決まりで断られたら、説明文を書き直して 1 回だけやり直す
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -1003,7 +1008,7 @@ export async function generateBackground(ctx: { text: TextAi; image: ImageAi; bu
         prompt: [
           `Draw a square background illustration for a children's dress-up game: ${candidate.item.description}`,
           ctx.style ? `Art style: ${ctx.style}` : 'Soft, bright, friendly illustration style.',
-          'Rules: no people, no characters, no text, no frame. Keep the centre calm and uncluttered. The ground or floor should be visible in the lower quarter so a standing doll looks natural.',
+          ctx.plaza ? PLAZA_IMAGE_RULES : 'Rules: no people, no characters, no text, no frame. Keep the centre calm and uncluttered. The ground or floor should be visible in the lower quarter so a standing doll looks natural.',
         ].join('\n'),
         images: [],
       });

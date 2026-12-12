@@ -59,8 +59,9 @@ export interface Placed {
 }
 
 // 画面（width × height）の中の、足もとの場所と大きさ
-export function placeWalker(w: Walker, width: number, height: number, time: number): Placed {
-  const ground = height * HORIZON;
+// horizon = 歩く場所の上の端（画面の高さに対して。背景の絵に合わせる。無ければ HORIZON）
+export function placeWalker(w: Walker, width: number, height: number, time: number, horizon = HORIZON): Placed {
+  const ground = height * horizon;
   const scale = FAR_SCALE + (1 - FAR_SCALE) * w.v;
   const h = Math.min(height * 0.3, width * 0.3) * scale; // 縦画面では、幅で決まる（21 体でも見分けられる大きさ）
   return {

@@ -194,6 +194,30 @@ test.describe('スタジオ', () => {
     expect((await manifest.json()).dolls[0].items).toHaveLength(1);
   });
 
+  // v0.92.0: 背景を「ひろば用」に作る印。付けたときだけ、plaza を送る
+  test('背景の自動生成で「ひろば用」を選ぶと、その印を付けて頼む', async ({ page }) => {
+    await page.route('**/api/status', async (route) => {
+      const real = await (await route.fetch()).json();
+      await route.fulfill({ json: { ...real, ai: { text: true, image: true } } });
+    });
+    const asked: unknown[] = [];
+    await page.route('**/api/background-jobs', async (route) => {
+      asked.push(route.request().postDataJSON());
+      await route.fulfill({ status: 500, json: { error: 'ためしの失敗' } });
+    });
+    await page.reload();
+    await page.getByTestId('tab-generate').click();
+    await page.getByTestId('target-background').click();
+    await page.getByTestId('theme').fill('こうえん');
+    await page.getByTestId('make').click();
+    await expect.poll(() => asked.length).toBe(1);
+    expect(asked[0]).not.toHaveProperty('plaza');
+    await page.getByTestId('background-plaza').check();
+    await page.getByTestId('make').click();
+    await expect.poll(() => asked.length).toBe(2);
+    expect(asked[1]).toMatchObject({ theme: 'こうえん', plaza: true });
+  });
+
   // 自動生成の候補（髪の前の範囲・くつの中の肌）を、カードで見て保存する。
   // この環境には AI のキーが無いので、生成の API だけを画面の側で差し替え、保存は本物のサーバーに送る
   test.describe('自動生成の候補（差し替えた API）', () => {

@@ -6,18 +6,296 @@
  * - 出せるのは、匿名でない利用者だけ。見るのは、だれでも
  */
 import sharp from 'sharp';
-import { PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH } from '../../src/cloud/wire.ts';
-import type { WirePlazaDoll, WirePlazaPost, WirePlazaView } from '../../src/cloud/wire.ts';
+import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH, ROOM_CODE_LENGTH } from '../../src/cloud/wire.ts';
+import type { WirePlazaDoll, WirePlazaPost, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
 import { CloudError } from './store.ts';
-import type { PlazaDoc } from './store.ts';
+import type { PlazaDoc, RoomDoc } from './store.ts';
 import { dayOf, signIn } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 
 export const PLAZA_DAYS = 30; // この日数たった投稿は、掃除で消える
 export const PLAZA_POST_PER_DAY = 20; // 1 人が 1 日に出せる回数
-export const plazaPrefix = (uid: string) => `plaza/${uid}/`;
-export const plazaPath = (uid: string) => `${plazaPrefix(uid)}front`;
+// room = フレンドひろば の あいことば（無ければ、みんなのひろば）
+export const plazaPrefix = (uid: string, room?: string) => (room === undefined ? `plaza/${uid}/` : `${roomPrefix(room)}dolls/${uid}/`);
+export const plazaPath = (uid: string, room?: string) => `${plazaPrefix(uid, room)}front`;
+
+// ── フレンドひろば（v0.92.0）: あいことばを知っている人だけが入れる ひろば。1 人 1 つ作れる ──
+export const ROOM_OPEN_PER_DAY = 5; // 1 人が 1 日に作れる回数
+export const ROOM_MISS_PER_DAY = 30; // 1 人が 1 日に、無い あいことば を打てる回数（当てずっぽうを止める）
+export const PLAZA_ROOMS_MAX = 20; // 1 人が、ドールを出しておける フレンドひろば の数
+export const STAGE_SIZE = 1024; // 背景の絵の、長い辺の上限
+export const roomPrefix = (room: string) => `rooms/${room}/`;
+const roomStagePath = (room: string) => `${roomPrefix(room)}background`;
+const PUBLIC_STAGE_PATH = 'plaza-stage/background';
+const DAYS_MS = PLAZA_DAYS * 24 * 60 * 60 * 1000;
+// あいことば: まぎらわしい文字（I・O・0・1）を除いた 8 文字（利用者コードと同じ字）
+const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const ROOM_RE = new RegExp(`^[${ROOM_CHARS}]{${ROOM_CODE_LENGTH}}$`);
+// 打たれた あいことば を、決まった形にそろえる（小文字・空白・ハイフンは、気にしない）。形がちがえば null
+export function roomCode(typed: string): string | null {
+  const code = typed.toUpperCase().replace(/[\s-]/g, '');
+  return ROOM_RE.test(code) ? code : null;
+}
+const random = (deps: CoreDeps) => Math.min(Math.max((deps.random ?? Math.random)(), 0), 0.999999);
+const newRoomCode = (deps: CoreDeps) => Array.from({ length: ROOM_CODE_LENGTH }, () => ROOM_CHARS[Math.floor(random(deps) * ROOM_CHARS.length)]).join('');
+// 上限に達していたら true（数は増えない）
+async function overLimit(deps: CoreDeps, kind: string, uid: string, perDay: number): Promise<boolean> {
+  try {
+    await deps.store.countUse(kind, uid, dayOf(deps.now()), perDay);
+    return false;
+  } catch (e) {
+    if (e instanceof CloudError && e.code === 'limit') return true;
+    throw e;
+  }
+}
+// あいことば から ひろば を引く。無ければ、打ちまちがいとして数える（上限をこえたら 'limit'）
+async function findRoom(deps: CoreDeps, uid: string, typed: string): Promise<RoomDoc | 'gone' | 'limit'> {
+  const code = roomCode(typed);
+  const room = code ? await deps.store.getRoom(code) : null;
+  if (room) return room;
+  return (await overLimit(deps, 'roomMiss', uid, ROOM_MISS_PER_DAY)) ? 'limit' : 'gone';
+}
+
+export async function roomOpen(deps: CoreDeps, uid: string, caller: Caller): Promise<WireRoomOpen> {
+  if (caller.anonymous) return { status: 'guest' };
+  await signIn(deps, uid);
+  const doc = await deps.store.getUser(uid);
+  if (doc?.plazaBlocked) return { status: 'refused' };
+  // もう作ってあれば、その あいことば
+  if (doc?.room && (await deps.store.getRoom(doc.room))) return { status: 'ok', code: doc.room };
+  if (await overLimit(deps, 'room', uid, ROOM_OPEN_PER_DAY)) return { status: 'limit' };
+  const now = deps.now();
+  for (let i = 0; i < 5; i++) {
+    const id = newRoomCode(deps);
+    if (!(await deps.store.createRoom({ id, uid, createdAt: now, lastAt: now }))) continue;
+    // 同時に 2 回 頼まれても、ひろば は 1 つ: 先に決まっていた ひろば があれば、いま作った分は消す
+    let held: string;
+    try {
+      held = await deps.store.claimUserRoom(uid, id);
+    } catch (e) {
+      await deps.store.deleteRoom(id).catch(() => undefined);
+      throw e;
+    }
+    if (held !== id) await deps.store.deleteRoom(id);
+    return { status: 'ok', code: held };
+  }
+  throw new CloudError('unknown', 'ひろばを作れませんでした。もう一度ためしてください');
+}
+
+async function myRoom(deps: CoreDeps, uid: string): Promise<RoomDoc | null> {
+  const id = (await deps.store.getUser(uid))?.room;
+  const room = id ? await deps.store.getRoom(id) : null;
+  return room && room.uid === uid ? room : null;
+}
+
+export async function roomMine(deps: CoreDeps, uid: string): Promise<WireRoomMine> {
+  const room = await myRoom(deps, uid);
+  return room ? { code: room.id, background: !!room.bg } : { background: false };
+}
+
+// ひろばを消す: 記録（下のドールも）→ 絵（ドール・背景）→ 作った人の印
+async function removeRoom(deps: CoreDeps, room: RoomDoc): Promise<void> {
+  await deps.store.deleteRoom(room.id);
+  await deps.files.removeAll(roomPrefix(room.id));
+  const owner = await deps.store.getUser(room.uid);
+  if (owner?.room === room.id) await deps.store.setUserRoom(room.uid, null);
+}
+
+export async function roomClose(deps: CoreDeps, uid: string): Promise<void> {
+  const room = await myRoom(deps, uid);
+  if (room) await removeRoom(deps, room);
+}
+
+// 絵を、背景の形（STAGE_SIZE までの WebP）にそろえる
+const stagePicture = (data: Buffer) => sharp(data, { limitInputPixels: 50_000_000 }).rotate().flatten({ background: '#ffffff' }).resize(STAGE_SIZE, STAGE_SIZE, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+
+// ひろばの背景を置く（horizon = 絵の高さに対する、地平線の位置）。ひろばが無ければ false
+export async function setRoomBackground(deps: CoreDeps, roomId: string, data: Buffer, horizon: number): Promise<boolean> {
+  if (!(await deps.store.getRoom(roomId))) return false;
+  await deps.files.put(roomStagePath(roomId), await stagePicture(data), 'image/webp');
+  try {
+    await deps.store.updateRoom(roomId, (room) => ({ ...room, bg: { at: deps.now(), horizon } }));
+  } catch (e) {
+    // 絵を置く間に、ひろばが消えた
+    if (!(e instanceof CloudError && e.code === 'refused')) throw e;
+    await deps.files.removeAll(roomStagePath(roomId));
+    return false;
+  }
+  return true;
+}
+
+// 作った人が、背景を選ぶ（itemId = 手持ちの「はいけい」。null = なし）
+export async function roomBackground(deps: CoreDeps, uid: string, itemId: string | null): Promise<WireRoomBackground> {
+  const room = await myRoom(deps, uid);
+  if (!room) return { status: 'gone' };
+  if (itemId === null) {
+    await deps.store.updateRoom(room.id, (r) => {
+      const rest = { ...r };
+      delete rest.bg;
+      return rest;
+    });
+    await deps.files.removeAll(roomStagePath(room.id));
+    return { status: 'ok' };
+  }
+  const item = await deps.store.getItem(uid, itemId);
+  if (!item || item.item.category !== BACKGROUND_CATEGORY) return { status: 'refused' };
+  const data = await deps.files.get(item.paths[item.item.image.file] ?? '');
+  if (!data) return { status: 'refused' };
+  return { status: (await setRoomBackground(deps, room.id, data, GAME_BG_HORIZON)) ? 'ok' : 'gone' };
+}
+
+// みんなのひろばの背景（作者が置く。data = null で外す）
+export async function setPlazaStagePicture(deps: CoreDeps, data: Buffer | null, horizon: number): Promise<void> {
+  if (!data) {
+    await deps.store.setPlazaStage(null);
+    await deps.files.removeAll(PUBLIC_STAGE_PATH);
+    return;
+  }
+  await deps.files.put(PUBLIC_STAGE_PATH, await stagePicture(data), 'image/webp');
+  await deps.store.setPlazaStage({ at: deps.now(), horizon });
+}
+
+// 背景の絵（あいことばを知っている人だけ）
+export async function plazaStage(deps: CoreDeps, uid: string, typed?: string): Promise<WirePlazaStage> {
+  let path = PUBLIC_STAGE_PATH;
+  if (typed !== undefined) {
+    const room = await findRoom(deps, uid, typed);
+    if (typeof room === 'string' || !room.bg) return {};
+    path = roomStagePath(room.id);
+  } else if (!(await deps.store.getPlazaStage())) return {};
+  const data = await deps.files.get(path);
+  return data ? { picture: `data:image/webp;base64,${data.toString('base64')}` } : {};
+}
+
+// 利用者の「ドールを出している ひろば」の印を外す
+const unmarkRoom = (deps: CoreDeps, uid: string, room: string) => deps.store.changeUserPlazaRooms(uid, (now) => now.filter((id) => id !== room));
+// 印を足す（PLAZA_ROOMS_MAX 個まで）。足せた（もう入っていた）ら true。
+// 上限のときは、もう無い ひろば の印を外してから、もう一度だけ ためす（消えた ひろば の分で、ずっと出せなくならないように）
+async function markRoom(deps: CoreDeps, uid: string, room: string): Promise<boolean> {
+  const join = (now: string[]) => (now.includes(room) || now.length >= PLAZA_ROOMS_MAX ? now : [...now, room]);
+  const first = await deps.store.changeUserPlazaRooms(uid, join);
+  if (first.includes(room)) return true;
+  const alive = await Promise.all(first.map((id) => deps.store.getRoom(id)));
+  const dead = first.filter((_, i) => !alive[i]);
+  if (dead.length === 0) return false;
+  return (await deps.store.changeUserPlazaRooms(uid, (now) => join(now.filter((id) => !dead.includes(id))))).includes(room);
+}
+
+export async function plazaPost(deps: CoreDeps, uid: string, caller: Caller, input: { dollId: string; picture: string; room?: string }): Promise<WirePlazaPost> {
+  if (caller.anonymous) return { status: 'guest' };
+  await signIn(deps, uid);
+  const user = await deps.store.getUser(uid);
+  if (user?.plazaBlocked) return { status: 'refused' };
+  const picture = await readPicture(input.picture);
+  if (!picture) return { status: 'refused' };
+  if (await overLimit(deps, 'plaza', uid, PLAZA_POST_PER_DAY)) return { status: 'limit' };
+  let room: string | undefined;
+  if (input.room !== undefined) {
+    const code = roomCode(input.room);
+    if (!code || !(await deps.store.getRoom(code))) return { status: 'gone' };
+    // 印を、絵と記録より先に付ける（途中で止まっても、印の無いドールが残らない。作者が消すときに、たどれる）
+    if (!(await markRoom(deps, uid, code))) return { status: 'limit' };
+    room = code;
+  }
+  await deps.files.put(plazaPath(uid, room), picture.data, `image/${picture.type}`);
+  // くじの数は、0 以上 1 未満
+  const now = deps.now();
+  await deps.store.putPlaza({ uid, dollId: input.dollId, type: picture.type, createdAt: now, rand: random(deps) }, room);
+  if (room !== undefined) {
+    const id = room;
+    try {
+      await deps.store.updateRoom(id, (r) => ({ ...r, lastAt: now }));
+    } catch (e) {
+      // 出す間に、ひろばが消えた
+      if (!(e instanceof CloudError && e.code === 'refused')) throw e;
+      await plazaLeave(deps, uid, id);
+      return { status: 'gone' };
+    }
+  }
+  return { status: 'ok' };
+}
+
+// 記録 → 絵 の順に消す（途中で止まっても、絵の無い記録は残らない側へ）
+export async function plazaLeave(deps: CoreDeps, uid: string, typed?: string): Promise<void> {
+  const room = typed === undefined ? undefined : roomCode(typed);
+  if (room === null) return;
+  await deps.store.deletePlaza(uid, room);
+  await deps.files.removeAll(plazaPrefix(uid, room));
+  if (room !== undefined) await unmarkRoom(deps, uid, room);
+}
+
+async function dollOf(deps: CoreDeps, doc: PlazaDoc, room?: string): Promise<WirePlazaDoll | null> {
+  const data = await deps.files.get(plazaPath(doc.uid, room));
+  return data ? { picture: `data:image/${doc.type};base64,${data.toString('base64')}` } : null;
+}
+
+// 自分の絵（あれば先頭）＋ ほかの子を、くじで PLAZA_OTHERS_MAX 体まで。typed = フレンドひろば の あいことば
+export async function plazaView(deps: CoreDeps, uid: string, typed?: string): Promise<WirePlazaView> {
+  let room: RoomDoc | undefined;
+  if (typed !== undefined) {
+    const found = await findRoom(deps, uid, typed);
+    if (typeof found === 'string') return { status: found, dolls: [] };
+    room = found;
+  }
+  const id = room?.id;
+  const from = (deps.random ?? Math.random)();
+  // 自分が混ざる分、1 つ多く読む。足りなければ、頭から足す
+  const want = PLAZA_OTHERS_MAX + 1;
+  const picked = await deps.store.pickPlaza(from, want, id);
+  if (picked.length < want) picked.push(...(await deps.store.pickPlaza(0, want, id)));
+  // フレンドひろば は、ここで古い分を外して消す（みんなのひろば は、毎時の掃除が消す）
+  const tooOld = deps.now() - DAYS_MS;
+  const fresh = (doc: PlazaDoc) => id === undefined || doc.createdAt >= tooOld;
+  const expired = new Map<string, PlazaDoc>();
+  const seen = new Set<string>([uid]);
+  const others: PlazaDoc[] = [];
+  for (const doc of picked) {
+    if (!fresh(doc)) expired.set(doc.uid, doc);
+    if (seen.has(doc.uid) || others.length >= PLAZA_OTHERS_MAX || !fresh(doc)) continue;
+    seen.add(doc.uid);
+    others.push(doc);
+  }
+  let mine = await deps.store.getPlaza(uid, id);
+  if (mine && !fresh(mine)) {
+    expired.set(uid, mine);
+    mine = null;
+  }
+  for (const doc of expired.values()) await plazaLeave(deps, doc.uid, id).catch(() => undefined);
+  const mineDoll = mine ? await dollOf(deps, mine, id) : null;
+  const dolls = (await Promise.all(others.map((doc) => dollOf(deps, doc, id)))).filter((d): d is WirePlazaDoll => d !== null);
+  const stage = room ? room.bg : await deps.store.getPlazaStage();
+  // 作った人 = その ひろば が、自分の ひろば（とじる・はいけい が効く物）のとき
+  const owner = room !== undefined && room.uid === uid && (await deps.store.getUser(uid))?.room === room.id;
+  return { dolls: mineDoll ? [{ ...mineDoll, mine: true }, ...dolls] : dolls, ...(owner ? { owner: true as const } : {}), ...(stage ? { stage: { at: stage.at, horizon: stage.horizon } } : {}) };
+}
+
+// 古い投稿を消す（毎時の sweep から）。返り値は、消した数
+const SWEEP_PLAZA_MAX = 100;
+export async function plazaSweep(deps: CoreDeps): Promise<number> {
+  const old = await deps.store.listPlazaBefore(deps.now() - DAYS_MS, SWEEP_PLAZA_MAX);
+  for (const doc of old) await plazaLeave(deps, doc.uid);
+  return old.length;
+}
+
+// だれも出さないまま PLAZA_DAYS 日たった フレンドひろば を消す（毎時の sweep から）。返り値は、消した数
+const SWEEP_ROOM_MAX = 50;
+export async function roomSweep(deps: CoreDeps): Promise<number> {
+  const idle = await deps.store.listRoomsIdleBefore(deps.now() - DAYS_MS, SWEEP_ROOM_MAX);
+  for (const room of idle) await removeRoom(deps, room);
+  return idle.length;
+}
+
+// 作者が消す: その利用者を、ひろばに出せなくしてから、投稿（みんなのひろば・入っている フレンドひろば）と、作った ひろば を消す
+export async function plazaRemove(deps: CoreDeps, uid: string): Promise<void> {
+  await deps.store.setPlazaBlocked(uid, true);
+  await plazaLeave(deps, uid);
+  const user = await deps.store.getUser(uid);
+  for (const room of user?.plazaRooms ?? []) await plazaLeave(deps, uid, room);
+  await roomClose(deps, uid);
+}
+
+
 
 const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 // data URL を、形式と中身に分ける。受け取れない絵は null。
@@ -41,70 +319,6 @@ async function readPicture(picture: string): Promise<{ type: PlazaDoc['type']; d
   return { type, data };
 }
 
-export async function plazaPost(deps: CoreDeps, uid: string, caller: Caller, input: { dollId: string; picture: string }): Promise<WirePlazaPost> {
-  if (caller.anonymous) return { status: 'guest' };
-  await signIn(deps, uid);
-  if ((await deps.store.getUser(uid))?.plazaBlocked) return { status: 'refused' };
-  const picture = await readPicture(input.picture);
-  if (!picture) return { status: 'refused' };
-  try {
-    await deps.store.countUse('plaza', uid, dayOf(deps.now()), PLAZA_POST_PER_DAY);
-  } catch (e) {
-    if (e instanceof CloudError && e.code === 'limit') return { status: 'limit' };
-    throw e;
-  }
-  await deps.files.put(plazaPath(uid), picture.data, `image/${picture.type}`);
-  // くじの数は、0 以上 1 未満
-  const rand = Math.min(Math.max((deps.random ?? Math.random)(), 0), 0.999999);
-  await deps.store.putPlaza({ uid, dollId: input.dollId, type: picture.type, createdAt: deps.now(), rand });
-  return { status: 'ok' };
-}
-
-// 記録 → 絵 の順に消す（途中で止まっても、絵の無い記録は残らない側へ）
-export async function plazaLeave(deps: CoreDeps, uid: string): Promise<void> {
-  await deps.store.deletePlaza(uid);
-  await deps.files.removeAll(plazaPrefix(uid));
-}
-
-async function dollOf(deps: CoreDeps, doc: PlazaDoc): Promise<WirePlazaDoll | null> {
-  const data = await deps.files.get(plazaPath(doc.uid));
-  return data ? { picture: `data:image/${doc.type};base64,${data.toString('base64')}` } : null;
-}
-
-// 自分の絵（あれば先頭）＋ ほかの子を、くじで PLAZA_OTHERS_MAX 体まで
-export async function plazaView(deps: CoreDeps, uid: string): Promise<WirePlazaView> {
-  const from = (deps.random ?? Math.random)();
-  // 自分が混ざる分、1 つ多く読む。足りなければ、頭から足す
-  const want = PLAZA_OTHERS_MAX + 1;
-  const picked = await deps.store.pickPlaza(from, want);
-  if (picked.length < want) picked.push(...(await deps.store.pickPlaza(0, want)));
-  const seen = new Set<string>([uid]);
-  const others: PlazaDoc[] = [];
-  for (const doc of picked) {
-    if (seen.has(doc.uid) || others.length >= PLAZA_OTHERS_MAX) continue;
-    seen.add(doc.uid);
-    others.push(doc);
-  }
-  const mine = await deps.store.getPlaza(uid);
-  const mineDoll = mine ? await dollOf(deps, mine) : null;
-  const dolls = (await Promise.all(others.map((doc) => dollOf(deps, doc)))).filter((d): d is WirePlazaDoll => d !== null);
-  return { dolls: mineDoll ? [{ ...mineDoll, mine: true }, ...dolls] : dolls };
-}
-
-// 古い投稿を消す（毎時の sweep から）。返り値は、消した数
-const SWEEP_PLAZA_MAX = 100;
-export async function plazaSweep(deps: CoreDeps): Promise<number> {
-  const old = await deps.store.listPlazaBefore(deps.now() - PLAZA_DAYS * 24 * 60 * 60 * 1000, SWEEP_PLAZA_MAX);
-  for (const doc of old) await plazaLeave(deps, doc.uid);
-  return old.length;
-}
-
-// 作者が消す: その利用者を、ひろばに出せなくしてから、投稿を消す（消しただけだと、すぐ出し直せるため）
-export async function plazaRemove(deps: CoreDeps, uid: string): Promise<void> {
-  await deps.store.setPlazaBlocked(uid, true);
-  await plazaLeave(deps, uid);
-}
-
 // PC のスタジオの一覧（新しい順）。絵の無い記録は、出さない
 // 1 回に返すのは ADMIN_PLAZA_PAGE 件（絵が入るので、返事が大きくなりすぎないように）。before = この時刻より古い投稿から。more = まだ古い投稿がある
 export const ADMIN_PLAZA_PAGE = 30;
@@ -113,4 +327,40 @@ export async function plazaList(deps: CoreDeps, before?: number): Promise<{ post
   const page = docs.slice(0, ADMIN_PLAZA_PAGE);
   const rows = await Promise.all(page.map(async (doc) => ({ doc, doll: await dollOf(deps, doc) })));
   return { posts: rows.flatMap(({ doc, doll }) => (doll ? [{ uid: doc.uid, dollId: doc.dollId, createdAt: doc.createdAt, picture: doll.picture }] : [])), more: docs.length > ADMIN_PLAZA_PAGE };
+}
+
+// ── 作者（PC のスタジオ）の、フレンドひろば と、みんなのひろばの背景（v0.92.0）──
+export const ADMIN_ROOM_PAGE = 20;
+export const ADMIN_ROOM_DOLLS = 30;
+// フレンドひろば の一覧（新しい順）。before = この時刻より古い ひろば から
+export async function roomList(deps: CoreDeps, before?: number): Promise<{ rooms: RoomDoc[]; more: boolean }> {
+  const docs = await deps.store.listRooms(ADMIN_ROOM_PAGE + 1, before);
+  return { rooms: docs.slice(0, ADMIN_ROOM_PAGE), more: docs.length > ADMIN_ROOM_PAGE };
+}
+// ひろばの中（背景の絵と、新しい順のドール）。無ければ null
+export async function roomLook(deps: CoreDeps, typed: string): Promise<{ background?: string; dolls: { uid: string; createdAt: number; picture: string }[] } | null> {
+  const code = roomCode(typed);
+  const room = code ? await deps.store.getRoom(code) : null;
+  if (!room) return null;
+  const stage = room.bg ? await deps.files.get(roomStagePath(room.id)) : null;
+  const docs = await deps.store.listPlaza(ADMIN_ROOM_DOLLS, undefined, room.id);
+  const rows = await Promise.all(docs.map(async (doc) => ({ doc, doll: await dollOf(deps, doc, room.id) })));
+  return { ...(stage ? { background: `data:image/webp;base64,${stage.toString('base64')}` } : {}), dolls: rows.flatMap(({ doc, doll }) => (doll ? [{ uid: doc.uid, createdAt: doc.createdAt, picture: doll.picture }] : [])) };
+}
+// 作者が ひろば を消す: 作った人を止めて（作り直せないように）、その人の投稿と ひろば を消す。無ければ false
+export async function roomRemove(deps: CoreDeps, typed: string): Promise<boolean> {
+  const code = roomCode(typed);
+  const room = code ? await deps.store.getRoom(code) : null;
+  if (!room) return false;
+  await plazaRemove(deps, room.uid).catch(() => undefined);
+  // 作った人の記録が無い・印がずれている ときも、ひろばは消す
+  if (await deps.store.getRoom(room.id)) await removeRoom(deps, room);
+  return true;
+}
+// みんなのひろばの背景（いまの印と絵）
+export async function publicStage(deps: CoreDeps): Promise<{ stage?: { at: number; horizon: number }; picture?: string }> {
+  const stage = await deps.store.getPlazaStage();
+  if (!stage) return {};
+  const data = await deps.files.get(PUBLIC_STAGE_PATH);
+  return { stage, ...(data ? { picture: `data:image/webp;base64,${data.toString('base64')}` } : {}) };
 }

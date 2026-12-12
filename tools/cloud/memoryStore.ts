@@ -2,7 +2,7 @@
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
 import { ADOPTED_MAX, CloudError } from './store.ts';
-import type { PlazaDoc, CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
+import type { PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -32,6 +32,15 @@ export class MemoryStore implements CloudStore {
   readonly collabs = new Map<string, CollabDoc>();
   readonly collabCodes = new Map<string, { collabId: string; until: number }>();
   readonly plaza = new Map<string, PlazaDoc>();
+  readonly rooms = new Map<string, RoomDoc>();
+  readonly roomDolls = new Map<string, Map<string, PlazaDoc>>();
+  plazaStage: { at: number; horizon: number } | null = null;
+  private dollsOf(room?: string): Map<string, PlazaDoc> {
+    if (room === undefined) return this.plaza;
+    let dolls = this.roomDolls.get(room);
+    if (!dolls) this.roomDolls.set(room, (dolls = new Map()));
+    return dolls;
+  }
   readonly purchases = new Map<string, PurchaseDoc>();
 
   async getUser(uid: string): Promise<UserDoc | null> {
@@ -399,21 +408,76 @@ export class MemoryStore implements CloudStore {
   async freeCollabCode(code: string, collabId: string): Promise<void> {
     if (this.collabCodes.get(code)?.collabId === collabId) this.collabCodes.delete(code);
   }
-  async putPlaza(doc: PlazaDoc): Promise<void> {
-    this.plaza.set(doc.uid, clone(doc));
+  async putPlaza(doc: PlazaDoc, room?: string): Promise<void> {
+    this.dollsOf(room).set(doc.uid, clone(doc));
   }
-  async getPlaza(uid: string): Promise<PlazaDoc | null> {
-    const doc = this.plaza.get(uid);
+  async getPlaza(uid: string, room?: string): Promise<PlazaDoc | null> {
+    const doc = this.dollsOf(room).get(uid);
     return doc ? clone(doc) : null;
   }
-  async deletePlaza(uid: string): Promise<void> {
-    this.plaza.delete(uid);
+  async deletePlaza(uid: string, room?: string): Promise<void> {
+    this.dollsOf(room).delete(uid);
   }
-  async pickPlaza(from: number, max: number): Promise<PlazaDoc[]> {
-    return [...this.plaza.values()].filter((d) => d.rand >= from).sort((a, b) => a.rand - b.rand).slice(0, max).map(clone);
+  async pickPlaza(from: number, max: number, room?: string): Promise<PlazaDoc[]> {
+    return [...this.dollsOf(room).values()].filter((d) => d.rand >= from).sort((a, b) => a.rand - b.rand).slice(0, max).map(clone);
   }
-  async listPlaza(max: number, before?: number): Promise<PlazaDoc[]> {
-    return [...this.plaza.values()].filter((d) => before === undefined || d.createdAt < before).sort((a, b) => b.createdAt - a.createdAt).slice(0, max).map(clone);
+  async createRoom(room: RoomDoc): Promise<boolean> {
+    if (this.rooms.has(room.id)) return false;
+    this.rooms.set(room.id, clone(room));
+    return true;
+  }
+  async getRoom(id: string): Promise<RoomDoc | null> {
+    const room = this.rooms.get(id);
+    return room ? clone(room) : null;
+  }
+  async updateRoom(id: string, change: (room: RoomDoc) => RoomDoc | null): Promise<void> {
+    const room = this.rooms.get(id);
+    if (!room) throw new CloudError('refused', 'ひろばが見つかりません');
+    const next = change(clone(room));
+    if (next) this.rooms.set(id, clone(next));
+  }
+  async deleteRoom(id: string): Promise<void> {
+    this.rooms.delete(id);
+    this.roomDolls.delete(id);
+  }
+  async listRooms(max: number, before?: number): Promise<RoomDoc[]> {
+    return [...this.rooms.values()].filter((r) => before === undefined || r.createdAt < before).sort((a, b) => b.createdAt - a.createdAt).slice(0, max).map(clone);
+  }
+  async listRoomsIdleBefore(before: number, max: number): Promise<RoomDoc[]> {
+    return [...this.rooms.values()].filter((r) => r.lastAt < before).sort((a, b) => a.lastAt - b.lastAt).slice(0, max).map(clone);
+  }
+  async setUserRoom(uid: string, roomId: string | null): Promise<void> {
+    const user = this.mustUser(uid);
+    if (roomId === null) delete user.room;
+    else user.room = roomId;
+  }
+  async setUserPlazaRooms(uid: string, roomIds: string[]): Promise<void> {
+    const user = this.mustUser(uid);
+    if (roomIds.length === 0) delete user.plazaRooms;
+    else user.plazaRooms = [...roomIds];
+  }
+  async changeUserPlazaRooms(uid: string, change: (now: string[]) => string[]): Promise<string[]> {
+    const user = this.users.get(uid);
+    if (!user) return [];
+    const next = change([...(user.plazaRooms ?? [])]);
+    if (next.length === 0) delete user.plazaRooms;
+    else user.plazaRooms = [...next];
+    return next;
+  }
+  async claimUserRoom(uid: string, roomId: string): Promise<string> {
+    const user = this.mustUser(uid);
+    if (user.room && user.room !== roomId && this.rooms.has(user.room)) return user.room;
+    user.room = roomId;
+    return roomId;
+  }
+  async getPlazaStage(): Promise<{ at: number; horizon: number } | null> {
+    return this.plazaStage ? { ...this.plazaStage } : null;
+  }
+  async setPlazaStage(stage: { at: number; horizon: number } | null): Promise<void> {
+    this.plazaStage = stage ? { ...stage } : null;
+  }
+  async listPlaza(max: number, before?: number, room?: string): Promise<PlazaDoc[]> {
+    return [...this.dollsOf(room).values()].filter((d) => before === undefined || d.createdAt < before).sort((a, b) => b.createdAt - a.createdAt).slice(0, max).map(clone);
   }
   async listPlazaBefore(before: number, max: number): Promise<PlazaDoc[]> {
     return [...this.plaza.values()].filter((d) => d.createdAt < before).sort((a, b) => a.createdAt - b.createdAt).slice(0, max).map(clone);

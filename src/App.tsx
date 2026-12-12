@@ -6,7 +6,9 @@
  * ドール・服・背景の画像は、別リポジトリ（DressUpGame-content）から配信されたものを読む。
  */
 import { makePlazaSprite } from './plaza/sprite';
-import { PLAZA_BACKGROUND_ID } from './plaza/background';
+import { clearPlaza, readPlazaCode, showCode } from './plaza/plazaLink';
+import type { PlazaStart } from './plaza';
+import { forgetRoom, readRooms } from './plaza/rooms';
 import { Component, Suspense, lazy, useCallback, useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { AvatarCanvas, DressUpMenu, ItemAdjustPanel, DragPreviewLayer, EquipFlash } from './components';
@@ -105,6 +107,8 @@ const STUDIO_MODE = readStudioMode(window.location.search);
 const GIFT_CODE = readGiftCode(window.location.search);
 // 「コラボ」のリンクを開いた（?collab=…。v0.80.0）: 「くばる」と同じ扱いで、コラボの窓を出す
 const COLLAB_CODE = readCollabCode(window.location.search);
+// フレンドひろば の リンクを開いた（?plaza=あいことば。v0.92.0）: ホームの上に、その ひろば を開く
+const PLAZA_CODE = STUDIO_MODE ? readPlazaCode(window.location.search) : null;
 const ShareTake = lazy(() => import('./share').then((m) => ({ default: m.ShareTake })));
 const ShareInApp = lazy(() => import('./share').then((m) => ({ default: m.ShareInApp })));
 const CollabJoin = lazy(() => import('./collab').then((m) => ({ default: m.CollabJoin })));
@@ -321,7 +325,7 @@ function App() {
     if (!collabCode) rememberCollab(null);
   }, [collabCode]);
   const [collabHere, setCollabHere] = useState(false);
-  const [onHome, setOnHome] = useState(START_ON_HOME || payReturn !== null || giftCode !== null || collabCode !== null);
+  const [onHome, setOnHome] = useState(START_ON_HOME || payReturn !== null || giftCode !== null || collabCode !== null || PLAZA_CODE !== null);
   // 服を作る画面・クローゼットを開いているか（どちらも、ホームから開き、閉じるとホームにもどる）
   const [studioOpen, setStudioOpen] = useState(false);
   // チケットの画面（残り・買う・利用者コード。ホームから開く）
@@ -332,7 +336,15 @@ function App() {
   const [poseOpen, setPoseOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
   // ひろば（v0.89.0）: 画面（ホームの上に重ねる）と、遊ぶ画面の「ひろばに だす」の札
-  const [plazaOpen, setPlazaOpen] = useState(false);
+  // v0.92.0: plazaStart = 開く場所（いりぐち・みんなの ひろば・フレンドひろば）。plazaRooms = 出す先に選べる フレンドひろば（端末が覚えている分）。plazaTarget = 選んだ出す先（null = みんなの ひろば）
+  const [plazaOpen, setPlazaOpen] = useState(PLAZA_CODE !== null);
+  const [plazaStart, setPlazaStart] = useState<PlazaStart>(PLAZA_CODE ? { kind: 'room', code: PLAZA_CODE } : { kind: 'lobby' });
+  const [plazaRooms, setPlazaRooms] = useState<string[]>([]);
+  const [plazaTarget, setPlazaTarget] = useState<string | null>(null);
+  const [plazaGone, setPlazaGone] = useState(false);
+  useEffect(() => {
+    if (PLAZA_CODE) clearPlaza();
+  }, []);
   const [plazaSheet, setPlazaSheet] = useState(false);
   const [plazaBusy, setPlazaBusy] = useState(false);
   const [plazaError, setPlazaError] = useState(false);
@@ -445,6 +457,22 @@ function App() {
   // 開発用の設定（StrictMode）で 2 回走っても、証明を使うのは 1 回（completeRedirect と finishRedirect の守り）。
   // 1 回めが取り消されても、知らせの文は失わない（2 回めは、同じ受け取りの結果を受ける。取り消しに関わらず、文は入れる）
   const [session, setSession] = useState<CloudSession | null>(null);
+  // 「ひろばに だす」の札: 裏側が古くて フレンドひろば を使えないときは、出す先に出さない（みんなの ひろば だけ）
+  useEffect(() => {
+    if (!plazaSheet || !session) return;
+    let alive = true;
+    void session.backend.canRoom().then(
+      (can) => {
+        if (!alive || can) return;
+        setPlazaRooms([]);
+        setPlazaTarget(null);
+      },
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [plazaSheet, session]);
   // 開いたことを覚える（次からは、起動のときに用意する。届いた知らせが、開かなくても出るように）
   useEffect(() => {
     if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen || plazaOpen || plazaSheet)) markStudioUsed();
@@ -1184,13 +1212,31 @@ function App() {
     </StudioBoundary>
   );
 
-  // ひろば（ホームから開く。「ひろばに だす」のあとも、ホームの上に重ねる）。背景は、決めた 1 枚（無ければ、共通の背景の先頭）
-  const plazaBackground = (allBackgrounds.find((bg) => bg.id === PLAZA_BACKGROUND_ID) ?? allBackgrounds.find((bg) => !bg.dollId))?.imageUrl;
+  // ひろば（ホームから開く。「ひろばに だす」のあとも、ホームの上に重ねる）。背景は、裏側から取る（v0.92.0）
+  // ひろばを開いている間は、仕事（ひろば用の背景）を、こまめに聞く（「つくる」・クローゼットと同じ）
+  useEffect(() => {
+    if (!plazaOpen || !session) return;
+    session.setFast(true);
+    return () => session.setFast(false);
+  }, [plazaOpen, session]);
+  const plazaChoices = allBackgrounds.filter((bg) => bg.isCustom).map((bg) => ({ id: bg.id, name: bg.name, thumbnailUrl: bg.thumbnailUrl ?? bg.imageUrl }));
   const plazaLayer = plazaOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setPlazaOpen(false)}>
       <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
         {session ? (
-          <PlazaRoot backend={session.backend} backgroundUrl={plazaBackground} onClose={() => setPlazaOpen(false)} />
+          <PlazaRoot
+            backend={session.backend}
+            start={plazaStart}
+            onClose={() => setPlazaOpen(false)}
+            onLogin={() => {
+              setPlazaOpen(false);
+              setAccountOpen(true);
+            }}
+            backgrounds={plazaChoices}
+            dollId={currentDoll?.id ?? null}
+            // ひろば用の背景を作り始めた: つないで（まだなら）、できあがりを見張る
+            onJob={(jobId) => void session.connect().then(() => session.track(jobId))}
+          />
         ) : (
           // つなぎ役を待つ間も、閉じられる（つながらないときに、閉じ込めない）
           <div className="studio-loading">
@@ -1206,18 +1252,29 @@ function App() {
     if (!session || !currentDoll || plazaBusy) return;
     setPlazaBusy(true);
     setPlazaError(false);
+    setPlazaGone(false);
+    const room = plazaTarget ?? undefined;
     try {
       const shot = await avatarCanvasRef.current?.takeScreenshot({ background: false });
       const picture = shot ? await makePlazaSprite(shot) : null;
       if (!picture) throw new Error('no picture');
-      const status = await session.backend.plazaPost({ dollId: currentDoll.id, picture });
+      const status = await session.backend.plazaPost({ dollId: currentDoll.id, picture, ...(room ? { room } : {}) });
       if (status === 'guest') {
         setGuest(true); // ログインの案内に切り替わる
+        return;
+      }
+      if (status === 'gone' && room) {
+        // その ひろば は、もう無い: 忘れて、選び直してもらう
+        forgetRoom(localStorage, room);
+        setPlazaRooms(readRooms(localStorage));
+        setPlazaTarget(null);
+        setPlazaGone(true);
         return;
       }
       if (status !== 'ok') throw new Error(status);
       setPlazaSheet(false);
       setOnHome(true);
+      setPlazaStart(room ? { kind: 'room', code: room } : { kind: 'public' });
       setPlazaOpen(true);
     } catch {
       setPlazaError(true);
@@ -1248,9 +1305,28 @@ function App() {
             Google で ログイン
           </button>
         ) : (
-          <button type="button" className="plaza-sheet-button" onClick={() => void postToPlaza()} disabled={!session || plazaBusy} data-testid="plaza-post">
-            ⛲ ひろばに だす
-          </button>
+          <>
+            {plazaGone && (
+              <p className="plaza-sheet-error" data-testid="plaza-post-gone">
+                その ひろばは、もう ないよ
+              </p>
+            )}
+            {plazaRooms.length > 0 && (
+              <div className="plaza-dests" role="group" aria-label="だす ばしょ">
+                <button type="button" className="plaza-dest" aria-pressed={plazaTarget === null} onClick={() => setPlazaTarget(null)} disabled={plazaBusy} data-testid="plaza-dest" data-room="">
+                  🌍 みんなの ひろば
+                </button>
+                {plazaRooms.map((code) => (
+                  <button type="button" className="plaza-dest" key={code} aria-pressed={plazaTarget === code} onClick={() => setPlazaTarget(code)} disabled={plazaBusy} data-testid="plaza-dest" data-room={code}>
+                    👭 {showCode(code)}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button type="button" className="plaza-sheet-button" onClick={() => void postToPlaza()} disabled={!session || plazaBusy} data-testid="plaza-post">
+              ⛲ ひろばに だす
+            </button>
+          </>
         )}
       </div>
     </div>
@@ -1413,7 +1489,14 @@ function App() {
               closetDot={closetDot}
               onAlbum={STUDIO_MODE ? () => setAlbumOpen(true) : undefined}
               albumDot={albumDot}
-              onPlaza={STUDIO_MODE ? () => setPlazaOpen(true) : undefined}
+              onPlaza={
+                STUDIO_MODE
+                  ? () => {
+                      setPlazaStart({ kind: 'lobby' });
+                      setPlazaOpen(true);
+                    }
+                  : undefined
+              }
               onTickets={STUDIO_MODE ? () => setTicketsOpen(true) : undefined}
               onAccount={STUDIO_MODE ? () => setAccountOpen(true) : undefined}
               accountName={accountName}
@@ -1473,6 +1556,11 @@ function App() {
       className="plaza-button"
       onClick={() => {
         setPlazaError(false);
+        setPlazaGone(false);
+        // 出す先: 端末が覚えている フレンドひろば（選んでいた ひろば を忘れていたら、みんなの ひろば に戻す）
+        const rooms = readRooms(localStorage);
+        setPlazaRooms(rooms);
+        if (plazaTarget && !rooms.includes(plazaTarget)) setPlazaTarget(null);
         setPlazaSheet(true);
       }}
       title="ひろばに だす"

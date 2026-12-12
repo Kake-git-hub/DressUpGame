@@ -1,9 +1,9 @@
 /**
- * E2Eテスト: ひろば（v0.89.0）。みんなのドールが歩き回るのを眺める・自分のドールを出す・やめる。
+ * E2Eテスト: ひろば（v0.89.0）と、フレンドひろば（v0.92.0）。みんなのドールが歩き回るのを眺める・自分のドールを出す・やめる。
  * 裏側は、端末の中だけで動く偽物（ほかの子は、いつも にせの 3 体）
  */
 import { test, expect, type Page } from '@playwright/test';
-import { fakeState, openHome, play, wear } from './helpers';
+import { FAKE, dismissReveal, fakeState, openHome, play, wear } from './helpers';
 
 // Google でログインした利用者として始める（偽物の裏側の印）
 const asGoogle = (page: Page) => page.addInitScript(() => localStorage.setItem('dressup_fake_account', JSON.stringify({ google: true })));
@@ -14,6 +14,17 @@ const canvas = (page: Page) => page.getByTestId('plaza-canvas');
 async function plazaReady(page: Page) {
   await expect(page.getByTestId('plaza-screen')).toBeVisible({ timeout: 60_000 });
   await expect(canvas(page)).toHaveAttribute('data-ready', '1', { timeout: 30_000 });
+}
+// ホーム → ⛲ ひろば → いりぐち → みんなの ひろば
+async function openPublic(page: Page) {
+  await page.getByTestId('home-plaza').click();
+  await page.getByTestId('plaza-lobby-public').click({ timeout: 60_000 });
+}
+// ホーム → ⛲ ひろば → いりぐち → じぶんの ひろば（無ければ、作る）
+async function openMine(page: Page) {
+  await page.getByTestId('home-plaza').click();
+  await page.getByTestId('plaza-lobby-mine').click({ timeout: 60_000 });
+  await plazaReady(page);
 }
 // ホーム → あそぶ → 服を 1 つ着る → ⛲ → 札
 async function toSheet(page: Page) {
@@ -26,7 +37,7 @@ async function toSheet(page: Page) {
 
 test('ログインなしで、ひろばを眺められる', async ({ page }) => {
   await openHome(page);
-  await page.getByTestId('home-plaza').click();
+  await openPublic(page);
   await plazaReady(page);
   await expect(canvas(page)).toHaveAttribute('data-dolls', '3');
   await expect(canvas(page)).toHaveAttribute('data-mine', '0');
@@ -81,7 +92,7 @@ test('ログインして「ひろばに だす」→ 自分のドールが出る
   expect(picture.length * 0.75).toBeLessThanOrEqual(200_000);
   // 閉じて開き直しても、自分のドールがいる
   await page.getByTestId('plaza-close').click();
-  await page.getByTestId('home-plaza').click();
+  await openPublic(page);
   await plazaReady(page);
   await expect(canvas(page)).toHaveAttribute('data-mine', '1');
   // やめる
@@ -119,7 +130,7 @@ test('札は ✕ で閉じられ、遊ぶ画面にもどる', async ({ page }) =
 
 test('サーバーが古いとき: ひろばは知らせを出して、✕ で閉じられる', async ({ page }) => {
   await openHome(page, { oldServer: true });
-  await page.getByTestId('home-plaza').click();
+  await openPublic(page);
   await expect(page.getByTestId('plaza-error')).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('plaza-close').click();
   await expect(page.getByTestId('home-screen')).toBeVisible();
@@ -155,11 +166,130 @@ test('ホームへ戻る 🏠 は、画面の上の あけておく高さ（時�
   await openHome(page);
   // ホーム画面から開いた iPhone と同じ印（上を 24px 以上あける）
   await page.evaluate(() => document.documentElement.classList.add('standalone'));
-  await page.getByTestId('home-plaza').click();
+  await openPublic(page);
   await plazaReady(page);
   const box = (await page.getByTestId('plaza-close').boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(24 + 8);
   expect(box.x + box.width).toBeLessThanOrEqual(390 - 8);
   await page.getByTestId('plaza-close').click();
   await expect(page.getByTestId('plaza-screen')).toHaveCount(0);
+});
+
+// ── フレンドひろば（v0.92.0）──
+
+test('じぶんの ひろばを つくる → あいことばが出る → 「おくる」で、あいことばつきのリンクを渡す', async ({ page }) => {
+  await asGoogle(page);
+  await page.addInitScript(() => {
+    (window as unknown as { shared: unknown[] }).shared = [];
+    Object.defineProperty(navigator, 'share', { value: async (data: unknown) => void (window as unknown as { shared: unknown[] }).shared.push(data), configurable: true });
+  });
+  await openHome(page);
+  await openMine(page);
+  await expect(page.getByTestId('plaza-room-code')).toContainText('FAKE-MINE');
+  await expect(canvas(page)).toHaveAttribute('data-dolls', '0');
+  // あいことばと、作った子のボタンは、上の あけておく高さより下・画面の中
+  const bar = (await page.getByTestId('plaza-room-code').boundingBox())!;
+  expect(bar.y).toBeGreaterThanOrEqual(8);
+  await page.getByTestId('plaza-share').click();
+  const shared = await page.evaluate(() => (window as unknown as { shared: { url: string; text: string }[] }).shared);
+  expect(shared).toHaveLength(1);
+  expect(shared[0].url).toMatch(/\/DressUpGame\/\?plaza=FAKEMINE&openExternalBrowser=1$/);
+  expect(shared[0].text).toContain('FAKE-MINE');
+});
+
+test('ログインなしでは、ひろばを作れない（ログインの案内 → アカウントの窓）', async ({ page }) => {
+  await openHome(page);
+  await page.getByTestId('home-plaza').click();
+  await page.getByTestId('plaza-lobby-mine').click({ timeout: 60_000 });
+  await page.getByTestId('plaza-lobby-login').click();
+  await expect(page.getByTestId('plaza-lobby')).toHaveCount(0);
+  await expect(page.getByTestId('account-dialog')).toBeVisible();
+});
+
+test('あいことばを打って、ともだちの ひろばに入る（背景つき）。次からは、いりぐちに並ぶ', async ({ page }) => {
+  await openHome(page);
+  await page.getByTestId('home-plaza').click();
+  await page.getByTestId('plaza-lobby-code').fill('fake-room', { timeout: 60_000 });
+  await page.getByTestId('plaza-lobby-enter').click();
+  await plazaReady(page);
+  await expect(canvas(page)).toHaveAttribute('data-dolls', '2');
+  await expect(canvas(page)).toHaveAttribute('data-stage', '1');
+  await expect(page.getByTestId('plaza-share')).toHaveCount(0);
+  await page.getByTestId('plaza-close').click();
+  await page.getByTestId('home-plaza').click();
+  await expect(page.getByTestId('plaza-lobby-room')).toContainText('FAKE-ROOM');
+});
+
+test('あいことばのリンク（?plaza=）を開くと、その ひろば が開く。URL からは消える', async ({ page }) => {
+  await openHome(page, {}, `${FAKE}&plaza=FAKEROOM&openExternalBrowser=1`);
+  await plazaReady(page);
+  await expect(page.getByTestId('plaza-room-code')).toContainText('FAKE-ROOM');
+  expect(page.url()).not.toContain('plaza=');
+  await page.getByTestId('plaza-close').click();
+  await expect(page.getByTestId('home-screen')).toBeVisible();
+});
+
+test('無い あいことば は、知らせが出て、🏠 で戻れる', async ({ page }) => {
+  await openHome(page);
+  await page.getByTestId('home-plaza').click();
+  await page.getByTestId('plaza-lobby-code').fill('NOSUCH22', { timeout: 60_000 });
+  await page.getByTestId('plaza-lobby-enter').click();
+  await expect(page.getByTestId('plaza-gone')).toBeVisible();
+  await page.getByTestId('plaza-close').click();
+  await page.getByTestId('home-plaza').click();
+  await expect(page.getByTestId('plaza-lobby')).toBeVisible();
+  await expect(page.getByTestId('plaza-lobby-room')).toHaveCount(0);
+});
+
+test('ひろばに だす: 出す先に、じぶんの ひろばを選ぶ → その ひろばに、自分のドールが出る', async ({ page }) => {
+  await asGoogle(page);
+  await openHome(page);
+  await openMine(page);
+  await page.getByTestId('plaza-close').click();
+  await toSheet(page);
+  await expect(page.getByTestId('plaza-dest')).toHaveCount(2);
+  await page.locator('[data-testid="plaza-dest"][data-room="FAKEMINE"]').click();
+  await page.getByTestId('plaza-post').click();
+  await plazaReady(page);
+  await expect(page.getByTestId('plaza-room-code')).toContainText('FAKE-MINE');
+  await expect(canvas(page)).toHaveAttribute('data-mine', '1');
+  expect(await myPicture(page)).toBeUndefined(); // みんなの ひろば には、出ていない
+});
+
+test('じぶんの ひろばの「はいけい」: あたらしく つくる（チケット 1 枚）→ できたら敷かれる。「なし」で外れる。「とじる」で、いりぐちへ', async ({ page }) => {
+  await asGoogle(page);
+  await openHome(page, { tickets: 2 });
+  await openMine(page);
+  await expect(canvas(page)).toHaveAttribute('data-stage', '0');
+  await page.getByTestId('plaza-bg').click();
+  await page.getByTestId('plaza-bg-theme').fill('おしろ');
+  await page.getByTestId('plaza-bg-make').click();
+  await expect(page.getByTestId('plaza-note')).toContainText('つくって');
+  await expect(canvas(page)).toHaveAttribute('data-stage', '1', { timeout: 30_000 });
+  await expect(canvas(page)).toHaveAttribute('data-horizon', '0.5');
+  // できた「はいけい」は、手持ちにも入っている → 札に並ぶ。「なし」で外す
+  await dismissReveal(page);
+  await page.getByTestId('plaza-bg').click();
+  await expect(page.getByTestId('plaza-bg-item')).toHaveCount(1);
+  await page.getByTestId('plaza-bg-none').click();
+  await expect(canvas(page)).toHaveAttribute('data-stage', '0');
+  // 手持ちから選ぶ
+  await page.getByTestId('plaza-bg').click();
+  await page.getByTestId('plaza-bg-item').click();
+  await expect(canvas(page)).toHaveAttribute('data-stage', '1');
+  await expect(canvas(page)).toHaveAttribute('data-horizon', '0.75');
+  // とじる
+  await page.getByTestId('plaza-room-close').click();
+  await page.getByTestId('plaza-close-yes').click();
+  await expect(page.getByTestId('plaza-lobby')).toBeVisible();
+  await expect(page.getByTestId('plaza-lobby-mine')).toContainText('つくる');
+});
+
+test('古いサーバーでは、出す先に フレンドひろば が出ない（覚えていても）', async ({ page }) => {
+  await asGoogle(page);
+  await page.addInitScript(() => localStorage.setItem('dressup_plaza_rooms', JSON.stringify(['FAKEROOM'])));
+  await openHome(page, { oldServer: true });
+  await toSheet(page);
+  await expect(page.getByTestId('plaza-post')).toBeVisible();
+  await expect(page.getByTestId('plaza-dest')).toHaveCount(0);
 });

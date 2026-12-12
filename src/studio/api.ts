@@ -35,6 +35,23 @@ export interface CloudPlazaPost {
   createdAt: number;
   picture: string;
 }
+// フレンドひろば（v0.92.0）。code = あいことば、userCode = 作った人
+export interface CloudRoom {
+  code: string;
+  userCode: string;
+  createdAt: number;
+  lastAt: number;
+  background: boolean;
+}
+export interface CloudRoomLook {
+  background?: string;
+  dolls: { userCode: string; createdAt: number; picture: string }[];
+}
+// みんなのひろば の背景（無ければ、空）
+export interface CloudPlazaStage {
+  stage?: { at: number; horizon: number };
+  picture?: string;
+}
 // 利用者が作った服・背景・写真（AdminItem）
 export interface CloudItem {
   id: string;
@@ -179,7 +196,7 @@ export const api = {
   setSetLayer: (dollId: string, id: string, item: string, layer: number | null) => send<SetRef>('POST', '/sets/layer', { dollId, id, item, layer }),
   // セットの並び（ids はそのドールのセットの全部を、新しい順に）
   reorderSets: (dollId: string, ids: string[]) => send<{ ok: true }>('POST', '/sets/order', { dollId, ids }),
-  startBackgroundJob: (input: { dollId: string | null; theme: string; count: number; styleId: string }) => send<{ id: string }>('POST', '/background-jobs', input),
+  startBackgroundJob: (input: { dollId: string | null; theme: string; count: number; styleId: string; plaza?: boolean }) => send<{ id: string }>('POST', '/background-jobs', input),
   job: (id: string) => get<Job>(`/jobs?${q({ id })}`),
   // v = 何回目の生成か（作り直すと画像が変わるので、古い画像を使い回さない）
   jobImageUrl: (id: string, index: number, kind: 'png' | 'source' | 'shape' | 'hide' | 'front' | 'under' = 'png', v = 0) => `${API_BASE}/jobs/image?${q({ id, index, kind, v })}`,
@@ -212,6 +229,13 @@ export const api = {
   cloudPlaza: (before?: number) => get<{ posts: CloudPlazaPost[]; more?: boolean }>(before === undefined ? '/cloud/plaza' : `/cloud/plaza?${q({ before: String(before) })}`),
   cloudPlazaRemove: (code: string) => send<{ ok: true }>('POST', '/cloud/plaza/remove', { code }),
   cloudPlazaUnblock: (code: string) => send<{ ok: true }>('POST', '/cloud/plaza/unblock', { code }),
+  // フレンドひろば（v0.92.0）: 一覧（1 回に 20 件。続きは before に、最後の createdAt）・のぞく・消す（作った人は、ひろばに出せなくなる）
+  cloudRooms: (before?: number) => get<{ rooms: CloudRoom[]; more?: boolean }>(before === undefined ? '/cloud/rooms' : `/cloud/rooms?${q({ before: String(before) })}`),
+  cloudRoomLook: (code: string) => get<CloudRoomLook>(`/cloud/rooms/look?${q({ code })}`),
+  cloudRoomRemove: (code: string) => send<{ ok: true }>('POST', '/cloud/rooms/remove', { code }),
+  // みんなのひろば の背景: いまの絵／スタジオの背景から置く（id = null で外す。plaza = ひろば用に作った絵）
+  cloudPlazaStage: () => get<CloudPlazaStage>('/cloud/plaza/stage'),
+  cloudPlazaStageSet: (id: string | null, plaza: boolean) => send<{ ok: true }>('POST', '/cloud/plaza/stage', id === null ? { id } : { id, plaza }),
   cloudImageUrl: (code: string, id: string, size: 'thumb' | 'full' = 'thumb') => `${API_BASE}/cloud/image?${q({ code, id, size })}`,
   // 公開されている素材（ほかの PC やクラウドから公開された分）を取り込む
   sync: () => send<SyncResult>('POST', '/sync', {}),

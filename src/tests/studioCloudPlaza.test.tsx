@@ -94,4 +94,108 @@ describe('PlazaPanel（PC スタジオの「ひろば」）', () => {
     expect(screen.getAllByTestId('plaza-admin-post')[2].textContent).toContain('DDDD4444');
     expect(screen.queryByTestId('plaza-admin-more')).toBeNull();
   });
+
+  // ── v0.92.0: フレンドひろば と、みんなのひろば の背景 ──
+  const rooms = [
+    { code: 'ABCD2345', userCode: 'AAAA1111', createdAt: Date.UTC(2026, 11, 10), lastAt: Date.UTC(2026, 11, 12), background: true },
+    { code: 'WXYZ6789', userCode: 'BBBB2222', createdAt: Date.UTC(2026, 11, 9), lastAt: Date.UTC(2026, 11, 9), background: false },
+  ];
+  const openRooms = async (onChanged = vi.fn()) => {
+    const list = vi.spyOn(api, 'cloudRooms').mockResolvedValue({ rooms, more: false });
+    render(<PlazaPanel users={users} onChanged={onChanged} />);
+    expect(list).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('plaza-admin-rooms-open'));
+    await screen.findAllByTestId('plaza-admin-room');
+    return { list, onChanged };
+  };
+
+  it('フレンドひろば の一覧に、あいことば・作った人（メール）・日時・背景の有無が出る', async () => {
+    await openRooms();
+    const rows = screen.getAllByTestId('plaza-admin-room');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('ABCD2345');
+    expect(rows[0].textContent).toContain('AAAA1111');
+    expect(rows[0].textContent).toContain('a@example.com');
+    expect(rows[0].textContent).toContain('背景あり');
+    expect(rows[1].textContent).not.toContain('背景あり');
+  });
+
+  it('「のぞく」で、その ひろば の背景とドールが出る', async () => {
+    await openRooms();
+    const look = vi.spyOn(api, 'cloudRoomLook').mockResolvedValue({ background: 'data:image/webp;base64,BGBG', dolls: [{ userCode: 'AAAA1111', createdAt: 5, picture: 'data:image/webp;base64,DOLL' }] });
+    fireEvent.click(screen.getAllByTestId('plaza-admin-room-look')[0]);
+    expect((await screen.findByTestId('plaza-admin-room-bg')).getAttribute('src')).toBe('data:image/webp;base64,BGBG');
+    expect(look).toHaveBeenCalledWith('ABCD2345');
+    const dolls = screen.getAllByTestId('plaza-admin-room-doll');
+    expect(dolls).toHaveLength(1);
+    expect(dolls[0].querySelector('img')?.getAttribute('src')).toBe('data:image/webp;base64,DOLL');
+    expect(dolls[0].textContent).toContain('AAAA1111');
+  });
+
+  it('ひろば を「消す」は確かめてから呼び、一覧から消える（作った人は、出せなくなる）', async () => {
+    const { onChanged } = await openRooms();
+    const remove = vi.spyOn(api, 'cloudRoomRemove').mockResolvedValue({ ok: true });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(screen.getAllByTestId('plaza-admin-room-remove')[0]);
+    expect(remove).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getAllByTestId('plaza-admin-room-remove')[0]);
+    await waitFor(() => expect(screen.getAllByTestId('plaza-admin-room')).toHaveLength(1));
+    expect(remove).toHaveBeenCalledWith('ABCD2345');
+    expect(confirm.mock.calls[1][0]).toContain('ABCD2345');
+    expect(confirm.mock.calls[1][0]).toContain('出せなく');
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('ひろば の一覧が読めなければ、理由を出す。無ければ、そう書く。続きは「もっと見る」', async () => {
+    const list = vi.spyOn(api, 'cloudRooms').mockRejectedValueOnce(new Error('つながりません'));
+    render(<PlazaPanel users={users} onChanged={() => undefined} />);
+    fireEvent.click(screen.getByTestId('plaza-admin-rooms-open'));
+    expect((await screen.findByTestId('plaza-admin-error')).textContent).toContain('つながりません');
+    list.mockResolvedValueOnce({ rooms: [], more: false });
+    fireEvent.click(screen.getByTestId('plaza-admin-rooms-open'));
+    expect((await screen.findByTestId('plaza-admin-rooms-empty')).textContent).toContain('ありません');
+    list.mockResolvedValueOnce({ rooms: [rooms[0]], more: true }).mockResolvedValueOnce({ rooms: [rooms[1]], more: false });
+    fireEvent.click(screen.getByTestId('plaza-admin-rooms-open'));
+    fireEvent.click(await screen.findByTestId('plaza-admin-rooms-more'));
+    await waitFor(() => expect(screen.getAllByTestId('plaza-admin-room')).toHaveLength(2));
+    expect(list).toHaveBeenLastCalledWith(rooms[0].createdAt);
+    expect(screen.queryByTestId('plaza-admin-rooms-more')).toBeNull();
+  });
+
+  const backgrounds = [
+    { id: 'bg/こうえん', name: 'こうえん', thumb: 't1.webp' },
+    { id: 'bg/うみ', name: 'うみ', thumb: 't2.webp' },
+  ];
+  it('みんなのひろば の背景: いまの絵が出て、スタジオの背景から置ける（ひろば用の印つき）。外せる', async () => {
+    const now = vi.spyOn(api, 'cloudPlazaStage').mockResolvedValue({});
+    const set = vi.spyOn(api, 'cloudPlazaStageSet').mockResolvedValue({ ok: true });
+    render(<PlazaPanel users={users} backgrounds={backgrounds} onChanged={() => undefined} />);
+    expect(now).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('plaza-admin-stage-open'));
+    expect((await screen.findByTestId('plaza-admin-stage-none')).textContent).toContain('ありません');
+    expect(screen.queryByTestId('plaza-admin-stage-clear')).toBeNull();
+    // 置く: 選んだ背景と、「ひろば用」の印を送り、いまの絵を読み直す
+    now.mockResolvedValue({ stage: { at: 9, horizon: 0.5 }, picture: 'data:image/webp;base64,STAGE' });
+    fireEvent.change(screen.getByTestId('plaza-admin-stage-pick'), { target: { value: 'bg/うみ' } });
+    fireEvent.click(screen.getByTestId('plaza-admin-stage-wide'));
+    fireEvent.click(screen.getByTestId('plaza-admin-stage-set'));
+    expect((await screen.findByTestId('plaza-admin-stage-now')).getAttribute('src')).toBe('data:image/webp;base64,STAGE');
+    expect(set).toHaveBeenCalledWith('bg/うみ', true);
+    // 外す
+    now.mockResolvedValue({});
+    fireEvent.click(screen.getByTestId('plaza-admin-stage-clear'));
+    await screen.findByTestId('plaza-admin-stage-none');
+    expect(set).toHaveBeenLastCalledWith(null, false);
+  });
+
+  it('みんなのひろば の背景を置けなかったら、理由を出す', async () => {
+    vi.spyOn(api, 'cloudPlazaStage').mockResolvedValue({});
+    vi.spyOn(api, 'cloudPlazaStageSet').mockRejectedValue(new Error('大きすぎます'));
+    render(<PlazaPanel users={users} backgrounds={backgrounds} onChanged={() => undefined} />);
+    fireEvent.click(screen.getByTestId('plaza-admin-stage-open'));
+    await screen.findByTestId('plaza-admin-stage-none');
+    fireEvent.click(screen.getByTestId('plaza-admin-stage-set'));
+    expect((await screen.findByTestId('plaza-admin-error')).textContent).toContain('大きすぎます');
+  });
 });
