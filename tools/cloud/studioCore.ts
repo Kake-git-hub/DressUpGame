@@ -5,7 +5,7 @@
  * 本物（Firebase の関数）でも、テスト（メモリの中）でも、同じ中身が動く。
  * 絵を作る中身は、PC のスタジオと同じもの（tools/studio/generate.ts と、品目ごとの処理）を使う。
  */
-import { plazaSweep, roomSweep } from './plaza.ts';
+import { plazaSweep, roomSweep, setRoomBackground } from './plaza.ts';
 import sharp from 'sharp';
 import type { Manifest, ManifestDoll, ManifestItem } from '../../src/content/manifest.ts';
 import { isBackHairCategory } from '../../src/pipeline/hairSplit.ts';
@@ -25,7 +25,7 @@ import { isFaceCategory } from '../studio/processFace.ts';
 import { CloudError } from './store.ts';
 import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
-import { albumFull, albumMaxOf, COLLAB_FILE, COLLAB_MAX_EACH, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
+import { albumFull, albumMaxOf, COLLAB_FILE, COLLAB_MAX_EACH, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX, PLAZA_BG_HORIZON } from '../../src/cloud/wire.ts';
 import type { PhotoLookId, PoseId, UserOutfit } from '../../src/cloud/wire.ts';
 import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX } from '../../src/cloud/wire.ts';
 import { HUNT_CATEGORY, HUNT_FILE, HUNT_MAX, HUNT_THUMB } from '../../src/cloud/wire.ts';
@@ -80,7 +80,7 @@ export interface UserView {
   albumMax: number; // アルバムの上限（ALBUM_MAX + ふやした分）
 }
 // background = そのドール用の背景を 1 枚（チケット 1 枚）／ pose = いまの姿を、ポーズの絵に 1 枚（チケット 1 枚）／ group = 自分のポーズの絵 2〜4 枚から、集合写真を 1 枚（チケット 1 枚）
-export type Target = { kind: 'category'; categoryId: string } | { kind: 'remake'; itemId: string; comment: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId; look?: string } | { kind: 'hunt' } | { kind: 'group'; itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string };
+export type Target = { kind: 'category'; categoryId: string } | { kind: 'remake'; itemId: string; comment: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background'; plaza?: true } | { kind: 'pose'; poseId: PoseId; look?: string } | { kind: 'hunt' } | { kind: 'group'; itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string };
 // 自分の背景か（服と同じ置き場に、背景のカテゴリで入っている）
 export const isBackground = (item: Pick<ItemDoc, 'item'>): boolean => item.item.category === BACKGROUND_CATEGORY;
 // ポーズの絵か
@@ -298,6 +298,9 @@ async function startJobChecked(deps: CoreDeps, uid: string, input: StartInput): 
   const photo = input.photo ? await normalizePhoto(input.photo) : null;
   if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
 
+  // ひろば用の背景（v0.90.0）は、作った ひろば があるときだけ
+  const plaza = target?.kind === 'background' && target.plaza === true;
+  if (plaza && !(await deps.store.getUser(uid))?.room) throw new CloudError('refused', 'さきに、ひろばを つくってください');
   const need = background ? 1 : wanted.length;
   if (!user.admin && user.tickets < need) throw new CloudError('no-tickets', `チケットが足りません（のこり ${user.tickets} 枚、必要 ${need} 枚）`);
 
@@ -327,6 +330,7 @@ async function startJobChecked(deps: CoreDeps, uid: string, input: StartInput): 
     ...(user.admin ? { free: true } : {}),
     ...(photo ? { photo: photoPath(uid, jobId) } : {}),
     planning: true,
+    ...(plaza ? { plaza: true as const } : {}),
     ...(color.length ? { color: joinMainColors(color.map((c) => c.id)) } : {}),
     candidates: slots.map((slot, index): CandidateDoc => ({ index, name: slot.name, categoryId: slot.id, description: '', colors: [], status: 'waiting', notes: [] })),
   };
@@ -699,7 +703,7 @@ async function makePlan(deps: CoreDeps, uid: string, job: JobDoc, doll: Manifest
   if (target.kind === 'background') {
     // そのドールの、いまある自分の背景と、同じ名前にしない（読めなくても、作れる）
     const existing = (await deps.store.listItems(uid).catch(() => [])).filter((i) => isBackground(i) && i.dollId === doll.id).map((i) => i.item.name);
-    const planned = await planBackgrounds(text, { theme, count: 1, existing, ...extra });
+    const planned = await planBackgrounds(text, { theme, count: 1, existing, ...extra, ...(job.plaza ? { plaza: true } : {}) });
     return { items: planned.map((p) => ({ category: BACKGROUND_CATEGORY, name: p.name, description: p.description, colors: [] })), setName: null, width: null };
   }
   if (target.kind === 'set') {
@@ -1153,11 +1157,22 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
             made = { notes: [], save: (itemId) => savePose(deps, uid, doll, itemId, { name: c.name, png }) };
           } else if (c.categoryId === BACKGROUND_CATEGORY) {
             const scene: BackgroundCandidate = { item: { name: c.name, description: c.description }, status: 'waiting', attempts: 0, notes: [] };
-            await generateBackground({ text, image, budget: { spend }, style: findStyle(first.styleId).prompt }, scene);
+            await generateBackground({ text, image, budget: { spend }, style: findStyle(first.styleId).prompt, ...(first.plaza ? { plaza: true } : {}) }, scene);
             const png = scene.png;
             if (!png || scene.status === 'failed') throw new Error(scene.notes.join(' ') || '絵を作れませんでした');
             // 背景には、検品の注意は無い（書き直しの知らせは、残さない）
-            made = { notes: [], save: (itemId) => saveBackground(deps, uid, doll, itemId, { name: c.name, png }) };
+            made = {
+              notes: [],
+              save: async (itemId) => {
+                const saved = await saveBackground(deps, uid, doll, itemId, { name: c.name, png });
+                // ひろば用なら、作った ひろば の背景にする（ひろばが もう無い・置けない ときも、「はいけい」は手元に残す）
+                if (first.plaza) {
+                  const room = (await deps.store.getUser(uid).catch(() => null))?.room;
+                  if (room) await setRoomBackground(deps, room, png, PLAZA_BG_HORIZON).catch(() => false);
+                }
+                return saved;
+              },
+            };
           } else {
             const candidate: Candidate = { item: { category: c.categoryId, name: c.name, description: c.description, colors: c.colors }, status: 'waiting', attempts: 0, warnings: [], notes: [] };
             await generateCandidate(

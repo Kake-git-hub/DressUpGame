@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BACKGROUND_CATEGORY } from '../../src/cloud/wire.ts';
+import { BACKGROUND_CATEGORY, PLAZA_BG_HORIZON } from '../../src/cloud/wire.ts';
+import { plazaStage, roomClose, roomOpen } from './plaza.ts';
 import { ContentStore } from '../content/manifestEdit.ts';
 import type { ImageAi, TextAi } from '../studio/ai.ts';
 import { AiError } from '../studio/ai.ts';
@@ -578,3 +579,61 @@ describe('アプリからの呼び出し（api）', () => {
     expect(await tickets('u1')).toBe(2);
   });
 });
+
+describe('ひろば用の背景（v0.90.0）', () => {
+  const plazaBg = () => ({ dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'background' as const, plaza: true as const } });
+  const named = { anonymous: false };
+
+  it('作った ひろば が無ければ、断る（チケットは引かない）', async () => {
+    await userWith('u1', 2);
+    await expect(startJob(deps, 'u1', plazaBg())).rejects.toMatchObject({ code: 'refused' });
+    expect(await tickets('u1')).toBe(2);
+  });
+
+  it('できたら、作った ひろば の背景になる（地平線は まんなか）。手持ちの「はいけい」にも入る', async () => {
+    await userWith('u1', 2);
+    const { code: room } = await roomOpen(deps, 'u1', named);
+    const { jobId, cost } = await startJob(deps, 'u1', plazaBg());
+    expect(cost).toBe(1);
+    expect((await store.getJob('u1', jobId))?.plaza).toBe(true);
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    expect((await store.getRoom(room!))?.bg).toEqual({ at: clock, horizon: PLAZA_BG_HORIZON });
+    expect((await plazaStage(deps, 'u2', room)).picture).toMatch(/^data:image\/webp/);
+    const items = await store.listItems('u1');
+    expect(items).toHaveLength(1);
+    expect(items[0].item.category).toBe(BACKGROUND_CATEGORY);
+    // 頼みの文: 地面が下半分・地面に何も置かない
+    expect(prompts.join('\n')).toMatch(/plaza/i);
+    expect(imagePrompts.at(-1)).toMatch(/lower half/);
+    expect(imagePrompts.at(-1)).not.toMatch(/lower quarter/);
+  });
+
+  it('ふつうの背景の頼みの文は、いままでどおり。ひろばの背景にも、ならない', async () => {
+    await userWith('u1', 2);
+    const { code: room } = await roomOpen(deps, 'u1', named);
+    await made('u1');
+    expect(imagePrompts.at(-1)).toMatch(/lower quarter/);
+    expect(prompts.join('\n')).not.toMatch(/plaza/i);
+    expect((await store.getRoom(room!))?.bg).toBeUndefined();
+  });
+
+  it('作っている間に ひろば を とじても、仕事は終わる（「はいけい」は手元に残る）', async () => {
+    await userWith('u1', 2);
+    await roomOpen(deps, 'u1', named);
+    const { jobId } = await startJob(deps, 'u1', plazaBg());
+    await roomClose(deps, 'u1');
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    expect(await store.listItems('u1')).toHaveLength(1);
+    expect(await tickets('u1')).toBe(1);
+  });
+
+  it('呼び出し（startJob）の target に、plaza の印を付けられる', async () => {
+    await userWith('u1', 2);
+    await roomOpen(deps, 'u1', named);
+    const started = (await handleCall(deps, 'u1', { op: 'startJob', ...plazaBg() }, named)) as { jobId: string };
+    expect((await store.getJob('u1', started.jobId))?.plaza).toBe(true);
+    const plain = (await handleCall(deps, 'u1', { op: 'startJob', ...bg(), target: { kind: 'background', plaza: 'yes' } }, named)) as { jobId: string };
+    expect((await store.getJob('u1', plain.jobId))?.plaza).toBeUndefined();
+  });
+});
+

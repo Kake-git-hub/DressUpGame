@@ -80,7 +80,8 @@ function target(value: unknown): Target {
   const v = value as { kind?: unknown; categoryId?: unknown; categoryIds?: unknown } | null;
   if (typeof v !== 'object' || v === null) throw refused();
   if (v.kind === 'category') return { kind: 'category', categoryId: str(v.categoryId) };
-  if (v.kind === 'background') return { kind: 'background' };
+  // plaza = ひろば用の背景（v0.90.0。できたら、作った ひろば の背景になる）
+  if (v.kind === 'background') return (v as { plaza?: unknown }).plaza === true ? { kind: 'background', plaza: true } : { kind: 'background' };
   // リメイク（v0.71.0）。中身（自分の服か・コメントの長さ）の確かめは startJob
   if (v.kind === 'remake') {
     const r = v as { itemId?: unknown; comment?: unknown };
