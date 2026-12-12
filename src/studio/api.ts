@@ -26,6 +26,14 @@ export interface CloudUser {
   made: number;
   tickets?: number; // チケットの残り（古いサーバーは、返さない）
   movedTo?: string;
+  plazaBlocked?: true; // ひろばに出せない（作者が、投稿を消した）
+}
+// ひろばの投稿（picture = 絵の data URL）
+export interface CloudPlazaPost {
+  userCode: string;
+  dollId: string;
+  createdAt: number;
+  picture: string;
 }
 // 利用者が作った服・背景・写真（AdminItem）
 export interface CloudItem {
@@ -199,6 +207,10 @@ export const api = {
   cloudGive: (kind: 'item' | 'background', id: string, toCode: string, dollId?: string) => send<{ name: string; already: boolean }>('POST', '/cloud/give', { kind, id, toCode, dollId }),
   // 利用者に、チケットを配る（返事は、入った先の利用者コードと、配ったあとの枚数）
   cloudTickets: (code: string, count: number) => send<{ userCode: string; tickets: number }>('POST', '/cloud/tickets', { code, count }),
+  // ひろば: 投稿の一覧・消す（その利用者を、出せなくする）・もどす
+  cloudPlaza: () => get<{ posts: CloudPlazaPost[] }>('/cloud/plaza'),
+  cloudPlazaRemove: (code: string) => send<{ ok: true }>('POST', '/cloud/plaza/remove', { code }),
+  cloudPlazaUnblock: (code: string) => send<{ ok: true }>('POST', '/cloud/plaza/unblock', { code }),
   cloudImageUrl: (code: string, id: string, size: 'thumb' | 'full' = 'thumb') => `${API_BASE}/cloud/image?${q({ code, id, size })}`,
   // 公開されている素材（ほかの PC やクラウドから公開された分）を取り込む
   sync: () => send<SyncResult>('POST', '/sync', {}),

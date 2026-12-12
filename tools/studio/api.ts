@@ -482,6 +482,15 @@ export class StudioApi {
         if (typeof b.code !== 'string' || typeof b.id !== 'string' || typeof b.toCode !== 'string' || !b.toCode.trim()) throw new HttpError(400, 'code と id と toCode を指定してください');
         return json(await this.cloud({ op: 'move', userCode: b.code, id: b.id, toCode: b.toCode }));
       }
+      // ひろば（v0.89.0）: 投稿の一覧・消す（その利用者を、ひろばに出せなくする）・もどす
+      case 'GET /api/cloud/plaza':
+        return json(await this.cloud({ op: 'plaza' }));
+      case 'POST /api/cloud/plaza/remove':
+      case 'POST /api/cloud/plaza/unblock': {
+        const b = this.body<{ code: string }>(req);
+        if (typeof b.code !== 'string' || !b.code.trim()) throw new HttpError(400, 'code を指定してください');
+        return json(await this.cloud({ op: key.endsWith('/remove') ? 'plazaRemove' : 'plazaUnblock', userCode: b.code }));
+      }
       case 'POST /api/cloud/tickets': {
         // 利用者に、チケットを配る
         const b = this.body<{ code: string; count: number }>(req);
