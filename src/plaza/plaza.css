@@ -1,0 +1,46 @@
+/* ひろば（v0.89.0）: 画面いっぱいのステージ。上に重ねるのは、ホームへ戻るボタン・「やめる」・うまくいかなかったときの知らせだけ */
+.plaza-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #bfe6ff;
+  overflow: hidden;
+  touch-action: none;
+}
+.plaza-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.plaza-leave {
+  position: absolute;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  min-width: 120px;
+  min-height: 48px;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #d6336c;
+  font-size: 18px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+.plaza-leave:disabled {
+  opacity: 0.6;
+}
+.plaza-error {
+  position: absolute;
+  left: 50%;
+  top: max(16px, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #c92a2a;
+  font-size: 16px;
+  font-weight: 700;
+}
