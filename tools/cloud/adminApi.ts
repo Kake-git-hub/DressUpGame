@@ -6,7 +6,7 @@
  * tickets（利用者に、チケットを配る。v0.78.0。アプリの「チケットを配る」と同じ: 配った分（無料・期限なし）に足す。減らす操作は無い）。
  * 合い鍵の確かめは、関数の側（functions/src/index.ts）。ここは、確かめたあとに呼ばれる。
  */
-import { plazaList, plazaRemove } from './plaza.ts';
+import { plazaList, plazaRemove, publicStage, roomList, roomLook, roomRemove, setPlazaStagePicture } from './plaza.ts';
 import { createHash } from 'node:crypto';
 import type { ManifestImage, ManifestItem } from '../../src/content/manifest.ts';
 import type { WireStatsAccount } from '../../src/cloud/wire.ts';
@@ -178,6 +178,42 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
     case 'plazaUnblock':
       await deps.store.setPlazaBlocked(await uidOfCode(deps, d.userCode), false);
       return { ok: true };
+    // ── フレンドひろば と、みんなのひろばの背景（v0.90.0）──
+    case 'rooms': {
+      // フレンドひろば の一覧（新しい順。1 回に ADMIN_ROOM_PAGE 件）。code = あいことば
+      const { rooms, more } = await roomList(deps, d.before === undefined ? undefined : num(d.before));
+      const owners = await Promise.all(rooms.map((room) => deps.store.getUser(room.uid)));
+      return { rooms: rooms.map((room, i) => ({ code: room.id, userCode: owners[i]?.userCode ?? '?', createdAt: room.createdAt, lastAt: room.lastAt, background: !!room.bg })), more };
+    }
+    case 'roomLook': {
+      const look = await roomLook(deps, str(d.code, 40));
+      if (!look) throw refused('この あいことば の ひろば は、ありません');
+      const users = await Promise.all(look.dolls.map((doll) => deps.store.getUser(doll.uid)));
+      return { ...(look.background ? { background: look.background } : {}), dolls: look.dolls.map(({ createdAt, picture }, i) => ({ userCode: users[i]?.userCode ?? '?', createdAt, picture })) };
+    }
+    case 'roomRemove':
+      // ひろばを消して、作った人を、ひろばに出せなく（作れなく）する
+      if (!(await roomRemove(deps, str(d.code, 40)))) throw refused('この あいことば の ひろば は、ありません');
+      return { ok: true };
+    case 'plazaStage':
+      return await publicStage(deps);
+    case 'plazaStageSet': {
+      // みんなのひろばの背景を置く（picture = 絵の data URL。null で外す。horizon = 絵の高さに対する、地平線の位置）
+      if (d.picture === null) {
+        await setPlazaStagePicture(deps, null, 0);
+        return { ok: true };
+      }
+      const match = /^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(str(d.picture, 8_000_000));
+      const horizon = num(d.horizon);
+      if (!match || horizon < 0.1 || horizon > 0.9) throw refused();
+      try {
+        await setPlazaStagePicture(deps, Buffer.from(match[1], 'base64'), horizon);
+      } catch (e) {
+        if (e instanceof CloudError) throw e;
+        throw refused('この絵は、開けません');
+      }
+      return { ok: true };
+    }
     case 'move': {
       // 利用者の服・背景・写真 1 点を、ほかの利用者へ移す（絵のファイルは、動かさない。服が、置き場のパスを持っている）
       const from = await uidOfCode(deps, d.userCode);

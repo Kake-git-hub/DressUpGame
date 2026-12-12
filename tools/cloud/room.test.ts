@@ -5,9 +5,10 @@
 import sharp from 'sharp';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_BG_HORIZON, ROOM_CODE_LENGTH } from '../../src/cloud/wire.ts';
+import { handleAdmin } from './adminApi.ts';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
-import { PLAZA_DAYS, PLAZA_ROOMS_MAX, ROOM_MISS_PER_DAY, ROOM_OPEN_PER_DAY, plazaLeave, plazaPost, plazaRemove, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen, roomSweep, setPlazaStagePicture, setRoomBackground } from './plaza.ts';
+import { ADMIN_ROOM_PAGE, PLAZA_DAYS, PLAZA_ROOMS_MAX, ROOM_MISS_PER_DAY, ROOM_OPEN_PER_DAY, plazaLeave, plazaPost, plazaRemove, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen, roomSweep, setPlazaStagePicture, setRoomBackground } from './plaza.ts';
 import type { ItemDoc } from './store.ts';
 import { sweep } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
@@ -284,5 +285,63 @@ describe('フレンドひろば: 呼び出し（handleCall）', () => {
     clock += (PLAZA_DAYS + 1) * DAY;
     await sweep(deps);
     expect(await store.getRoom(code)).toBeNull();
+  });
+});
+
+describe('フレンドひろば: 作者の呼び出し（handleAdmin）', () => {
+  const admin = <T>(data: Record<string, unknown>) => handleAdmin(deps, data) as Promise<T>;
+  const codeOf = async (uid: string) => (await store.getUser(uid))!.userCode;
+
+  it('rooms: 新しい順に ADMIN_ROOM_PAGE 件ずつ（利用者コードつき。uid は返さない）', async () => {
+    const made: string[] = [];
+    for (let i = 0; i < ADMIN_ROOM_PAGE + 2; i++) {
+      lot = i / 32;
+      clock += 1000;
+      made.push(await open(`owner${i}`));
+    }
+    await setRoomBackground(deps, made.at(-1)!, SCENE, PLAZA_BG_HORIZON);
+    const first = await admin<{ rooms: { code: string; userCode: string; createdAt: number; lastAt: number; background: boolean }[]; more: boolean }>({ op: 'rooms' });
+    expect(first.rooms).toHaveLength(ADMIN_ROOM_PAGE);
+    expect(first.more).toBe(true);
+    expect(first.rooms[0]).toEqual({ code: made.at(-1), userCode: await codeOf(`owner${ADMIN_ROOM_PAGE + 1}`), createdAt: clock, lastAt: clock, background: true });
+    expect(first.rooms[1].background).toBe(false);
+    expect(JSON.stringify(first)).not.toMatch(/owner\d/);
+    const next = await admin<{ rooms: { code: string }[]; more: boolean }>({ op: 'rooms', before: first.rooms.at(-1)!.createdAt });
+    expect(next.rooms.map((r) => r.code)).toEqual([made[1], made[0]]);
+    expect(next.more).toBe(false);
+    await expect(admin({ op: 'rooms', before: 'x' })).rejects.toMatchObject({ code: 'refused' });
+  });
+
+  it('roomLook: 背景の絵と、中のドール（利用者コードつき）。無い ひろば は断る', async () => {
+    const code = await open('u1');
+    await post('u2', code);
+    await setRoomBackground(deps, code, SCENE, PLAZA_BG_HORIZON);
+    const look = await admin<{ background?: string; dolls: { userCode: string; createdAt: number; picture: string }[] }>({ op: 'roomLook', code });
+    expect(look.background).toMatch(/^data:image\/webp/);
+    expect(look.dolls).toEqual([{ userCode: await codeOf('u2'), createdAt: clock, picture: SPRITE }]);
+    await expect(admin({ op: 'roomLook', code: 'ZZZZZZZZ' })).rejects.toMatchObject({ code: 'refused' });
+  });
+
+  it('roomRemove: ひろばを消して、作った人を止める', async () => {
+    const code = await open('u1');
+    await post('u2', code);
+    expect(await admin({ op: 'roomRemove', code })).toEqual({ ok: true });
+    expect(await store.getRoom(code)).toBeNull();
+    expect((await store.getUser('u1'))?.plazaBlocked).toBe(true);
+    expect(await roomOpen(deps, 'u1', named)).toEqual({ status: 'refused' });
+    await expect(admin({ op: 'roomRemove', code })).rejects.toMatchObject({ code: 'refused' });
+  });
+
+  it('plazaStageSet / plazaStage: みんなのひろばの背景を、置く・見る・外す', async () => {
+    const picture = `data:image/png;base64,${SCENE.toString('base64')}`;
+    expect(await admin({ op: 'plazaStage' })).toEqual({});
+    expect(await admin({ op: 'plazaStageSet', picture, horizon: 0.5 })).toEqual({ ok: true });
+    const now = await admin<{ stage?: { at: number; horizon: number }; picture?: string }>({ op: 'plazaStage' });
+    expect(now.stage).toEqual({ at: clock, horizon: 0.5 });
+    expect(now.picture).toMatch(/^data:image\/webp/);
+    expect((await plazaView(deps, 'u1')).stage).toEqual({ at: clock, horizon: 0.5 });
+    for (const bad of [{ picture, horizon: 2 }, { picture: 'data:text/plain;base64,AAAA', horizon: 0.5 }, { picture: 'data:image/png;base64,AAAA', horizon: 0.5 }, { horizon: 0.5 }]) await expect(admin({ op: 'plazaStageSet', ...bad })).rejects.toMatchObject({ code: 'refused' });
+    expect(await admin({ op: 'plazaStageSet', picture: null })).toEqual({ ok: true });
+    expect(await admin({ op: 'plazaStage' })).toEqual({});
   });
 });

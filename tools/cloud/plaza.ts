@@ -312,3 +312,39 @@ export async function plazaList(deps: CoreDeps, before?: number): Promise<{ post
   const rows = await Promise.all(page.map(async (doc) => ({ doc, doll: await dollOf(deps, doc) })));
   return { posts: rows.flatMap(({ doc, doll }) => (doll ? [{ uid: doc.uid, dollId: doc.dollId, createdAt: doc.createdAt, picture: doll.picture }] : [])), more: docs.length > ADMIN_PLAZA_PAGE };
 }
+
+// ── 作者（PC のスタジオ）の、フレンドひろば と、みんなのひろばの背景（v0.90.0）──
+export const ADMIN_ROOM_PAGE = 20;
+export const ADMIN_ROOM_DOLLS = 30;
+// フレンドひろば の一覧（新しい順）。before = この時刻より古い ひろば から
+export async function roomList(deps: CoreDeps, before?: number): Promise<{ rooms: RoomDoc[]; more: boolean }> {
+  const docs = await deps.store.listRooms(ADMIN_ROOM_PAGE + 1, before);
+  return { rooms: docs.slice(0, ADMIN_ROOM_PAGE), more: docs.length > ADMIN_ROOM_PAGE };
+}
+// ひろばの中（背景の絵と、新しい順のドール）。無ければ null
+export async function roomLook(deps: CoreDeps, typed: string): Promise<{ background?: string; dolls: { uid: string; createdAt: number; picture: string }[] } | null> {
+  const code = roomCode(typed);
+  const room = code ? await deps.store.getRoom(code) : null;
+  if (!room) return null;
+  const stage = room.bg ? await deps.files.get(roomStagePath(room.id)) : null;
+  const docs = await deps.store.listPlaza(ADMIN_ROOM_DOLLS, undefined, room.id);
+  const rows = await Promise.all(docs.map(async (doc) => ({ doc, doll: await dollOf(deps, doc, room.id) })));
+  return { ...(stage ? { background: `data:image/webp;base64,${stage.toString('base64')}` } : {}), dolls: rows.flatMap(({ doc, doll }) => (doll ? [{ uid: doc.uid, createdAt: doc.createdAt, picture: doll.picture }] : [])) };
+}
+// 作者が ひろば を消す: 作った人を止めて（作り直せないように）、その人の投稿と ひろば を消す。無ければ false
+export async function roomRemove(deps: CoreDeps, typed: string): Promise<boolean> {
+  const code = roomCode(typed);
+  const room = code ? await deps.store.getRoom(code) : null;
+  if (!room) return false;
+  await plazaRemove(deps, room.uid).catch(() => undefined);
+  // 作った人の記録が無い・印がずれている ときも、ひろばは消す
+  if (await deps.store.getRoom(room.id)) await removeRoom(deps, room);
+  return true;
+}
+// みんなのひろばの背景（いまの印と絵）
+export async function publicStage(deps: CoreDeps): Promise<{ stage?: { at: number; horizon: number }; picture?: string }> {
+  const stage = await deps.store.getPlazaStage();
+  if (!stage) return {};
+  const data = await deps.files.get(PUBLIC_STAGE_PATH);
+  return { stage, ...(data ? { picture: `data:image/webp;base64,${data.toString('base64')}` } : {}) };
+}
