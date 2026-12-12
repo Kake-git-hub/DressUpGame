@@ -5,7 +5,8 @@ import { BackendError } from '../cloud/backend';
 import type { MyItem, MyItemInfo } from '../cloud/backend';
 import { openLibrary } from '../cloud/library';
 import type { Library } from '../cloud/library';
-import { syncLibrary } from '../cloud/sync';
+import { ADOPT_KEY, BACKLOG_KEY } from '../cloud/account';
+import { syncLibrary, waitingOwners } from '../cloud/sync';
 
 const ME = 'ABCD2345';
 const blob = (text: string) => new Blob([text], { type: 'image/png' });
@@ -90,6 +91,16 @@ describe('端末の控えを、サーバーの一覧に合わせる', () => {
     await library.put(myItem('my:kept', ME));
     expect(await syncLibrary(server(['my:kept']), library, ME)).toEqual({ added: 0, removed: 3, failed: 0, updated: 0 });
     expect(await ids(library)).toEqual(['my:kept']);
+  });
+
+  it('アカウントへ合わせるのを待っている利用者の服（keep）は、サーバーに無くても残す。覚えから、その利用者コードを読む', async () => {
+    await library.put(myItem('my:wait', 'WAIT2345'));
+    await library.put(myItem('my:old', 'ZZZZ9999'));
+    const storage = { getItem: (key: string) => (key === ADOPT_KEY ? JSON.stringify({ word: 'w', from: 'WAIT2345', stage: 'switched', at: 1 }) : key === BACKLOG_KEY ? JSON.stringify([{ word: 'x', from: 'BACK2345' }]) : null) };
+    expect(waitingOwners(storage)).toEqual(['WAIT2345', 'BACK2345']);
+    expect(waitingOwners(null)).toEqual([]);
+    expect(await syncLibrary(server([]), library, ME, waitingOwners(storage))).toEqual({ added: 0, removed: 1, failed: 0, updated: 0 });
+    expect(await ids(library)).toEqual(['my:wait']);
   });
 
   it('1 点を取れなくても、ほかの服は取る。取れなかった数を返す（次に開いたとき、もう一度ためす）', async () => {

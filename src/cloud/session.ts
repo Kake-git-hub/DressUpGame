@@ -12,7 +12,7 @@ import { BackendError } from './backend';
 import type { BackendErrorCode, StudioBackend, StudioJob, StudioUser } from './backend';
 import type { Library } from './library';
 import { diag } from '../services/diag';
-import { syncLibrary } from './sync';
+import { syncLibrary, waitingOwners } from './sync';
 import { syncMySets } from './mySets';
 
 export interface SessionState {
@@ -98,7 +98,7 @@ export function createSession(deps: {
 
   // 端末の控えを、サーバーの一覧に合わせる。変わったら、メニューに重ね直してもらう。返り値は、保存できなかった数
   const sync = async (userCode: string): Promise<number> => {
-    const result = await syncLibrary(backend, library, userCode);
+    const result = await syncLibrary(backend, library, userCode, waitingOwners(storage));
     if (result.added > 0 || result.removed > 0 || result.updated > 0) await deps.onLibraryChanged();
     return result.failed;
   };

@@ -7,6 +7,7 @@
  *     ただし、カテゴリ・隠す所が違えば、絵ごと取り直す（カテゴリを変えると、サーバーが隠す所を作り直すので）
  *   - サーバーの一覧に無い服は、端末からも消す（v0.88.4）。ほかの利用者だったころの服・持ち主の印が無い服も、残さない
  *     （新しい利用者になるたびに、はじめのチケットで作った服が、端末にたまっていくのを防ぐ。服はサーバーにあるので、その利用者に入り直せば、また届く）
+ *     ただし、アカウントへ合わせるのを待っている利用者（keep。合い言葉の覚えの「元の利用者」）の服は、残す（合わさったあと、サーバーの一覧に入る）
  */
 import type { MyItem, MyItemInfo } from './backend';
 import type { Library } from './library';
@@ -23,7 +24,25 @@ export interface SyncSource {
   fetchMyItem(id: string): Promise<MyItem>;
 }
 
-export async function syncLibrary(backend: SyncSource, library: Library, userCode: string): Promise<SyncResult> {
+// アカウントへ合わせるのを待っている、元の利用者のコード（account.ts の ADOPT_KEY・BACKLOG_KEY の覚えから読む。読めなければ、無し）
+const WAITING_KEYS = ['dressup_adopt_pending', 'dressup_adopt_backlog'];
+export function waitingOwners(storage: Pick<Storage, 'getItem'> | null): string[] {
+  const owners: string[] = [];
+  for (const key of WAITING_KEYS) {
+    try {
+      const value = JSON.parse(storage?.getItem(key) ?? 'null') as unknown;
+      for (const entry of Array.isArray(value) ? value : [value]) {
+        const from = (entry as { from?: unknown } | null)?.from;
+        if (typeof from === 'string' && from) owners.push(from);
+      }
+    } catch {
+      // 読めない覚えは、無いものとする
+    }
+  }
+  return owners;
+}
+
+export async function syncLibrary(backend: SyncSource, library: Library, userCode: string, keep: readonly string[] = []): Promise<SyncResult> {
   const onServer = await backend.listMyItems();
   const local = await library.all();
   const have = new Set(local.map((item) => item.id));
@@ -86,7 +105,7 @@ export async function syncLibrary(backend: SyncSource, library: Library, userCod
     }
   }
   for (const item of local) {
-    if (wanted.has(item.id)) continue;
+    if (wanted.has(item.id) || (item.owner !== undefined && item.owner !== userCode && keep.includes(item.owner))) continue;
     try {
       await library.remove(item.id);
       result.removed++;
