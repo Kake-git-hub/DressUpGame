@@ -20,7 +20,7 @@
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
-import type { PlazaDoc, CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import type { PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -48,8 +48,15 @@ export class FirestoreStore implements CloudStore {
   private collab(id: string): DocumentReference {
     return this.db.collection('collabs').doc(docId(id));
   }
-  private plazaDoc(uid: string): DocumentReference {
-    return this.db.collection('plaza').doc(docId(uid));
+  // みんなのひろば = plaza/{uid}。フレンドひろば = rooms/{あいことば}/dolls/{uid}
+  private plazaAll(room?: string) {
+    return room === undefined ? this.db.collection('plaza') : this.roomDoc(room).collection('dolls');
+  }
+  private plazaDoc(uid: string, room?: string): DocumentReference {
+    return this.plazaAll(room).doc(docId(uid));
+  }
+  private roomDoc(id: string): DocumentReference {
+    return this.db.collection('rooms').doc(docId(id));
   }
   private share(id: string): DocumentReference {
     return this.db.collection('shares').doc(docId(id));
@@ -492,22 +499,90 @@ export class FirestoreStore implements CloudStore {
     });
   }
   // ── ひろば（v0.89.0）。どの問い合わせも、1 つの項目だけなので、索引の定義は要らない ──
-  async putPlaza(doc: PlazaDoc): Promise<void> {
-    await this.plazaDoc(doc.uid).set(doc);
+  async putPlaza(doc: PlazaDoc, room?: string): Promise<void> {
+    await this.plazaDoc(doc.uid, room).set(doc);
   }
-  async getPlaza(uid: string): Promise<PlazaDoc | null> {
-    const snap = await this.plazaDoc(uid).get();
+  async getPlaza(uid: string, room?: string): Promise<PlazaDoc | null> {
+    const snap = await this.plazaDoc(uid, room).get();
     return snap.exists ? (snap.data() as PlazaDoc) : null;
   }
-  async deletePlaza(uid: string): Promise<void> {
-    await this.plazaDoc(uid).delete();
+  async deletePlaza(uid: string, room?: string): Promise<void> {
+    await this.plazaDoc(uid, room).delete();
   }
-  async pickPlaza(from: number, max: number): Promise<PlazaDoc[]> {
-    const snap = await this.db.collection('plaza').where('rand', '>=', from).orderBy('rand', 'asc').limit(max).get();
+  // ── フレンドひろば（v0.90.0）──
+  async createRoom(room: RoomDoc): Promise<boolean> {
+    try {
+      await this.roomDoc(room.id).create(room);
+      return true;
+    } catch (e) {
+      // 6 = ALREADY_EXISTS
+      if ((e as { code?: unknown }).code === 6) return false;
+      throw e;
+    }
+  }
+  async getRoom(id: string): Promise<RoomDoc | null> {
+    const snap = await this.roomDoc(id).get();
+    return snap.exists ? (snap.data() as RoomDoc) : null;
+  }
+  async updateRoom(id: string, change: (room: RoomDoc) => RoomDoc | null): Promise<void> {
+    await this.db.runTransaction(async (tx) => {
+      const ref = this.roomDoc(id);
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new CloudError('refused', 'ひろばが見つかりません');
+      const next = change(snap.data() as RoomDoc);
+      if (next) tx.set(ref, next);
+    });
+  }
+  async deleteRoom(id: string): Promise<void> {
+    // 下のドールの記録を、少しずつ消してから、ひろばを消す
+    for (;;) {
+      const snap = await this.plazaAll(id).limit(200).get();
+      if (snap.empty) break;
+      const batch = this.db.batch();
+      for (const doc of snap.docs) batch.delete(doc.ref);
+      await batch.commit();
+    }
+    await this.roomDoc(id).delete();
+  }
+  async listRooms(max: number, before?: number): Promise<RoomDoc[]> {
+    const all = this.db.collection('rooms');
+    const snap = await (before === undefined ? all : all.where('createdAt', '<', before)).orderBy('createdAt', 'desc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as RoomDoc);
+  }
+  async listRoomsIdleBefore(before: number, max: number): Promise<RoomDoc[]> {
+    const snap = await this.db.collection('rooms').where('lastAt', '<', before).orderBy('lastAt', 'asc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as RoomDoc);
+  }
+  private async setUserField(uid: string, change: Record<string, unknown>): Promise<void> {
+    await this.db.runTransaction(async (tx) => {
+      const ref = this.user(uid);
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new CloudError('refused', '利用者が見つかりません');
+      tx.update(ref, change);
+    });
+  }
+  async setUserRoom(uid: string, roomId: string | null): Promise<void> {
+    await this.setUserField(uid, { room: roomId ?? FieldValue.delete() });
+  }
+  async setUserPlazaRooms(uid: string, roomIds: string[]): Promise<void> {
+    await this.setUserField(uid, { plazaRooms: roomIds.length > 0 ? roomIds : FieldValue.delete() });
+  }
+  async getPlazaStage(): Promise<{ at: number; horizon: number } | null> {
+    const snap = await this.db.collection('system').doc('plaza').get();
+    const data = snap.exists ? (snap.data() as { at?: unknown; horizon?: unknown }) : null;
+    return data && typeof data.at === 'number' && typeof data.horizon === 'number' ? { at: data.at, horizon: data.horizon } : null;
+  }
+  async setPlazaStage(stage: { at: number; horizon: number } | null): Promise<void> {
+    const ref = this.db.collection('system').doc('plaza');
+    if (stage) await ref.set(stage);
+    else await ref.delete();
+  }
+  async pickPlaza(from: number, max: number, room?: string): Promise<PlazaDoc[]> {
+    const snap = await this.plazaAll(room).where('rand', '>=', from).orderBy('rand', 'asc').limit(max).get();
     return snap.docs.map((doc) => doc.data() as PlazaDoc);
   }
-  async listPlaza(max: number, before?: number): Promise<PlazaDoc[]> {
-    const all = this.db.collection('plaza');
+  async listPlaza(max: number, before?: number, room?: string): Promise<PlazaDoc[]> {
+    const all = this.plazaAll(room);
     const snap = await (before === undefined ? all : all.where('createdAt', '<', before)).orderBy('createdAt', 'desc').limit(max).get();
     return snap.docs.map((doc) => doc.data() as PlazaDoc);
   }

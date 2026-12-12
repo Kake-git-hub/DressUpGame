@@ -5,7 +5,7 @@
  * 本物（Firebase の関数）でも、テスト（メモリの中）でも、同じ中身が動く。
  * 絵を作る中身は、PC のスタジオと同じもの（tools/studio/generate.ts と、品目ごとの処理）を使う。
  */
-import { plazaSweep } from './plaza.ts';
+import { plazaSweep, roomSweep } from './plaza.ts';
 import sharp from 'sharp';
 import type { Manifest, ManifestDoll, ManifestItem } from '../../src/content/manifest.ts';
 import { isBackHairCategory } from '../../src/pipeline/hairSplit.ts';
@@ -1335,6 +1335,7 @@ export async function sweep(deps: CoreDeps): Promise<number> {
   for (const { uid, job } of open) await tendJob(deps, uid, job).catch(() => undefined);
   // ひろばの古い投稿も、ここで消す（失敗しても、仕事の手当ては済んでいる）
   await plazaSweep(deps).catch(() => undefined);
+  await roomSweep(deps).catch(() => undefined);
   return open.length;
 }
 

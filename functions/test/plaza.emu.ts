@@ -49,4 +49,26 @@ describe('ひろばの読み書き（Firestore）', () => {
     expect((await store.getUser(uid))?.plazaBlocked).toBeUndefined();
     await expect(store.setPlazaBlocked(`plaza-${run}-nobody`, true)).rejects.toThrow();
   });
+
+  it('フレンドひろば: ドールは ひろばごと。作る・直す・一覧・消す（下のドールも）', async () => {
+    const id = `R${run}`.toUpperCase();
+    expect(await store.createRoom({ id, uid: 'u1', createdAt: 100, lastAt: 100 })).toBe(true);
+    expect(await store.createRoom({ id, uid: 'u2', createdAt: 200, lastAt: 200 })).toBe(false);
+    await store.updateRoom(id, (r) => ({ ...r, lastAt: 500, bg: { at: 500, horizon: 0.5 } }));
+    expect(await store.getRoom(id)).toEqual({ id, uid: 'u1', createdAt: 100, lastAt: 500, bg: { at: 500, horizon: 0.5 } });
+    await store.putPlaza(doc('x', 0.2, 10), id);
+    await store.putPlaza(doc('y', 0.6, 20), id);
+    expect(mine(await store.pickPlaza(0.5, 10, id))).toEqual(['y']);
+    expect(mine(await store.listPlaza(10, undefined, id))).toEqual(['y', 'x']);
+    expect(await store.getPlaza(doc('x', 0, 0).uid)).toBeNull(); // みんなのひろば とは、別
+    expect((await store.listRooms(1000)).some((r) => r.id === id)).toBe(true);
+    expect((await store.listRoomsIdleBefore(600, 1000)).some((r) => r.id === id)).toBe(true);
+    await store.deleteRoom(id);
+    expect(await store.getRoom(id)).toBeNull();
+    expect(await store.pickPlaza(0, 10, id)).toEqual([]);
+    await store.setPlazaStage({ at: 7, horizon: 0.75 });
+    expect(await store.getPlazaStage()).toEqual({ at: 7, horizon: 0.75 });
+    await store.setPlazaStage(null);
+    expect(await store.getPlazaStage()).toBeNull();
+  });
 });
