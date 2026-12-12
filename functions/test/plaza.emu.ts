@@ -30,6 +30,7 @@ describe('ひろばの読み書き（Firestore）', () => {
     expect(mine(await store.pickPlaza(0.4, 100))).toEqual(['b', 'c']);
     expect(mine(await store.pickPlaza(0, 100))).toEqual(['a', 'b', 'c']);
     expect(mine(await store.listPlaza(100))).toEqual(['a', 'c', 'b']);
+    expect(mine(await store.listPlaza(100, 3000))).toEqual(['c', 'b']); // before より古い投稿だけ
     expect(mine(await store.listPlazaBefore(2500, 100))).toEqual(['b', 'c']);
     // 上書き（1 人 1 体）
     await store.putPlaza(doc('b', 0.2, 4000));
