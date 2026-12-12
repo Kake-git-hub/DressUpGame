@@ -184,7 +184,7 @@ describe('つくる: 「はいけい」のタイル', () => {
   }
   const tiles = () => Array.from(screen.getByTestId('studio-target').querySelectorAll(':scope > button')).map((b) => b.getAttribute('aria-label'));
   const stepOf = () => screen.getByTestId('studio-step').dataset.step;
-  // 「つぎへ」があるのは、テーマの段と、セットを選んでいる間だけ（v0.86.0）。無い段では、何もしない
+  // 「つぎへ」は、かくにん の前の どの段にもある（v0.90.0）。かくにん の段では、何もしない
   const next = () => {
     const button = screen.queryByTestId('studio-next');
     if (button) fireEvent.click(button);
@@ -219,7 +219,7 @@ describe('つくる: 「はいけい」のタイル', () => {
     expect(screen.getByTestId('studio-target-bg').querySelector('img')?.getAttribute('src')).toBe('all-thumb.jpg');
   });
 
-  it('選ぶと、1 点と同じ段取り（テーマ → 確かめ。絵柄は、確かめの行から）。チケット 1 枚。確かめの段に「はいけい」。作ると、背景の仕事になる', async () => {
+  it('選ぶと、1 点と同じ段取り（テーマ → 絵柄 → 確かめ）。チケット 1 枚。確かめの段に「はいけい」。作ると、背景の仕事になる', async () => {
     const { backend } = open({ tickets: 3 });
     const startJob = vi.spyOn(backend, 'startJob');
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
@@ -229,9 +229,6 @@ describe('つくる: 「はいけい」のタイル', () => {
     expect(stepOf()).toBe('theme');
     fireEvent.change(screen.getByTestId('studio-theme'), { target: { value: 'うみ' } });
     next();
-    expect(stepOf()).toBe('check');
-    // 絵柄は、かくにんの段の行から開く より道（選ぶと、かくにんに戻る）
-    fireEvent.click(screen.getByTestId('studio-summary-style'));
     expect(stepOf()).toBe('style');
     fireEvent.click(within(screen.getByTestId('studio-style')).getAllByRole('button')[0]);
     expect(stepOf()).toBe('check');

@@ -26,35 +26,45 @@ const tiles = (testId: string) => Array.from(screen.getByTestId(testId).querySel
 const pressed = (testId: string) => Array.from(screen.getByTestId(testId).querySelectorAll('button[aria-pressed="true"]')).map((b) => b.getAttribute('aria-label'));
 const stepOf = () => screen.getByTestId('studio-step').dataset.step;
 const tap = (testId: string, label: string) => fireEvent.click(within(screen.getByTestId(testId)).getByRole('button', { name: label }));
-// 「つぎへ」があるのは、テーマの段と、セットを選んでいる間だけ（v0.86.0。ほかは、絵を押すと進む）。無い段では、何もしない
+// 「つぎへ」は、かくにん の前の どの段にもある（v0.90.0。絵を押しても進む）。かくにん の段では、何もしない
 const next = () => {
   const button = screen.queryByTestId('studio-next');
   if (button) fireEvent.click(button);
 };
-// かくにんの段の行から、より道（ドール・絵柄）を開く
-const openStyle = () => fireEvent.click(screen.getByTestId('studio-summary-style'));
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 describe('つくる', () => {
-  it('最初は、なにを作るかの段（v0.86.0。段は 3 つ）。上に、だれの服かの札（最後に遊んだドール）。カテゴリを絵で選ぶ（メニューの順。そのあとにセット、はいけい）', async () => {
+  it('段は 5 つ（v0.90.0）: どのこに → なにを → テーマ → え → かくにん。最初は、ドールを選ぶ段（最後に遊んだドールに印）。どの段にも「つぎへ」があり、絵柄の段も 毎回 通る', async () => {
     open();
     await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 5 まい'));
-    expect(stepOf()).toBe('what');
-    expect(screen.getByTestId('studio-step').querySelectorAll('.studio-steps li').length).toBe(3);
-    expect(screen.getByTestId('studio-doll-chip').textContent).toContain('おんなのこ');
-    expect(screen.queryByTestId('studio-next')).toBeNull(); // 絵を押すと進むので、「つぎへ」は無い
-    // 札を押すと、ドールを選ぶ より道。もどると、なにを の段
-    fireEvent.click(screen.getByTestId('studio-doll-chip'));
+    expect(Array.from(screen.getByTestId('studio-step').querySelectorAll('.studio-steps button')).map((b) => b.getAttribute('aria-label'))).toEqual(['どのこに つくる？', 'なにを つくる？', 'どんな テーマ？', 'どんな えに する？', 'これで つくる？']);
     expect(stepOf()).toBe('doll');
     expect(pressed('studio-doll')).toEqual(['おんなのこ']);
-    fireEvent.click(screen.getByTestId('studio-back'));
+    expect(screen.queryByTestId('studio-back')).toBeNull();
+    next();
     expect(stepOf()).toBe('what');
+    expect(screen.queryByTestId('studio-doll-chip')).toBeNull(); // 「なにを」の上の札（v0.86.0）は、やめた
     // 「はいけい」は、サーバーが作れると分かってから出る（v0.49.0。セットのあと）
     await waitFor(() => expect(tiles('studio-target')).toEqual(['トップス', 'ドレス', 'かお', 'セット', 'はいけい']));
     expect(pressed('studio-target')).toEqual(['トップス']);
     expect(screen.queryByTestId('studio-photo-button')).toBeNull();
+    next(); // 印の付いた ままで、つぎへ
+    expect(stepOf()).toBe('theme');
+    fireEvent.click(screen.getAllByTestId('studio-theme-idea')[0]);
+    next();
+    expect(stepOf()).toBe('style'); // 絵柄の段は、毎回 出る
+    expect(pressed('studio-style')).toEqual(['アニメ']);
+    next();
+    expect(stepOf()).toBe('check');
+    // もどる は、1 つ前の段へ
+    fireEvent.click(screen.getByTestId('studio-back'));
+    expect(stepOf()).toBe('style');
+    // 絵柄の絵を押しても、つぎへ進む
+    tap('studio-style', 'ポップ');
+    expect(stepOf()).toBe('check');
+    expect(screen.getByTestId('studio-summary').textContent).toContain('ポップ');
   });
 
   it('カテゴリの絵は、そのカテゴリの先頭の服のサムネイル（公開の服を先に。ほかのドールの服は使わない）。無ければ名前の 1 文字め', async () => {
@@ -88,10 +98,9 @@ describe('つくる', () => {
   it('ドールの絵をタップすると、そのドールのカテゴリに替わり、先頭が選ばれる。セットに入れるものも、そのドールのもの', async () => {
     open();
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
-    fireEvent.click(screen.getByTestId('studio-doll-chip'));
+    expect(stepOf()).toBe('doll');
     tap('studio-doll', 'おとこのこ');
     expect(stepOf()).toBe('what');
-    expect(screen.getByTestId('studio-doll-chip').textContent).toContain('おとこのこ');
     await waitFor(() => expect(tiles('studio-target')).toEqual(['ズボン', 'くつ', 'セット', 'はいけい']));
     expect(pressed('studio-target')).toEqual(['ズボン']);
     tap('studio-target', 'セット');
@@ -106,8 +115,6 @@ describe('つくる', () => {
       tap('studio-target', 'トップス');
       fireEvent.click(screen.getAllByTestId('studio-theme-idea')[0]);
       next();
-      expect(stepOf()).toBe('check');
-      openStyle(); // 絵柄は、かくにんの段の行から開く より道
       expect(stepOf()).toBe('style');
     };
     open({}, { dolls: [dolls[0]] });
@@ -135,6 +142,7 @@ describe('つくる', () => {
     const session = open();
     session.backend.startJob = startJob as unknown as typeof session.backend.startJob;
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
+    next(); // どのこに → なにを
     await waitFor(() => expect(tiles('studio-target')).toContain('はいけい'));
     const random = vi.spyOn(Math, 'random').mockReturnValue(0);
     fireEvent.click(screen.getByTestId('studio-dice'));
@@ -163,15 +171,15 @@ describe('つくる', () => {
   it('選んであったドールが、いまは無ければ、先頭のドール', async () => {
     open({}, { initialDollId: 'gone' });
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
-    expect(screen.getByTestId('studio-doll-chip').textContent).toContain('おんなのこ');
+    expect(pressed('studio-doll')).toEqual(['おんなのこ']);
   });
 
-  it('ドールが 1 体なら、だれの服かの札は無い', async () => {
+  it('ドールが 1 体なら、ドールを選ぶ段は無い（段は 4 つ）', async () => {
     open({}, { dolls: [dolls[0]] });
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
     expect(stepOf()).toBe('what');
     expect(screen.queryByTestId('studio-back')).toBeNull();
-    expect(screen.queryByTestId('studio-doll-chip')).toBeNull();
+    expect(screen.getByTestId('studio-step').querySelectorAll('.studio-steps li').length).toBe(4);
   });
 
   it('セットに入れるものが 2 個より少ない・テーマが空の間は、つぎへを押せず、理由が出る。テーマの例をタップすると入る', async () => {
@@ -192,13 +200,16 @@ describe('つくる', () => {
     fireEvent.click(screen.getAllByTestId('studio-theme-idea')[0]);
     expect((screen.getByTestId('studio-theme') as HTMLInputElement).value).toBe('うみ');
     next();
-    expect(stepOf()).toBe('check');
-    expect(screen.getByTestId('studio-summary').textContent).toContain('アニメ');
-    openStyle();
+    expect(stepOf()).toBe('style');
     expect(pressed('studio-style')).toEqual(['アニメ']);
     tap('studio-style', 'ポップ');
     expect(stepOf()).toBe('check');
-    expect(localStorage.getItem('dressup_studio_style')).toBe('pop'); // 次に開いたときも、この絵柄
+    expect(localStorage.getItem('dressup_studio_style')).toBe('pop'); // 次に開いたときも、この絵柄に印
+    // かくにん の行を押すと、その段へ もどる
+    fireEvent.click(screen.getByTestId('studio-summary-style'));
+    expect(stepOf()).toBe('style');
+    expect(pressed('studio-style')).toEqual(['ポップ']);
+    next();
     expect(screen.getByTestId('studio-summary').textContent).toContain('セット（ドレス・かお）');
     expect(screen.getByTestId('studio-summary').textContent).toContain('「うみ」');
     expect(screen.getByTestId('studio-summary').textContent).toContain('ポップ');
@@ -292,6 +303,7 @@ describe('つくる', () => {
   // テーマの段まで進む（なにを の段で、トップスを押す）
   async function toTheme() {
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
+    next(); // どのこに → なにを
     tap('studio-target', 'トップス');
     fireEvent.change(screen.getByTestId('studio-theme'), { target: { value: 'うみ' } });
   }
@@ -429,9 +441,11 @@ describe('つくる', () => {
     };
     render(<AppStudio session={session} dolls={dolls} categoriesByDoll={categoriesByDoll} initialDollId="girl" onClose={() => undefined} />);
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('studio-next')); // どのこに → なにを
     tap('studio-target', 'トップス'); // なにを
     fireEvent.change(screen.getByTestId('studio-theme'), { target: { value: 'うみ' } });
-    fireEvent.click(screen.getByTestId('studio-next')); // テーマ → かくにん
+    fireEvent.click(screen.getByTestId('studio-next')); // テーマ → え
+    fireEvent.click(screen.getByTestId('studio-next')); // え → かくにん
     fireEvent.click(screen.getByTestId('studio-make'));
     await waitFor(() => expect(screen.getByTestId('order-show').dataset.phase).not.toBe('ordering'), { timeout: 4000 });
     return { phase: screen.getByTestId('order-show').dataset.phase, text: screen.getByTestId('order-show').textContent ?? '', refreshed: () => refreshed };
