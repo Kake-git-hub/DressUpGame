@@ -29,6 +29,7 @@ import { MakingTile } from '../components/MakingRing';
 import { GroupOrder } from './GroupOrder';
 import { CollabOrder } from './CollabOrder';
 import { CollabInvite } from '../collab/CollabInvite';
+import { CollabJoin } from '../collab/CollabJoin';
 import '../trade/trade.css';
 import '../share/share.css';
 import { CloseX } from '../components/CloseX';
@@ -83,7 +84,9 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const [picking, setPicking] = useState<null | 'group' | 'collab'>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [canCollab, setCanCollab] = useState(false);
-  const [invite, setInvite] = useState<{ code: string; itemIds: string[] } | null>(null);
+  const [invite, setInvite] = useState<{ code: string; short?: string; itemIds: string[] } | null>(null);
+  const [collabMenu, setCollabMenu] = useState(false); // 「さそう」「コードを いれる」の札（v0.90.0）
+  const [entering, setEntering] = useState<{ guest: boolean } | null>(null); // コードを入れて参加する窓
   const pickMax = picking === 'collab' ? COLLAB_MAX_EACH : GROUP_MAX;
   // まとめて消す: selecting = 消す写真を選んでいる間。marked = 選んだ写真の ID。sweeping = 確かめの札を出している
   const [selecting, setSelecting] = useState(false);
@@ -165,8 +168,17 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const openCollab = async () => {
     setError(null);
     const mine = await session.backend.collabMine().catch(() => null);
-    if (mine?.status === 'open') setInvite({ code: mine.code, itemIds: mine.itemIds });
+    if (mine?.status === 'open') setInvite({ code: mine.code, short: mine.short, itemIds: mine.itemIds });
     else setPicking('collab');
+  };
+  // コードを入れて参加する（v0.90.0）。ログインしていない人には、窓の中に「ログイン」を出す
+  const enterCollab = () => {
+    setError(null);
+    setEntering({ guest: false });
+    session.backend.account.prepare().then(
+      (info) => setEntering((cur) => cur && { guest: info.kind === 'guest' }),
+      () => undefined,
+    );
   };
 
   // まとめて消す: 消えた写真は、選んだ中からも外す
@@ -559,9 +571,9 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
               <span aria-hidden="true">👥</span> しゅうごうしゃしん
             </button>
           )}
-          {/* コラボの入り口（べつの利用者と、写真を出し合う。選べる写真が無いとき・サーバーが古いときは、出さない） */}
-          {!picking && !selecting && canCollab && pickable.size >= 1 && (
-            <button type="button" className="album-group-open album-collab-open" onClick={() => void openCollab()} data-testid="album-collab">
+          {/* コラボの入り口（べつの利用者と、写真を出し合う。サーバーが古いときは、出さない）。押すと、「さそう」「コードを いれる」の札 */}
+          {!picking && !selecting && canCollab && (
+            <button type="button" className="album-group-open album-collab-open" onClick={() => (setError(null), setCollabMenu(true))} data-testid="album-collab">
               <span aria-hidden="true">🤝</span> コラボ
             </button>
           )}
@@ -634,13 +646,44 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
           askAdult={askAdult}
           onLogin={onLogin}
           onCancel={stopPicking}
-          onOpened={(code, itemIds) => {
+          onOpened={(code, short, itemIds) => {
             stopPicking();
-            setInvite({ code, itemIds });
+            setInvite({ code, short, itemIds });
           }}
         />
       )}
-      {invite && <CollabInvite session={session} code={invite.code} photos={pictures.filter((item) => invite.itemIds.includes(item.id))} onClose={() => setInvite(null)} />}
+      {collabMenu && (
+        <div className="trade-overlay share-overlay" data-testid="album-collab-menu">
+          <div className="trade-panel">
+            <header className="trade-header">
+              <h2>
+                <span aria-hidden="true">🤝</span> コラボ
+              </h2>
+              <button type="button" className="trade-close" onClick={() => setCollabMenu(false)} aria-label="とじる" data-testid="album-collab-menu-close">
+                ✕
+              </button>
+            </header>
+            <div className="trade-body">
+              <p className="trade-small">ともだちと、しゃしんを だしあって、1 まいの しゃしんを つくるよ</p>
+              <div className="trade-row">
+                <button type="button" className="trade-btn" onClick={() => (setCollabMenu(false), void openCollab())} disabled={pickable.size < 1} data-testid="album-collab-invite">
+                  <span aria-hidden="true">💌</span> さそう
+                </button>
+                <button type="button" className="trade-btn" onClick={() => (setCollabMenu(false), enterCollab())} data-testid="album-collab-enter">
+                  <span aria-hidden="true">🔢</span> コードを いれる
+                </button>
+              </div>
+              {pickable.size < 1 && (
+                <p className="trade-small" data-testid="album-collab-empty">
+                  さそうには、さきに しゃしんを とってね
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {entering && <CollabJoin code={null} session={session} library={library} onClose={() => setEntering(null)} onLogin={entering.guest ? onLogin : undefined} />}
+      {invite && <CollabInvite session={session} code={invite.code} short={invite.short} photos={pictures.filter((item) => invite.itemIds.includes(item.id))} onClose={() => setInvite(null)} />}
       {picking === 'group' && <GroupOrder session={session} picked={chosen} askAdult={askAdult} onLogin={onLogin} onCancel={stopPicking} onDone={() => { stopPicking(); onOrdered?.(); }} art={art} />}
 
       {/* まとめて消す の帯と、確かめの札 */}

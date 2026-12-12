@@ -184,7 +184,7 @@ describe('つくる: 「はいけい」のタイル', () => {
   }
   const tiles = () => Array.from(screen.getByTestId('studio-target').querySelectorAll(':scope > button')).map((b) => b.getAttribute('aria-label'));
   const stepOf = () => screen.getByTestId('studio-step').dataset.step;
-  // 「つぎへ」は、かくにん の前の どの段にもある（v0.90.0）。かくにん の段では、何もしない
+  // 「つぎへ」は、かくにん の前の どの段にもある（v0.91.0）。かくにん の段では、何もしない
   const next = () => {
     const button = screen.queryByTestId('studio-next');
     if (button) fireEvent.click(button);

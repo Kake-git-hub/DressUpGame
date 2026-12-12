@@ -263,6 +263,19 @@ describe('交換', () => {
     await store.setUserCollab('u1', null);
     expect((await store.getUser('u1'))?.collab).toBeUndefined();
   });
+  it('コラボのコード: 取る・重なりは断る・期限が切れたら空く・消すのは持ち主だけ', async () => {
+    expect(await store.findCollabCode('0123', 10)).toBeNull();
+    expect(await store.takeCollabCode('0123', 'c1', 10, 100)).toBe(true);
+    expect(await store.takeCollabCode('0123', 'c2', 20, 200)).toBe(false);
+    expect(await store.findCollabCode('0123', 99)).toBe('c1');
+    await store.freeCollabCode('0123', 'c2');
+    expect(await store.findCollabCode('0123', 99)).toBe('c1');
+    expect(await store.findCollabCode('0123', 100)).toBeNull();
+    expect(await store.takeCollabCode('0123', 'c2', 100, 300)).toBe(true);
+    expect(await store.findCollabCode('0123', 150)).toBe('c2');
+    await store.freeCollabCode('0123', 'c2');
+    expect(await store.findCollabCode('0123', 150)).toBeNull();
+  });
   it('countTrade: 上限で limit（日が変われば数え直す）', async () => {
     await store.countTrade('u1', '2026-11-25', 2);
     await store.countTrade('u1', '2026-11-25', 2);

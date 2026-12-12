@@ -1,7 +1,7 @@
 /**
  * E2Eテスト: コラボ（べつの利用者 2 人の写真で、集合写真を 1 枚。v0.80.0）。裏側は、端末の中だけで動く偽物
- * さそう側: アルバム → コラボ → 写真を選ぶ → リンクを つくる → QR（にせの あいて が、collabJoinMs のあとに参加する）→ 届く
- * さそわれた側: ?collab=FAKECOLLAB を開く → 写真を選ぶ → つくる（チケットは使わない）→ 届く
+ * さそう側: アルバム → コラボ → さそう → 写真を選ぶ → コードを つくる → 数字 4 けた（にせの あいて が、collabJoinMs のあとに参加する）→ 届く
+ * さそわれた側: アルバム → コラボ → コードを いれる（1111）→ 写真を選ぶ → つくる（チケットは使わない）→ 届く。古いリンク（?collab=FAKECOLLAB）も開ける（v0.90.0）
  * SHOTS=<フォルダ> を付けると、画面の写真を残す（作者に見せる用）。
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -28,19 +28,24 @@ async function toAlbum(page: Page, options: Parameters<typeof openHome>[1]) {
   await page.getByTestId('reveal-album').click();
   await expect(page.getByTestId('album-item')).toHaveCount(1);
 }
+// アルバムの「コラボ」→ 札の「さそう」
+const invite = async (page: Page) => {
+  await page.getByTestId('album-collab').click();
+  await page.getByTestId('album-collab-invite').click();
+};
 const inside = async (page: Page, testId: string, width: number, height: number) => {
-  const box = (await page.getByTestId(testId).boundingBox())!;
+  const box = (await page.getByTestId(testId).first().boundingBox())!;
   expect([box.x >= 0, box.x + box.width <= width, box.y >= 0, box.y + box.height <= height]).toEqual([true, true, true, true]);
 };
 
-test('さそう: アルバム → コラボ → 1 枚選ぶ → リンクを つくる（チケットは減らない）→ QR と「おくる」→ あいてが選ぶと 1 枚減って「つくっているよ」→ 届く → アルバムに 🤝', async ({ page }) => {
+test('さそう: アルバム → コラボ → さそう → 1 枚選ぶ → コードを つくる（チケットは減らない）→ 4 けたのコードと「おくる」→ あいてが選ぶと 1 枚減って「つくっているよ」→ 届く → アルバムに 🤝', async ({ page }) => {
   await page.addInitScript(() => {
     (window as unknown as { __shared: unknown[] }).__shared = [];
     Object.defineProperty(navigator, 'share', { configurable: true, value: async (data: unknown) => void (window as unknown as { __shared: unknown[] }).__shared.push(data) });
   });
   await toAlbum(page, { tickets: 3, collabJoinMs: 5000 });
   await shot(page, 'a-album');
-  await page.getByTestId('album-collab').click();
+  await invite(page);
   await expect(page.getByTestId('album-collab-tickets')).toContainText('のこり 2 まい');
   await expect(page.getByTestId('album-collab-make')).toBeDisabled();
   await page.getByTestId('album-item').first().click();
@@ -51,13 +56,14 @@ test('さそう: アルバム → コラボ → 1 枚選ぶ → リンクを つ
   await shot(page, 'c-style');
   await page.getByTestId('album-collab-style-make').click();
   await expect(page.getByTestId('collab-invite')).toBeVisible();
-  await expect(page.getByTestId('collab-qr').locator('svg')).toBeVisible();
+  await expect(page.getByTestId('collab-code')).toHaveText('1234');
+  await expect(page.getByTestId('collab-qr')).toHaveCount(0);
   await shot(page, 'd-invite');
   await page.getByTestId('collab-send').click();
-  const shared = await page.evaluate(() => (window as unknown as { __shared: { url: string; text: string }[] }).__shared);
+  const shared = await page.evaluate(() => (window as unknown as { __shared: { url?: string; text: string }[] }).__shared);
   expect(shared).toHaveLength(1);
-  expect(shared[0].url).toMatch(/\/DressUpGame\/\?collab=FAKEMINE&openExternalBrowser=1$/);
-  expect(shared[0].text).toBe('いっしょに コラボしゃしんを とろう！');
+  expect(shared[0].url).toBeUndefined(); // リンクは、送らない
+  expect(shared[0].text).toBe('いっしょに コラボしゃしんを とろう！ コラボコードは「1234」だよ。きせかえの アルバムの「コラボ」→「コードを いれる」に いれてね');
   // にせの あいて が、写真を選んだ
   await expect(page.getByTestId('collab-joined')).toContainText('あいてが えらんだよ！ つくっているよ', { timeout: 20_000 });
   await shot(page, 'e-joined');
@@ -68,28 +74,63 @@ test('さそう: アルバム → コラボ → 1 枚選ぶ → リンクを つ
   await expect(page.getByTestId('album-collab-mark')).toHaveCount(1);
   await shot(page, 'f-album-after');
   // チケットは、あいてが選んだ時に 1 枚（3 → 写真 1 → コラボ 1 = のこり 1）。コラボの写真は、次のコラボには選べない
-  await page.getByTestId('album-collab').click();
+  await invite(page);
   await expect(page.getByTestId('album-collab-tickets')).toContainText('のこり 1 まい');
   await expect(page.locator('[data-testid="album-item"]:has([data-testid="album-collab-mark"])')).toBeDisabled();
 });
 
-test('さそう: つくったリンクは、とじても のこる（もう一度「コラボ」で、同じ画面）。とりけす と、次は選ぶ画面', async ({ page }) => {
+test('さそう: つくったコードは、とじても のこる（もう一度「コラボ」で、同じ画面）。とりけす と、次は選ぶ画面', async ({ page }) => {
   await toAlbum(page, { tickets: 2 });
-  await page.getByTestId('album-collab').click();
+  await invite(page);
   await page.getByTestId('album-item').first().click();
   await page.getByTestId('album-collab-make').click();
   await page.getByTestId('album-collab-style-make').click();
   await expect(page.getByTestId('collab-invite')).toBeVisible();
   await page.getByTestId('collab-invite-close').click();
-  await page.getByTestId('album-collab').click();
+  await invite(page);
   await expect(page.getByTestId('collab-invite')).toBeVisible();
   await page.getByTestId('collab-revoke').click();
   await expect(page.getByTestId('collab-invite')).toHaveCount(0);
-  await page.getByTestId('album-collab').click();
+  await invite(page);
   await expect(page.getByTestId('album-collab-bar')).toBeVisible();
 });
 
-test('さそわれた: リンクを開く → あいての写真と、自分の写真 → 選んで「つくる」（チケットは使わない）→ 届く → アルバムに 🤝。読み込み直しても、また出ない', async ({ page }) => {
+test('さそわれた: アルバム → コラボ → コードを いれる。ちがうコードは「コードが ちがうよ」。1111 → あいての写真（大きく）と お題 → 選んで「つくる」→ 届く → アルバムに 🤝', async ({ page }) => {
+  await toAlbum(page, { tickets: 1 });
+  await page.getByTestId('album-collab').click();
+  await shot(page, 'u-menu');
+  await page.getByTestId('album-collab-enter').click();
+  await expect(page.getByTestId('collab-code-go')).toBeDisabled();
+  await page.getByTestId('collab-code-input').fill('9876');
+  await page.getByTestId('collab-code-go').click();
+  await expect(page.getByTestId('collab-code-wrong')).toHaveText('コードが ちがうよ');
+  await page.getByTestId('collab-code-input').fill('1111');
+  await shot(page, 'v-enter');
+  await page.getByTestId('collab-code-input').press('Enter');
+  await expect(page.getByTestId('collab-join-style')).toContainText('おだい: みんなで ピース');
+  await expect(page.getByTestId('collab-join-style')).toContainText('えの ふんいき: クレヨン');
+  // あいての写真は、自分の写真（選ぶ札）より大きい
+  const theirs = (await page.getByTestId('collab-join-photos').locator('.collab-photo').first().boundingBox())!;
+  const mine = (await page.getByTestId('collab-join-pick').first().boundingBox())!;
+  expect(theirs.width).toBeGreaterThan(mine.width * 1.5);
+  await page.getByTestId('collab-join-pick').first().click();
+  await shot(page, 'w-join-code');
+  await page.getByTestId('collab-join-make').click();
+  await expect(page.getByTestId('collab-join-done')).toContainText('つくっているよ！');
+  await page.getByTestId('collab-join-close-ok').click();
+  await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
+  await page.getByTestId('reveal-album').click();
+  await expect(page.getByTestId('album-item')).toHaveCount(2);
+  await expect(page.getByTestId('album-collab-mark')).toHaveCount(1);
+  // 同じコードは、もう使えない。自分のコードは、入れられない
+  await page.getByTestId('album-collab').click();
+  await page.getByTestId('album-collab-enter').click();
+  await page.getByTestId('collab-code-input').fill('1111');
+  await page.getByTestId('collab-code-go').click();
+  await expect(page.getByTestId('collab-join-message')).toHaveText('この コラボは もう つかわれたよ');
+});
+
+test('さそわれた（古いリンク）: リンクを開く → あいての写真と、自分の写真 → 選んで「つくる」（チケットは使わない）→ 届く → アルバムに 🤝。読み込み直しても、また出ない', async ({ page }) => {
   await toAlbum(page, { tickets: 1 });
   await page.goto(`${FAKE}&collab=FAKECOLLAB`);
   await expect(page.getByTestId('collab-join')).toBeVisible({ timeout: 60_000 });
@@ -133,12 +174,12 @@ test('古いサーバー（noCollab）: 「コラボ」のボタンが出ない�
   await expect(page.getByTestId('collab-join-message')).toHaveText('コラボは まだ つかえないよ（サーバーが ふるい はんだよ）', { timeout: 60_000 });
 });
 
-test('スマホの縦（360×640）でも、帯・さそう画面・リンクの窓が、画面に収まる', async ({ page }) => {
+test('スマホの縦（360×640）でも、帯・さそう画面・札・コードを入れる窓・参加の窓が、画面に収まる', async ({ page }) => {
   await toAlbum(page, { tickets: 2 });
   await page.setViewportSize({ width: 360, height: 640 });
   await shot(page, 'p-phone-album');
   for (const id of ['album-collab', 'album-group', 'album-select', 'album-close']) if (await page.getByTestId(id).count()) await inside(page, id, 360, 640);
-  await page.getByTestId('album-collab').click();
+  await invite(page);
   await page.getByTestId('album-item').first().click();
   for (const id of ['album-collab-make', 'album-collab-cancel']) await inside(page, id, 360, 640);
   await shot(page, 'q-phone-picking');
@@ -146,13 +187,25 @@ test('スマホの縦（360×640）でも、帯・さそう画面・リンクの
   await page.getByTestId('album-collab-style-make').scrollIntoViewIfNeeded();
   await shot(page, 'r-phone-style');
   await page.getByTestId('album-collab-style-make').click();
-  await expect(page.getByTestId('collab-qr')).toBeVisible();
-  for (const id of ['collab-qr', 'collab-send', 'collab-copy', 'collab-invite-close']) await inside(page, id, 360, 640);
+  await expect(page.getByTestId('collab-code')).toBeVisible();
+  for (const id of ['collab-code', 'collab-send', 'collab-copy', 'collab-invite-close']) await inside(page, id, 360, 640);
   await page.getByTestId('collab-revoke').scrollIntoViewIfNeeded();
   await shot(page, 's-phone-invite');
-  await page.goto(`${FAKE}&collab=FAKECOLLAB`);
-  await page.getByTestId('collab-join-pick').first().click({ timeout: 60_000 });
-  await page.getByTestId('collab-join-make').scrollIntoViewIfNeeded();
-  for (const id of ['collab-join-make', 'collab-join-no', 'collab-join-close']) await inside(page, id, 360, 640);
+  await page.getByTestId('collab-invite-close').click();
+  await page.getByTestId('album-collab').click();
+  for (const id of ['album-collab-invite', 'album-collab-enter', 'album-collab-menu-close']) await inside(page, id, 360, 640);
+  await shot(page, 'x-phone-menu');
+  await page.getByTestId('album-collab-enter').click();
+  await page.getByTestId('collab-code-input').fill('1111');
+  for (const id of ['collab-code-input', 'collab-code-go', 'collab-code-no']) await inside(page, id, 360, 640);
+  await shot(page, 'y-phone-enter');
+  await page.getByTestId('collab-code-go').click();
+  await page.getByTestId('collab-join-pick').first().click();
+  // 開いたままで、あいての写真（大きく）と お題 が見える。下の「つくる」は、スクロールして押す（前の版と同じ）
+  await page.getByTestId('collab-join-close').scrollIntoViewIfNeeded();
+  for (const id of ['collab-join-photos', 'collab-join-style', 'collab-join-close']) await inside(page, id, 360, 640);
   await shot(page, 't-phone-join');
+  await page.getByTestId('collab-join-make').scrollIntoViewIfNeeded();
+  for (const id of ['collab-join-make', 'collab-join-no']) await inside(page, id, 360, 640);
+  await shot(page, 'z-phone-join-bottom');
 });

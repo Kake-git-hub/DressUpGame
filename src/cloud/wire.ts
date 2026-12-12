@@ -37,9 +37,12 @@ import type { SetRef, StudioUser } from './backend';
 //   26 = コラボ（op: 'collabOpen'・'collabMine'・'collabCancel'・'collabView'・'collabJoin'。べつの利用者 2 人の写真で、集合写真を 1 枚。チケットは、さそった人だけ。v0.80.0）
 //   27 = 「つくる」のメインカラーを複数（color に、id をカンマでつなぐ。3 つまで。26 までのサーバーは、知らない色 = おまかせ にするので、アプリは 1 つだけ選ばせる。v0.83.0）
 //   28 = ひろば（op: 'plazaPost'・'plazaLeave'・'plazaView'。着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める。v0.89.0）
-export const SERVER_API = 28;
+//   29 = コラボのコード（collabOpen・collabMine の返事に short = 数字 4 けた。collabView は、4 けたでも見られ、長い印・お題（style）を返し、large: true で もとの絵を返す。v0.90.0）
+export const SERVER_API = 29;
 // ひろば（v0.89.0）に要るサーバーの版。ほかの子の数・絵の高さ・絵の大きさ（バイト）の上限
 export const PLAZA_API = 28;
+// コラボのコード（数字 4 けた。リンクの代わり）・参加の画面のお題と大きい写真（v0.90.0）に要るサーバーの版
+export const COLLAB_CODE_API = 29;
 export const PLAZA_OTHERS_MAX = 20;
 export const PLAZA_SPRITE_HEIGHT = 384;
 export const PLAZA_SPRITE_WIDTH = 768; // 絵の幅の上限（すその広いドレスでも、高さの 2 倍まで）
@@ -331,15 +334,24 @@ export interface WireShareTake {
 // no-tickets = さそった人のチケットが足りない、full-mine / full-theirs = 自分の / 相手のアルバムがいっぱい、pick = 写真を選び直す、limit = 1 日の上限
 export type CollabStatus = 'ok' | 'unknown' | 'self' | 'used' | 'gone' | 'no-tickets' | 'full-mine' | 'full-theirs' | 'pick' | 'limit';
 export interface WireCollabOpen {
-  status: 'ok' | 'pick' | 'no-tickets' | 'limit';
+  status: 'ok' | 'pick' | 'no-tickets' | 'limit' | 'busy'; // busy = 空いているコードが見つからない（v0.90.0）
   code?: string;
+  short?: string; // 相手に伝えるコード（数字 4 けた。v0.90.0）
 }
 // 自分のリンク: open = まだ使われていない、joined = 使われた（jobId = 自分の仕事。その結果を見るまで）。無ければ null
-export type WireCollabMine = { status: 'open'; code: string; itemIds: string[] } | { status: 'joined'; jobId: string } | null;
-// リンクの中身（さそった人の写真のサムネイルだけ。さそった人のことは、入れない）
+export type WireCollabMine = { status: 'open'; code: string; short?: string; itemIds: string[] } | { status: 'joined'; jobId: string } | null;
+// さそった人が決めた お題（v0.90.0）。pose = ポーズ（決めていなければ friends）、poseText = じゆうに の文、look = 絵のふんいき（そのまま なら無い）
+export interface WireCollabStyle {
+  pose: GroupPoseId;
+  poseText?: string;
+  look?: PhotoLookId;
+}
+// リンクの中身（さそった人の写真と、お題。さそった人のことは、入れない）。code = 長い印（4 けたのコードで聞かれたときも、参加は、これで頼む）
 export interface WireCollabView {
   status: CollabStatus;
-  photos?: { thumb: string; thumbType: string }[]; // base64
+  code?: string;
+  photos?: { thumb: string; thumbType: string }[]; // base64。頼みに large: true があれば、サムネイルではなく、もとの絵
+  style?: WireCollabStyle;
 }
 // 参加した返事。jobId = 自分の側の「写しの仕事」
 export interface WireCollabJoin {

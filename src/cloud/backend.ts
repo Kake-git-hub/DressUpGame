@@ -9,7 +9,7 @@ import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
 import { BACKGROUND_CATEGORY, COLLAB_FILE, GROUP_FILE, POSE_CATEGORY } from './wire';
-import type { CollabStatus, GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
+import type { CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
 
 export interface StudioUser {
   userCode: string; // 作者に伝えると、チケットや服を届けてもらえる短い文字列
@@ -135,11 +135,14 @@ export interface ShareView {
 export type ShareTaken = { status: 'ok'; itemId: string } | { status: Exclude<ShareStatus, 'ok'> | 'limit' };
 
 // コラボ（v0.80.0）
-export type CollabOpened = { status: 'ok'; code: string } | { status: 'pick' | 'no-tickets' | 'limit' };
-export type CollabMine = { status: 'open'; code: string; itemIds: string[] } | { status: 'joined'; jobId: string } | null;
+// short = 相手に伝えるコード（数字 4 けた。v0.90.0。古いサーバーでは無い）
+export type CollabOpened = { status: 'ok'; code: string; short?: string } | { status: 'pick' | 'no-tickets' | 'limit' | 'busy' };
+export type CollabMine = { status: 'open'; code: string; short?: string; itemIds: string[] } | { status: 'joined'; jobId: string } | null;
 export interface CollabView {
   status: CollabStatus;
-  photos?: Blob[]; // さそった人の写真（サムネイル）
+  code?: string; // 長い印（4 けたのコードで見たときも、参加は、これで頼む。v0.90.0）
+  photos?: Blob[]; // さそった人の写真（v0.90.0 のサーバーからは、大きい絵。その前はサムネイル）
+  style?: WireCollabStyle; // さそった人が決めた お題（v0.90.0）
 }
 export type CollabJoined = { status: 'ok'; jobId: string } | { status: Exclude<CollabStatus, 'ok'> };
 
@@ -264,12 +267,14 @@ export interface StudioBackend {
 
   // ---- コラボ（v0.80.0。べつの利用者 2 人の写真で、集合写真を 1 枚。チケットは、さそった人だけ）。断られたときは、返事の status。サーバーが COLLAB_API 未満なら BackendError('old-server') ----
   canCollab(): Promise<boolean>;
+  // コラボのコード（数字 4 けた。v0.90.0）が使えるサーバーか（COLLAB_CODE_API 以上）
+  canCollabCode(): Promise<boolean>;
   // さそう: 自分の写真 1〜2 枚と、ポーズ・画風で、リンクの印を作る（チケットは、相手が参加した時に 1 枚）。前のリンクは、使えなくなる
   collabOpen(input: { itemIds: string[]; pose?: GroupPoseId; poseText?: string; look?: PhotoLookId }): Promise<CollabOpened>;
   // 自分のリンク（まだ使われていない = open、使われて、結果をまだ見ていない = joined）
   collabMine(): Promise<CollabMine>;
   collabCancel(code: string): Promise<void>;
-  // さそわれた側: リンクの中身を見る・自分の写真 1〜2 枚で参加する（ok の jobId は、自分の側の仕事）
+  // さそわれた側: リンクの中身を見る（code は、長い印か、数字 4 けたのコード）・自分の写真 1〜2 枚で参加する（ok の jobId は、自分の側の仕事）
   collabView(code: string): Promise<CollabView>;
   collabJoin(code: string, itemIds: string[]): Promise<CollabJoined>;
   // ---- 支払い（チケットを買う）。サーバーが PAY_API 未満なら、どれも BackendError('old-server')。

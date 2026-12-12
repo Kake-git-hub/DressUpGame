@@ -287,7 +287,7 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       await collabCancel(deps, uid, str(d.code, 200));
       return { ok: true };
     case 'collabView':
-      return await collabView(deps, uid, str(d.code, 200));
+      return await collabView(deps, uid, str(d.code, 200), d.large === true);
     case 'collabJoin':
       return await collabJoin(deps, uid, str(d.code, 200), idList(d.itemIds));
     // ひろば（着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める。v0.89.0）。断るときも、返事の status で返す

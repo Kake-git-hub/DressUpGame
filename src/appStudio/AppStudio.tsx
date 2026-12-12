@@ -51,7 +51,7 @@ const clock = () => Date.now();
 const isFaceLabel = (label: string) => /かお|顔|face|メイク|makeup/i.test(label);
 const messageOf = (e: unknown) => (e instanceof BackendError || e instanceof Error ? e.message : String(e));
 type Step = 'doll' | 'what' | 'theme' | 'style' | 'check';
-// 段は 5 つ（v0.90.0。v0.86.0〜v0.89.1 は 3 つにしていたが、小学生に分かりにくかったので戻した）:
+// 段は 5 つ（v0.91.0。v0.86.0〜v0.90.0 は 3 つにしていたが、小学生に分かりにくかったので戻した）:
 // どのこに → なにを → テーマ → え → かくにん。どの段も、毎回 通る（ドールが 1 人なら、「どのこに」は無くて 4 つ）
 const ALL_STEPS: Step[] = ['doll', 'what', 'theme', 'style', 'check'];
 // 絵柄は、前に選んだものに印を付けておく（端末の保存。読めなければ、いつもの絵柄）。段は、毎回 出す

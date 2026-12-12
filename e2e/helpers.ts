@@ -113,7 +113,7 @@ export async function chooseSet(page: Page, labels: string[]) {
   while ((await on.count()) > 0) await on.first().click();
   for (const label of labels) await box.getByRole('button', { name: label, exact: true }).click();
 }
-// テーマを入れて、絵柄の段は そのまま通って、さいごの段（かくにん）へ（v0.90.0: 絵柄の段は、毎回 出る）
+// テーマを入れて、絵柄の段は そのまま通って、さいごの段（かくにん）へ（v0.91.0: 絵柄の段は、毎回 出る）
 export async function themeAndCheck(page: Page, theme = 'うみ') {
   await expect(page.getByTestId('studio-step')).toHaveAttribute('data-step', 'theme');
   await page.getByTestId('studio-theme').fill(theme);

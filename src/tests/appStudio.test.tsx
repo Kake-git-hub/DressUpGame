@@ -26,7 +26,7 @@ const tiles = (testId: string) => Array.from(screen.getByTestId(testId).querySel
 const pressed = (testId: string) => Array.from(screen.getByTestId(testId).querySelectorAll('button[aria-pressed="true"]')).map((b) => b.getAttribute('aria-label'));
 const stepOf = () => screen.getByTestId('studio-step').dataset.step;
 const tap = (testId: string, label: string) => fireEvent.click(within(screen.getByTestId(testId)).getByRole('button', { name: label }));
-// 「つぎへ」は、かくにん の前の どの段にもある（v0.90.0。絵を押しても進む）。かくにん の段では、何もしない
+// 「つぎへ」は、かくにん の前の どの段にもある（v0.91.0。絵を押しても進む）。かくにん の段では、何もしない
 const next = () => {
   const button = screen.queryByTestId('studio-next');
   if (button) fireEvent.click(button);
@@ -36,7 +36,7 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 describe('つくる', () => {
-  it('段は 5 つ（v0.90.0）: どのこに → なにを → テーマ → え → かくにん。最初は、ドールを選ぶ段（最後に遊んだドールに印）。どの段にも「つぎへ」があり、絵柄の段も 毎回 通る', async () => {
+  it('段は 5 つ（v0.91.0）: どのこに → なにを → テーマ → え → かくにん。最初は、ドールを選ぶ段（最後に遊んだドールに印）。どの段にも「つぎへ」があり、絵柄の段も 毎回 通る', async () => {
     open();
     await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 5 まい'));
     expect(Array.from(screen.getByTestId('studio-step').querySelectorAll('.studio-steps button')).map((b) => b.getAttribute('aria-label'))).toEqual(['どのこに つくる？', 'なにを つくる？', 'どんな テーマ？', 'どんな えに する？', 'これで つくる？']);

@@ -34,6 +34,7 @@ export interface FakeOptions {
   silentFail?: boolean; // 画面なしの行き来（prompt=none）を、Google が interaction_required で断ったことにする
   noShare?: boolean; // くばる が、サーバーが古い版のときの動き
   noCollab?: boolean; // コラボ が、サーバーが古い版のときの動き
+  noCollabCode?: boolean; // コラボのコード（数字 4 けた）だけ、サーバーが古い版のときの動き
   collabJoinMs?: number; // コラボの「にせの あいて」が、こちらがリンクを作ってから、参加するまで（無ければ、参加しない）
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
   noRemake?: boolean; // リメイクを知らない、古い版（20）のサーバーのときの動き（「リメイク」を出さない。頼むと old-server）
@@ -632,8 +633,11 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     save();
     schedule(job.id);
   };
+  // 数字 4 けたのコード（v0.90.0）: 1111 = FAKECOLLAB、2222 = FAKEUSED、3333 = FAKEGONE、4444 = FAKENOTICKET、1234 = 自分のコード
+  const FAKE_SHORTS: Record<string, string> = { '1111': 'FAKECOLLAB', '2222': 'FAKEUSED', '3333': 'FAKEGONE', '4444': 'FAKENOTICKET', '1234': 'FAKEMINE' };
+  const collabWord = (code: string): string => FAKE_SHORTS[code.trim()] ?? code.trim().toUpperCase();
   const collabStatusOf = (code: string): CollabStatus => {
-    const word = code.trim().toUpperCase();
+    const word = collabWord(code);
     if (word === 'FAKEUSED' || (state.collabsJoined ?? []).includes(word)) return 'used';
     if (word === 'FAKEGONE') return 'gone';
     if (word === 'FAKEMINE') return 'self';
@@ -1215,6 +1219,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       return !(options.noCollab || options.oldServer);
     },
+    async canCollabCode() {
+      online();
+      return !(options.noCollab || options.noCollabCode || options.oldServer);
+    },
     async collabOpen(input) {
       online();
       collabOld();
@@ -1223,7 +1231,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       if (!state.user.admin && state.user.tickets < 1) return { status: 'no-tickets' };
       state.collab = { code: 'FAKEMINE', itemIds: [...input.itemIds], at: Date.now() };
       save();
-      return { status: 'ok', code: 'FAKEMINE' };
+      return { status: 'ok', code: 'FAKEMINE', short: '1234' };
     },
     async collabMine() {
       online();
@@ -1231,7 +1239,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       advanceCollab();
       const mine = state.collab;
       if (!mine) return null;
-      if (!mine.jobId) return { status: 'open', code: mine.code, itemIds: [...mine.itemIds] };
+      if (!mine.jobId) return { status: 'open', code: mine.code, short: '1234', itemIds: [...mine.itemIds] };
       return state.seen.includes(mine.jobId) ? null : { status: 'joined', jobId: mine.jobId };
     },
     async collabCancel(code) {
@@ -1246,7 +1254,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       collabOld();
       const status = collabStatusOf(code);
-      return status === 'ok' ? { status, photos: [await makePose(colorOf(3))] } : { status };
+      return status === 'ok' ? { status, code: collabWord(code), photos: [await makePose(colorOf(3))], style: { pose: 'peace', look: 'crayon' } } : { status };
     },
     async collabJoin(code, itemIds) {
       online();
@@ -1255,9 +1263,9 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       if (status !== 'ok') return { status };
       if (!collabPick(itemIds)) return { status: 'pick' };
       if (albumCount() >= state.user.albumMax) return { status: 'full-mine' };
-      if (code.trim().toUpperCase() === 'FAKENOTICKET') return { status: 'no-tickets' };
+      if (collabWord(code) === 'FAKENOTICKET') return { status: 'no-tickets' };
       const job = collabJob(itemIds.length + 1, true);
-      state.collabsJoined = [...(state.collabsJoined ?? []), code.trim().toUpperCase()];
+      state.collabsJoined = [...(state.collabsJoined ?? []), collabWord(code)];
       save();
       schedule(job.id);
       return { status: 'ok', jobId: job.id };

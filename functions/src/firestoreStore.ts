@@ -48,6 +48,9 @@ export class FirestoreStore implements CloudStore {
   private collab(id: string): DocumentReference {
     return this.db.collection('collabs').doc(docId(id));
   }
+  private collabCode(code: string): DocumentReference {
+    return this.db.collection('collabCodes').doc(docId(code));
+  }
   private plazaDoc(uid: string): DocumentReference {
     return this.db.collection('plaza').doc(docId(uid));
   }
@@ -489,6 +492,28 @@ export class FirestoreStore implements CloudStore {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new CloudError('refused', '利用者が見つかりません');
       tx.update(ref, { collab: collabId ?? FieldValue.delete() });
+    });
+  }
+  // コラボのコード（v0.90.0）
+  async takeCollabCode(code: string, collabId: string, now: number, until: number): Promise<boolean> {
+    return this.db.runTransaction(async (tx) => {
+      const ref = this.collabCode(code);
+      const snap = await tx.get(ref);
+      if (snap.exists && ((snap.data() as { until?: number }).until ?? 0) > now) return false;
+      tx.set(ref, { collabId, until });
+      return true;
+    });
+  }
+  async findCollabCode(code: string, now: number): Promise<string | null> {
+    const snap = await this.collabCode(code).get();
+    const row = snap.exists ? (snap.data() as { collabId?: string; until?: number }) : null;
+    return row && typeof row.collabId === 'string' && (row.until ?? 0) > now ? row.collabId : null;
+  }
+  async freeCollabCode(code: string, collabId: string): Promise<void> {
+    await this.db.runTransaction(async (tx) => {
+      const ref = this.collabCode(code);
+      const snap = await tx.get(ref);
+      if (snap.exists && (snap.data() as { collabId?: string }).collabId === collabId) tx.delete(ref);
     });
   }
   // ── ひろば（v0.89.0）。どの問い合わせも、1 つの項目だけなので、索引の定義は要らない ──
