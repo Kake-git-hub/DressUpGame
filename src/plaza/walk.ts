@@ -78,3 +78,16 @@ export function placeWalker(w: Walker, width: number, height: number, time: numb
 export function drawOrder(walkers: readonly Walker[]): number[] {
   return walkers.map((_, i) => i).sort((a, b) => walkers[a].v - walkers[b].v);
 }
+
+// 押した場所（x, y）にいるドールの添字（手前のドールが先。いなければ -1）。v0.93.0: 押したドールを、大きく見る
+// sizes = 絵の縦横（ドールの幅を決める）。押しやすいように、まわりに pad px の余裕を持たせる
+export function hitWalker(walkers: readonly Walker[], sizes: readonly { width: number; height: number }[], x: number, y: number, width: number, height: number, time: number, horizon = HORIZON, pad = 6): number {
+  const order = drawOrder(walkers);
+  for (let n = order.length - 1; n >= 0; n--) {
+    const i = order[n];
+    const p = placeWalker(walkers[i], width, height, time, horizon);
+    const half = (p.h * sizes[i].width) / sizes[i].height / 2 + pad;
+    if (x >= p.x - half && x <= p.x + half && y >= p.y - p.h - pad && y <= p.y + pad) return i;
+  }
+  return -1;
+}

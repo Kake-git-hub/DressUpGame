@@ -238,11 +238,18 @@ describe('偽物の裏側（開発とテスト用）', () => {
     expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,AAAA' })).toBe('ok');
     const after = (await backend.plazaView()).dolls;
     expect(after).toHaveLength(4);
-    expect(after[0]).toEqual({ picture: 'data:image/png;base64,AAAA', mine: true });
+    expect(after[0]).toEqual({ picture: 'data:image/png;base64,AAAA', mine: true, key: 'fake-mine' });
+    // ハート: 出すと、自分の key と、にせの 1 体めの お返しが返る。ドールを下げると、出ない
+    expect(await backend.canHeart()).toBe(true);
+    const pulse = await backend.plazaPulse({ heart: true });
+    expect(pulse.hearts.map((h) => h.key)).toEqual(['fake-mine', 'fake-0']);
+    expect((await backend.plazaPulse({ since: pulse.now + 1 })).hearts).toEqual([]);
+    expect((await backend.plazaPulse({ room: 'FAKEROOM', since: 0 })).hearts).toEqual([]);
     // 覚えている（開き直しても、自分のドールが出る）
     expect((await make().plazaView()).dolls[0]).toMatchObject({ mine: true });
     await backend.plazaLeave();
     expect((await backend.plazaView()).dolls.some((d) => d.mine)).toBe(false);
+    expect((await backend.plazaPulse({ heart: true, since: pulse.now + 1 })).hearts).toEqual([]);
   });
 
   it('フレンドひろば: 作る（ログインが要る）・入る・出す・背景・とじる。FAKEROOM は、いつもある。ほかは gone', async () => {
@@ -256,7 +263,7 @@ describe('偽物の裏側（開発とテスト用）', () => {
     // 自分の ひろば: はじめは、だれもいない。出すと、自分だけ
     expect(await backend.plazaView('fakemine')).toEqual({ status: 'ok', owner: true, stage: null, dolls: [] });
     expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,MINE', room: 'FAKEMINE' })).toBe('ok');
-    expect((await backend.plazaView('FAKEMINE')).dolls).toEqual([{ picture: 'data:image/png;base64,MINE', mine: true }]);
+    expect((await backend.plazaView('FAKEMINE')).dolls).toEqual([{ picture: 'data:image/png;base64,MINE', mine: true, key: 'fake-mine' }]);
     expect((await backend.plazaView()).dolls.some((d) => d.mine)).toBe(false); // みんなのひろば とは、別
     // ともだちの ひろば
     const friend = await backend.plazaView('FAKEROOM');
@@ -301,6 +308,8 @@ describe('偽物の裏側（開発とテスト用）', () => {
   it('ひろば: 古いサーバーなら canPlaza は false で、old-server', async () => {
     const backend = make({ oldServer: true });
     expect(await backend.canPlaza()).toBe(false);
+    expect(await backend.canHeart()).toBe(false);
+    expect((await backend.plazaPulse({ heart: true })).hearts).toEqual([]);
     await expect(backend.plazaView()).rejects.toMatchObject({ code: 'old-server' });
     await expect(backend.plazaPost({ dollId: 'd', picture: 'p' })).rejects.toMatchObject({ code: 'old-server' });
     await expect(backend.plazaLeave()).rejects.toMatchObject({ code: 'old-server' });

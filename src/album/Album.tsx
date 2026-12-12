@@ -49,6 +49,7 @@ export interface AlbumProps {
   onLogin?: () => void; // ログイン（ホームのアカウントの窓へ）
   onOrdered?: () => void; // 集合写真のチケットを切ったあとの OK（無ければ、選ぶのを終えて、アルバムに残る。v0.78.0 から、App は渡さない）
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）
+  onPlaza?: (item: MyItem) => void; // 「ひろばに だす」（v0.93.0。見ている写真のドールを、ひろばへ。無ければ、ボタンを出さない）
 }
 
 // 裏側の文（日本語）だけ、そのまま出す。ブラウザなどの文は、見せない
@@ -70,7 +71,7 @@ const POST_HINT: Record<'x' | 'instagram', Record<PostResult, string>> = {
   instagram: { shared: 'URL を コピーしたよ。ストーリーズの リンクや キャプションに はりつけてね', cancelled: '', opened: 'しゃしんを ダウンロードして、URL を コピーしたよ。Instagram で、しゃしんを えらんで、はりつけてね' },
 };
 
-export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onLogin, onOrdered, art }: AlbumProps) {
+export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onLogin, onOrdered, art, onPlaza }: AlbumProps) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [items, setItems] = useState<MyItem[] | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set()); // この回の一覧で NEW を付ける絵
@@ -835,6 +836,11 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
             <button type="button" disabled={busy} onClick={() => !settling.current && (setPostHint(null), setPosting(true))} data-testid="album-post">
               とうこう
             </button>
+            {onPlaza && (
+              <button type="button" disabled={busy} onClick={() => !settling.current && onPlaza(open)} data-testid="album-plaza">
+                ⛲ ひろばに だす
+              </button>
+            )}
           </div>
           {/* 投稿の札: X か Instagram かを選ぶ（絵の下に、アプリの名前と URL が入る） */}
           {posting && (

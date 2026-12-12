@@ -13,7 +13,7 @@ import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
 import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
-import { plazaLeave, plazaPost, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
+import { plazaLeave, plazaPost, plazaPulse, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
 
 
 export type CandidateView = WireCandidate;
@@ -299,6 +299,9 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return { ok: true };
     case 'plazaView':
       return await plazaView(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
+    // ハート（v0.93.0）: heart = 自分のドールから出す。返事は、さいきん ハートを出したドール
+    case 'plazaPulse':
+      return await plazaPulse(deps, uid, { ...(d.room === undefined ? {} : { room: str(d.room, 40) }), heart: d.heart === true, ...(typeof d.since === 'number' ? { since: d.since } : {}) });
     // フレンドひろば（あいことばで入る ひろば。1 人 1 つ作れる。v0.92.0）。room = あいことば
     case 'plazaStage':
       return await plazaStage(deps, uid, d.room === undefined ? undefined : str(d.room, 40));

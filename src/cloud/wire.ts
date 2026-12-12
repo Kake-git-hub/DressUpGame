@@ -39,7 +39,10 @@ import type { SetRef, StudioUser } from './backend';
 //   28 = ひろば（op: 'plazaPost'・'plazaLeave'・'plazaView'。着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める。v0.89.0）
 //   29 = コラボのコード（collabOpen・collabMine の返事に short = 数字 4 けた。collabView は、4 けたでも見られ、長い印・お題（style）を返し、large: true で もとの絵を返す。v0.90.0）
 //   30 = フレンドひろば（op: 'roomOpen'・'roomMine'・'roomClose'・'roomBackground'・'plazaStage'。plazaPost・plazaLeave・plazaView に room。背景の仕事に plaza の印。v0.92.0）
-export const SERVER_API = 30;
+//   31 = ひろばのハート（op: 'plazaPulse'。押すと、自分のドールからハートが出て、同じ ひろば を見ている人にも出る。plazaView のドールに key。v0.93.0）
+export const SERVER_API = 31;
+// ひろばのハート（v0.93.0）に要るサーバーの版
+export const HEART_API = 31;
 // フレンドひろば（v0.92.0）に要るサーバーの版。あいことばの長さ。地平線（歩く場所の上の端）が、絵・画面の上から どれだけの所か
 export const ROOM_API = 30;
 export const ROOM_CODE_LENGTH = 8;
@@ -559,8 +562,10 @@ export interface WirePlazaPost {
   status: PlazaPostStatus;
 }
 // picture = data URL（image/webp か image/png）。だれの絵かは、返さない（mine = 呼んだ人の絵）
+// key = そのドールの、ハートの あて先（だれの絵かは、分からない。古いサーバーは、付けない）
 export interface WirePlazaDoll {
   picture: string;
+  key?: string;
   mine?: true;
 }
 // 自分の絵があれば、先頭
@@ -575,6 +580,11 @@ export interface WirePlazaView {
   dolls: WirePlazaDoll[];
   owner?: true;
   stage?: WireStage;
+}
+// ひろばのハート（v0.93.0）: now = サーバーの時刻。hearts = さいきん ハートを出したドール（key = plazaView の key。at = 出した時刻）
+export interface WirePlazaPulse {
+  now: number;
+  hearts: { key: string; at: number }[];
 }
 // 背景の絵（data URL。無ければ、付かない）
 export interface WirePlazaStage {

@@ -1780,6 +1780,10 @@ textarea {
   justify-content: center;
   background: rgba(60, 30, 60, 0.35);
 }
+/* アルバム（z-index 1000 台）の上に出す */
+.plaza-sheet-overlay.plaza-sheet-top {
+  z-index: 1100;
+}
 .plaza-sheet {
   position: relative;
   display: flex;

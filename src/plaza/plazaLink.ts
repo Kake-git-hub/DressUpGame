@@ -7,13 +7,24 @@ import { ROOM_CODE_LENGTH } from '../cloud/wire';
 const CODE_RE = new RegExp(`^[A-Z0-9]{${ROOM_CODE_LENGTH}}$`);
 
 // 打たれた あいことば を、決まった形にそろえる（小文字・空白・ハイフンは、気にしない）。形がちがえば null
+// コピーした文（「ひろば:ABCD-2345」）を、そのまま貼っても通るように、「:」までの前置きは落とす
 export function tidyCode(typed: string): string | null {
-  const code = typed.toUpperCase().replace(/[\s-]/g, '');
+  const code = typed
+    .replace(/^[\s\S]*[:：]/, '')
+    .replace(/[Ａ-Ｚａ-ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .toUpperCase()
+    .replace(/[\s\-ー－‐]/g, '');
   return CODE_RE.test(code) ? code : null;
 }
 
 // あいことばを、4 文字ずつに分けて見せる
 export const showCode = (code: string) => (code.length === ROOM_CODE_LENGTH ? `${code.slice(0, 4)}-${code.slice(4)}` : code);
+
+// コピー・共有する文（v0.93.0）: リンクは付けない。コラボのコード（「コラボ:1234」）と見分けられるように、前置きを付ける
+export const PLAZA_PREFIX = 'ひろば';
+export const plazaShareText = (code: string) => `${PLAZA_PREFIX}:${showCode(code)}`;
+// コラボのコードを、まちがえて貼ったか（「コラボ:1234」）
+export const looksLikeCollab = (typed: string) => /コラボ\s*[:：]/.test(typed);
 
 // さそうリンク。origin と、アプリの置き場所（/DressUpGame/）から作る
 export function plazaUrl(origin: string, base: string, code: string): string {

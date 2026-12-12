@@ -27,7 +27,14 @@ export interface HomeScreenProps {
   onAccount?: () => void; // 無ければ、アカウントのボタンを出さない（ログイン・ログアウトは、このボタンの中だけ）
   accountName?: string | null; // ログインしている人の名前（null = ログインしていない）
   onGuideReset?: () => void; // 「つかいかた」: 操作ガイドを、また出す
+  // 遊べない間（v0.93.0）: ボタンを押せなくして、わけを出す。
+  // loading = 素材を読んでいる ／ offline = インターネットにつながっていない・素材を読めなかった ／ server = サーバーにつながらない
+  blocked?: 'loading' | 'offline' | 'server' | null;
+  canPlay?: boolean; // 「あそぶ」は、素材が読めていれば押せる（つながっていなくても遊べる）
+  onRetry?: () => void; // 「もういちど」
 }
+
+const BLOCK_TEXT = { loading: 'よみこみちゅう…', offline: 'インターネットに つないでね', server: 'サーバーに つながらないよ。すこし まってから、ためしてね' };
 
 // ボタンいっぱいに敷く絵（作り方: tools/art/homeArt.ts）
 const Art = ({ src }: { src: string }) => <img className="home-button-art" src={src} alt="" draggable={false} />;
@@ -41,7 +48,8 @@ const Label = ({ children }: { children: string }) => (
 
 type CopyState = 'copying' | 'copied' | 'failed';
 
-export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onAlbum, albumDot = false, onPlaza, onTickets, onAccount, accountName = null, onGuideReset }: HomeScreenProps) {
+export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onAlbum, albumDot = false, onPlaza, onTickets, onAccount, accountName = null, onGuideReset, blocked = null, canPlay = true, onRetry }: HomeScreenProps) {
+  const off = blocked !== null; // サーバーを使うボタンは、押せない
   const [guideAgain, setGuideAgain] = useState(false);
   const url = useMemo(() => shareUrl(window.location.origin, import.meta.env.BASE_URL), []);
   const [shareOpen, setShareOpen] = useState(false);
@@ -57,47 +65,57 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
 
   const buttons = 1 + [onCreate, onCloset, onAlbum].filter(Boolean).length;
   return (
-    <div className="home-screen" data-testid="home-screen">
+    <div className="home-screen" data-testid="home-screen" data-blocked={blocked ?? undefined}>
       <h1 className="home-title">きせかえ</h1>
       <div className={`home-main-buttons${buttons >= 3 ? ' many' : ''}${buttons >= 4 ? ' four' : ''}`}>
-        <button className="home-button home-play" onClick={onPlay} data-testid="home-play" aria-label="あそぶ">
+        <button className="home-button home-play" onClick={onPlay} disabled={!canPlay} data-testid="home-play" aria-label="あそぶ">
           <Art src={playArt} />
           <Label>あそぶ</Label>
         </button>
         {onCreate && (
-          <button className="home-button home-create" onClick={onCreate} data-testid="home-create" aria-label="つくる">
+          <button className="home-button home-create" onClick={onCreate} disabled={off} data-testid="home-create" aria-label="つくる">
             <Art src={createArt} />
             <Label>つくる</Label>
           </button>
         )}
         {onCloset && (
-          <button className="home-button home-closet" onClick={onCloset} data-testid="home-closet" aria-label="クローゼット">
+          <button className="home-button home-closet" onClick={onCloset} disabled={off} data-testid="home-closet" aria-label="クローゼット">
             <Art src={closetArt} />
             <Label>クローゼット</Label>
             {closetDot && <span className="home-dot" data-testid="home-closet-dot" aria-label="あたらしい ふくが あるよ" />}
           </button>
         )}
         {onAlbum && (
-          <button className="home-button home-album" onClick={onAlbum} data-testid="home-album" aria-label="アルバム">
+          <button className="home-button home-album" onClick={onAlbum} disabled={off} data-testid="home-album" aria-label="アルバム">
             <Art src={albumArt} />
             <Label>アルバム</Label>
             {albumDot && <span className="home-dot" data-testid="home-album-dot" aria-label="あたらしい しゃしんが あるよ" />}
           </button>
         )}
       </div>
+      {blocked && (
+        <div className="home-blocked" role="status" data-testid="home-blocked">
+          <span>{BLOCK_TEXT[blocked]}</span>
+          {blocked !== 'loading' && onRetry && (
+            <button type="button" onClick={onRetry} data-testid="home-retry">
+              もういちど
+            </button>
+          )}
+        </div>
+      )}
       <div className="home-small-buttons">
         {onPlaza && (
-          <button className="home-share-button home-plaza-button" onClick={onPlaza} data-testid="home-plaza">
+          <button className="home-share-button home-plaza-button" onClick={onPlaza} disabled={off} data-testid="home-plaza">
             ⛲ ひろば
           </button>
         )}
         {onTickets && (
-          <button className="home-share-button home-tickets-button" onClick={onTickets} data-testid="home-tickets">
+          <button className="home-share-button home-tickets-button" onClick={onTickets} disabled={off} data-testid="home-tickets">
             🎫 チケット
           </button>
         )}
         {onAccount && (
-          <button className="home-share-button home-account-button" onClick={onAccount} data-testid="home-account" data-signed-in={accountName ? 'yes' : 'no'}>
+          <button className="home-share-button home-account-button" onClick={onAccount} disabled={off} data-testid="home-account" data-signed-in={accountName ? 'yes' : 'no'}>
             {accountName ? <span className="home-account-name">👤 {accountName}</span> : 'ログイン'}
           </button>
         )}

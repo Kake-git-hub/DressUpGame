@@ -6,7 +6,7 @@ import { PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { handleAdmin } from './adminApi.ts';
-import { ADMIN_PLAZA_PAGE, PLAZA_DAYS, PLAZA_POST_PER_DAY, plazaLeave, plazaPath, plazaPost, plazaRemove, plazaSweep, plazaView } from './plaza.ts';
+import { ADMIN_PLAZA_PAGE, PLAZA_DAYS, PLAZA_POST_PER_DAY, HEART_GAP_MS, HEART_WINDOW_MS, plazaLeave, plazaPath, plazaPost, plazaPulse, plazaRemove, plazaSweep, plazaView } from './plaza.ts';
 import { sweep } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 
@@ -143,13 +143,66 @@ describe('ひろば: 投稿', () => {
   });
 });
 
+describe('ひろば: ハート（v0.93.0）', () => {
+  it('ハートを出すと、同じ ひろば を見ている人に、そのドールの key で届く（uid は返さない）', async () => {
+    const [a, b] = await crowd(2);
+    const keyOfA = (await plazaView(deps, a)).dolls[0].key;
+    expect(keyOfA).toEqual(expect.any(String));
+    // b から見た a のドールも、同じ key
+    expect((await plazaView(deps, b)).dolls.some((d) => d.key === keyOfA && !d.mine)).toBe(true);
+    clock += 10_000;
+    const sent = await handleCall(deps, a, { op: 'plazaPulse', heart: true }, named);
+    expect(sent).toEqual({ now: clock, hearts: [{ key: keyOfA, at: clock }] });
+    clock += 2_000;
+    const seen = await plazaPulse(deps, b, {});
+    expect(seen).toEqual({ now: clock, hearts: [{ key: keyOfA, at: clock - 2_000 }] });
+    expect(JSON.stringify(seen)).not.toContain(a);
+    // since より古いハートは、返さない
+    expect((await plazaPulse(deps, b, { since: clock - 1_000 })).hearts).toEqual([]);
+  });
+
+  it('ドールを出していない人のハートは、何も書かない。続けて押しても、間が短ければ 1 回', async () => {
+    const [a] = await crowd(1);
+    expect((await plazaPulse(deps, 'visitor', { heart: true })).hearts).toEqual([]);
+    await plazaPulse(deps, a, { heart: true });
+    const first = clock;
+    clock += HEART_GAP_MS - 1;
+    expect((await plazaPulse(deps, a, { heart: true, since: 0 })).hearts.map((h) => h.at)).toEqual([first]);
+    clock += 1;
+    expect((await plazaPulse(deps, a, { heart: true, since: 0 })).hearts.map((h) => h.at)).toEqual([clock]);
+    // 古いハートは、since を 0 にしても返さない
+    clock += HEART_WINDOW_MS + 1;
+    expect((await plazaPulse(deps, a, { since: 0 })).hearts).toEqual([]);
+  });
+
+  it('フレンドひろば のハートは、その ひろば の中だけ。形のちがう あいことば は、空', async () => {
+    const owner = 'owner-user';
+    const made = await handleCall(deps, owner, { op: 'roomOpen' }, named) as { code: string };
+    expect((await plazaPost(deps, owner, named, { dollId: 'doll', picture: WEBP, room: made.code })).status).toBe('ok');
+    await plazaPost(deps, owner, named, { dollId: 'doll', picture: WEBP });
+    clock += 5_000;
+    expect((await plazaPulse(deps, owner, { heart: true, room: made.code })).hearts).toHaveLength(1);
+    expect((await plazaPulse(deps, 'visitor', {})).hearts).toEqual([]);
+    expect((await plazaPulse(deps, 'visitor', { room: made.code.toLowerCase() })).hearts).toHaveLength(1);
+    expect((await plazaPulse(deps, 'visitor', { room: '???' })).hearts).toEqual([]);
+  });
+
+  it('出し直すと、key が変わる', async () => {
+    const [a] = await crowd(1);
+    const before = (await plazaView(deps, a)).dolls[0].key;
+    clock += 1;
+    await plazaPost(deps, a, named, { dollId: 'doll', picture: WEBP });
+    expect((await plazaView(deps, a)).dolls[0].key).not.toBe(before);
+  });
+});
+
 describe('ひろば: 見る', () => {
   it('自分が先頭で mine、ほかは 20 体まで、uid を返さない', async () => {
     const uids = await crowd(25);
     lot = 0;
     const view = await plazaView(deps, uids[3]);
     expect(view.dolls).toHaveLength(PLAZA_OTHERS_MAX + 1);
-    expect(view.dolls[0]).toEqual({ picture: WEBP, mine: true });
+    expect(view.dolls[0]).toEqual({ picture: WEBP, mine: true, key: expect.any(String) });
     expect(view.dolls.slice(1).every((d) => d.mine === undefined)).toBe(true);
     const text = JSON.stringify(view);
     for (const uid of uids) expect(text).not.toContain(uid);

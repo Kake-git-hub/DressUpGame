@@ -5,7 +5,7 @@
  * 横でも縦でも遊べる（配置は src/components/layout.ts）。
  * ドール・服・背景の画像は、別リポジトリ（DressUpGame-content）から配信されたものを読む。
  */
-import { makePlazaSprite } from './plaza/sprite';
+import { makePhotoSprite } from './plaza/sprite';
 import { clearPlaza, readPlazaCode, showCode } from './plaza/plazaLink';
 import type { PlazaStart } from './plaza';
 import { forgetRoom, readRooms } from './plaza/rooms';
@@ -25,6 +25,7 @@ import { resetGuides, shouldShowGuide } from './guide/guideStore';
 import type { GuideName } from './guide/guideStore';
 import { mergeMyItems, openLibrary } from './cloud/library';
 import { isPoseItem } from './cloud/backend';
+import type { MyItem } from './cloud/backend';
 import { homeDots } from './album/albumView';
 import { makingSlots } from './cloud/making';
 import type { MakingSlot } from './cloud/making';
@@ -158,6 +159,7 @@ const RevealRoot = lazy(() => import('./reveal'));
 // ホーム画面（あそぶ・つくる・クローゼット・ともだちにおしえる）。だれにでも、開いたときに出る
 const START_ON_HOME = startsOnHome(window.location.search);
 const HomeScreen = lazy(() => import('./home/HomeScreen'));
+type HomeBlock = 'loading' | 'offline' | 'server';
 // ログインの結果の知らせ（Google から戻って来たあとだけ。出すときに読み込む）
 const LoginNotice = lazy(() => import('./home/LoginNotice'));
 // 読み込み直しの前に置かれた知らせの文（キーは、cloud/account.ts の NOTICE_KEY と同じ。account.ts は、ここでは読み込まない）。
@@ -348,6 +350,9 @@ function App() {
   const [plazaSheet, setPlazaSheet] = useState(false);
   const [plazaBusy, setPlazaBusy] = useState(false);
   const [plazaError, setPlazaError] = useState(false);
+  // 出す写真（アルバムで選んだ 1 枚。v0.93.0）。plazaScene = その写真は、景色が写っていて切り抜けない
+  const [plazaSource, setPlazaSource] = useState<{ dollId: string; picture: Blob } | null>(null);
+  const [plazaScene, setPlazaScene] = useState(false);
   const [poseIds, setPoseIds] = useState<ReadonlySet<string>>(new Set()); // 端末の控えの、ポーズの絵の ID（ホームの印の分け方）
   const closeStudio = useCallback(() => {
     setStudioOpen(false);
@@ -626,6 +631,27 @@ function App() {
     setLoadAttempt((n) => n + 1);
   }, []);
 
+  // ホームのボタンを押せるか（v0.93.0）: 素材を読めていない・インターネットにつながっていない・サーバーにつながらない間は、押せなくする
+  // （読めていないまま クローゼットを開くと、ドールが分からず、どの服も「いまは つかえない ドール」になっていた）
+  const [netOnline, setNetOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
+  useEffect(() => {
+    const on = () => setNetOnline(true);
+    const off = () => setNetOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  // サーバーにつながらない（返事が無い・失敗した）。サーバーが古い・断られた ときは、開いた画面の中で わけを知らせるので、止めない
+  const serverDown = cloud?.status === 'problem' && (cloud.problemCode === 'offline' || cloud.problemCode === 'unknown');
+  const homeBlock: HomeBlock | null = loadState === 'loading' ? 'loading' : loadState === 'error' || !netOnline ? 'offline' : serverDown ? 'server' : null;
+  const retryHome = () => {
+    if (loadState === 'error') handleRetryLoad();
+    if (session && session.getState().status === 'problem') void session.connect();
+  };
+
   // 現在のドールの服だけ
   const filteredClothing = useMemo(() => {
     return allClothing.filter(item => !item.dollId || item.dollId === currentDoll?.id);
@@ -790,7 +816,6 @@ function App() {
   useEffect(() => {
     if (onHome || isAdjustingItem) {
       setPoseOpen(false);
-      setPlazaSheet(false);
     }
   }, [onHome, isAdjustingItem]);
 
@@ -1168,7 +1193,7 @@ function App() {
   const closetLayer = closetOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setClosetOpen(false)}>
       <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
-        {session ? (
+        {session && loadState === 'ready' ? (
           <ClosetRoot
             session={session}
             library={library}
@@ -1182,12 +1207,30 @@ function App() {
             askAdult={ASK_ADULT}
           />
         ) : (
-          <div className="studio-loading">よみこみちゅう…</div>
+          // 素材を読めていない間は、開かない（ドールが分からないと、どの服も「いまは つかえない ドール」になる）。閉じられる
+          <div className="studio-loading">
+            {loadState === 'error' ? 'インターネットに つないでね' : 'よみこみちゅう…'}
+            <CloseX onClick={() => setClosetOpen(false)} testId="closet-loading-close" home />
+          </div>
         )}
       </Suspense>
     </StudioBoundary>
   );
 
+  // アルバムの「ひろばに だす」: その写真を出す先を選ぶ札を開く
+  const openPlazaSheet = (item: MyItem) => {
+    const picture = item.files[item.item.image.file];
+    if (!picture) return;
+    setPlazaSource({ dollId: item.dollId, picture });
+    setPlazaError(false);
+    setPlazaGone(false);
+    setPlazaScene(false);
+    // 出す先: 端末が覚えている フレンドひろば（選んでいた ひろば を忘れていたら、みんなの ひろば に戻す）
+    const rooms = readRooms(localStorage);
+    setPlazaRooms(rooms);
+    if (plazaTarget && !rooms.includes(plazaTarget)) setPlazaTarget(null);
+    setPlazaSheet(true);
+  };
   // アルバム（ホームから開く。ホームの上に重ねる）
   const albumLayer = albumOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setAlbumOpen(false)}>
@@ -1204,6 +1247,7 @@ function App() {
               setOnHome(true);
               setAccountOpen(true);
             }}
+            onPlaza={openPlazaSheet}
           />
         ) : (
           <div className="studio-loading">よみこみちゅう…</div>
@@ -1247,18 +1291,23 @@ function App() {
       </Suspense>
     </StudioBoundary>
   );
-  // 「ひろばに だす」: いまのドールと服を、背景なしの 1 枚の絵にして送る。出せたら、ひろばを開く
+  // 「ひろばに だす」（v0.93.0 から、アルバムの写真）: 写真のドールを切り抜いて送る。出せたら、ひろばを開く
   const postToPlaza = async () => {
-    if (!session || !currentDoll || plazaBusy) return;
+    if (!session || !plazaSource || plazaBusy) return;
     setPlazaBusy(true);
     setPlazaError(false);
     setPlazaGone(false);
+    setPlazaScene(false);
     const room = plazaTarget ?? undefined;
     try {
-      const shot = await avatarCanvasRef.current?.takeScreenshot({ background: false });
-      const picture = shot ? await makePlazaSprite(shot) : null;
-      if (!picture) throw new Error('no picture');
-      const status = await session.backend.plazaPost({ dollId: currentDoll.id, picture, ...(room ? { room } : {}) });
+      // 写真から、ドールを切り抜く（まわりが白い写真だけ。景色の写った写真は、出せない）
+      const sprite = await makePhotoSprite(plazaSource.picture);
+      if (sprite.status === 'scene') {
+        setPlazaScene(true);
+        return;
+      }
+      if (sprite.status !== 'ok') throw new Error('no picture');
+      const status = await session.backend.plazaPost({ dollId: plazaSource.dollId, picture: sprite.picture, ...(room ? { room } : {}) });
       if (status === 'guest') {
         setGuest(true); // ログインの案内に切り替わる
         return;
@@ -1273,6 +1322,8 @@ function App() {
       }
       if (status !== 'ok') throw new Error(status);
       setPlazaSheet(false);
+      // アルバムは閉じる（ひろばの 🏠 で、ホームへ戻る）
+      setAlbumOpen(false);
       setOnHome(true);
       setPlazaStart(room ? { kind: 'room', code: room } : { kind: 'public' });
       setPlazaOpen(true);
@@ -1283,12 +1334,17 @@ function App() {
     }
   };
   const plazaSheetLayer = plazaSheet && STUDIO_MODE && (
-    <div className="plaza-sheet-overlay" onClick={() => !plazaBusy && setPlazaSheet(false)} data-testid="plaza-sheet">
+    <div className="plaza-sheet-overlay plaza-sheet-top" onClick={() => !plazaBusy && setPlazaSheet(false)} data-testid="plaza-sheet">
       <div className="plaza-sheet close-x-host" onClick={(e) => e.stopPropagation()}>
         <CloseX onClick={() => setPlazaSheet(false)} testId="plaza-sheet-close" disabled={plazaBusy} />
         {plazaError && (
           <p className="plaza-sheet-error" data-testid="plaza-post-error">
             うまく いかなかったよ
+          </p>
+        )}
+        {plazaScene && (
+          <p className="plaza-sheet-error" data-testid="plaza-post-scene">
+            この しゃしんは、はいけいが あるから だせないよ。はいけいの ない（しろい）しゃしんを えらんでね
           </p>
         )}
         {session && guest ? (
@@ -1297,6 +1353,7 @@ function App() {
             className="plaza-sheet-button"
             onClick={() => {
               setPlazaSheet(false);
+              setAlbumOpen(false);
               setOnHome(true);
               setAccountOpen(true);
             }}
@@ -1323,7 +1380,7 @@ function App() {
                 ))}
               </div>
             )}
-            <button type="button" className="plaza-sheet-button" onClick={() => void postToPlaza()} disabled={!session || plazaBusy} data-testid="plaza-post">
+            <button type="button" className="plaza-sheet-button" onClick={() => void postToPlaza()} disabled={!session || !plazaSource || plazaBusy} data-testid="plaza-post">
               ⛲ ひろばに だす
             </button>
           </>
@@ -1481,6 +1538,9 @@ function App() {
         {!studioLayer && !ticketsLayer && (
           <Suspense fallback={null}>
             <HomeScreen
+              blocked={homeBlock}
+              canPlay={loadState === 'ready'}
+              onRetry={retryHome}
               onPlay={() => setOnHome(false)}
               // 「つくる」「クローゼット」は、だれにでも出す（?studio=0 で隠した端末を除く）。
               // 「つくる」は、ホームの側の、ひとつの画面として開く（遊ぶ画面には入らない。閉じると、ホーム）
@@ -1509,6 +1569,7 @@ function App() {
         )}
         {closetLayer}
         {albumLayer}
+        {plazaSheetLayer}
         {plazaLayer}
         {studioLayer}
         {ticketsLayer}
@@ -1548,26 +1609,6 @@ function App() {
   const screenshotButton = currentDoll && (
     <button className="screenshot-button" onClick={STUDIO_MODE ? () => setPoseOpen(true) : handleScreenshot} title="スクショ" data-testid="screenshot-button">
       📷
-    </button>
-  );
-  // ひろばに だす（押すと、確かめの札が出る）
-  const plazaButton = currentDoll && STUDIO_MODE && (
-    <button
-      className="plaza-button"
-      onClick={() => {
-        setPlazaError(false);
-        setPlazaGone(false);
-        // 出す先: 端末が覚えている フレンドひろば（選んでいた ひろば を忘れていたら、みんなの ひろば に戻す）
-        const rooms = readRooms(localStorage);
-        setPlazaRooms(rooms);
-        if (plazaTarget && !rooms.includes(plazaTarget)) setPlazaTarget(null);
-        setPlazaSheet(true);
-      }}
-      title="ひろばに だす"
-      aria-label="ひろばに だす"
-      data-testid="plaza-button"
-    >
-      ⛲
     </button>
   );
   // リセットボタン（服を着ている場合のみ表示）
@@ -1648,7 +1689,6 @@ function App() {
             {homeButton}
             {adjustButton}
             {screenshotButton}
-            {plazaButton}
             {resetButton}
           </div>
         )}
@@ -1686,8 +1726,7 @@ function App() {
               <div className="portrait-tools" data-testid="portrait-tools">
                 {adjustButton}
                 {screenshotButton}
-                {plazaButton}
-                {resetButton}
+                    {resetButton}
               </div>
             )}
           </section>
@@ -1737,7 +1776,6 @@ function App() {
 
       {revealLayer}
       {poseLayer}
-      {plazaSheetLayer}
       {setSheetOpen && (
         <SetSheet
           sets={plainSets}

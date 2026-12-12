@@ -12,29 +12,32 @@
   width: 100%;
   height: 100%;
 }
-.plaza-leave {
+.plaza-hint {
   position: absolute;
   left: 50%;
-  bottom: max(16px, env(safe-area-inset-bottom));
+  bottom: max(20px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  min-width: 120px;
-  min-height: 48px;
-  padding: 10px 22px;
-  border: 0;
-  border-radius: 999px;
-  background: #fff;
-  color: #d6336c;
-  font-size: 18px;
+  width: max-content;
+  max-width: 86%;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #7a4a6a;
+  font-size: 16px;
   font-weight: 700;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
 }
-.plaza-leave:disabled {
+.plaza-canvas {
+  touch-action: manipulation;
+}
+.plaza-room-bar button:disabled {
   opacity: 0.6;
 }
 .plaza-error {
   position: absolute;
   left: 50%;
-  top: calc(var(--top-inset, 0px) + 16px);
+  top: calc(var(--top-inset, 0px) + 68px);
   transform: translateX(-50%);
   margin: 0;
   padding: 8px 16px;
@@ -70,6 +73,11 @@
   color: #7a4a6a;
   font-size: 15px;
   font-weight: 700;
+  letter-spacing: 0.04em;
+}
+/* あいことばは、押せるボタン（ほかのボタンと同じ形。字は、あいことばの色） */
+.plaza-room-bar button.plaza-room-code {
+  color: #7a4a6a;
   letter-spacing: 0.04em;
 }
 .plaza-room-bar button {
@@ -281,4 +289,28 @@
   color: #7a4a6a;
   font-size: 17px;
   font-weight: 700;
+}
+
+/* 押したドールを、大きく見る（v0.93.0）。どこを押しても閉じる */
+.plaza-zoom {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--top-inset, 0px) + 64px) 20px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  background: rgba(60, 30, 60, 0.45);
+}
+.plaza-zoom img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.35));
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.plaza-zoom > button.close-x.close-x {
+  top: calc(var(--top-inset, 0px) + 8px);
+  right: max(10px, env(safe-area-inset-right, 0px));
 }

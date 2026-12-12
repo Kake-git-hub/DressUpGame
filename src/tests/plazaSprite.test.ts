@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH } from '../cloud/wire';
-import { SPRITE_HEIGHTS, dataUrlBytes, fitsPlaza, spriteSize, trimBox } from '../plaza/sprite';
+import { SPRITE_HEIGHTS, cutPaper, dataUrlBytes, fitsPlaza, plainEdge, spriteSize, trimBox } from '../plaza/sprite';
 
 // 10×10 の絵で、(x0,y0)〜(x1,y1) だけ、アルファが value
 const alphaOf = (x0: number, y0: number, x1: number, y1: number, value = 255) => (x: number, y: number) => (x >= x0 && x <= x1 && y >= y0 && y <= y1 ? value : 0);
@@ -54,5 +54,55 @@ describe('ひろばに出す絵', () => {
     expect(dataUrlBytes('data:image/png;base64,AAAA')).toBe(3);
     expect(dataUrlBytes('data:image/png;base64,AAA=')).toBe(2);
     expect(dataUrlBytes('data:image/png;base64,AA==')).toBe(1);
+  });
+});
+
+// w×h の白い紙に、色の箱を描いた絵（RGBA）
+function sheet(w: number, h: number, boxes: { x0: number; y0: number; x1: number; y1: number; color: [number, number, number] }[], paper: [number, number, number] = [255, 255, 255]): Uint8ClampedArray {
+  const rgba = new Uint8ClampedArray(w * h * 4);
+  for (let p = 0; p < w * h; p++) rgba.set([...paper, 255], p * 4);
+  for (const b of boxes) for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) rgba.set([...b.color, 255], (y * w + x) * 4);
+  return rgba;
+}
+const alphaAt = (rgba: Uint8ClampedArray, w: number, x: number, y: number) => rgba[(y * w + x) * 4 + 3];
+
+describe('アルバムの写真から、ドールを切り抜く（v0.93.0）', () => {
+  it('plainEdge: まわりが白い写真だけ、切り抜ける（景色の写った写真は、切り抜けない）', () => {
+    expect(plainEdge(sheet(20, 20, [{ x0: 6, y0: 4, x1: 13, y1: 19, color: [200, 60, 90] }]), 20, 20)).toBe(true); // 足が下の端に届いていても
+    expect(plainEdge(sheet(20, 20, [], [250, 248, 246]), 20, 20)).toBe(true); // 少し色の付いた白
+    expect(plainEdge(sheet(20, 20, [], [120, 190, 240]), 20, 20)).toBe(false); // 空の色
+    expect(plainEdge(sheet(20, 20, [{ x0: 0, y0: 10, x1: 19, y1: 19, color: [90, 170, 90] }]), 20, 20)).toBe(false); // 下半分が しばふ
+  });
+
+  it('cutPaper: ふちから つながる白だけ、透明にする。服の中の白は、残す', () => {
+    const w = 20;
+    // 濃い色の わくの中に、白い服
+    const rgba = sheet(w, 20, [
+      { x0: 5, y0: 5, x1: 14, y1: 14, color: [60, 40, 80] },
+      { x0: 7, y0: 7, x1: 12, y1: 12, color: [255, 255, 255] },
+    ]);
+    const kept = cutPaper(rgba, w, 20);
+    expect(kept).toBeCloseTo(100 / 400);
+    expect(alphaAt(rgba, w, 0, 0)).toBe(0);
+    expect(alphaAt(rgba, w, 4, 10)).toBe(0);
+    expect(alphaAt(rgba, w, 5, 10)).toBe(255); // わく（濃い色）は、ふちでも うすくならない
+    expect(alphaAt(rgba, w, 9, 9)).toBe(255); // 中の白
+    expect(trimBox((x, y) => alphaAt(rgba, w, x, y), w, 20)).toEqual({ x: 5, y: 5, w: 10, h: 10 });
+  });
+
+  it('cutPaper: 白と まざった ふちの色は、うすくする（白い ふちどりを残さない）', () => {
+    const w = 12;
+    const rgba = sheet(w, 12, [
+      { x0: 3, y0: 3, x1: 8, y1: 8, color: [225, 215, 220] }, // 白に近い、にじんだ ふち
+      { x0: 4, y0: 4, x1: 7, y1: 7, color: [200, 60, 90] },
+    ]);
+    cutPaper(rgba, w, 12);
+    expect(alphaAt(rgba, w, 3, 5)).toBeGreaterThan(0);
+    expect(alphaAt(rgba, w, 3, 5)).toBeLessThan(140);
+    expect(alphaAt(rgba, w, 5, 5)).toBe(255);
+  });
+
+  it('cutPaper: 全部が白なら、何も残らない', () => {
+    expect(cutPaper(sheet(8, 8, []), 8, 8)).toBe(0);
   });
 });
