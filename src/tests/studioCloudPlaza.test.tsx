@@ -81,4 +81,17 @@ describe('PlazaPanel（PC スタジオの「ひろば」）', () => {
     fireEvent.click(screen.getByTestId('plaza-admin-open'));
     expect((await screen.findByTestId('plaza-admin-empty')).textContent).toContain('ありません');
   });
+
+  it('まだ古い投稿があるときだけ「もっと見る」が出て、続きを足す', async () => {
+    const { list } = await open();
+    expect(screen.queryByTestId('plaza-admin-more')).toBeNull(); // more が無ければ、出ない
+    const older: CloudPlazaPost = { userCode: 'DDDD4444', dollId: 'アニメ', createdAt: 5, picture: 'data:image/png;base64,DDDD' };
+    list.mockResolvedValueOnce({ posts, more: true }).mockResolvedValueOnce({ posts: [older], more: false });
+    fireEvent.click(screen.getByTestId('plaza-admin-open')); // 読み直す
+    fireEvent.click(await screen.findByTestId('plaza-admin-more'));
+    await waitFor(() => expect(screen.getAllByTestId('plaza-admin-post')).toHaveLength(3));
+    expect(list).toHaveBeenLastCalledWith(posts[1].createdAt); // いちばん古い投稿の時刻から
+    expect(screen.getAllByTestId('plaza-admin-post')[2].textContent).toContain('DDDD4444');
+    expect(screen.queryByTestId('plaza-admin-more')).toBeNull();
+  });
 });

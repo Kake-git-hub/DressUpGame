@@ -506,8 +506,9 @@ export class FirestoreStore implements CloudStore {
     const snap = await this.db.collection('plaza').where('rand', '>=', from).orderBy('rand', 'asc').limit(max).get();
     return snap.docs.map((doc) => doc.data() as PlazaDoc);
   }
-  async listPlaza(max: number): Promise<PlazaDoc[]> {
-    const snap = await this.db.collection('plaza').orderBy('createdAt', 'desc').limit(max).get();
+  async listPlaza(max: number, before?: number): Promise<PlazaDoc[]> {
+    const all = this.db.collection('plaza');
+    const snap = await (before === undefined ? all : all.where('createdAt', '<', before)).orderBy('createdAt', 'desc').limit(max).get();
     return snap.docs.map((doc) => doc.data() as PlazaDoc);
   }
   async listPlazaBefore(before: number, max: number): Promise<PlazaDoc[]> {

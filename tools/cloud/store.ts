@@ -321,8 +321,8 @@ export interface CloudStore {
   deletePlaza(uid: string): Promise<void>; // 無くても、失敗しない
   // rand >= from の投稿を、rand の小さい順に max 件
   pickPlaza(from: number, max: number): Promise<PlazaDoc[]>;
-  // 新しい順に max 件
-  listPlaza(max: number): Promise<PlazaDoc[]>;
+  // 新しい順に max 件（before があれば、createdAt < before の投稿から）
+  listPlaza(max: number, before?: number): Promise<PlazaDoc[]>;
   // createdAt < before の投稿を、古い順に max 件
   listPlazaBefore(before: number, max: number): Promise<PlazaDoc[]>;
   // ひろばに出せない印を、付け外しする。利用者がいなければ CloudError('refused')

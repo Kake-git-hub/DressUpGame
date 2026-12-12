@@ -138,3 +138,14 @@ test.describe('縦画面', () => {
     await expect(canvas(page)).toHaveAttribute('data-mine', '1');
   });
 });
+
+test('つなぎ役を読み込めないときも、ひろばの「よみこみちゅう」を閉じて、ホームに戻れる', async ({ page }) => {
+  // つなぎ役（boot）が届かない → 「よみこみちゅう」のまま（偽物の裏側は、起動のときに読むので、開く前に止める）
+  await page.route(/\/assets\/boot-[^/]*\.js/, (route) => route.abort());
+  await openHome(page);
+  await page.getByTestId('home-plaza').click();
+  await expect(page.getByTestId('plaza-loading-close')).toBeVisible();
+  await page.getByTestId('plaza-loading-close').click();
+  await expect(page.getByTestId('plaza-loading-close')).toHaveCount(0);
+  await expect(page.getByTestId('home-plaza')).toBeVisible();
+});

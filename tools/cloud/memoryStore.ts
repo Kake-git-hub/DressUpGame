@@ -398,8 +398,8 @@ export class MemoryStore implements CloudStore {
   async pickPlaza(from: number, max: number): Promise<PlazaDoc[]> {
     return [...this.plaza.values()].filter((d) => d.rand >= from).sort((a, b) => a.rand - b.rand).slice(0, max).map(clone);
   }
-  async listPlaza(max: number): Promise<PlazaDoc[]> {
-    return [...this.plaza.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, max).map(clone);
+  async listPlaza(max: number, before?: number): Promise<PlazaDoc[]> {
+    return [...this.plaza.values()].filter((d) => before === undefined || d.createdAt < before).sort((a, b) => b.createdAt - a.createdAt).slice(0, max).map(clone);
   }
   async listPlazaBefore(before: number, max: number): Promise<PlazaDoc[]> {
     return [...this.plaza.values()].filter((d) => d.createdAt < before).sort((a, b) => a.createdAt - b.createdAt).slice(0, max).map(clone);

@@ -208,7 +208,8 @@ export const api = {
   // 利用者に、チケットを配る（返事は、入った先の利用者コードと、配ったあとの枚数）
   cloudTickets: (code: string, count: number) => send<{ userCode: string; tickets: number }>('POST', '/cloud/tickets', { code, count }),
   // ひろば: 投稿の一覧・消す（その利用者を、出せなくする）・もどす
-  cloudPlaza: () => get<{ posts: CloudPlazaPost[] }>('/cloud/plaza'),
+  // 1 回に 30 件。more = まだ古い投稿がある（before に、最後の投稿の createdAt を入れて、続きを読む）
+  cloudPlaza: (before?: number) => get<{ posts: CloudPlazaPost[]; more?: boolean }>(before === undefined ? '/cloud/plaza' : `/cloud/plaza?${q({ before: String(before) })}`),
   cloudPlazaRemove: (code: string) => send<{ ok: true }>('POST', '/cloud/plaza/remove', { code }),
   cloudPlazaUnblock: (code: string) => send<{ ok: true }>('POST', '/cloud/plaza/unblock', { code }),
   cloudImageUrl: (code: string, id: string, size: 'thumb' | 'full' = 'thumb') => `${API_BASE}/cloud/image?${q({ code, id, size })}`,

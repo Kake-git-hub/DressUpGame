@@ -2,7 +2,7 @@
  * ひろばに出す絵を作る: 背景なしの写真から、透明の余白を落として、高さ PLAZA_SPRITE_HEIGHT までに縮める。
  * WebP で書き出せる端末は WebP、書き出せない端末（Safari の一部）は PNG。大きさの上限に収まるまで、高さを下げる
  */
-import { PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT } from '../cloud/wire';
+import { PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH } from '../cloud/wire';
 
 export const SPRITE_HEIGHTS = [PLAZA_SPRITE_HEIGHT, 320, 256];
 
@@ -26,8 +26,14 @@ export function trimBox(alpha: (x: number, y: number) => number, w: number, h: n
 
 // 高さを height 以下にしたときの大きさ（大きくはしない。どちらも 1px 以上）
 export function spriteSize(w: number, h: number, height: number): { w: number; h: number } {
-  if (h <= height) return { w, h };
-  return { w: Math.max(1, Math.round((w * height) / h)), h: height };
+  const scale = Math.min(1, height / h, PLAZA_SPRITE_WIDTH / w);
+  if (scale >= 1) return { w, h };
+  return { w: Math.min(PLAZA_SPRITE_WIDTH, Math.max(1, Math.round(w * scale))), h: Math.min(height, Math.max(1, Math.round(h * scale))) };
+}
+
+// ひろばで描いてよい絵か（上限より大きい絵は、端末を止めうるので、描かない。裏側でも断っている）
+export function fitsPlaza(width: number, height: number): boolean {
+  return width > 0 && height > 0 && width <= PLAZA_SPRITE_WIDTH && height <= PLAZA_SPRITE_HEIGHT;
 }
 
 // data URL の中身（base64 を戻したとき）の大きさ

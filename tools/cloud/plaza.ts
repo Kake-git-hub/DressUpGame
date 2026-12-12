@@ -5,7 +5,8 @@
  * - ほかの人へ返すのは、絵だけ（uid・名前・利用者コードは返さない）
  * - 出せるのは、匿名でない利用者だけ。見るのは、だれでも
  */
-import { PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES } from '../../src/cloud/wire.ts';
+import sharp from 'sharp';
+import { PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH } from '../../src/cloud/wire.ts';
 import type { WirePlazaDoll, WirePlazaPost, WirePlazaView } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
 import { CloudError } from './store.ts';
@@ -19,22 +20,32 @@ export const plazaPrefix = (uid: string) => `plaza/${uid}/`;
 export const plazaPath = (uid: string) => `${plazaPrefix(uid)}front`;
 
 const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-// data URL を、形式と中身に分ける。受け取れない絵は null
-function readPicture(picture: string): { type: PlazaDoc['type']; data: Buffer } | null {
+// data URL を、形式と中身に分ける。受け取れない絵は null。
+// 絵として開けること・形式が合うこと・縦横が上限の中であること・動く絵でないこと、も確かめる
+// （小さなファイルでも、開くと巨大な絵だと、見た人の端末が止まるため）
+async function readPicture(picture: string): Promise<{ type: PlazaDoc['type']; data: Buffer } | null> {
   const match = /^data:image\/(webp|png);base64,([A-Za-z0-9+/]+={0,2})$/.exec(picture);
   if (!match) return null;
   const type = match[1] as PlazaDoc['type'];
   const data = Buffer.from(match[2], 'base64');
   if (data.length === 0 || data.length > PLAZA_SPRITE_BYTES) return null;
   const ok = type === 'png' ? data.subarray(0, 8).equals(PNG_HEAD) : data.subarray(0, 4).toString('latin1') === 'RIFF' && data.subarray(8, 12).toString('latin1') === 'WEBP';
-  return ok ? { type, data } : null;
+  if (!ok) return null;
+  try {
+    const meta = await sharp(data).metadata();
+    if (meta.format !== type || (meta.pages ?? 1) > 1) return null;
+    if (!meta.width || !meta.height || meta.width > PLAZA_SPRITE_WIDTH || meta.height > PLAZA_SPRITE_HEIGHT) return null;
+  } catch {
+    return null;
+  }
+  return { type, data };
 }
 
 export async function plazaPost(deps: CoreDeps, uid: string, caller: Caller, input: { dollId: string; picture: string }): Promise<WirePlazaPost> {
   if (caller.anonymous) return { status: 'guest' };
   await signIn(deps, uid);
   if ((await deps.store.getUser(uid))?.plazaBlocked) return { status: 'refused' };
-  const picture = readPicture(input.picture);
+  const picture = await readPicture(input.picture);
   if (!picture) return { status: 'refused' };
   try {
     await deps.store.countUse('plaza', uid, dayOf(deps.now()), PLAZA_POST_PER_DAY);
@@ -95,9 +106,11 @@ export async function plazaRemove(deps: CoreDeps, uid: string): Promise<void> {
 }
 
 // PC のスタジオの一覧（新しい順）。絵の無い記録は、出さない
-export const ADMIN_PLAZA_MAX = 200;
-export async function plazaList(deps: CoreDeps): Promise<{ uid: string; dollId: string; createdAt: number; picture: string }[]> {
-  const docs = await deps.store.listPlaza(ADMIN_PLAZA_MAX);
-  const rows = await Promise.all(docs.map(async (doc) => ({ doc, doll: await dollOf(deps, doc) })));
-  return rows.flatMap(({ doc, doll }) => (doll ? [{ uid: doc.uid, dollId: doc.dollId, createdAt: doc.createdAt, picture: doll.picture }] : []));
+// 1 回に返すのは ADMIN_PLAZA_PAGE 件（絵が入るので、返事が大きくなりすぎないように）。before = この時刻より古い投稿から。more = まだ古い投稿がある
+export const ADMIN_PLAZA_PAGE = 30;
+export async function plazaList(deps: CoreDeps, before?: number): Promise<{ posts: { uid: string; dollId: string; createdAt: number; picture: string }[]; more: boolean }> {
+  const docs = await deps.store.listPlaza(ADMIN_PLAZA_PAGE + 1, before);
+  const page = docs.slice(0, ADMIN_PLAZA_PAGE);
+  const rows = await Promise.all(page.map(async (doc) => ({ doc, doll: await dollOf(deps, doc) })));
+  return { posts: rows.flatMap(({ doc, doll }) => (doll ? [{ uid: doc.uid, dollId: doc.dollId, createdAt: doc.createdAt, picture: doll.picture }] : [])), more: docs.length > ADMIN_PLAZA_PAGE };
 }

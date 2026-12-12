@@ -42,6 +42,7 @@ export const SERVER_API = 28;
 export const PLAZA_API = 28;
 export const PLAZA_OTHERS_MAX = 20;
 export const PLAZA_SPRITE_HEIGHT = 384;
+export const PLAZA_SPRITE_WIDTH = 768; // 絵の幅の上限（すその広いドレスでも、高さの 2 倍まで）
 export const PLAZA_SPRITE_BYTES = 200_000;
 // メインカラーを複数（v0.83.0）に要るサーバーの版
 export const MULTI_COLOR_API = 27;

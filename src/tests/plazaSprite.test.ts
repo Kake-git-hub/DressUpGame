@@ -2,8 +2,8 @@
  * ひろばに出す絵: 透明の余白を落として、高さ PLAZA_SPRITE_HEIGHT までに縮める
  */
 import { describe, expect, it } from 'vitest';
-import { PLAZA_SPRITE_HEIGHT } from '../cloud/wire';
-import { SPRITE_HEIGHTS, dataUrlBytes, spriteSize, trimBox } from '../plaza/sprite';
+import { PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH } from '../cloud/wire';
+import { SPRITE_HEIGHTS, dataUrlBytes, fitsPlaza, spriteSize, trimBox } from '../plaza/sprite';
 
 // 10×10 の絵で、(x0,y0)〜(x1,y1) だけ、アルファが value
 const alphaOf = (x0: number, y0: number, x1: number, y1: number, value = 255) => (x: number, y: number) => (x >= x0 && x <= x1 && y >= y0 && y <= y1 ? value : 0);
@@ -28,6 +28,22 @@ describe('ひろばに出す絵', () => {
     expect(spriteSize(100, 200, 384)).toEqual({ w: 100, h: 200 });
     expect(spriteSize(10, 2000, 384)).toEqual({ w: 2, h: 384 });
     expect(spriteSize(1, 4000, 384)).toEqual({ w: 1, h: 384 });
+  });
+
+  it('spriteSize: 横に広い絵は、幅も上限までに縮める（裏側が受け取る大きさに収める）', () => {
+    expect(spriteSize(2000, 500, 384)).toEqual({ w: PLAZA_SPRITE_WIDTH, h: 192 });
+    expect(spriteSize(4000, 384, 384)).toEqual({ w: PLAZA_SPRITE_WIDTH, h: 74 });
+    expect(spriteSize(5000, 1, 384)).toEqual({ w: PLAZA_SPRITE_WIDTH, h: 1 });
+    expect(spriteSize(PLAZA_SPRITE_WIDTH, 384, 384)).toEqual({ w: PLAZA_SPRITE_WIDTH, h: 384 });
+  });
+
+  it('fitsPlaza: ひろばで描いてよい絵は、上限の中の大きさだけ', () => {
+    expect(fitsPlaza(PLAZA_SPRITE_WIDTH, PLAZA_SPRITE_HEIGHT)).toBe(true);
+    expect(fitsPlaza(1, 1)).toBe(true);
+    expect(fitsPlaza(PLAZA_SPRITE_WIDTH + 1, 10)).toBe(false);
+    expect(fitsPlaza(10, PLAZA_SPRITE_HEIGHT + 1)).toBe(false);
+    expect(fitsPlaza(6000, 6000)).toBe(false);
+    expect(fitsPlaza(0, 10)).toBe(false);
   });
 
   it('高さは、384 から順に下げる', () => {

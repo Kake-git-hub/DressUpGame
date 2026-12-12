@@ -483,8 +483,14 @@ export class StudioApi {
         return json(await this.cloud({ op: 'move', userCode: b.code, id: b.id, toCode: b.toCode }));
       }
       // ひろば（v0.89.0）: 投稿の一覧・消す（その利用者を、ひろばに出せなくする）・もどす
-      case 'GET /api/cloud/plaza':
-        return json(await this.cloud({ op: 'plaza' }));
+      case 'GET /api/cloud/plaza': {
+        // before = 続きを読むとき、前の回の最後の投稿の時刻
+        const text = req.query.get('before');
+        if (text === null) return json(await this.cloud({ op: 'plaza' }));
+        const before = text.trim() === '' ? NaN : Number(text);
+        if (!Number.isFinite(before)) throw new HttpError(400, 'before は、数で指定してください');
+        return json(await this.cloud({ op: 'plaza', before }));
+      }
       case 'POST /api/cloud/plaza/remove':
       case 'POST /api/cloud/plaza/unblock': {
         const b = this.body<{ code: string }>(req);

@@ -49,6 +49,10 @@ const str = (value: unknown, max = 200): string => {
   if (typeof value !== 'string' || value.length === 0 || value.length > max) throw refused();
   return value;
 };
+const num = (value: unknown): number => {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw refused();
+  return value;
+};
 const kindOfItem = (item: ItemDoc): AdminItemKind => (item.item.category === BACKGROUND_CATEGORY ? 'background' : item.item.category === POSE_CATEGORY ? 'photo' : 'clothes');
 const IMAGE_TYPES: Record<string, string> = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
 
@@ -162,9 +166,10 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
     }
     case 'plaza': {
       // ひろばの投稿の一覧（新しい順）。PC のスタジオへも、uid は返さない（利用者コードで指す）
-      const posts = await plazaList(deps);
+      // 1 回に ADMIN_PLAZA_PAGE 件（before = 前の回の、最後の投稿の時刻。more = まだ古い投稿がある）
+      const { posts, more } = await plazaList(deps, d.before === undefined ? undefined : num(d.before));
       const users = await Promise.all(posts.map((post) => deps.store.getUser(post.uid)));
-      return { posts: posts.map(({ dollId, createdAt, picture }, i) => ({ userCode: users[i]?.userCode ?? '?', dollId, createdAt, picture })) };
+      return { posts: posts.map(({ dollId, createdAt, picture }, i) => ({ userCode: users[i]?.userCode ?? '?', dollId, createdAt, picture })), more };
     }
     case 'plazaRemove':
       // 投稿を消して、その利用者を、ひろばに出せなくする

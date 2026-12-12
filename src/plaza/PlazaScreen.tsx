@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { StudioBackend } from '../cloud/backend';
+import { fitsPlaza } from './sprite';
 import { CloseX } from '../components/CloseX';
 import { HORIZON, drawOrder, newWalker, placeWalker, stepWalker } from './walk';
 import type { Walker } from './walk';
@@ -25,7 +26,7 @@ export interface PlazaScreenProps {
 const loadPicture = (src: string) =>
   new Promise<PlazaPicture>((resolve, reject) => {
     const image = new Image();
-    image.onload = () => (image.naturalWidth > 0 && image.naturalHeight > 0 ? resolve({ image, width: image.naturalWidth, height: image.naturalHeight }) : reject(new Error('えを よめなかったよ')));
+    image.onload = () => (fitsPlaza(image.naturalWidth, image.naturalHeight) ? resolve({ image, width: image.naturalWidth, height: image.naturalHeight }) : reject(new Error('えを よめなかったよ')));
     image.onerror = () => reject(new Error('えを よめなかったよ'));
     image.src = src;
   });

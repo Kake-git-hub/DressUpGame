@@ -524,6 +524,11 @@ describe('服の追加', () => {
     const plaza = await giver.handle({ method: 'GET', path: '/api/cloud/plaza', query: new URLSearchParams(), host: 'localhost:5173', body: Buffer.alloc(0) });
     expect([plaza.status, JSON.parse(String(plaza.body))]).toEqual([200, { posts: [{ userCode: 'ABCD2345', dollId: 'd', createdAt: 5, picture: 'data:image/webp;base64,AAAA' }] }]);
     expect(sent.at(-1)).toEqual({ op: 'plaza' });
+    // 続き（before = 前の回の、最後の投稿の時刻）
+    const next = (before: string) => giver.handle({ method: 'GET', path: '/api/cloud/plaza', query: new URLSearchParams({ before }), host: 'localhost:5173', body: Buffer.alloc(0) });
+    expect((await next('1234')).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'plaza', before: 1234 });
+    for (const bad of ['abc', '', '1e999']) expect((await next(bad)).status).toBe(400);
     expect((await post('/api/cloud/plaza/remove', { code: 'ABCD2345' })).status).toBe(200);
     expect(sent.at(-1)).toEqual({ op: 'plazaRemove', userCode: 'ABCD2345' });
     expect((await post('/api/cloud/plaza/unblock', { code: 'ABCD2345' })).status).toBe(200);

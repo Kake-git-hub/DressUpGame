@@ -11,6 +11,7 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
 
 export function PlazaPanel({ users, onChanged }: { users: CloudUser[]; onChanged: () => void | Promise<void> }) {
   const [posts, setPosts] = useState<CloudPlazaPost[] | null>(null);
+  const [more, setMore] = useState(false); // まだ古い投稿がある
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +22,25 @@ export function PlazaPanel({ users, onChanged }: { users: CloudUser[]; onChanged
     setLoading(true);
     setError(null);
     try {
-      setPosts((await api.cloudPlaza()).posts);
+      const page = await api.cloudPlaza();
+      setPosts(page.posts);
+      setMore(page.more === true);
+    } catch (e) {
+      setError(`読めませんでした: ${reason(e)}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+  // 続き（いま出ている いちばん古い投稿より、古い投稿）
+  const loadMore = async () => {
+    const last = posts?.at(-1);
+    if (!last) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const page = await api.cloudPlaza(last.createdAt);
+      setPosts((list) => [...(list ?? []), ...page.posts.filter((p) => !list?.some((x) => x.userCode === p.userCode))]);
+      setMore(page.more === true);
     } catch (e) {
       setError(`読めませんでした: ${reason(e)}`);
     } finally {
@@ -103,6 +122,11 @@ export function PlazaPanel({ users, onChanged }: { users: CloudUser[]; onChanged
             </figure>
           ))}
         </div>
+      )}
+      {posts && more && (
+        <button disabled={loading} onClick={() => void loadMore()} data-testid="plaza-admin-more">
+          {loading ? '読んでいます…' : 'もっと見る'}
+        </button>
       )}
     </section>
   );

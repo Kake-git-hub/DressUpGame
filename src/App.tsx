@@ -1189,7 +1189,15 @@ function App() {
   const plazaLayer = plazaOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setPlazaOpen(false)}>
       <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
-        {session ? <PlazaRoot backend={session.backend} backgroundUrl={plazaBackground} onClose={() => setPlazaOpen(false)} /> : <div className="studio-loading">よみこみちゅう…</div>}
+        {session ? (
+          <PlazaRoot backend={session.backend} backgroundUrl={plazaBackground} onClose={() => setPlazaOpen(false)} />
+        ) : (
+          // つなぎ役を待つ間も、閉じられる（つながらないときに、閉じ込めない）
+          <div className="studio-loading">
+            よみこみちゅう…
+            <CloseX onClick={() => setPlazaOpen(false)} testId="plaza-loading-close" home />
+          </div>
+        )}
       </Suspense>
     </StudioBoundary>
   );
