@@ -1,0 +1,176 @@
+// @vitest-environment node
+// ひろば（v0.89.0）: 着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める。ほかの人へは、絵だけを返す
+import { beforeEach, describe, expect, it } from 'vitest';
+import { PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES } from '../../src/cloud/wire.ts';
+import { handleCall } from './api.ts';
+import { MemoryFiles, MemoryStore } from './memoryStore.ts';
+import { PLAZA_POST_PER_DAY, plazaLeave, plazaPath, plazaPost, plazaView } from './plaza.ts';
+import type { CoreDeps } from './studioCore.ts';
+
+const webpBytes = (extra = 20) => Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(extra)]);
+const WEBP = 'data:image/webp;base64,' + webpBytes().toString('base64');
+const PNG = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(20)]).toString('base64');
+const named = { anonymous: false };
+const guest = { anonymous: true };
+
+let store: MemoryStore;
+let files: MemoryFiles;
+let deps: CoreDeps;
+let clock: number;
+let lot: number;
+
+beforeEach(() => {
+  store = new MemoryStore();
+  files = new MemoryFiles();
+  clock = 1_700_000_000_000;
+  lot = 0;
+  let ids = 0;
+  deps = {
+    store,
+    files,
+    ai: {} as CoreDeps['ai'],
+    content: {} as CoreDeps['content'],
+    adminCodes: [],
+    limits: { perDay: 200, maxAttempts: 1 },
+    now: () => clock,
+    newId: () => `id${++ids}`,
+    newWord: () => `word${++ids}xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`,
+    enqueue: async () => undefined,
+    random: () => lot,
+  };
+});
+
+// n 人が投稿する（rand は 0, 1/n, 2/n, … と並ぶ）
+async function crowd(n: number): Promise<string[]> {
+  const uids: string[] = [];
+  for (let i = 0; i < n; i++) {
+    lot = i / n;
+    const uid = `user-number-${i}`;
+    expect((await plazaPost(deps, uid, named, { dollId: 'doll', picture: WEBP })).status).toBe('ok');
+    uids.push(uid);
+  }
+  return uids;
+}
+const unique = (list: string[]) => new Set(list).size === list.length;
+
+describe('ひろば: 投稿', () => {
+  it('匿名の投稿は guest で断り、何も保存しない', async () => {
+    expect(await plazaPost(deps, 'u1', guest, { dollId: 'doll', picture: WEBP })).toEqual({ status: 'guest' });
+    expect(await store.getPlaza('u1')).toBeNull();
+    expect(await files.get(plazaPath('u1'))).toBeNull();
+  });
+
+  it('投稿すると、絵と記録が残る（WebP・PNG）', async () => {
+    lot = 0.25;
+    expect(await plazaPost(deps, 'u1', named, { dollId: 'doll-a', picture: WEBP })).toEqual({ status: 'ok' });
+    expect(await store.getPlaza('u1')).toEqual({ uid: 'u1', dollId: 'doll-a', type: 'webp', createdAt: clock, rand: 0.25 });
+    expect((await files.get(plazaPath('u1')))?.equals(webpBytes())).toBe(true);
+    expect(await plazaPost(deps, 'u2', named, { dollId: 'doll-b', picture: PNG })).toEqual({ status: 'ok' });
+    expect((await store.getPlaza('u2'))?.type).toBe('png');
+  });
+
+  it('出し直すと上書き（1 人 1 体）', async () => {
+    await plazaPost(deps, 'u1', named, { dollId: 'doll-a', picture: WEBP });
+    await plazaPost(deps, 'u1', named, { dollId: 'doll-b', picture: PNG });
+    const all = await store.listPlaza(10);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ dollId: 'doll-b', type: 'png' });
+  });
+
+  it('形式がちがう・200KB を超える絵は refused', async () => {
+    const post = (picture: string) => plazaPost(deps, 'u1', named, { dollId: 'doll', picture });
+    expect((await post('data:image/jpeg;base64,' + webpBytes().toString('base64'))).status).toBe('refused');
+    expect((await post('data:image/webp;base64,' + Buffer.alloc(40).toString('base64'))).status).toBe('refused');
+    expect((await post('data:image/png;base64,' + webpBytes().toString('base64'))).status).toBe('refused');
+    expect((await post('data:image/webp;base64,' + webpBytes(PLAZA_SPRITE_BYTES - 11).toString('base64'))).status).toBe('refused');
+    expect((await post('data:image/webp;base64,' + webpBytes(PLAZA_SPRITE_BYTES - 12).toString('base64'))).status).toBe('ok');
+    expect((await post('nonsense')).status).toBe('refused');
+  });
+
+  it('止められている利用者は refused', async () => {
+    await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP });
+    await store.setPlazaBlocked('u1', true);
+    expect((await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP })).status).toBe('refused');
+  });
+
+  it('1 日 21 回めは limit', async () => {
+    for (let i = 0; i < PLAZA_POST_PER_DAY; i++) expect((await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP })).status).toBe('ok');
+    expect((await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP })).status).toBe('limit');
+  });
+
+  it('取り下げると、絵も記録も消える。無くても失敗しない', async () => {
+    await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP });
+    await plazaLeave(deps, 'u1');
+    expect(await store.getPlaza('u1')).toBeNull();
+    expect(await files.get(plazaPath('u1'))).toBeNull();
+    await expect(plazaLeave(deps, 'u1')).resolves.toBeUndefined();
+  });
+});
+
+describe('ひろば: 見る', () => {
+  it('自分が先頭で mine、ほかは 20 体まで、uid を返さない', async () => {
+    const uids = await crowd(25);
+    lot = 0;
+    const view = await plazaView(deps, uids[3]);
+    expect(view.dolls).toHaveLength(PLAZA_OTHERS_MAX + 1);
+    expect(view.dolls[0]).toEqual({ picture: WEBP, mine: true });
+    expect(view.dolls.slice(1).every((d) => d.mine === undefined)).toBe(true);
+    const text = JSON.stringify(view);
+    for (const uid of uids) expect(text).not.toContain(uid);
+  });
+
+  it('未投稿・匿名でも見られる（mine なし）', async () => {
+    await crowd(3);
+    const view = await plazaView(deps, 'visitor');
+    expect(view.dolls).toHaveLength(3);
+    expect(view.dolls.some((d) => d.mine)).toBe(false);
+  });
+
+  it('20 体に足りないとき、同じドールを 2 回返さない', async () => {
+    const uids = await crowd(5);
+    // 絵を 1 人ずつ変えて、重なりを見分ける
+    for (const [i, uid] of uids.entries()) await files.put(plazaPath(uid), webpBytes(20 + i), 'image/webp');
+    lot = 0.99;
+    const view = await plazaView(deps, uids[0]);
+    expect(view.dolls).toHaveLength(5);
+    expect(unique(view.dolls.map((d) => d.picture))).toBe(true);
+    expect(view.dolls.filter((d) => d.mine)).toHaveLength(1);
+  });
+
+  it('くじが端をまたいでも 20 体そろう', async () => {
+    const uids = await crowd(25);
+    for (const [i, uid] of uids.entries()) await files.put(plazaPath(uid), webpBytes(20 + i), 'image/webp');
+    lot = 0.9;
+    const view = await plazaView(deps, uids[0]);
+    expect(view.dolls).toHaveLength(PLAZA_OTHERS_MAX + 1);
+    expect(unique(view.dolls.map((d) => d.picture))).toBe(true);
+  });
+
+  it('ひろばが空なら dolls は []', async () => {
+    expect(await plazaView(deps, 'visitor')).toEqual({ dolls: [] });
+  });
+
+  it('絵のファイルが無い記録は飛ばす', async () => {
+    const uids = await crowd(3);
+    await files.removeAll(plazaPath(uids[1]));
+    expect((await plazaView(deps, 'visitor')).dolls).toHaveLength(2);
+  });
+});
+
+describe('ひろば: 受け口', () => {
+  it('plazaView は、だれでも呼べる', async () => {
+    expect(await handleCall(deps, 'u1', { op: 'plazaView' })).toEqual({ dolls: [] });
+  });
+  it('plazaPost は、匿名なら guest', async () => {
+    expect(await handleCall(deps, 'u1', { op: 'plazaPost', dollId: 'doll', picture: WEBP }, guest)).toEqual({ status: 'guest' });
+  });
+  it('plazaPost → plazaLeave', async () => {
+    expect(await handleCall(deps, 'u1', { op: 'plazaPost', dollId: 'doll', picture: WEBP }, named)).toEqual({ status: 'ok' });
+    expect(await handleCall(deps, 'u1', { op: 'plazaLeave' }, named)).toEqual({ ok: true });
+    expect(await store.getPlaza('u1')).toBeNull();
+  });
+  it('plazaPost: dollId・picture が文字列でなければ断る', async () => {
+    await expect(handleCall(deps, 'u1', { op: 'plazaPost', dollId: 1, picture: WEBP }, named)).rejects.toThrow();
+    await expect(handleCall(deps, 'u1', { op: 'plazaPost', dollId: 'doll' }, named)).rejects.toThrow();
+  });
+});

@@ -33,7 +33,16 @@ export interface UserDoc {
   ticketsWritten?: number; // 最後に書いた tickets（手で書き換えた差を見分ける）
   welcomed?: true; // 最初に配る分を、もう配った
   collab?: string; // この利用者の、いま開いているコラボのリンクの印（collabs/{印}。1 本だけ。v0.80.0）
+  plazaBlocked?: boolean; // ひろばに出せない（作者が、投稿を消した。v0.89.0）
   albumExtra?: number; // アルバムの枚数をふやした回数（1 回 = ALBUM_STEP 枚。無ければ 0）
+}
+// ひろば（plaza/{uid}。1 人 1 体。v0.89.0）。絵は、置き場の plaza/{uid}/front。rand = 選ぶときのくじの数（0 以上 1 未満）
+export interface PlazaDoc {
+  uid: string;
+  dollId: string;
+  type: 'webp' | 'png';
+  createdAt: number;
+  rand: number;
 }
 // 支払い（purchases/{Checkout Session の ID}）。expiresAt = 買ったチケットの期限
 export interface PurchaseDoc {
@@ -306,6 +315,18 @@ export interface CloudStore {
   updateCollab(id: string, change: (collab: CollabDoc) => CollabDoc | null): Promise<CollabDoc>;
   // 利用者の、いま開いているコラボの印を書く（null で消す）。利用者がいなければ CloudError('refused')
   setUserCollab(uid: string, collabId: string | null): Promise<void>;
+  // ── ひろば（v0.89.0）──
+  putPlaza(doc: PlazaDoc): Promise<void>;
+  getPlaza(uid: string): Promise<PlazaDoc | null>;
+  deletePlaza(uid: string): Promise<void>; // 無くても、失敗しない
+  // rand >= from の投稿を、rand の小さい順に max 件
+  pickPlaza(from: number, max: number): Promise<PlazaDoc[]>;
+  // 新しい順に max 件
+  listPlaza(max: number): Promise<PlazaDoc[]>;
+  // createdAt < before の投稿を、古い順に max 件
+  listPlazaBefore(before: number, max: number): Promise<PlazaDoc[]>;
+  // ひろばに出せない印を、付け外しする。利用者がいなければ CloudError('refused')
+  setPlazaBlocked(uid: string, blocked: boolean): Promise<void>;
   // 1 回使ったと数える（kind = 何の数か）。その日（day）の上限（perDay）に達していたら CloudError('limit')（数は増えない）
   countUse(kind: string, uid: string, day: string, perDay: number): Promise<void>;
 
