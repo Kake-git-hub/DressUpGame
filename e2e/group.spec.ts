@@ -11,32 +11,27 @@ import { fakeState, openHome, play, wear } from './helpers';
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`) });
 };
-// ポーズの絵を 1 枚作る（ゲームの画面から）。届いた演出が出るところまで
-async function makePose(page: Page, id: string) {
-  // 前の写真のチケットを切ったあとは、アルバムにいる（v0.78.0。ホームの上）: 閉じて、遊ぶ画面へもどる
+// 「そのまま」の写真を 1 枚、アルバムに入れる（ゲームの画面から。集合写真に選べるのは、この写真だけ。v0.88.4）。入れたよ の札が出るところまで
+async function takePhoto(page: Page) {
   if (await page.getByTestId('album').isVisible()) await page.getByTestId('album-close').click();
   if (await page.getByTestId('home-screen').isVisible()) await play(page);
   await page.getByTestId('screenshot-button').click();
   await expect(page.getByTestId('pose-screen')).toBeVisible();
-  await page.locator(`[data-testid="pose-tile"][data-pose="${id}"]`).click();
-  await expect(page.getByTestId('pose-make')).toBeEnabled({ timeout: 30_000 });
-  await page.getByTestId('pose-make').click();
-  await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
-  await page.getByTestId('order-ok').click();
-  await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
+  await page.getByTestId('pose-asis').click();
+  await expect(page.getByTestId('pose-asis-done')).toBeVisible({ timeout: 30_000 });
 }
-// ホーム → あそぶ → 服を着る → ポーズの絵を count 枚 → アルバム
+// ホーム → あそぶ → 服を着る → 「そのまま」の写真を count 枚 → アルバム
+// チケットの数は、前（ポーズの写真を count 枚作っていた）と同じになるように、はじめから count 枚引いておく
 async function toAlbum(page: Page, count: number, options: Parameters<typeof openHome>[1]) {
-  await openHome(page, options);
+  await openHome(page, { ...options, ...(options?.tickets !== undefined ? { tickets: options.tickets - count } : {}) });
   await play(page);
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
   await wear(page, 'red');
-  const poses = ['random', 'random', 'random', 'random', 'random'];
   for (let i = 0; i < count; i++) {
-    await makePose(page, poses[i]);
-    if (i < count - 1) await page.getByTestId('reveal-close').click();
+    await takePhoto(page);
+    if (i < count - 1) await page.getByTestId('pose-asis-ok').click();
   }
-  await page.getByTestId('reveal-album').click();
+  await page.getByTestId('pose-asis-album').click();
   await expect(page.getByTestId('album-item')).toHaveCount(count);
 }
 

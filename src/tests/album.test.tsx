@@ -130,7 +130,7 @@ describe('アルバムの画面', () => {
   });
 
   it('題の横に、何枚あるか（上限 20 枚。服は数えない）。選んでいる間は、出さない', async () => {
-    setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), myItem('my:b', 'girl', POSE_CATEGORY, 2), myItem('my:top', 'girl', 'トップス', 3)]);
+    setup([myItem('my:photo-a', 'girl', POSE_CATEGORY, 1), myItem('my:photo-b', 'girl', POSE_CATEGORY, 2), myItem('my:top', 'girl', 'トップス', 3)]);
     await waitFor(() => expect(screen.getByTestId('album-total').textContent).toBe('2 / 20 まい'));
     expect(screen.getByTestId('album-total').getAttribute('data-full')).toBeNull();
     fireEvent.click(screen.getByTestId('album-group'));
@@ -406,30 +406,44 @@ const groupItem = (id: string, order: number): MyItem => {
   const base = myItem(id, 'girl', POSE_CATEGORY, order);
   return { ...base, item: { ...base.item, image: { ...base.item.image, file: GROUP_FILE } }, files: { [GROUP_FILE]: blob(`image-${id}`), thumb: blob(`thumb-${id}`) } };
 };
-const five = () => [1, 2, 3, 4, 5].map((n) => myItem(`my:p${n}`, 'girl', POSE_CATEGORY, n)); // 新しい順: p5 … p1
+const five = () => [1, 2, 3, 4, 5].map((n) => myItem(`my:photo-p${n}`, 'girl', POSE_CATEGORY, n)); // 新しい順: p5 … p1
 const tile = (id: string) => screen.getAllByTestId('album-item').find((t) => t.getAttribute('data-item') === id)!;
 const marks = () => screen.getAllByTestId('album-item').map((t) => `${t.getAttribute('data-item')}:${t.querySelector('[data-testid="album-pick"]')?.textContent ?? '-'}`);
 describe('アルバム: 集合写真', () => {
   it('入り口のボタンは、選べる写真（集合写真でないもの）が 2 枚あるときだけ出る', async () => {
-    const { unmount } = setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), groupItem('my:g', 2)]);
+    const { unmount } = setup([myItem('my:photo-a', 'girl', POSE_CATEGORY, 1), groupItem('my:g', 2)]);
     await screen.findAllByTestId('album-item');
     expect(screen.queryByTestId('album-group')).toBeNull();
     unmount();
-    setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), myItem('my:b', 'girl', POSE_CATEGORY, 2)]);
+    setup([myItem('my:photo-a', 'girl', POSE_CATEGORY, 1), myItem('my:photo-b', 'girl', POSE_CATEGORY, 2)]);
     expect((await screen.findByTestId('album-group')).textContent).toContain('しゅうごうしゃしん');
   });
 
   it('ほかの利用者だったころの写真（端末の控えにだけある。サーバーに無い）は、選べない。選べる写真が 2 枚なければ、入り口も出ない', async () => {
     const other = (id: string, order: number) => ({ ...myItem(id, 'girl', POSE_CATEGORY, order), owner: 'OLD23456' });
-    const { unmount } = setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), other('my:o1', 2)]);
+    const { unmount } = setup([myItem('my:photo-a', 'girl', POSE_CATEGORY, 1), other('my:photo-o1', 2)]);
     await screen.findAllByTestId('album-item');
     await waitFor(() => expect(screen.getByTestId('album-total')).toBeTruthy());
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('album-group')).toBeNull();
     unmount();
-    setup([myItem('my:a', 'girl', POSE_CATEGORY, 1), myItem('my:b', 'girl', POSE_CATEGORY, 2), other('my:o1', 3)], [], { fake: { tickets: 3 } });
+    setup([myItem('my:photo-a', 'girl', POSE_CATEGORY, 1), myItem('my:photo-b', 'girl', POSE_CATEGORY, 2), other('my:photo-o1', 3)], [], { fake: { tickets: 3 } });
     fireEvent.click(await screen.findByTestId('album-group'));
-    expect([tile('my:o1').hasAttribute('disabled'), tile('my:a').hasAttribute('disabled'), tile('my:b').hasAttribute('disabled')]).toEqual([true, false, false]);
+    // つないで合わせたあとは、端末の控えからも消える（v0.88.4）
+    await waitFor(() => expect(tile('my:photo-o1')).toBeUndefined());
+    expect([tile('my:photo-a').hasAttribute('disabled'), tile('my:photo-b').hasAttribute('disabled')]).toEqual([false, false]);
+  });
+
+  it('選べるのは、「そのまま」の写真だけ（v0.88.4）。ポーズの写真は選べない。「そのまま」が 2 枚なければ、入り口も出ない', async () => {
+    const { unmount } = setup([myItem('my:photo-a', 'girl', POSE_CATEGORY, 1), myItem('my:pose1', 'girl', POSE_CATEGORY, 2), myItem('my:pose2', 'girl', POSE_CATEGORY, 3)]);
+    await screen.findAllByTestId('album-item');
+    expect(screen.queryByTestId('album-group')).toBeNull();
+    unmount();
+    setup([myItem('my:photo-a', 'girl', POSE_CATEGORY, 1), myItem('my:photo-b', 'girl', POSE_CATEGORY, 2), myItem('my:pose1', 'girl', POSE_CATEGORY, 3)], [], { fake: { tickets: 3 } });
+    fireEvent.click(await screen.findByTestId('album-group'));
+    expect([tile('my:pose1').hasAttribute('disabled'), tile('my:photo-a').hasAttribute('disabled'), tile('my:photo-b').hasAttribute('disabled')]).toEqual([true, false, false]);
+    fireEvent.click(tile('my:pose1'));
+    expect(marks()).toEqual(['my:pose1:-', 'my:photo-b:-', 'my:photo-a:-']);
   });
 
   it('選ぶ: 押した順に 1・2・3 の印。もう一度押すと外れて、番号がつまる。4 枚まで。集合写真は選べない。大きい画面は開かない。2 枚から頼める。やめる で元にもどる', async () => {
@@ -438,21 +452,21 @@ describe('アルバム: 集合写真', () => {
     expect(screen.getByTestId('album').getAttribute('data-picking')).toBe('true');
     expect([tile('my:g').hasAttribute('disabled'), screen.getByTestId('album-group-count').textContent]).toEqual([true, '👥 0 / 4']);
     await waitFor(() => expect(screen.getByTestId('album-group-tickets').textContent).toBe('🎫 のこり 3 まい'));
-    fireEvent.click(tile('my:p3'));
+    fireEvent.click(tile('my:photo-p3'));
     expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true); // 1 枚では頼めない
-    fireEvent.click(tile('my:p5'));
+    fireEvent.click(tile('my:photo-p5'));
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
-    fireEvent.click(tile('my:p1'));
-    expect(marks()).toEqual(['my:g:-', 'my:p5:2', 'my:p4:-', 'my:p3:1', 'my:p2:-', 'my:p1:3']);
-    fireEvent.click(tile('my:p3'));
-    expect(marks()).toEqual(['my:g:-', 'my:p5:1', 'my:p4:-', 'my:p3:-', 'my:p2:-', 'my:p1:2']);
-    fireEvent.click(tile('my:p3'));
-    fireEvent.click(tile('my:p4'));
-    expect([screen.getByTestId('album-group-count').textContent, tile('my:p2').hasAttribute('disabled'), tile('my:p4').hasAttribute('disabled')]).toEqual(['👥 4 / 4', true, false]);
+    fireEvent.click(tile('my:photo-p1'));
+    expect(marks()).toEqual(['my:g:-', 'my:photo-p5:2', 'my:photo-p4:-', 'my:photo-p3:1', 'my:photo-p2:-', 'my:photo-p1:3']);
+    fireEvent.click(tile('my:photo-p3'));
+    expect(marks()).toEqual(['my:g:-', 'my:photo-p5:1', 'my:photo-p4:-', 'my:photo-p3:-', 'my:photo-p2:-', 'my:photo-p1:2']);
+    fireEvent.click(tile('my:photo-p3'));
+    fireEvent.click(tile('my:photo-p4'));
+    expect([screen.getByTestId('album-group-count').textContent, tile('my:photo-p2').hasAttribute('disabled'), tile('my:photo-p4').hasAttribute('disabled')]).toEqual(['👥 4 / 4', true, false]);
     expect(screen.queryByTestId('album-big')).toBeNull();
     fireEvent.click(screen.getByTestId('album-group-cancel'));
     expect([screen.queryByTestId('album-group-bar'), screen.getByTestId('album').getAttribute('data-picking'), screen.queryByTestId('album-pick')]).toEqual([null, null, null]);
-    fireEvent.click(tile('my:p3')); // 選ぶのをやめたら、いつもどおり大きく開く
+    fireEvent.click(tile('my:photo-p3')); // 選ぶのをやめたら、いつもどおり大きく開く
     expect(screen.getByTestId('album-big')).toBeTruthy();
   });
 
@@ -460,8 +474,8 @@ describe('アルバム: 集合写真', () => {
     const { backend } = setup(five(), [], { fake: { tickets: 2 } });
     const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
     fireEvent.click(await screen.findByTestId('album-group'));
-    fireEvent.click(tile('my:p2'));
-    fireEvent.click(tile('my:p4'));
+    fireEvent.click(tile('my:photo-p2'));
+    fireEvent.click(tile('my:photo-p4'));
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByTestId('album-group-make')); // ポーズの札が開く（写真と同じ おまかせ・じゆうに。はじめは おまかせ。テーマは無い）
     expect(screen.getAllByTestId('album-group-pose').map((b) => `${b.dataset.pose}:${b.getAttribute('aria-pressed')}`)).toEqual(['random:true', 'custom:false']);
@@ -472,7 +486,7 @@ describe('アルバム: 集合写真', () => {
     expect(screen.getByTestId('order-slip').textContent).toContain('しゅうごうしゃしん（2にん）');
     expect(screen.getByTestId('order-show').textContent).toContain('しゃしんやさん');
     await waitFor(() => expect(screen.getByTestId('order-show').getAttribute('data-phase')).toBe('ticket'), { timeout: 4000 });
-    expect(start.mock.calls).toEqual([[{ dollId: '', theme: '', styleId: '', target: { kind: 'group', itemIds: ['my:p2', 'my:p4'], pose: 'random' } }]]);
+    expect(start.mock.calls).toEqual([[{ dollId: '', theme: '', styleId: '', target: { kind: 'group', itemIds: ['my:photo-p2', 'my:photo-p4'], pose: 'random' } }]]);
     fireEvent.click(screen.getByTestId('order-ok'));
     expect([screen.queryByTestId('order-show'), screen.queryByTestId('album-group-bar')]).toEqual([null, null]);
   });
@@ -481,8 +495,8 @@ describe('アルバム: 集合写真', () => {
     const { backend } = setup(five(), [], { fake: { tickets: 2 } });
     vi.spyOn(backend, 'startJob').mockRejectedValue(new BackendError('refused', 'しゃしんを えらびなおしてください'));
     fireEvent.click(await screen.findByTestId('album-group'));
-    fireEvent.click(tile('my:p2'));
-    fireEvent.click(tile('my:p4'));
+    fireEvent.click(tile('my:photo-p2'));
+    fireEvent.click(tile('my:photo-p4'));
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByTestId('album-group-make'));
     fireEvent.click(screen.getByTestId('album-group-style-make'));
@@ -496,9 +510,9 @@ describe('アルバム: 集合写真', () => {
     const { backend } = setup(five(), [], { fake: { tickets: 2 } });
     const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
     fireEvent.click(await screen.findByTestId('album-group'));
-    fireEvent.click(tile('my:p1'));
-    fireEvent.click(tile('my:p3'));
-    fireEvent.click(tile('my:p2'));
+    fireEvent.click(tile('my:photo-p1'));
+    fireEvent.click(tile('my:photo-p3'));
+    fireEvent.click(tile('my:photo-p2'));
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByTestId('album-group-make'));
     const poseTile = (id: string) => screen.getAllByTestId('album-group-pose').find((b) => b.dataset.pose === id)!;
@@ -510,14 +524,14 @@ describe('アルバム: 集合写真', () => {
     expect(screen.queryByTestId('album-group-style')).toBeNull();
     expect(screen.getByTestId('order-slip').textContent).toContain('うみで てを つないで まるく');
     await waitFor(() => expect(screen.getByTestId('order-show').getAttribute('data-phase')).toBe('ticket'), { timeout: 4000 });
-    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:p1', 'my:p3', 'my:p2'], pose: 'custom', poseText: 'うみで てを つないで まるく' });
+    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:photo-p1', 'my:photo-p3', 'my:photo-p2'], pose: 'custom', poseText: 'うみで てを つないで まるく' });
   });
 
   it('ポーズの札は「もどる」で閉じる。選んだものは残る', async () => {
     setup(five(), [], { fake: { tickets: 2 } });
     fireEvent.click(await screen.findByTestId('album-group'));
-    fireEvent.click(tile('my:p1'));
-    fireEvent.click(tile('my:p2'));
+    fireEvent.click(tile('my:photo-p1'));
+    fireEvent.click(tile('my:photo-p2'));
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByTestId('album-group-make'));
     fireEvent.click(screen.getAllByTestId('album-group-pose').find((b) => b.dataset.pose === 'custom')!);
@@ -531,22 +545,22 @@ describe('アルバム: 集合写真', () => {
     const { backend } = setup(five(), [], { fake: { tickets: 2, noGroupStyle: true } });
     const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
     fireEvent.click(await screen.findByTestId('album-group'));
-    fireEvent.click(tile('my:p2'));
-    fireEvent.click(tile('my:p4'));
+    fireEvent.click(tile('my:photo-p2'));
+    fireEvent.click(tile('my:photo-p4'));
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByTestId('album-group-make'));
     expect(screen.getAllByTestId('album-group-pose').map((b) => b.dataset.pose)).toEqual(['random', 'custom']);
     fireEvent.click(screen.getByTestId('album-group-style-make'));
     await waitFor(() => expect(screen.getByTestId('order-show').getAttribute('data-phase')).toBe('ticket'), { timeout: 4000 });
-    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:p2', 'my:p4'] });
+    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:photo-p2', 'my:photo-p4'] });
   });
 
   it('写真の画風（v0.64.0）: 集合写真の札に 8 つのタイル（はじめは そのまま）。えらぶと look を付けて頼む。そのまま なら付けない', async () => {
     const { backend } = setup(five(), [], { fake: { tickets: 3 } });
     const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
     fireEvent.click(await screen.findByTestId('album-group'));
-    fireEvent.click(tile('my:p2'));
-    fireEvent.click(tile('my:p4'));
+    fireEvent.click(tile('my:photo-p2'));
+    fireEvent.click(tile('my:photo-p4'));
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByTestId('album-group-make'));
     const looks = () => screen.getAllByTestId('album-group-look');
@@ -557,20 +571,20 @@ describe('アルバム: 集合写真', () => {
     expect(looks().filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.look)).toEqual(['papercut']);
     fireEvent.click(screen.getByTestId('album-group-style-make'));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
-    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:p2', 'my:p4'], pose: 'random', look: 'papercut' });
+    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:photo-p2', 'my:photo-p4'], pose: 'random', look: 'papercut' });
   });
   it('写真の画風: 画風を知らないサーバー（版 15）では、集合写真の札にタイルを出さない・look を送らない', async () => {
     const { backend } = setup(five(), [], { fake: { tickets: 3, noPhotoLook: true } });
     const start = vi.spyOn(backend, 'startJob').mockResolvedValue({ jobId: 'j1', cost: 1 });
     fireEvent.click(await screen.findByTestId('album-group'));
-    fireEvent.click(tile('my:p2'));
-    fireEvent.click(tile('my:p4'));
+    fireEvent.click(tile('my:photo-p2'));
+    fireEvent.click(tile('my:photo-p4'));
     await waitFor(() => expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(false));
     fireEvent.click(screen.getByTestId('album-group-make'));
     expect(screen.queryByTestId('album-group-look')).toBeNull();
     fireEvent.click(screen.getByTestId('album-group-style-make'));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
-    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:p2', 'my:p4'], pose: 'random' });
+    expect(start.mock.calls[0][0].target).toEqual({ kind: 'group', itemIds: ['my:photo-p2', 'my:photo-p4'], pose: 'random' });
   });
 
   it('作っている途中の写真（v0.58.0）: 一覧の先頭（できたら入る所）に、進み具合の円。服・背景の作りかけは出さない。終わったら、円は消える', async () => {
@@ -591,8 +605,8 @@ describe('アルバム: 集合写真', () => {
   it('古いサーバー（noGroup）: 「まだ つかえないよ」。頼めない', async () => {
     setup(five(), [], { fake: { tickets: 2, noGroup: true } });
     fireEvent.click(await screen.findByTestId('album-group'));
-    fireEvent.click(tile('my:p2'));
-    fireEvent.click(tile('my:p4'));
+    fireEvent.click(tile('my:photo-p2'));
+    fireEvent.click(tile('my:photo-p4'));
     await waitFor(() => expect(screen.getByTestId('album-group-old').textContent).toBe('まだ つかえないよ'));
     expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true);
   });
@@ -601,8 +615,8 @@ describe('アルバム: 集合写真', () => {
     const onLogin = vi.fn();
     setup(five(), [], { fake: { tickets: 0 }, onLogin });
     fireEvent.click(await screen.findByTestId('album-group'));
-    fireEvent.click(tile('my:p2'));
-    fireEvent.click(tile('my:p4'));
+    fireEvent.click(tile('my:photo-p2'));
+    fireEvent.click(tile('my:photo-p4'));
     await waitFor(() => expect(screen.getByTestId('album-group-tickets').textContent).toBe('🎫 のこり 0 まい'));
     expect(screen.getByTestId('album-group-make').hasAttribute('disabled')).toBe(true);
     expect(screen.getByTestId('album-group-tickets').tagName).toBe('SPAN');
@@ -611,7 +625,7 @@ describe('アルバム: 集合写真', () => {
   });
 
   it('集合写真も、一覧に出て、大きく見られる（絵の名前は、集合写真の印）', async () => {
-    setup([groupItem('my:g', 2), myItem('my:a', 'girl', POSE_CATEGORY, 1)]);
+    setup([groupItem('my:g', 2), myItem('my:photo-a', 'girl', POSE_CATEGORY, 1)]);
     await screen.findAllByTestId('album-item');
     expect(tile('my:g').getAttribute('data-group')).toBe('true');
     fireEvent.click(tile('my:g'));

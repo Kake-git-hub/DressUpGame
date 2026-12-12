@@ -139,12 +139,17 @@ async function photo(uid: string): Promise<ItemDoc> {
   expect(await runJob(deps, uid, jobId)).toBe('done');
   return (await store.getItem(uid, (await store.getJob(uid, jobId))!.candidates[0].itemId!))!;
 }
+// 「そのまま」の写真を 1 枚、入れて返す（集合写真に選べるのは、この写真だけ。v0.88.4）
+async function asIs(uid: string): Promise<ItemDoc> {
+  clock += 1000;
+  return savePhoto(deps, uid, { dollId, picture: await png(600, 600) });
+}
 const group = (itemIds: unknown, more: Record<string, unknown> = {}) => ({ dollId: '', theme: '', styleId: '', target: { kind: 'group' as const, itemIds: itemIds as string[] }, ...more });
 // 写真 n 枚とチケット left 枚を持つ利用者。AI の数えは 0 に戻す
 async function ready(uid: string, n: number, left: number): Promise<string[]> {
-  await userWith(uid, n + left);
+  await userWith(uid, left);
   const ids: string[] = [];
-  for (let i = 0; i < n; i++) ids.push((await photo(uid)).id);
+  for (let i = 0; i < n; i++) ids.push((await asIs(uid)).id);
   imageCalls = 0;
   textCalls = 0;
   imagePrompts = [];
@@ -183,10 +188,18 @@ describe('集合写真を始める（startJob）', () => {
     await refusedAll([group([ids[0], other[0]]), group([ids[0], 'my:none']), group([ids[0], 'my:cloth']), group([ids[0], groupId]), group(ids, { picture: await png(10, 10) }), group(ids, { photo: await png(10, 10) }), group(ids, { poseText: 'ねこ' })]);
     expect(await tickets('u1')).toBe(2);
   });
+  it('選べるのは、「そのまま」の写真だけ（v0.88.4）。ポーズの写真（AI が描いたもの）は断る（引かない）', async () => {
+    const ids = await ready('u1', 2, 3);
+    const posed = await photo('u1'); // 1 枚引く
+    imageCalls = 0;
+    const e = (await startJob(deps, 'u1', group([ids[0], posed.id])).catch((x) => x)) as CloudError;
+    expect([code(e), e.message]).toEqual(['refused', 'しゃしんを えらびなおしてください']);
+    expect([await tickets('u1'), imageCalls]).toEqual([2, 0]);
+  });
   it('チケットが足りないときは、AI を呼ばない・何も引かない', async () => {
     const ids = await ready('u1', 2, 0);
     expect(code(await startJob(deps, 'u1', group(ids)).catch((e) => e))).toBe('no-tickets');
-    expect([imageCalls, textCalls, (await store.listJobs('u1')).length]).toEqual([0, 0, 2]);
+    expect([imageCalls, textCalls, (await store.listJobs('u1')).length]).toEqual([0, 0, 0]);
   });
   it('断った頼みは、できなかった記録に残る（stage = start。理由の前に、断った印。v0.82.0）。通った頼みは、残さない', async () => {
     const ids = await ready('u1', 2, 1);
@@ -299,7 +312,7 @@ describe('集合写真を作る（runJob）', () => {
 async function fill(uid: string, n: number) {
   await signIn(deps, uid);
   for (let i = 0; i < n; i++) {
-    const id = `my:fill-${i}`;
+    const id = `my:photo-fill-${i}`;
     await store.putItem(uid, { id, dollId, item: { id, name: 'x', category: '__pose', image: { file: 'files/pose.webp', canvasW: 10, canvasH: 10, box: { x: 0, y: 0, w: 10, h: 10 } }, thumb: 'files/pose-thumb.webp' }, paths: {}, createdAt: i });
   }
 }
@@ -356,7 +369,7 @@ describe('アルバムの上限（そのまま・ポーズ・集合写真を合�
     };
     await full(() => savePhoto(deps, 'u1', { dollId, picture: PNG_SMALL }));
     await full(async () => startJob(deps, 'u1', await pose()));
-    await full(() => startJob(deps, 'u1', group(['my:fill-0', 'my:fill-1'])));
+    await full(() => startJob(deps, 'u1', group(['my:photo-fill-0', 'my:photo-fill-1'])));
     expect([await tickets('u1'), files.files.size, imageCalls, (await store.listJobs('u1')).length]).toEqual([3, before, 0, 0]);
     // 1 枚消すと、また入る
     await deleteItem(deps, 'u1', last.id);
@@ -365,10 +378,10 @@ describe('アルバムの上限（そのまま・ポーズ・集合写真を合�
   it('作っている途中のポーズ・集合写真も、数に入れる。服と背景は、数えない', async () => {
     await fill('u1', 18);
     await store.addTickets('u1', 5, 'test', clock);
-    const top: ItemDoc = { ...(await store.getItem('u1', 'my:fill-0'))!, id: 'my:top', item: { ...(await store.getItem('u1', 'my:fill-0'))!.item, id: 'my:top', category: 'トップス' } };
+    const top: ItemDoc = { ...(await store.getItem('u1', 'my:photo-fill-0'))!, id: 'my:top', item: { ...(await store.getItem('u1', 'my:photo-fill-0'))!.item, id: 'my:top', category: 'トップス' } };
     await store.putItem('u1', top);
     await startJob(deps, 'u1', await pose()); // 19 枚め（作っている途中）
-    await startJob(deps, 'u1', group(['my:fill-0', 'my:fill-1'])); // 20 枚め（作っている途中）
+    await startJob(deps, 'u1', group(['my:photo-fill-0', 'my:photo-fill-1'])); // 20 枚め（作っている途中）
     expect(code(await savePhoto(deps, 'u1', { dollId, picture: PNG_SMALL }).catch((e) => e))).toBe('refused');
     expect(code(await startJob(deps, 'u1', await pose()).catch((e) => e))).toBe('refused');
     expect(await tickets('u1')).toBe(3);

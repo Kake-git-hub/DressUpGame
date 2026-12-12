@@ -11,21 +11,18 @@ import { FAKE, openHome, play, wear } from './helpers';
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`) });
 };
-// ホーム → あそぶ → 服を着る → ポーズの絵を 1 枚（チケット 1 枚）→ アルバム
+// ホーム → あそぶ → 服を着る → 「そのまま」の写真を 1 枚 → アルバム（コラボに選べるのは、この写真だけ。v0.88.4）
+// チケットの数は、前（ポーズの写真を 1 枚作っていた）と同じになるように、はじめから 1 枚引いておく
 async function toAlbum(page: Page, options: Parameters<typeof openHome>[1]) {
-  await openHome(page, options);
+  await openHome(page, { ...options, ...(options?.tickets !== undefined ? { tickets: options.tickets - 1 } : {}) });
   await play(page);
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
   await wear(page, 'red');
   await page.getByTestId('screenshot-button').click();
   await expect(page.getByTestId('pose-screen')).toBeVisible();
-  await page.locator('[data-testid="pose-tile"][data-pose="random"]').click();
-  await expect(page.getByTestId('pose-make')).toBeEnabled({ timeout: 30_000 });
-  await page.getByTestId('pose-make').click();
-  await expect(page.getByTestId('order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
-  await page.getByTestId('order-ok').click();
-  await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
-  await page.getByTestId('reveal-album').click();
+  await page.getByTestId('pose-asis').click();
+  await expect(page.getByTestId('pose-asis-done')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('pose-asis-album').click();
   await expect(page.getByTestId('album-item')).toHaveCount(1);
 }
 const inside = async (page: Page, testId: string, width: number, height: number) => {
