@@ -20,7 +20,7 @@
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
-import type { CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import type { PlazaDoc, CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -47,6 +47,9 @@ export class FirestoreStore implements CloudStore {
   }
   private collab(id: string): DocumentReference {
     return this.db.collection('collabs').doc(docId(id));
+  }
+  private plazaDoc(uid: string): DocumentReference {
+    return this.db.collection('plaza').doc(docId(uid));
   }
   private share(id: string): DocumentReference {
     return this.db.collection('shares').doc(docId(id));
@@ -486,6 +489,38 @@ export class FirestoreStore implements CloudStore {
       const snap = await tx.get(ref);
       if (!snap.exists) throw new CloudError('refused', '利用者が見つかりません');
       tx.update(ref, { collab: collabId ?? FieldValue.delete() });
+    });
+  }
+  // ── ひろば（v0.89.0）。どの問い合わせも、1 つの項目だけなので、索引の定義は要らない ──
+  async putPlaza(doc: PlazaDoc): Promise<void> {
+    await this.plazaDoc(doc.uid).set(doc);
+  }
+  async getPlaza(uid: string): Promise<PlazaDoc | null> {
+    const snap = await this.plazaDoc(uid).get();
+    return snap.exists ? (snap.data() as PlazaDoc) : null;
+  }
+  async deletePlaza(uid: string): Promise<void> {
+    await this.plazaDoc(uid).delete();
+  }
+  async pickPlaza(from: number, max: number): Promise<PlazaDoc[]> {
+    const snap = await this.db.collection('plaza').where('rand', '>=', from).orderBy('rand', 'asc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as PlazaDoc);
+  }
+  async listPlaza(max: number, before?: number): Promise<PlazaDoc[]> {
+    const all = this.db.collection('plaza');
+    const snap = await (before === undefined ? all : all.where('createdAt', '<', before)).orderBy('createdAt', 'desc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as PlazaDoc);
+  }
+  async listPlazaBefore(before: number, max: number): Promise<PlazaDoc[]> {
+    const snap = await this.db.collection('plaza').where('createdAt', '<', before).orderBy('createdAt', 'asc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as PlazaDoc);
+  }
+  async setPlazaBlocked(uid: string, blocked: boolean): Promise<void> {
+    await this.db.runTransaction(async (tx) => {
+      const ref = this.user(uid);
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new CloudError('refused', '利用者が見つかりません');
+      tx.update(ref, { plazaBlocked: blocked ? true : FieldValue.delete() });
     });
   }
   async countUse(kind: string, uid: string, day: string, perDay: number): Promise<void> {

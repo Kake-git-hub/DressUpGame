@@ -11,7 +11,7 @@ import type { DollConfig, DollData, EquippedItem, DollTransform } from '../types
 
 // 外部から呼び出せるメソッド
 export interface AvatarCanvasHandle {
-  takeScreenshot: () => Promise<string | null>;
+  takeScreenshot: (options?: { background?: boolean }) => Promise<string | null>; // background: false = 背景を描かない
   pauseRendering: () => void;
   resumeRendering: () => void;
 }
@@ -90,9 +90,9 @@ export const AvatarCanvas = forwardRef<AvatarCanvasHandle, AvatarCanvasProps>(fu
 
   // 外部に公開するメソッド
   useImperativeHandle(ref, () => ({
-    takeScreenshot: async () => {
+    takeScreenshot: async (options) => {
       if (engineRef.current?.isInitialized()) {
-        return engineRef.current.takeScreenshot();
+        return engineRef.current.takeScreenshot(options);
       }
       return null;
     },

@@ -22,6 +22,7 @@ export interface HomeScreenProps {
   closetDot?: boolean; // 新しい服がある・作っている途中
   onAlbum?: () => void; // 無ければ、「アルバム」を出さない
   albumDot?: boolean; // 新しいポーズの絵がある・作っている途中
+  onPlaza?: () => void; // 無ければ、「ひろば」を出さない（みんなのドールが歩き回る場所。v0.89.0）
   onTickets?: () => void; // 無ければ、「チケット」を出さない（チケットの残り・買う・利用者コード）
   onAccount?: () => void; // 無ければ、アカウントのボタンを出さない（ログイン・ログアウトは、このボタンの中だけ）
   accountName?: string | null; // ログインしている人の名前（null = ログインしていない）
@@ -40,7 +41,7 @@ const Label = ({ children }: { children: string }) => (
 
 type CopyState = 'copying' | 'copied' | 'failed';
 
-export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onAlbum, albumDot = false, onTickets, onAccount, accountName = null, onGuideReset }: HomeScreenProps) {
+export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onAlbum, albumDot = false, onPlaza, onTickets, onAccount, accountName = null, onGuideReset }: HomeScreenProps) {
   const [guideAgain, setGuideAgain] = useState(false);
   const url = useMemo(() => shareUrl(window.location.origin, import.meta.env.BASE_URL), []);
   const [shareOpen, setShareOpen] = useState(false);
@@ -85,6 +86,11 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
         )}
       </div>
       <div className="home-small-buttons">
+        {onPlaza && (
+          <button className="home-share-button home-plaza-button" onClick={onPlaza} data-testid="home-plaza">
+            ⛲ ひろば
+          </button>
+        )}
         {onTickets && (
           <button className="home-share-button home-tickets-button" onClick={onTickets} data-testid="home-tickets">
             🎫 チケット

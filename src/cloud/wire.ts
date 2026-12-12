@@ -36,7 +36,14 @@ import type { SetRef, StudioUser } from './backend';
 //   25 = 「つくる」のメインカラーの「にじいろ」（color: 'rainbow'。24 までのサーバーは、知らない色を おまかせ にするので、アプリは出さない。v0.78.0）
 //   26 = コラボ（op: 'collabOpen'・'collabMine'・'collabCancel'・'collabView'・'collabJoin'。べつの利用者 2 人の写真で、集合写真を 1 枚。チケットは、さそった人だけ。v0.80.0）
 //   27 = 「つくる」のメインカラーを複数（color に、id をカンマでつなぐ。3 つまで。26 までのサーバーは、知らない色 = おまかせ にするので、アプリは 1 つだけ選ばせる。v0.83.0）
-export const SERVER_API = 27;
+//   28 = ひろば（op: 'plazaPost'・'plazaLeave'・'plazaView'。着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める。v0.89.0）
+export const SERVER_API = 28;
+// ひろば（v0.89.0）に要るサーバーの版。ほかの子の数・絵の高さ・絵の大きさ（バイト）の上限
+export const PLAZA_API = 28;
+export const PLAZA_OTHERS_MAX = 20;
+export const PLAZA_SPRITE_HEIGHT = 384;
+export const PLAZA_SPRITE_WIDTH = 768; // 絵の幅の上限（すその広いドレスでも、高さの 2 倍まで）
+export const PLAZA_SPRITE_BYTES = 200_000;
 // メインカラーを複数（v0.83.0）に要るサーバーの版
 export const MULTI_COLOR_API = 27;
 // コラボ（v0.80.0）に要るサーバーの版。1 人が出せる写真の数。コラボの絵の名前（集合写真は GROUP_FILE。どちらも、次の集合写真・コラボには選べない）
@@ -524,3 +531,19 @@ export const PHOTO_LOOK_NAMES: Record<PhotoLookId, string> = {
   pixel: 'ドットえ',
   felt: 'フェルト',
 };
+
+// ── ひろば（v0.89.0）──
+// refused = 止められている・絵が受け取れない（どちらかは、返さない）
+export type PlazaPostStatus = 'ok' | 'guest' | 'limit' | 'refused';
+export interface WirePlazaPost {
+  status: PlazaPostStatus;
+}
+// picture = data URL（image/webp か image/png）。だれの絵かは、返さない（mine = 呼んだ人の絵）
+export interface WirePlazaDoll {
+  picture: string;
+  mine?: true;
+}
+// 自分の絵があれば、先頭
+export interface WirePlazaView {
+  dolls: WirePlazaDoll[];
+}

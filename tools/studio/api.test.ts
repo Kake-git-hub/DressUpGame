@@ -485,6 +485,8 @@ describe('服の追加', () => {
       const body = JSON.parse(String(init.body)) as Sent;
       sent.push(body);
       if (fail) return Response.json({ error: 'この利用者コードの利用者は、いません' }, { status: 400 });
+      if (body.op === 'plaza') return Response.json({ posts: [{ userCode: 'ABCD2345', dollId: 'd', createdAt: 5, picture: 'data:image/webp;base64,AAAA' }] });
+      if (body.op === 'plazaRemove' || body.op === 'plazaUnblock') return Response.json({ ok: true });
       return Response.json(body.op === 'move' ? { id: body.id, name: 'シャツ', toCode: 'EFGH6789' } : { id: 'my:pc-1', name: body.item!.name, already: false });
     }) as unknown as typeof fetch;
     const giver = new StudioApi({ contentDir: path.join(dir, 'content'), ai: { text: null, image: null }, budget, cloud: { url: 'https://cloud.test/studioAdmin', key: 'k'.repeat(24), fetch: giveFetch } });
@@ -518,6 +520,23 @@ describe('服の追加', () => {
     expect((await post('/api/cloud/move', { code: 'ABCD2345', id: 'my:1', toCode: 'EFGH6789' })).status).toBe(200);
     expect(sent.at(-1)).toEqual({ op: 'move', userCode: 'ABCD2345', id: 'my:1', toCode: 'EFGH6789' });
     expect((await post('/api/cloud/move', { code: 'ABCD2345', id: 'my:1' })).status).toBe(400);
+    // ひろば（v0.89.0）: 一覧・消す（その利用者を、出せなくする）・もどす
+    const plaza = await giver.handle({ method: 'GET', path: '/api/cloud/plaza', query: new URLSearchParams(), host: 'localhost:5173', body: Buffer.alloc(0) });
+    expect([plaza.status, JSON.parse(String(plaza.body))]).toEqual([200, { posts: [{ userCode: 'ABCD2345', dollId: 'd', createdAt: 5, picture: 'data:image/webp;base64,AAAA' }] }]);
+    expect(sent.at(-1)).toEqual({ op: 'plaza' });
+    // 続き（before = 前の回の、最後の投稿の時刻）
+    const next = (before: string) => giver.handle({ method: 'GET', path: '/api/cloud/plaza', query: new URLSearchParams({ before }), host: 'localhost:5173', body: Buffer.alloc(0) });
+    expect((await next('1234')).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'plaza', before: 1234 });
+    for (const bad of ['abc', '', '1e999']) expect((await next(bad)).status).toBe(400);
+    expect((await post('/api/cloud/plaza/remove', { code: 'ABCD2345' })).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'plazaRemove', userCode: 'ABCD2345' });
+    expect((await post('/api/cloud/plaza/unblock', { code: 'ABCD2345' })).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'plazaUnblock', userCode: 'ABCD2345' });
+    for (const bad of [{}, { code: ' ' }, { code: 5 }]) {
+      expect((await post('/api/cloud/plaza/remove', bad)).status).toBe(400);
+      expect((await post('/api/cloud/plaza/unblock', bad)).status).toBe(400);
+    }
   }, 30_000);
   it('シルエットから作った服は、余白つきのキャンバスで処理され、ドールのキャンバスより上に描いた分も残る', async () => {
     const silhouette = (await call('GET', `/api/silhouette?doll=${dollId}`)).body as Buffer;

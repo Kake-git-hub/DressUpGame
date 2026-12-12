@@ -1,0 +1,110 @@
+/**
+ * ひろばの歩き（正面から見たステージ。u = 左右、v = 奥 0 〜 手前 1）
+ */
+import { describe, expect, it } from 'vitest';
+import { HORIZON, drawOrder, newWalker, placeWalker, stepWalker } from '../plaza/walk';
+import type { Walker } from '../plaza/walk';
+
+const walker = (over: Partial<Walker> = {}): Walker => ({ u: 0.5, v: 0.5, tu: 0.5, tv: 0.5, wait: 0, speed: 1, phase: 0, left: false, walk: 0, moving: false, ...over });
+// 決まった順に数を返す、くじ
+const lots = (...values: number[]) => {
+  let i = 0;
+  return () => values[i++ % values.length];
+};
+
+describe('ひろばの歩き', () => {
+  it('newWalker: 場所と行き先は 0〜1、速さは 0.75〜1.25、待ちは 0〜2', () => {
+    for (const r of [0, 0.5, 0.999]) {
+      const w = newWalker(() => r);
+      for (const value of [w.u, w.v, w.tu, w.tv]) {
+        expect(value).toBeGreaterThanOrEqual(0);
+        expect(value).toBeLessThanOrEqual(1);
+      }
+      expect(w.speed).toBeGreaterThanOrEqual(0.75);
+      expect(w.speed).toBeLessThanOrEqual(1.25);
+      expect(w.wait).toBeGreaterThanOrEqual(0);
+      expect(w.wait).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('待っている間は動かない', () => {
+    const w = walker({ wait: 1, tu: 0.9 });
+    stepWalker(w, 0.5, lots(0.5));
+    expect([w.u, w.v, w.moving]).toEqual([0.5, 0.5, false]);
+    expect(w.wait).toBeCloseTo(0.5);
+  });
+
+  it('行き先へ近づき、左へ行くとき left が true、右へ行くとき false', () => {
+    const w = walker({ u: 0.8, tu: 0.2 });
+    stepWalker(w, 0.05, lots(0.5));
+    expect(w.u).toBeLessThan(0.8);
+    expect(w.u).toBeGreaterThan(0.2);
+    expect([w.left, w.moving]).toEqual([true, true]);
+    const right = walker({ u: 0.2, tu: 0.8, left: true });
+    stepWalker(right, 0.05, lots(0.5));
+    expect(right.left).toBe(false);
+  });
+
+  it('着いたら、新しい行き先をくじで決める', () => {
+    const w = walker({ u: 0.3, v: 0.3, tu: 0.3, tv: 0.3 });
+    stepWalker(w, 0.05, lots(0.7, 0.1, 0.9));
+    expect([w.tu, w.tv]).toEqual([0.7, 0.1]);
+    expect(w.wait).toBe(0); // 3 つめのくじ 0.9 → 立ち止まらない
+    const rests = walker({ u: 0.3, v: 0.3, tu: 0.3, tv: 0.3 });
+    stepWalker(rests, 0.05, lots(0.7, 0.1, 0.2, 0.5));
+    expect(rests.wait).toBeGreaterThanOrEqual(0.6);
+    expect(rests.wait).toBeLessThanOrEqual(3.1);
+  });
+
+  it('u・v は、何歩進めても 0〜1 の中', () => {
+    let seed = 7;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const w = newWalker(rand);
+    for (let i = 0; i < 5000; i++) {
+      stepWalker(w, 0.05, rand);
+      expect(w.u).toBeGreaterThanOrEqual(0);
+      expect(w.u).toBeLessThanOrEqual(1);
+      expect(w.v).toBeGreaterThanOrEqual(0);
+      expect(w.v).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('大きすぎる dt でも、行き先を通り過ぎない', () => {
+    const w = walker({ u: 0.4, tu: 0.5 });
+    stepWalker(w, 100, lots(0.5));
+    expect(w.u).toBeCloseTo(0.5);
+  });
+
+  it('奥ほど小さい: v=0 の高さは v=1 の 0.42 倍', () => {
+    const far = placeWalker(walker({ v: 0 }), 800, 600, 0);
+    const near = placeWalker(walker({ v: 1 }), 800, 600, 0);
+    expect(far.h / near.h).toBeCloseTo(0.42);
+    expect(far.y).toBeLessThan(near.y);
+  });
+
+  it('足もとは、地面の中。左右は、画面の中', () => {
+    for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]]) {
+      const p = placeWalker(walker({ u, v }), 800, 600, 0);
+      expect(p.y).toBeGreaterThanOrEqual(600 * HORIZON);
+      expect(p.y).toBeLessThanOrEqual(600);
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThanOrEqual(800);
+    }
+  });
+
+  it('縦画面でも、ドールの高さは画面の幅に合わせて決まる', () => {
+    const p = placeWalker(walker({ v: 1 }), 390, 844, 0);
+    expect(p.h).toBeLessThanOrEqual(390 * 0.5);
+    expect(p.h).toBeGreaterThan(40);
+  });
+
+  it('右へ進むときは、絵を左右に反転する', () => {
+    expect(placeWalker(walker({ left: true }), 800, 600, 0).flip).toBe(false);
+    expect(placeWalker(walker({ left: false }), 800, 600, 0).flip).toBe(true);
+  });
+
+  it('drawOrder: 奥から手前の順', () => {
+    expect(drawOrder([walker({ v: 0.9 }), walker({ v: 0.1 }), walker({ v: 0.5 })])).toEqual([1, 2, 0]);
+    expect(drawOrder([])).toEqual([]);
+  });
+});

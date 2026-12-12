@@ -298,6 +298,34 @@ describe('本物の裏側', () => {
     expect(calls.slice(-3)).toEqual([{ op: 'shareOpen', itemId: 'my:a' }, { op: 'shareView', code: 'c1' }, { op: 'shareTake', code: 'c1' }]);
   });
 
+  it('ひろば: 版 28 以上のサーバーにだけ送る。mine の無い行は mine: false', async () => {
+    const old = createRemoteBackend(fakeServer(27).transport);
+    expect(await old.canPlaza()).toBe(false);
+    for (const call of [() => old.plazaPost({ dollId: 'd', picture: 'p' }), () => old.plazaLeave(), () => old.plazaView()]) await expect(call()).rejects.toMatchObject({ code: 'old-server' });
+    const calls: unknown[] = [];
+    const answers: Record<string, unknown> = {
+      signIn: { api: 28, user: { userCode: 'ABCD2345', tickets: 0, admin: false } },
+      plazaPost: { status: 'limit' },
+      plazaLeave: { ok: true },
+      plazaView: { dolls: [{ picture: 'data:image/webp;base64,AAAA', mine: true }, { picture: 'data:image/png;base64,BBBB' }] },
+    };
+    const backend = createRemoteBackend({
+      ...fakeServer(28).transport,
+      call: async <T,>(data: Record<string, unknown>) => {
+        calls.push(data);
+        return answers[String(data.op)] as T;
+      },
+    });
+    expect(await backend.canPlaza()).toBe(true);
+    expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/webp;base64,AAAA' })).toBe('limit');
+    await backend.plazaLeave();
+    expect(await backend.plazaView()).toEqual([
+      { picture: 'data:image/webp;base64,AAAA', mine: true },
+      { picture: 'data:image/png;base64,BBBB', mine: false },
+    ]);
+    expect(calls.slice(-3)).toEqual([{ op: 'plazaPost', dollId: 'd', picture: 'data:image/webp;base64,AAAA' }, { op: 'plazaLeave' }, { op: 'plazaView' }]);
+  });
+
   it('コラボ: 版 26 以上のサーバーにだけ送る。断りは、status で返す。写しの仕事の印（mirror）は、仕事に付けて返す', async () => {
     const old = createRemoteBackend(fakeServer(25).transport);
     expect(await old.canCollab()).toBe(false);

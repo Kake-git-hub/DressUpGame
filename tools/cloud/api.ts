@@ -13,6 +13,7 @@ import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
 import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
+import { plazaLeave, plazaPost, plazaView } from './plaza.ts';
 
 
 export type CandidateView = WireCandidate;
@@ -289,6 +290,14 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return await collabView(deps, uid, str(d.code, 200));
     case 'collabJoin':
       return await collabJoin(deps, uid, str(d.code, 200), idList(d.itemIds));
+    // ひろば（着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める。v0.89.0）。断るときも、返事の status で返す
+    case 'plazaPost':
+      return await plazaPost(deps, uid, caller, { dollId: str(d.dollId, 200), picture: str(d.picture, 400_000) });
+    case 'plazaLeave':
+      await plazaLeave(deps, uid);
+      return { ok: true };
+    case 'plazaView':
+      return await plazaView(deps, uid);
     // 支払い（チケットを買う）
     case 'shop':
       return { ...(await shop(deps, uid)), user: await user() };

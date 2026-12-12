@@ -1,0 +1,16 @@
+{
+  "record": [
+    {
+      "look": "idol",
+      "view": "front",
+      "ok": true,
+      "seconds": 12
+    },
+    {
+      "look": "idol",
+      "view": "back",
+      "ok": true,
+      "seconds": 21
+    }
+  ]
+}

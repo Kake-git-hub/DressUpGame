@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ひろば 試作</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#bfe6ff;font-family:system-ui,sans-serif}
+  canvas{display:block;width:100vw;height:100vh}
+  .bar{position:fixed;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:8px;background:#fff;padding:6px;border-radius:999px;box-shadow:0 2px 8px #0003}
+  button{border:0;border-radius:999px;padding:10px 16px;font-size:15px;font-weight:700;background:#f1f1f1;color:#444;cursor:pointer}
+  button[aria-pressed=true]{background:#ff6fa5;color:#fff}
+  .note{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);background:#fffc;padding:6px 14px;border-radius:12px;font-size:13px;color:#333;text-align:center;max-width:92vw}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="bar">
+  <button id="a" aria-pressed="true">A たてふだ</button>
+  <button id="b" aria-pressed="false">B ななめむき</button>
+  <button id="f" aria-pressed="false">へいめん＋A</button>
+</div>
+<div class="note" id="note"></div>
+<script>
+/*SPRITES*/
+const NOTES = {
+  a: 'A: 正面の絵をそのまま立てて、進む向きで左右を反転。3 種類のドール。足もとに輪があるのが「じぶん」。',
+  f: 'へいめん: 正面から見たステージ。左右だけでなく奥・手前にも歩き、奥では小さくなる。絵は A（正面のまま、左右反転）。',
+  b: 'B: AI が描いた斜め前・斜め後ろの 2 枚を、反転して 4 方向に。試し描きは 1 体だけなので、全員同じドール。',
+};
+const img = {};
+for (const k in SPRITES) { img[k] = new Image(); img[k].src = SPRITES[k]; }
+const c = document.getElementById('c'), g = c.getContext('2d');
+const N = 9;                       // 床は N×N のタイル
+let TW = 120, TH = 60, OX = 0, OY = 0, DOLL_H = 150, W = 0, H = 0;
+function fit() {
+  const d = devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  c.width = W * d; c.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
+  TW = Math.min(W / (N + 0.5), (H - 190) / (N * 0.5 + 0.5) ); TH = TW / 2;
+  DOLL_H = TW * 1.45;
+  OX = W / 2; OY = (H - N * TH) / 2 + DOLL_H * 0.35;
+}
+addEventListener('resize', fit); fit();
+const scr = (x, y) => [OX + (x - y) * TW / 2, OY + (x + y) * TH / 2];
+const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // 右手前・左手前・左奥・右奥
+let mode = 'a';
+const LOOKS = ['idol', 'cheer', 'cinderella'];
+const dolls = [];
+const flat = [];                   // 平面のステージのドール（u = 左右 0..1、v = 奥 0 〜 手前 1）
+const HORIZON = 0.46;              // 地面のはじまり（画面の高さに対して）
+function stepFlat(d, dt) {
+  if ((d.wait -= dt) > 0) { d.moving = false; return; }
+  const du = d.tu - d.u, dv = d.tv - d.v, dist = Math.hypot(du, dv * 0.5);
+  if (dist < 0.01) { d.tu = Math.random(); d.tv = Math.random(); if (Math.random() < 0.5) d.wait = 0.6 + Math.random() * 2.5; return; }
+  const sp = 0.09 * d.speed * dt / dist;
+  d.u += du * sp; d.v += dv * sp; d.moving = true; d.walk += dt * d.speed * 7;
+  if (Math.abs(du) > 0.02) d.left = du < 0;
+}
+function drawFlat(time) {
+  const hy = H * HORIZON;
+  const sky = g.createLinearGradient(0, 0, 0, hy);
+  sky.addColorStop(0, '#9fd8ff'); sky.addColorStop(1, '#eaf8ff');
+  g.fillStyle = sky; g.fillRect(0, 0, W, hy);
+  g.fillStyle = '#fff'; for (const [x, y, r] of [[0.15, 0.14, 34], [0.2, 0.16, 26], [0.72, 0.1, 30], [0.78, 0.12, 40], [0.84, 0.11, 26]]) { g.beginPath(); g.arc(W * x, H * y, r, 0, 7); g.fill(); }
+  g.fillStyle = '#bfe8b0'; g.beginPath(); g.moveTo(0, hy); g.quadraticCurveTo(W * 0.25, hy - H * 0.16, W * 0.5, hy); g.quadraticCurveTo(W * 0.78, hy - H * 0.2, W, hy); g.fill();
+  const gr = g.createLinearGradient(0, hy, 0, H);
+  gr.addColorStop(0, '#ffe9f2'); gr.addColorStop(1, '#ffc9de');
+  g.fillStyle = gr; g.fillRect(0, hy, W, H - hy);
+  // 奥行きの線（地面のタイルの目）
+  g.strokeStyle = '#f7b3cd'; g.lineWidth = 1;
+  for (let i = 1; i < 8; i++) { const y = hy + (H - hy) * Math.pow(i / 8, 1.7); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  for (let i = -8; i <= 8; i++) { g.beginPath(); g.moveTo(W / 2 + i * W * 0.045, hy); g.lineTo(W / 2 + i * W * 0.16, H); g.stroke(); }
+  flat.slice().sort((p, q) => p.v - q.v).forEach((d) => {
+    const scale = 0.42 + 0.58 * d.v;
+    const sx = W / 2 + (d.u - 0.5) * W * (0.62 + 0.3 * d.v), sy = hy + (H - hy) * (0.2 + 0.72 * d.v);
+    const h = Math.min(H * 0.38, W * 0.24) * scale;
+    const hop = d.moving ? Math.abs(Math.sin(d.walk)) * h * 0.04 : Math.sin(time * 2 + d.phase) * 1.2;
+    const tilt = d.moving ? Math.sin(d.walk) * 0.04 : 0;
+    g.fillStyle = '#7a3b5a33'; g.beginPath(); g.ellipse(sx, sy, h * 0.17, h * 0.045, 0, 0, 7); g.fill();
+    if (d.me) { g.strokeStyle = '#ff4f93'; g.lineWidth = 4; g.beginPath(); g.ellipse(sx, sy, h * 0.22, h * 0.06, 0, 0, 7); g.stroke(); }
+    const im = img[d.look]; if (!im.complete || !im.naturalWidth) return;
+    const w = h * im.naturalWidth / im.naturalHeight;
+    g.save(); g.translate(sx, sy - hop); g.rotate(tilt); g.scale(d.left ? 1 : -1, 1); g.drawImage(im, -w / 2, -h * 0.97, w, h); g.restore();
+  });
+}
+function reset() {
+  dolls.length = 0; flat.length = 0;
+  for (let i = 0; i < 13; i++) {
+    const x = Math.floor(Math.random() * N), y = Math.floor(Math.random() * N);
+    flat.push({ look: LOOKS[i % 3], u: Math.random(), v: Math.random(), tu: Math.random(), tv: Math.random(), wait: Math.random() * 2, speed: 0.75 + Math.random() * 0.5, phase: Math.random() * 6, left: false, walk: 0, me: i === 0 });
+    dolls.push({ look: LOOKS[i % 3], x, y, fx: x, fy: y, tx: x, ty: y, t: 1, dir: i % 4, wait: Math.random() * 2, speed: 0.75 + Math.random() * 0.5, phase: Math.random() * 6, me: i === 0 });
+  }
+}
+reset();
+function step(d, dt) {
+  if (d.t < 1) {                   // 歩いている
+    d.t = Math.min(1, d.t + dt * d.speed * 1.3);
+    d.x = d.fx + (d.tx - d.fx) * d.t; d.y = d.fy + (d.ty - d.fy) * d.t;
+    if (d.t === 1 && Math.random() < 0.35) d.wait = 0.6 + Math.random() * 2.5;
+    return;
+  }
+  if ((d.wait -= dt) > 0) return;  // 立ち止まっている
+  let dir = Math.random() < 0.6 ? d.dir : Math.floor(Math.random() * 4);
+  for (let k = 0; k < 4; k++, dir = (dir + 1) % 4) {
+    const nx = d.tx + DIRS[dir][0], ny = d.ty + DIRS[dir][1];
+    if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+    if (dolls.some((o) => o !== d && o.tx === nx && o.ty === ny)) continue;
+    d.fx = d.tx; d.fy = d.ty; d.tx = nx; d.ty = ny; d.t = 0; d.dir = dir; return;
+  }
+  d.wait = 0.5;
+}
+function drawFloor() {
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#aee0ff'); sky.addColorStop(1, '#e9f8ff');
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  // 床の厚み
+  const [lx, ly] = scr(0, N), [bx, by] = scr(N, N), [rx, ry] = scr(N, 0);
+  g.fillStyle = '#d99ab8'; g.beginPath(); g.moveTo(lx, ly); g.lineTo(bx, by); g.lineTo(bx, by + 18); g.lineTo(lx, ly + 18); g.fill();
+  g.fillStyle = '#c583a4'; g.beginPath(); g.moveTo(rx, ry); g.lineTo(bx, by); g.lineTo(bx, by + 18); g.lineTo(rx, ry + 18); g.fill();
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const [ax, ay] = scr(x, y), [bx2, by2] = scr(x + 1, y), [cx, cy] = scr(x + 1, y + 1), [dx, dy] = scr(x, y + 1);
+    g.fillStyle = (x + y) % 2 ? '#ffe3ef' : '#fff6fa';
+    g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx2, by2); g.lineTo(cx, cy); g.lineTo(dx, dy); g.closePath(); g.fill();
+    g.strokeStyle = '#f5bcd3'; g.lineWidth = 1; g.stroke();
+  }
+}
+function drawDoll(d, time) {
+  const [sx, sy] = scr(d.x + 0.5, d.y + 0.5);
+  const walking = d.t < 1;
+  const hop = walking ? Math.abs(Math.sin(d.t * Math.PI * 2)) * TH * 0.16 : Math.sin(time * 2 + d.phase) * 1.2;
+  const tilt = walking ? Math.sin(d.t * Math.PI * 2) * 0.05 : 0;
+  // 影
+  g.fillStyle = '#7a3b5a33'; g.beginPath(); g.ellipse(sx, sy, TW * 0.24, TH * 0.22, 0, 0, 7); g.fill();
+  if (d.me) { g.strokeStyle = '#ff4f93'; g.lineWidth = 4; g.beginPath(); g.ellipse(sx, sy, TW * 0.32, TH * 0.3, 0, 0, 7); g.stroke(); }
+  let im, flip;
+  if (mode === 'a') { im = img[d.look]; flip = d.dir === 0 || d.dir === 3; }       // 画面の右へ進むとき反転
+  else { im = d.dir < 2 ? img.idolFront : img.idolBack; flip = d.dir === 0 || d.dir === 3; } // もとの絵は左向き
+  if (!im.complete || !im.naturalWidth) return;
+  const h = DOLL_H, w = h * im.naturalWidth / im.naturalHeight;
+  g.save(); g.translate(sx, sy - hop); g.rotate(tilt); g.scale(flip ? -1 : 1, 1);
+  g.drawImage(im, -w / 2, -h * 0.97, w, h); g.restore();
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (mode === 'f') { for (const d of flat) stepFlat(d, dt); drawFlat(now / 1000); }
+  else {
+    for (const d of dolls) step(d, dt);
+    drawFloor();
+    dolls.slice().sort((p, q) => p.x + p.y - q.x - q.y).forEach((d) => drawDoll(d, now / 1000));
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+function setMode(m) {
+  mode = m;
+  document.getElementById('a').setAttribute('aria-pressed', m === 'a');
+  document.getElementById('b').setAttribute('aria-pressed', m === 'b');
+  document.getElementById('f').setAttribute('aria-pressed', m === 'f');
+  document.getElementById('note').textContent = NOTES[m];
+}
+document.getElementById('a').onclick = () => setMode('a');
+document.getElementById('b').onclick = () => setMode('b');
+document.getElementById('f').onclick = () => setMode('f');
+setMode(location.hash === '#b' ? 'b' : location.hash === '#f' ? 'f' : 'a');
+</script>
+</body>
+</html>

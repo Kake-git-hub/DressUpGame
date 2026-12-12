@@ -494,7 +494,7 @@ textarea {
   right: 8px; /* 右から 8 + 52 = 60（キャンバスが右にあける幅 rightOffset と同じ） */
   width: 52px;
   display: grid;
-  grid-template-rows: repeat(4, 52px);
+  grid-template-rows: repeat(5, 52px);
   align-content: space-between;
   justify-items: center;
   align-items: center;
@@ -513,13 +513,17 @@ textarea {
 .tool-buttons .screenshot-button {
   grid-row: 3;
 }
-.tool-buttons .reset-button-fixed {
+.tool-buttons .plaza-button {
   grid-row: 4;
+}
+.tool-buttons .reset-button-fixed {
+  grid-row: 5;
 }
 /* 4 つとも同じ大きさにそろえる */
 .tool-buttons .home-back-button,
 .tool-buttons .tool-button,
 .tool-buttons .screenshot-button,
+.tool-buttons .plaza-button,
 .tool-buttons .reset-button-fixed {
   width: 52px;
   height: 52px;
@@ -1378,7 +1382,7 @@ textarea {
   height: 56px;
   /* 3 つの決まった場所（ホームへの ✕ は、画面の右上）。リセットが出たり消えたりしても、ほかのボタンは動かない */
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   align-items: center;
   justify-items: center;
   padding: 0 12px;
@@ -1390,12 +1394,16 @@ textarea {
 .portrait-tools .screenshot-button {
   grid-column: 2;
 }
-.portrait-tools .reset-button-fixed {
+.portrait-tools .plaza-button {
   grid-column: 3;
+}
+.portrait-tools .reset-button-fixed {
+  grid-column: 4;
 }
 
 .portrait-tools .tool-button,
 .portrait-tools .screenshot-button,
+.portrait-tools .plaza-button,
 .portrait-tools .reset-button-fixed {
   position: static;
   width: 44px;
@@ -1734,4 +1742,69 @@ textarea {
   color: #b0668a;
   font-size: 0.8em;
   font-weight: normal;
+}
+
+/* ひろばに だす（v0.89.0）: 遊ぶ画面のボタンと、確かめの札 */
+.plaza-button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: linear-gradient(135deg, #7fd3ff 0%, #6fa8ff 100%);
+  border: none;
+  border-radius: 50%;
+  color: white;
+  font-size: 1.2rem;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(111, 168, 255, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.plaza-button:active {
+  transform: scale(0.9);
+}
+.plaza-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(60, 30, 60, 0.35);
+}
+.plaza-sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 260px;
+  padding: 56px 28px 28px;
+  background: #fff;
+  border-radius: 24px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+}
+.plaza-sheet-button {
+  min-height: 56px;
+  padding: 12px 28px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff69b4 0%, #9370db 100%);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.plaza-sheet-button:disabled {
+  opacity: 0.6;
+}
+.plaza-sheet-error {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 15px;
+  color: #b3261e;
+  background: #fff0ee;
+  border-radius: 12px;
 }

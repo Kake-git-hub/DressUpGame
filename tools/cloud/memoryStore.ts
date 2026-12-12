@@ -2,7 +2,7 @@
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
 import { ADOPTED_MAX, CloudError } from './store.ts';
-import type { CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
+import type { PlazaDoc, CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -30,6 +30,7 @@ export class MemoryStore implements CloudStore {
   readonly trades = new Map<string, TradeDoc>();
   readonly shares = new Map<string, ShareDoc>();
   readonly collabs = new Map<string, CollabDoc>();
+  readonly plaza = new Map<string, PlazaDoc>();
   readonly purchases = new Map<string, PurchaseDoc>();
 
   async getUser(uid: string): Promise<UserDoc | null> {
@@ -383,6 +384,30 @@ export class MemoryStore implements CloudStore {
     const user = this.mustUser(uid);
     if (collabId === null) delete user.collab;
     else user.collab = collabId;
+  }
+  async putPlaza(doc: PlazaDoc): Promise<void> {
+    this.plaza.set(doc.uid, clone(doc));
+  }
+  async getPlaza(uid: string): Promise<PlazaDoc | null> {
+    const doc = this.plaza.get(uid);
+    return doc ? clone(doc) : null;
+  }
+  async deletePlaza(uid: string): Promise<void> {
+    this.plaza.delete(uid);
+  }
+  async pickPlaza(from: number, max: number): Promise<PlazaDoc[]> {
+    return [...this.plaza.values()].filter((d) => d.rand >= from).sort((a, b) => a.rand - b.rand).slice(0, max).map(clone);
+  }
+  async listPlaza(max: number, before?: number): Promise<PlazaDoc[]> {
+    return [...this.plaza.values()].filter((d) => before === undefined || d.createdAt < before).sort((a, b) => b.createdAt - a.createdAt).slice(0, max).map(clone);
+  }
+  async listPlazaBefore(before: number, max: number): Promise<PlazaDoc[]> {
+    return [...this.plaza.values()].filter((d) => d.createdAt < before).sort((a, b) => a.createdAt - b.createdAt).slice(0, max).map(clone);
+  }
+  async setPlazaBlocked(uid: string, blocked: boolean): Promise<void> {
+    const user = this.mustUser(uid);
+    if (blocked) user.plazaBlocked = true;
+    else delete user.plazaBlocked;
   }
   async countUse(kind: string, uid: string, day: string, perDay: number): Promise<void> {
     const key = `${kind}:${day}:${uid}`;

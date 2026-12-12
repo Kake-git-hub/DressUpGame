@@ -2,6 +2,7 @@
  * 「利用者の服」のタブ: アプリのサーバーにいる利用者と、その人がアプリで作った服・背景・写真。
  * スタジオにコピーする・ほかの利用者へ移す（1 点ずつ）。一覧の「🎫 配る」で、その人にチケットを配る（v0.78.0）
  */
+import { PlazaPanel } from './PlazaPanel';
 import { useEffect, useMemo, useState } from 'react';
 import { normalizeCode } from '../content/manifest';
 import type { Manifest } from '../content/manifest';
@@ -157,6 +158,7 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
   const list = items && items.code === picked ? items.list : null;
 
   return (
+    <>
     <section data-testid="cloud-panel">
       <h2>利用者の服</h2>
       <p className="hint">利用者がアプリで作って、いま持っている服・背景・写真です（消した服は出ません）。「スタジオにコピー」で、服・背景をスタジオの素材に写して、使い直せます（利用者の服は、そのまま残ります）。コピーした服は、その服のドールの「一覧」（背景は「背景」）に入ります。上の「ドール」の切り替えは、このタブの中身には関わりません。「ほかの利用者へ移す…」で、服・背景・写真を 1 点ずつ、ほかの利用者の持ち物に移せます（元の人からは無くなります。チケットは動きません）。利用者コードは、「一覧」「背景」の「この人にだけ出す…」「利用者に移す…」に使えます。</p>
@@ -272,5 +274,8 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
         </div>
       )}
     </section>
+    {/* ひろば（v0.89.0）: 投稿の一覧・消す・もどす。消す・もどす のあとは、利用者の一覧を読み直す（止めた印が変わる） */}
+    {users && <PlazaPanel users={users} onChanged={() => setAttempt((n) => n + 1)} />}
+    </>
   );
 }

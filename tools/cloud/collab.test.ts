@@ -101,7 +101,7 @@ async function joined(a = 1, b = 1, t = 2) {
 
 describe('コラボの印', () => {
   it('版と数', () => {
-    expect([SERVER_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([27, 26, 2, 'files/collab.webp', 7, 30, 30, 300_000]);
+    expect([SERVER_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([28, 26, 2, 'files/collab.webp', 7, 30, 30, 300_000]);
   });
 });
 

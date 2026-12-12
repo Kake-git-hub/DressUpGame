@@ -219,6 +219,33 @@ describe('偽物の裏側（開発とテスト用）', () => {
     expect([failed.candidates[0].status, failed.candidates[0].notes, (await failing.signIn()).tickets]).toEqual(['failed', ['コラボしゃしんを つくれませんでした'], 0]);
   });
 
+  it('ひろば: はじめから ほかの子が 3 体。ゲストの投稿は guest。ログインすると出せて、先頭が自分。やめると消える', async () => {
+    const backend = make();
+    expect(await backend.canPlaza()).toBe(true);
+    const before = await backend.plazaView();
+    expect(before).toHaveLength(3);
+    expect(before.every((d) => !d.mine && d.picture.startsWith('data:image/'))).toBe(true);
+    expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,AAAA' })).toBe('guest');
+    expect(await backend.plazaView()).toHaveLength(3);
+    await backend.account.loginWithPopup('link');
+    expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,AAAA' })).toBe('ok');
+    const after = await backend.plazaView();
+    expect(after).toHaveLength(4);
+    expect(after[0]).toEqual({ picture: 'data:image/png;base64,AAAA', mine: true });
+    // 覚えている（開き直しても、自分のドールが出る）
+    expect((await make().plazaView())[0]).toMatchObject({ mine: true });
+    await backend.plazaLeave();
+    expect((await backend.plazaView()).some((d) => d.mine)).toBe(false);
+  });
+
+  it('ひろば: 古いサーバーなら canPlaza は false で、old-server', async () => {
+    const backend = make({ oldServer: true });
+    expect(await backend.canPlaza()).toBe(false);
+    await expect(backend.plazaView()).rejects.toMatchObject({ code: 'old-server' });
+    await expect(backend.plazaPost({ dollId: 'd', picture: 'p' })).rejects.toMatchObject({ code: 'old-server' });
+    await expect(backend.plazaLeave()).rejects.toMatchObject({ code: 'old-server' });
+  });
+
   it('くばる: 印 FAKEGIFT で、にせの服が 1 点だけ増える。古いサーバーなら old-server', async () => {
     const backend = make({ tickets: 5 });
     expect(await backend.canShare()).toBe(true);
