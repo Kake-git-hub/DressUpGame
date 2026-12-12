@@ -80,7 +80,7 @@ function target(value: unknown): Target {
   const v = value as { kind?: unknown; categoryId?: unknown; categoryIds?: unknown } | null;
   if (typeof v !== 'object' || v === null) throw refused();
   if (v.kind === 'category') return { kind: 'category', categoryId: str(v.categoryId) };
-  // plaza = ひろば用の背景（v0.91.0。できたら、作った ひろば の背景になる）
+  // plaza = ひろば用の背景（v0.92.0。できたら、作った ひろば の背景になる）
   if (v.kind === 'background') return (v as { plaza?: unknown }).plaza === true ? { kind: 'background', plaza: true } : { kind: 'background' };
   // リメイク（v0.71.0）。中身（自分の服か・コメントの長さ）の確かめは startJob
   if (v.kind === 'remake') {
@@ -299,7 +299,7 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return { ok: true };
     case 'plazaView':
       return await plazaView(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
-    // フレンドひろば（あいことばで入る ひろば。1 人 1 つ作れる。v0.91.0）。room = あいことば
+    // フレンドひろば（あいことばで入る ひろば。1 人 1 つ作れる。v0.92.0）。room = あいことば
     case 'plazaStage':
       return await plazaStage(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
     case 'roomOpen':

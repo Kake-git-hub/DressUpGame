@@ -194,7 +194,7 @@ test.describe('スタジオ', () => {
     expect((await manifest.json()).dolls[0].items).toHaveLength(1);
   });
 
-  // v0.91.0: 背景を「ひろば用」に作る印。付けたときだけ、plaza を送る
+  // v0.92.0: 背景を「ひろば用」に作る印。付けたときだけ、plaza を送る
   test('背景の自動生成で「ひろば用」を選ぶと、その印を付けて頼む', async ({ page }) => {
     await page.route('**/api/status', async (route) => {
       const real = await (await route.fetch()).json();

@@ -107,7 +107,7 @@ const STUDIO_MODE = readStudioMode(window.location.search);
 const GIFT_CODE = readGiftCode(window.location.search);
 // 「コラボ」のリンクを開いた（?collab=…。v0.80.0）: 「くばる」と同じ扱いで、コラボの窓を出す
 const COLLAB_CODE = readCollabCode(window.location.search);
-// フレンドひろば の リンクを開いた（?plaza=あいことば。v0.91.0）: ホームの上に、その ひろば を開く
+// フレンドひろば の リンクを開いた（?plaza=あいことば。v0.92.0）: ホームの上に、その ひろば を開く
 const PLAZA_CODE = STUDIO_MODE ? readPlazaCode(window.location.search) : null;
 const ShareTake = lazy(() => import('./share').then((m) => ({ default: m.ShareTake })));
 const ShareInApp = lazy(() => import('./share').then((m) => ({ default: m.ShareInApp })));
@@ -336,7 +336,7 @@ function App() {
   const [poseOpen, setPoseOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
   // ひろば（v0.89.0）: 画面（ホームの上に重ねる）と、遊ぶ画面の「ひろばに だす」の札
-  // v0.91.0: plazaStart = 開く場所（いりぐち・みんなの ひろば・フレンドひろば）。plazaRooms = 出す先に選べる フレンドひろば（端末が覚えている分）。plazaTarget = 選んだ出す先（null = みんなの ひろば）
+  // v0.92.0: plazaStart = 開く場所（いりぐち・みんなの ひろば・フレンドひろば）。plazaRooms = 出す先に選べる フレンドひろば（端末が覚えている分）。plazaTarget = 選んだ出す先（null = みんなの ひろば）
   const [plazaOpen, setPlazaOpen] = useState(PLAZA_CODE !== null);
   const [plazaStart, setPlazaStart] = useState<PlazaStart>(PLAZA_CODE ? { kind: 'room', code: PLAZA_CODE } : { kind: 'lobby' });
   const [plazaRooms, setPlazaRooms] = useState<string[]>([]);
@@ -1212,7 +1212,7 @@ function App() {
     </StudioBoundary>
   );
 
-  // ひろば（ホームから開く。「ひろばに だす」のあとも、ホームの上に重ねる）。背景は、裏側から取る（v0.91.0）
+  // ひろば（ホームから開く。「ひろばに だす」のあとも、ホームの上に重ねる）。背景は、裏側から取る（v0.92.0）
   // ひろばを開いている間は、仕事（ひろば用の背景）を、こまめに聞く（「つくる」・クローゼットと同じ）
   useEffect(() => {
     if (!plazaOpen || !session) return;

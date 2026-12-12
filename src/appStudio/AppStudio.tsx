@@ -51,10 +51,10 @@ const clock = () => Date.now();
 const isFaceLabel = (label: string) => /かお|顔|face|メイク|makeup/i.test(label);
 const messageOf = (e: unknown) => (e instanceof BackendError || e instanceof Error ? e.message : String(e));
 type Step = 'doll' | 'what' | 'theme' | 'style' | 'check';
-// 段は 3 つ（v0.86.0。その前は 5 つ）: なにを → テーマ → かくにん。
-// ドールと絵柄は、段に入れない「より道」: ドールは「なにを」の上の札から、絵柄は「かくにん」の行から開いて、選ぶと もとの段に戻る
-const MAIN_STEPS: Step[] = ['what', 'theme', 'check'];
-// 絵柄は、前に選んだものを覚えておく（端末の保存。読めなければ、いつもの絵柄）
+// 段は 5 つ（v0.91.0。v0.86.0〜v0.90.0 は 3 つにしていたが、小学生に分かりにくかったので戻した）:
+// どのこに → なにを → テーマ → え → かくにん。どの段も、毎回 通る（ドールが 1 人なら、「どのこに」は無くて 4 つ）
+const ALL_STEPS: Step[] = ['doll', 'what', 'theme', 'style', 'check'];
+// 絵柄は、前に選んだものに印を付けておく（端末の保存。読めなければ、いつもの絵柄）。段は、毎回 出す
 const STYLE_KEY = 'dressup_studio_style';
 const readStyle = (): string => {
   try {
@@ -119,10 +119,9 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const [theme, setTheme] = useState('');
   const [savedStyleId, setStyleId] = useState(readStyle);
   const [colorIds, setColorIds] = useState<string[]>([]); // メインカラー（空 = おまかせ。複数は 3 つまで。にじいろ は 1 つだけ。v0.83.0）
-  const steps = MAIN_STEPS;
+  const steps = dolls.length > 1 ? ALL_STEPS : ALL_STEPS.slice(1);
   const [step, setStep] = useState<Step>(steps[0]);
-  const side = step === 'doll' || step === 'style'; // より道（段の数に入れない）
-  const stepIndex = step === 'doll' ? 0 : step === 'style' ? steps.length - 1 : Math.max(0, steps.indexOf(step));
+  const stepIndex = Math.max(0, steps.indexOf(step));
   // カテゴリの ID → 先頭の服のサムネイル（公開の服を先に。自分の服しか無いカテゴリは、自分の服）
   const thumbs = useMemo(() => {
     const map: Record<string, string> = {};
@@ -262,8 +261,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
         ? 'テーマを いれてね'
         : null;
   const goNext = () => setStep((now) => steps[Math.min(steps.length - 1, steps.indexOf(now) + 1)] ?? now);
-  // より道からは、もとの段へ（ドール →「なにを」、絵柄 →「かくにん」）
-  const goBack = () => setStep((now) => (now === 'doll' ? 'what' : now === 'style' ? 'check' : (steps[Math.max(0, steps.indexOf(now) - 1)] ?? now)));
+  const goBack = () => setStep((now) => steps[Math.max(0, steps.indexOf(now) - 1)] ?? now);
 
   const labelOf = (forDoll: string, id: string) => (id === BG ? BACKGROUND_LABEL : id === POSE_CATEGORY ? POSE_LABEL : (categoriesByDoll[forDoll]?.find((c) => c.id === id)?.label ?? id));
   const make = async () => {
@@ -370,7 +368,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
               {step === 'doll' && (
                 <div className="studio-tiles" data-testid="studio-doll">
                   {dolls.map((d) => (
-                    <button type="button" key={d.id} className="studio-tile studio-tile-doll" data-value={d.id} aria-pressed={d.id === doll?.id} aria-label={d.name} onClick={() => { changeDoll(d.id); setStep('what'); }}>
+                    <button type="button" key={d.id} className="studio-tile studio-tile-doll" data-value={d.id} aria-pressed={d.id === doll?.id} aria-label={d.name} onClick={() => { if (d.id !== doll?.id) changeDoll(d.id); goNext(); }}>
                       <img src={d.bodyImageUrl} alt="" draggable={false} />
                       <span>{d.name}</span>
                     </button>
@@ -380,14 +378,6 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
 
               {step === 'what' && (
                 <>
-                  {/* だれの服か（ドールが 2 人以上のとき）。押すと、ドールを選ぶ より道へ */}
-                  {dolls.length > 1 && doll && (
-                    <button type="button" className="studio-doll-chip" onClick={() => setStep('doll')} aria-label={`${doll.name}（かえる）`} data-testid="studio-doll-chip">
-                      <img src={doll.bodyImageUrl} alt="" draggable={false} />
-                      <span>{doll.name}</span>
-                      <i aria-hidden="true">かえる</i>
-                    </button>
-                  )}
                   {(targets.length > 0 || canBg) && (
                     <button type="button" className="studio-dice" onClick={roll} data-testid="studio-dice">
                       <span aria-hidden="true">🎲</span> ぜんぶ おまかせ
@@ -466,7 +456,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
               {step === 'style' && (
                 <div className="studio-tiles" data-testid="studio-style">
                   {styles.map((st) => (
-                    <button type="button" key={st.id} className="studio-tile studio-tile-style" data-value={st.id} aria-pressed={styleId === st.id} aria-label={st.label} onClick={() => { setStyleId(st.id); saveStyle(st.id); setStep('check'); }}>
+                    <button type="button" key={st.id} className="studio-tile studio-tile-style" data-value={st.id} aria-pressed={styleId === st.id} aria-label={st.label} onClick={() => { setStyleId(st.id); saveStyle(st.id); goNext(); }}>
                       <span className="studio-tile-emoji" data-style={st.id} aria-hidden="true">
                         {STYLE_EMOJI[st.id] ?? '🎨'}
                       </span>
@@ -514,7 +504,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
               )}
 
               <div className="studio-row studio-nav">
-                {(side || stepIndex > 0) && (
+                {stepIndex > 0 && (
                   <button type="button" onClick={goBack} data-testid="studio-back">
                     ← もどる
                   </button>
@@ -528,12 +518,12 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                   <button type="button" className="primary studio-make" onClick={() => void make()} disabled={phase !== null || blocked !== null} data-testid="studio-make">
                     {phase?.kind === 'ordering' ? 'じゅんびちゅう…' : `✨ つくる（チケット ${cost} まい）`}
                   </button>
-                ) : step === 'theme' || (step === 'what' && isSet) ? (
-                  // 「つぎへ」は、文字を入れる段（テーマ）と、いくつも選ぶ とき（セット）だけ。ほかは、絵を押すと進む
+                ) : (
+                  // 「つぎへ」は、どの段にもある（絵を押しても進む。印の付いた ままで よければ、「つぎへ」）
                   <button type="button" className="primary" onClick={goNext} disabled={stepBlocked !== null} data-testid="studio-next">
                     つぎへ →
                   </button>
-                ) : null}
+                )}
               </div>
               {(step === 'check' ? blocked : stepBlocked) && (
                 <span className="studio-hint" data-testid="studio-hint">

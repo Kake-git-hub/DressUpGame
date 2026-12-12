@@ -268,7 +268,7 @@ export interface StudioBackend {
   // 背景の絵（data URL。無ければ null）。at = plazaView の stage.at（同じ絵は、取り直さない）
   plazaStage(room: string | undefined, at: number): Promise<string | null>;
 
-  // ---- フレンドひろば（v0.91.0。あいことばで入る ひろば。1 人 1 つ作れる）。サーバーが ROOM_API 未満なら BackendError('old-server') ----
+  // ---- フレンドひろば（v0.92.0。あいことばで入る ひろば。1 人 1 つ作れる）。サーバーが ROOM_API 未満なら BackendError('old-server') ----
   canRoom(): Promise<boolean>;
   // 作る（もうあれば、その あいことば）。guest = ログインが要る、limit = 今日の回数の上限、refused = 作れない
   roomOpen(): Promise<{ status: RoomOpenStatus; code?: string }>;

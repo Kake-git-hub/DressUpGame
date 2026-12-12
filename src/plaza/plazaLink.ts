@@ -1,5 +1,5 @@
 /**
- * フレンドひろば の リンク（v0.91.0）: ゲームの URL に `?plaza={あいことば}` を付ける（コラボの `?collab=` と同じ作り）
+ * フレンドひろば の リンク（v0.92.0）: ゲームの URL に `?plaza={あいことば}` を付ける（コラボの `?collab=` と同じ作り）
  */
 import { ROOM_CODE_LENGTH } from '../cloud/wire';
 

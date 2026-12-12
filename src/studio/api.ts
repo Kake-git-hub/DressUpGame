@@ -35,7 +35,7 @@ export interface CloudPlazaPost {
   createdAt: number;
   picture: string;
 }
-// フレンドひろば（v0.91.0）。code = あいことば、userCode = 作った人
+// フレンドひろば（v0.92.0）。code = あいことば、userCode = 作った人
 export interface CloudRoom {
   code: string;
   userCode: string;
@@ -229,7 +229,7 @@ export const api = {
   cloudPlaza: (before?: number) => get<{ posts: CloudPlazaPost[]; more?: boolean }>(before === undefined ? '/cloud/plaza' : `/cloud/plaza?${q({ before: String(before) })}`),
   cloudPlazaRemove: (code: string) => send<{ ok: true }>('POST', '/cloud/plaza/remove', { code }),
   cloudPlazaUnblock: (code: string) => send<{ ok: true }>('POST', '/cloud/plaza/unblock', { code }),
-  // フレンドひろば（v0.91.0）: 一覧（1 回に 20 件。続きは before に、最後の createdAt）・のぞく・消す（作った人は、ひろばに出せなくなる）
+  // フレンドひろば（v0.92.0）: 一覧（1 回に 20 件。続きは before に、最後の createdAt）・のぞく・消す（作った人は、ひろばに出せなくなる）
   cloudRooms: (before?: number) => get<{ rooms: CloudRoom[]; more?: boolean }>(before === undefined ? '/cloud/rooms' : `/cloud/rooms?${q({ before: String(before) })}`),
   cloudRoomLook: (code: string) => get<CloudRoomLook>(`/cloud/rooms/look?${q({ code })}`),
   cloudRoomRemove: (code: string) => send<{ ok: true }>('POST', '/cloud/rooms/remove', { code }),

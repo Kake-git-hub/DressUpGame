@@ -20,7 +20,7 @@ export const PLAZA_POST_PER_DAY = 20; // 1 人が 1 日に出せる回数
 export const plazaPrefix = (uid: string, room?: string) => (room === undefined ? `plaza/${uid}/` : `${roomPrefix(room)}dolls/${uid}/`);
 export const plazaPath = (uid: string, room?: string) => `${plazaPrefix(uid, room)}front`;
 
-// ── フレンドひろば（v0.91.0）: あいことばを知っている人だけが入れる ひろば。1 人 1 つ作れる ──
+// ── フレンドひろば（v0.92.0）: あいことばを知っている人だけが入れる ひろば。1 人 1 つ作れる ──
 export const ROOM_OPEN_PER_DAY = 5; // 1 人が 1 日に作れる回数
 export const ROOM_MISS_PER_DAY = 30; // 1 人が 1 日に、無い あいことば を打てる回数（当てずっぽうを止める）
 export const PLAZA_ROOMS_MAX = 20; // 1 人が、ドールを出しておける フレンドひろば の数
@@ -329,7 +329,7 @@ export async function plazaList(deps: CoreDeps, before?: number): Promise<{ post
   return { posts: rows.flatMap(({ doc, doll }) => (doll ? [{ uid: doc.uid, dollId: doc.dollId, createdAt: doc.createdAt, picture: doll.picture }] : [])), more: docs.length > ADMIN_PLAZA_PAGE };
 }
 
-// ── 作者（PC のスタジオ）の、フレンドひろば と、みんなのひろばの背景（v0.91.0）──
+// ── 作者（PC のスタジオ）の、フレンドひろば と、みんなのひろばの背景（v0.92.0）──
 export const ADMIN_ROOM_PAGE = 20;
 export const ADMIN_ROOM_DOLLS = 30;
 // フレンドひろば の一覧（新しい順）。before = この時刻より古い ひろば から

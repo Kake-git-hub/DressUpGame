@@ -298,7 +298,7 @@ async function startJobChecked(deps: CoreDeps, uid: string, input: StartInput): 
   const photo = input.photo ? await normalizePhoto(input.photo) : null;
   if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
 
-  // ひろば用の背景（v0.91.0）は、作った ひろば があるときだけ
+  // ひろば用の背景（v0.92.0）は、作った ひろば があるときだけ
   const plaza = target?.kind === 'background' && target.plaza === true;
   if (plaza && !(await deps.store.getUser(uid))?.room) throw new CloudError('refused', 'さきに、ひろばを つくってください');
   const need = background ? 1 : wanted.length;

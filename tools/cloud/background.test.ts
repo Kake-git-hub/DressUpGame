@@ -580,7 +580,7 @@ describe('アプリからの呼び出し（api）', () => {
   });
 });
 
-describe('ひろば用の背景（v0.91.0）', () => {
+describe('ひろば用の背景（v0.92.0）', () => {
   const plazaBg = () => ({ dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'background' as const, plaza: true as const } });
   const named = { anonymous: false };
 

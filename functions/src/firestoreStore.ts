@@ -534,7 +534,7 @@ export class FirestoreStore implements CloudStore {
   async deletePlaza(uid: string, room?: string): Promise<void> {
     await this.plazaDoc(uid, room).delete();
   }
-  // ── フレンドひろば（v0.91.0）──
+  // ── フレンドひろば（v0.92.0）──
   async createRoom(room: RoomDoc): Promise<boolean> {
     try {
       await this.roomDoc(room.id).create(room);

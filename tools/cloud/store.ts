@@ -33,7 +33,7 @@ export interface UserDoc {
   ticketsWritten?: number; // 最後に書いた tickets（手で書き換えた差を見分ける）
   welcomed?: true; // 最初に配る分を、もう配った
   collab?: string; // この利用者の、いま開いているコラボのリンクの印（collabs/{印}。1 本だけ。v0.80.0）
-  room?: string; // この利用者が作った フレンドひろば（rooms/{あいことば}。1 つだけ。v0.91.0）
+  room?: string; // この利用者が作った フレンドひろば（rooms/{あいことば}。1 つだけ。v0.92.0）
   plazaRooms?: string[]; // ドールを出している フレンドひろば（消すときに、たどる）
   plazaBlocked?: boolean; // ひろばに出せない（作者が、投稿を消した。v0.89.0）
   albumExtra?: number; // アルバムの枚数をふやした回数（1 回 = ALBUM_STEP 枚。無ければ 0）
@@ -46,7 +46,7 @@ export interface PlazaDoc {
   createdAt: number;
   rand: number;
 }
-// フレンドひろば（rooms/{あいことば}。v0.91.0）。ドールは rooms/{id}/dolls/{uid}（PlazaDoc と同じ形）。lastAt = 最後に だれかが出した時刻。bg = 背景（絵は、置き場の rooms/{id}/background）
+// フレンドひろば（rooms/{あいことば}。v0.92.0）。ドールは rooms/{id}/dolls/{uid}（PlazaDoc と同じ形）。lastAt = 最後に だれかが出した時刻。bg = 背景（絵は、置き場の rooms/{id}/background）
 export interface RoomDoc {
   id: string;
   uid: string;
@@ -155,7 +155,7 @@ export interface JobDoc {
   width?: { level: 'tight' | 'normal' | 'wide' | 'none'; hints: string[] };
   // 企画（品目の名前・説明・色、セットの名前）が、まだ（v0.65.0）。runJob が、絵の前に作って、この印を消す。それまで、品目の名前はカテゴリの名前・説明は空
   planning?: true;
-  // ひろば用の背景の仕事（v0.91.0）。できたら、作った ひろば の背景にする
+  // ひろば用の背景の仕事（v0.92.0）。できたら、作った ひろば の背景にする
   plaza?: true;
   // メインカラー（v0.67.0。mainColors.ts の id）。企画のときに「この色を主役に」と足す。無ければ、おまかせ
   color?: string;
@@ -342,7 +342,7 @@ export interface CloudStore {
   pickPlaza(from: number, max: number, room?: string): Promise<PlazaDoc[]>;
   // 新しい順に max 件（before があれば、createdAt < before の投稿から）
   listPlaza(max: number, before?: number, room?: string): Promise<PlazaDoc[]>;
-  // ── フレンドひろば（v0.91.0）──
+  // ── フレンドひろば（v0.92.0）──
   // 作る。同じ あいことば が、もうあれば false（書かない）
   createRoom(room: RoomDoc): Promise<boolean>;
   getRoom(id: string): Promise<RoomDoc | null>;

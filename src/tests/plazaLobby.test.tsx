@@ -1,5 +1,5 @@
 /**
- * ひろばの いりぐち と、フレンドひろば（v0.91.0）: 作る・あいことばで入る・送る・背景・とじる。裏側は偽物
+ * ひろばの いりぐち と、フレンドひろば（v0.92.0）: 作る・あいことばで入る・送る・背景・とじる。裏側は偽物
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';

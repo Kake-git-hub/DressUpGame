@@ -178,7 +178,7 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
     case 'plazaUnblock':
       await deps.store.setPlazaBlocked(await uidOfCode(deps, d.userCode), false);
       return { ok: true };
-    // ── フレンドひろば と、みんなのひろばの背景（v0.91.0）──
+    // ── フレンドひろば と、みんなのひろばの背景（v0.92.0）──
     case 'rooms': {
       // フレンドひろば の一覧（新しい順。1 回に ADMIN_ROOM_PAGE 件）。code = あいことば
       const { rooms, more } = await roomList(deps, d.before === undefined ? undefined : num(d.before));

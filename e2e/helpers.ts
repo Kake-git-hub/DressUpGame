@@ -97,6 +97,8 @@ export async function openTickets(page: Page) {
 export async function chooseTarget(page: Page, label: string) {
   await expect(page.getByTestId('studio-tickets')).toContainText(/まい|管理者/);
   const step = page.getByTestId('studio-step');
+  // さいしょの段が「どのこに」（ドールが 2 人以上）なら、そのまま つぎへ
+  if ((await step.getAttribute('data-step')) === 'doll') await page.getByTestId('studio-next').click();
   if ((await step.getAttribute('data-step')) !== 'what') {
     // ほかの段にいれば、なにを の段へ もどる
     while ((await step.getAttribute('data-step')) !== 'what' && (await page.getByTestId('studio-back').count()) > 0) await page.getByTestId('studio-back').click();
@@ -111,10 +113,12 @@ export async function chooseSet(page: Page, labels: string[]) {
   while ((await on.count()) > 0) await on.first().click();
   for (const label of labels) await box.getByRole('button', { name: label, exact: true }).click();
 }
-// テーマを入れて、さいごの段（かくにん）へ（v0.86.0: 絵柄は、かくにんの行から開く より道。そのままなら、通らない）
+// テーマを入れて、絵柄の段は そのまま通って、さいごの段（かくにん）へ（v0.91.0: 絵柄の段は、毎回 出る）
 export async function themeAndCheck(page: Page, theme = 'うみ') {
   await expect(page.getByTestId('studio-step')).toHaveAttribute('data-step', 'theme');
   await page.getByTestId('studio-theme').fill(theme);
+  await page.getByTestId('studio-next').click();
+  await expect(page.getByTestId('studio-step')).toHaveAttribute('data-step', 'style');
   await page.getByTestId('studio-next').click();
   await expect(page.getByTestId('studio-step')).toHaveAttribute('data-step', 'check');
 }

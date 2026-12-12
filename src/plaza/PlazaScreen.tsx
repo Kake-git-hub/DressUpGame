@@ -1,6 +1,6 @@
 /**
  * ひろば（v0.89.0）: みんなのドールが、1 つのステージを歩き回るのを眺める。
- * v0.91.0: 背景の絵（裏側から取る）と、フレンドひろば（あいことばで入る。作った子には、送る・はいけい・とじる）
+ * v0.92.0: 背景の絵（裏側から取る）と、フレンドひろば（あいことばで入る。作った子には、送る・はいけい・とじる）
  * 自分のドールは、足もとに輪。自分が出ているときだけ「やめる」（ひろばから下げる）
  */
 import { useEffect, useRef, useState } from 'react';
@@ -22,7 +22,7 @@ export interface PlazaPicture {
 
 export interface PlazaScreenProps {
   backend: StudioBackend;
-  room?: string; // フレンドひろば の あいことば（無ければ、みんなのひろば。v0.91.0）
+  room?: string; // フレンドひろば の あいことば（無ければ、みんなのひろば。v0.92.0）
   refresh?: number; // 変わると、読み直す（背景を変えたあと）
   onClose: () => void;
   loadImage?: (src: string) => Promise<PlazaPicture>; // テスト用（jsdom は絵を読めない）

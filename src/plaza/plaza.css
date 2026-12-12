@@ -52,7 +52,7 @@
   height: 48px;
 }
 
-/* フレンドひろば（v0.91.0）: 左上に、あいことばと、作った子のボタン */
+/* フレンドひろば（v0.92.0）: 左上に、あいことばと、作った子のボタン */
 .plaza-room-bar {
   position: absolute;
   top: calc(var(--top-inset, 0px) + 8px);
@@ -99,7 +99,7 @@
   text-align: center;
 }
 
-/* いりぐち（v0.91.0） */
+/* いりぐち（v0.92.0） */
 .plaza-lobby-overlay {
   position: fixed;
   inset: 0;

@@ -498,7 +498,7 @@ export class StudioApi {
         if (typeof b.code !== 'string' || !b.code.trim()) throw new HttpError(400, 'code を指定してください');
         return json(await this.cloud({ op: key.endsWith('/remove') ? 'plazaRemove' : 'plazaUnblock', userCode: b.code }));
       }
-      // フレンドひろば（v0.91.0）: 一覧・のぞく・消す（作った人は、ひろばに出せなく・作れなくなる）
+      // フレンドひろば（v0.92.0）: 一覧・のぞく・消す（作った人は、ひろばに出せなく・作れなくなる）
       case 'GET /api/cloud/rooms': {
         const text = req.query.get('before');
         if (text === null) return json(await this.cloud({ op: 'rooms' }));
@@ -516,7 +516,7 @@ export class StudioApi {
         if (typeof b.code !== 'string' || !b.code.trim()) throw new HttpError(400, 'code を指定してください');
         return json(await this.cloud({ op: 'roomRemove', code: b.code.trim() }));
       }
-      // みんなのひろば の背景（v0.91.0）: いまの背景を読む／スタジオの背景から置く（id = null で外す）
+      // みんなのひろば の背景（v0.92.0）: いまの背景を読む／スタジオの背景から置く（id = null で外す）
       case 'GET /api/cloud/plaza/stage':
         return json(await this.cloud({ op: 'plazaStage' }));
       case 'POST /api/cloud/plaza/stage': {

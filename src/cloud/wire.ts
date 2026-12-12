@@ -38,9 +38,9 @@ import type { SetRef, StudioUser } from './backend';
 //   27 = 「つくる」のメインカラーを複数（color に、id をカンマでつなぐ。3 つまで。26 までのサーバーは、知らない色 = おまかせ にするので、アプリは 1 つだけ選ばせる。v0.83.0）
 //   28 = ひろば（op: 'plazaPost'・'plazaLeave'・'plazaView'。着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める。v0.89.0）
 //   29 = コラボのコード（collabOpen・collabMine の返事に short = 数字 4 けた。collabView は、4 けたでも見られ、長い印・お題（style）を返し、large: true で もとの絵を返す。v0.90.0）
-//   30 = フレンドひろば（op: 'roomOpen'・'roomMine'・'roomClose'・'roomBackground'・'plazaStage'。plazaPost・plazaLeave・plazaView に room。背景の仕事に plaza の印。v0.91.0）
+//   30 = フレンドひろば（op: 'roomOpen'・'roomMine'・'roomClose'・'roomBackground'・'plazaStage'。plazaPost・plazaLeave・plazaView に room。背景の仕事に plaza の印。v0.92.0）
 export const SERVER_API = 30;
-// フレンドひろば（v0.91.0）に要るサーバーの版。あいことばの長さ。地平線（歩く場所の上の端）が、絵・画面の上から どれだけの所か
+// フレンドひろば（v0.92.0）に要るサーバーの版。あいことばの長さ。地平線（歩く場所の上の端）が、絵・画面の上から どれだけの所か
 export const ROOM_API = 30;
 export const ROOM_CODE_LENGTH = 8;
 export const PLAZA_HORIZON = 0.46; // 背景なし（画面の高さに対して）
@@ -553,7 +553,7 @@ export const PHOTO_LOOK_NAMES: Record<PhotoLookId, string> = {
 
 // ── ひろば（v0.89.0）──
 // refused = 止められている・絵が受け取れない（どちらかは、返さない）
-// gone = その ひろば は、もう無い（v0.91.0）
+// gone = その ひろば は、もう無い（v0.92.0）
 export type PlazaPostStatus = 'ok' | 'guest' | 'limit' | 'refused' | 'gone';
 export interface WirePlazaPost {
   status: PlazaPostStatus;
@@ -580,7 +580,7 @@ export interface WirePlazaView {
 export interface WirePlazaStage {
   picture?: string;
 }
-// フレンドひろば（v0.91.0）。code = あいことば
+// フレンドひろば（v0.92.0）。code = あいことば
 export type RoomOpenStatus = 'ok' | 'guest' | 'refused' | 'limit';
 export interface WireRoomOpen {
   status: RoomOpenStatus;
