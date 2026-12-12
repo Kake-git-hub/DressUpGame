@@ -18,12 +18,14 @@
 <div class="bar">
   <button id="a" aria-pressed="true">A たてふだ</button>
   <button id="b" aria-pressed="false">B ななめむき</button>
+  <button id="f" aria-pressed="false">へいめん＋A</button>
 </div>
 <div class="note" id="note"></div>
 <script>
 /*SPRITES*/
 const NOTES = {
   a: 'A: 正面の絵をそのまま立てて、進む向きで左右を反転。3 種類のドール。足もとに輪があるのが「じぶん」。',
+  f: 'へいめん: 正面から見たステージ。左右だけでなく奥・手前にも歩き、奥では小さくなる。絵は A（正面のまま、左右反転）。',
   b: 'B: AI が描いた斜め前・斜め後ろの 2 枚を、反転して 4 方向に。試し描きは 1 体だけなので、全員同じドール。',
 };
 const img = {};
@@ -45,10 +47,48 @@ const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // 右手前・左手前・左�
 let mode = 'a';
 const LOOKS = ['idol', 'cheer', 'cinderella'];
 const dolls = [];
+const flat = [];                   // 平面のステージのドール（u = 左右 0..1、v = 奥 0 〜 手前 1）
+const HORIZON = 0.46;              // 地面のはじまり（画面の高さに対して）
+function stepFlat(d, dt) {
+  if ((d.wait -= dt) > 0) { d.moving = false; return; }
+  const du = d.tu - d.u, dv = d.tv - d.v, dist = Math.hypot(du, dv * 0.5);
+  if (dist < 0.01) { d.tu = Math.random(); d.tv = Math.random(); if (Math.random() < 0.5) d.wait = 0.6 + Math.random() * 2.5; return; }
+  const sp = 0.09 * d.speed * dt / dist;
+  d.u += du * sp; d.v += dv * sp; d.moving = true; d.walk += dt * d.speed * 7;
+  if (Math.abs(du) > 0.02) d.left = du < 0;
+}
+function drawFlat(time) {
+  const hy = H * HORIZON;
+  const sky = g.createLinearGradient(0, 0, 0, hy);
+  sky.addColorStop(0, '#9fd8ff'); sky.addColorStop(1, '#eaf8ff');
+  g.fillStyle = sky; g.fillRect(0, 0, W, hy);
+  g.fillStyle = '#fff'; for (const [x, y, r] of [[0.15, 0.14, 34], [0.2, 0.16, 26], [0.72, 0.1, 30], [0.78, 0.12, 40], [0.84, 0.11, 26]]) { g.beginPath(); g.arc(W * x, H * y, r, 0, 7); g.fill(); }
+  g.fillStyle = '#bfe8b0'; g.beginPath(); g.moveTo(0, hy); g.quadraticCurveTo(W * 0.25, hy - H * 0.16, W * 0.5, hy); g.quadraticCurveTo(W * 0.78, hy - H * 0.2, W, hy); g.fill();
+  const gr = g.createLinearGradient(0, hy, 0, H);
+  gr.addColorStop(0, '#ffe9f2'); gr.addColorStop(1, '#ffc9de');
+  g.fillStyle = gr; g.fillRect(0, hy, W, H - hy);
+  // 奥行きの線（地面のタイルの目）
+  g.strokeStyle = '#f7b3cd'; g.lineWidth = 1;
+  for (let i = 1; i < 8; i++) { const y = hy + (H - hy) * Math.pow(i / 8, 1.7); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  for (let i = -8; i <= 8; i++) { g.beginPath(); g.moveTo(W / 2 + i * W * 0.045, hy); g.lineTo(W / 2 + i * W * 0.16, H); g.stroke(); }
+  flat.slice().sort((p, q) => p.v - q.v).forEach((d) => {
+    const scale = 0.42 + 0.58 * d.v;
+    const sx = W / 2 + (d.u - 0.5) * W * (0.62 + 0.3 * d.v), sy = hy + (H - hy) * (0.2 + 0.72 * d.v);
+    const h = Math.min(H * 0.38, W * 0.24) * scale;
+    const hop = d.moving ? Math.abs(Math.sin(d.walk)) * h * 0.04 : Math.sin(time * 2 + d.phase) * 1.2;
+    const tilt = d.moving ? Math.sin(d.walk) * 0.04 : 0;
+    g.fillStyle = '#7a3b5a33'; g.beginPath(); g.ellipse(sx, sy, h * 0.17, h * 0.045, 0, 0, 7); g.fill();
+    if (d.me) { g.strokeStyle = '#ff4f93'; g.lineWidth = 4; g.beginPath(); g.ellipse(sx, sy, h * 0.22, h * 0.06, 0, 0, 7); g.stroke(); }
+    const im = img[d.look]; if (!im.complete || !im.naturalWidth) return;
+    const w = h * im.naturalWidth / im.naturalHeight;
+    g.save(); g.translate(sx, sy - hop); g.rotate(tilt); g.scale(d.left ? 1 : -1, 1); g.drawImage(im, -w / 2, -h * 0.97, w, h); g.restore();
+  });
+}
 function reset() {
-  dolls.length = 0;
+  dolls.length = 0; flat.length = 0;
   for (let i = 0; i < 13; i++) {
     const x = Math.floor(Math.random() * N), y = Math.floor(Math.random() * N);
+    flat.push({ look: LOOKS[i % 3], u: Math.random(), v: Math.random(), tu: Math.random(), tv: Math.random(), wait: Math.random() * 2, speed: 0.75 + Math.random() * 0.5, phase: Math.random() * 6, left: false, walk: 0, me: i === 0 });
     dolls.push({ look: LOOKS[i % 3], x, y, fx: x, fy: y, tx: x, ty: y, t: 1, dir: i % 4, wait: Math.random() * 2, speed: 0.75 + Math.random() * 0.5, phase: Math.random() * 6, me: i === 0 });
   }
 }
@@ -104,9 +144,12 @@ function drawDoll(d, time) {
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  for (const d of dolls) step(d, dt);
-  drawFloor();
-  dolls.slice().sort((p, q) => p.x + p.y - q.x - q.y).forEach((d) => drawDoll(d, now / 1000));
+  if (mode === 'f') { for (const d of flat) stepFlat(d, dt); drawFlat(now / 1000); }
+  else {
+    for (const d of dolls) step(d, dt);
+    drawFloor();
+    dolls.slice().sort((p, q) => p.x + p.y - q.x - q.y).forEach((d) => drawDoll(d, now / 1000));
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -114,11 +157,13 @@ function setMode(m) {
   mode = m;
   document.getElementById('a').setAttribute('aria-pressed', m === 'a');
   document.getElementById('b').setAttribute('aria-pressed', m === 'b');
+  document.getElementById('f').setAttribute('aria-pressed', m === 'f');
   document.getElementById('note').textContent = NOTES[m];
 }
 document.getElementById('a').onclick = () => setMode('a');
 document.getElementById('b').onclick = () => setMode('b');
-setMode(location.hash === '#b' ? 'b' : 'a');
+document.getElementById('f').onclick = () => setMode('f');
+setMode(location.hash === '#b' ? 'b' : location.hash === '#f' ? 'f' : 'a');
 </script>
 </body>
 </html>
