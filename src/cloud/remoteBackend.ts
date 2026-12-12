@@ -6,6 +6,8 @@
  *   - 生成を進めるのは、サーバーの列。アプリは「進める」を呼ばない（閉じていても、最後まで進む）
  *   - 絵は base64 で届くので、保存用の Blob に直す
  */
+import { PLAZA_API } from './wire';
+import type { WirePlazaPost, WirePlazaView } from './wire';
 import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
@@ -411,6 +413,20 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     },
     async tradeCancel(tradeId) {
       await tradeCall({ op: 'tradeCancel', tradeId });
+    },
+    canPlaza: () => atLeast(PLAZA_API),
+    async plazaPost(input) {
+      if (!(await backend.canPlaza())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      return (await transport.call<WirePlazaPost>({ op: 'plazaPost', dollId: input.dollId, picture: input.picture })).status;
+    },
+    async plazaLeave() {
+      if (!(await backend.canPlaza())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      await transport.call({ op: 'plazaLeave' });
+    },
+    async plazaView() {
+      if (!(await backend.canPlaza())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      const answer = await transport.call<WirePlazaView>({ op: 'plazaView' });
+      return (answer.dolls ?? []).map((doll) => ({ picture: doll.picture, mine: doll.mine === true }));
     },
     canShare: () => atLeast(SHARE_API),
     async shareOpen(itemId) {

@@ -4,6 +4,7 @@
  * アプリは、裏側をこの形としてだけ知る。本物は Firebase（段階 E3）、テストと開発は端末の中だけで動く偽物（fakeBackend.ts）。
  * チケットの残り・生成・保存は、どれも裏側が決める（アプリの側では増減しない）。
  */
+import type { PlazaPostStatus } from './wire';
 import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
@@ -252,6 +253,15 @@ export interface StudioBackend {
   // もらう。ok なら、itemId の服が、自分の服に増えている（refresh で届く）
   shareTake(code: string): Promise<ShareTaken>;
 
+  // ---- ひろば（v0.89.0。着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める）。サーバーが PLAZA_API 未満なら BackendError('old-server') ----
+  canPlaza(): Promise<boolean>;
+  // 出す（出し直すと、入れ替わる）。picture = 背景なしの絵の data URL。guest = ログインが要る、limit = 今日の回数の上限、refused = 受け取れない
+  plazaPost(input: { dollId: string; picture: string }): Promise<PlazaPostStatus>;
+  // 自分のドールを、ひろばから下げる
+  plazaLeave(): Promise<void>;
+  // ひろばのドール（自分のドールがあれば先頭。ほかは、開くたびに選び直される）
+  plazaView(): Promise<PlazaDoll[]>;
+
   // ---- コラボ（v0.80.0。べつの利用者 2 人の写真で、集合写真を 1 枚。チケットは、さそった人だけ）。断られたときは、返事の status。サーバーが COLLAB_API 未満なら BackendError('old-server') ----
   canCollab(): Promise<boolean>;
   // さそう: 自分の写真 1〜2 枚と、ポーズ・画風で、リンクの印を作る（チケットは、相手が参加した時に 1 枚）。前のリンクは、使えなくなる
@@ -305,3 +315,10 @@ export const SET_MAX = 6;
 export const NAME_MAX = 20;
 export const HUE_MIN = -180;
 export const HUE_MAX = 180;
+
+// ひろばのドール 1 体（picture = 絵の data URL。mine = 自分のドール）
+export interface PlazaDoll {
+  picture: string;
+  mine: boolean;
+}
+export type { PlazaPostStatus } from './wire';

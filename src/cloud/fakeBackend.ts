@@ -173,9 +173,18 @@ interface State {
   welcomed?: boolean; // ようこその枚数を、もう知らせた
   outfits?: UserOutfit[]; // じぶんのセット
   sharesTaken?: string[]; // もらった「くばる」の印
+  plaza?: string; // ひろばに出した、自分のドールの絵（data URL）
   collab?: { code: string; itemIds: string[]; at: number; jobId?: string }; // 自分のコラボのリンク（1 本）
   collabsJoined?: string[]; // 参加したコラボの印
 }
+
+// ひろばの、にせの ほかの子（色ちがいの、かんたんな人形の絵）
+const FAKE_PLAZA_COLORS = ['#ff8fb8', '#7fb8ff', '#ffd166'];
+const fakePlazaDoll = (color: string) =>
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="300"><circle cx="60" cy="42" r="34" fill="#f6d2b8"/><path d="M26 42a34 34 0 0 1 68 0z" fill="#7a4a2a"/><path d="M36 82h48l22 120H14z" fill="${color}"/><rect x="42" y="202" width="12" height="80" fill="#f6d2b8"/><rect x="66" y="202" width="12" height="80" fill="#f6d2b8"/><rect x="38" y="280" width="20" height="14" rx="5" fill="#444"/><rect x="62" y="280" width="20" height="14" rx="5" fill="#444"/></svg>`,
+  );
 
 async function defaultImage(color: string): Promise<Blob> {
   const canvas = document.createElement('canvas');
@@ -569,6 +578,9 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     const trade = trades.get(id);
     if (!trade) throw tradeRefuse('unknown', 'この交換は見つかりません');
     return trade;
+  };
+  const plazaOld = () => {
+    if (options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
   };
   const shareOld = () => {
     if (options.noShare || options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
@@ -1141,6 +1153,31 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const trade = tradeOf(tradeId);
       advanceTrade(trade);
       if (trade.status !== 'done' && trade.status !== 'cancelled') Object.assign(trade, { status: 'cancelled', reason: 'cancel' });
+    },
+    // ひろば: ほかの子は、いつも にせの 3 体。自分のドールは、端末に覚える
+    async canPlaza() {
+      online();
+      return !options.oldServer;
+    },
+    async plazaPost(input) {
+      online();
+      plazaOld();
+      if ((await account.prepare()).kind === 'guest') return 'guest';
+      state.plaza = input.picture;
+      save();
+      return 'ok';
+    },
+    async plazaLeave() {
+      online();
+      plazaOld();
+      delete state.plaza;
+      save();
+    },
+    async plazaView() {
+      online();
+      plazaOld();
+      const others = FAKE_PLAZA_COLORS.map((color) => ({ picture: fakePlazaDoll(color), mine: false }));
+      return state.plaza ? [{ picture: state.plaza, mine: true }, ...others] : others;
     },
     // くばる: 印 FAKEGIFT は、にせの服が 1 点もらえる（1 回だけ）。FAKEFULL は、いっぱい。ほかは、知らない印
     async canShare() {
