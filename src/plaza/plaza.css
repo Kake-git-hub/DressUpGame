@@ -34,7 +34,7 @@
 .plaza-error {
   position: absolute;
   left: 50%;
-  top: max(16px, env(safe-area-inset-top));
+  top: calc(var(--top-inset, 0px) + 16px);
   transform: translateX(-50%);
   margin: 0;
   padding: 8px 16px;
@@ -43,4 +43,11 @@
   color: #c92a2a;
   font-size: 16px;
   font-weight: 700;
+}
+/* ホームへ戻る 🏠: 時計・電池・カメラの切り欠きの分だけ、下と内側へ寄せる（どの機種でも押せるように。v0.89.1） */
+.plaza-screen > button.close-x.close-x {
+  top: calc(var(--top-inset, 0px) + 8px);
+  right: max(10px, env(safe-area-inset-right, 0px));
+  width: 48px;
+  height: 48px;
 }

@@ -149,3 +149,17 @@ test('つなぎ役を読み込めないときも、ひろばの「よみこみ�
   await expect(page.getByTestId('plaza-loading-close')).toHaveCount(0);
   await expect(page.getByTestId('home-plaza')).toBeVisible();
 });
+
+test('ホームへ戻る 🏠 は、画面の上の あけておく高さ（時計・電池の分）より下に出て、押せる', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHome(page);
+  // ホーム画面から開いた iPhone と同じ印（上を 24px 以上あける）
+  await page.evaluate(() => document.documentElement.classList.add('standalone'));
+  await page.getByTestId('home-plaza').click();
+  await plazaReady(page);
+  const box = (await page.getByTestId('plaza-close').boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(24 + 8);
+  expect(box.x + box.width).toBeLessThanOrEqual(390 - 8);
+  await page.getByTestId('plaza-close').click();
+  await expect(page.getByTestId('plaza-screen')).toHaveCount(0);
+});

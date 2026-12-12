@@ -1511,6 +1511,12 @@ textarea {
   font-size: 1.2rem;
 }
 
+/* 読み込み中の 🏠（ひろば）: 時計・電池の分だけ下げる（v0.89.1） */
+.studio-loading > button.close-x.close-x {
+  top: calc(var(--top-inset, 0px) + 8px);
+  right: max(10px, env(safe-area-inset-right, 0px));
+}
+
 /* 「つくる」は、ひとつの画面: 読み込んでいる間も、うしろは透けない（ホームと同じ色） */
 .studio-loading-screen {
   z-index: 1000;
