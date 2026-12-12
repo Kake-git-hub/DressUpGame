@@ -95,7 +95,7 @@ describe('PlazaPanel（PC スタジオの「ひろば」）', () => {
     expect(screen.queryByTestId('plaza-admin-more')).toBeNull();
   });
 
-  // ── v0.90.0: フレンドひろば と、みんなのひろば の背景 ──
+  // ── v0.91.0: フレンドひろば と、みんなのひろば の背景 ──
   const rooms = [
     { code: 'ABCD2345', userCode: 'AAAA1111', createdAt: Date.UTC(2026, 11, 10), lastAt: Date.UTC(2026, 11, 12), background: true },
     { code: 'WXYZ6789', userCode: 'BBBB2222', createdAt: Date.UTC(2026, 11, 9), lastAt: Date.UTC(2026, 11, 9), background: false },

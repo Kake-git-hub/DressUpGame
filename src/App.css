@@ -1815,7 +1815,7 @@ textarea {
   border-radius: 12px;
 }
 
-/* 「ひろばに だす」の札の、出す先（v0.90.0） */
+/* 「ひろばに だす」の札の、出す先（v0.91.0） */
 .plaza-dests {
   display: flex;
   flex-direction: column;

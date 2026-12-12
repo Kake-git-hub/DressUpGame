@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * フレンドひろば（v0.90.0）の記録（メモリの置き場）: ひろばごとにドールが分かれる・ひろばの一覧・背景の印
+ * フレンドひろば（v0.91.0）の記録（メモリの置き場）: ひろばごとにドールが分かれる・ひろばの一覧・背景の印
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MemoryStore } from './memoryStore.ts';

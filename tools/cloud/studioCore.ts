@@ -29,7 +29,7 @@ import { albumFull, albumMaxOf, COLLAB_FILE, COLLAB_MAX_EACH, ASIS_NAME, BACKGRO
 import type { PhotoLookId, PoseId, UserOutfit } from '../../src/cloud/wire.ts';
 import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX } from '../../src/cloud/wire.ts';
 import { HUNT_CATEGORY, HUNT_FILE, HUNT_MAX, HUNT_THUMB } from '../../src/cloud/wire.ts';
-import type { CollabStatus, HuntTarget, ShareStatus, WireCollabJoin, WireCollabMine, WireCollabOpen, WireCollabView, WireShareOpen, WireShareTake, WireShareView } from '../../src/cloud/wire.ts';
+import type { CollabStatus, HuntTarget, ShareStatus, WireCollabJoin, WireCollabMine, WireCollabOpen, WireCollabStyle, WireCollabView, WireShareOpen, WireShareTake, WireShareView } from '../../src/cloud/wire.ts';
 import { cleanTheme, generateHunt, HUNT_NAME } from './hunt.ts';
 import { drawHuntLots, pickHuntTheme } from './huntLots.ts';
 import { AiTally, kindOf } from './aiUsage.ts';
@@ -298,7 +298,7 @@ async function startJobChecked(deps: CoreDeps, uid: string, input: StartInput): 
   const photo = input.photo ? await normalizePhoto(input.photo) : null;
   if (!deps.ai.text || !deps.ai.image) throw new CloudError('unknown', 'サーバーの準備ができていません（AI のキーが設定されていません）');
 
-  // ひろば用の背景（v0.90.0）は、作った ひろば があるときだけ
+  // ひろば用の背景（v0.91.0）は、作った ひろば があるときだけ
   const plaza = target?.kind === 'background' && target.plaza === true;
   if (plaza && !(await deps.store.getUser(uid))?.room) throw new CloudError('refused', 'さきに、ひろばを つくってください');
   const need = background ? 1 : wanted.length;
@@ -1977,6 +1977,24 @@ export const COLLAB_PER_DAY = 30; // 1 人が 1 日に作れるリンクの数
 export const COLLAB_JOIN_PER_DAY = 30; // 1 人が 1 日に参加できる回数
 export const COLLAB_REPAIR_MS = 300_000; // 「使われた」のに仕事が無いリンクを、open に戻すまで（関数の時間切れ 180 秒より、じゅうぶん長く。押さえた回が、まだ引く途中かもしれない）
 const COLLAB_MS = COLLAB_DAYS * 86_400_000;
+export const COLLAB_CODE_TRIES = 50; // コード（数字 4 けた）を引き直す回数
+const isShortCode = (code: string) => /^\d{4}$/.test(code);
+// 空いているコードを取る（くじの数から、となりへ順に）。取れなければ null
+async function takeShort(deps: CoreDeps, collab: Pick<CollabDoc, 'id' | 'createdAt'>): Promise<string | null> {
+  const start = Math.min(9999, Math.floor((deps.random ?? Math.random)() * 10000));
+  for (let i = 0; i < COLLAB_CODE_TRIES; i++) {
+    const short = String((start + i) % 10000).padStart(4, '0');
+    if (await deps.store.takeCollabCode(short, collab.id, deps.now(), collab.createdAt + COLLAB_MS + 1)) return short;
+  }
+  return null;
+}
+const freeShort = (deps: CoreDeps, collab: CollabDoc | null | undefined) => (collab?.short ? deps.store.freeCollabCode(collab.short, collab.id).catch(() => undefined) : Promise.resolve());
+// 4 けたのコードなら、長い印に直す（知らないコードは、そのまま = 見つからない）
+const longCode = async (deps: CoreDeps, code: string) => (isShortCode(code) ? ((await deps.store.findCollabCode(code, deps.now())) ?? code) : code);
+const collabStyle = (collab: CollabDoc): WireCollabStyle => {
+  const { pose, look } = collab.style;
+  return { pose: pose?.id ?? 'friends', ...(pose?.id === 'custom' ? { poseText: pose.text ?? '' } : {}), ...(look ? { look } : {}) };
+};
 export const COLLAB_FAILED = 'コラボしゃしんを つくれませんでした';
 export const COLLAB_NOT_DELIVERED = 'しゃしんを うけとれませんでした';
 
@@ -2011,6 +2029,7 @@ async function collabRepaired(deps: CoreDeps, code: string): Promise<CollabDoc |
 const reopened = (collab: CollabDoc): CollabDoc => {
   const next: CollabDoc = { ...collab, status: 'open' };
   delete next.joined;
+  delete next.short; // コードは、使われた時に空けた（collabMine が、付け直す）
   return next;
 };
 const collabExpired = (collab: CollabDoc, now: number) => now - collab.createdAt > COLLAB_MS;
@@ -2037,11 +2056,19 @@ export async function collabOpen(deps: CoreDeps, uid: string, input: { itemIds: 
     throw e;
   }
   const old = (await deps.store.getUser(uid))?.collab;
-  if (old) await deps.store.updateCollab(old, (cur) => (cur.status === 'open' ? { ...cur, status: 'cancelled' } : null)).catch(() => undefined);
-  const collab: CollabDoc = { id: deps.newWord().slice(0, 24), uid, itemIds: [...input.itemIds], style, createdAt: deps.now(), status: 'open' };
-  await deps.store.putCollab(collab);
-  await deps.store.setUserCollab(uid, collab.id);
-  return { status: 'ok', code: collab.id };
+  if (old) await freeShort(deps, await deps.store.updateCollab(old, (cur) => (cur.status === 'open' ? { ...cur, status: 'cancelled' } : null)).catch(() => null));
+  const base = { id: deps.newWord().slice(0, 24), createdAt: deps.now() };
+  const short = await takeShort(deps, base);
+  if (!short) return { status: 'busy' };
+  const collab: CollabDoc = { ...base, uid, itemIds: [...input.itemIds], style, status: 'open', short };
+  try {
+    await deps.store.putCollab(collab);
+    await deps.store.setUserCollab(uid, collab.id);
+  } catch (e) {
+    await freeShort(deps, collab); // つまずいたら、取ったコードは空ける
+    throw e;
+  }
+  return { status: 'ok', code: collab.id, short };
 }
 
 // 自分のリンク: まだ使われていない（open）か、使われて、その仕事の結果をまだ見ていない（joined）。ほかは null
@@ -2049,7 +2076,22 @@ export async function collabMine(deps: CoreDeps, uid: string): Promise<WireColla
   const code = (await deps.store.getUser(uid))?.collab;
   const collab = code ? await collabRepaired(deps, code) : null;
   if (!collab || (await movedUid(deps, collab.uid)) !== uid) return null;
-  if (collab.status === 'open') return collabExpired(collab, deps.now()) ? null : { status: 'open', code: collab.id, itemIds: collab.itemIds };
+  if (collab.status === 'open') {
+    if (collabExpired(collab, deps.now())) return null;
+    // この版より前に作ったリンクには、ここでコードを付ける
+    let short = collab.short;
+    if (!short) {
+      const taken = await takeShort(deps, collab);
+      if (taken) {
+        // 重なった回・そのあいだに使われた・取り消された なら、取ったコードは空けて、残ったほうを返す
+        const after = await deps.store.updateCollab(collab.id, (cur) => (cur.status === 'open' && !cur.short ? { ...cur, short: taken } : null)).catch(() => null);
+        if (after?.short !== taken) await deps.store.freeCollabCode(taken, collab.id).catch(() => undefined);
+        if (after?.status !== 'open') return null;
+        short = after.short;
+      }
+    }
+    return { status: 'open', code: collab.id, ...(short ? { short } : {}), itemIds: collab.itemIds };
+  }
   if (collab.status !== 'joined' || !collab.joined) return null;
   const job = await deps.store.getJob(collab.joined.owner, collab.joined.jobId);
   return job && !job.seen ? { status: 'joined', jobId: job.id } : null;
@@ -2059,13 +2101,14 @@ export async function collabMine(deps: CoreDeps, uid: string): Promise<WireColla
 export async function collabCancel(deps: CoreDeps, uid: string, code: string): Promise<void> {
   const collab = await deps.store.getCollab(code);
   if (!collab || (await movedUid(deps, collab.uid)) !== uid) return;
-  await deps.store.updateCollab(code, (cur) => (cur.status === 'open' ? { ...cur, status: 'cancelled' } : null));
+  await freeShort(deps, await deps.store.updateCollab(code, (cur) => (cur.status === 'open' ? { ...cur, status: 'cancelled' } : null)));
   if ((await deps.store.getUser(uid))?.collab === code) await deps.store.setUserCollab(uid, null);
 }
 
-// リンクの中身（参加する前に見せる）: さそった人の写真のサムネイルだけ。さそった人のことは、返さない
-export async function collabView(deps: CoreDeps, uid: string, code: string): Promise<WireCollabView> {
-  const collab = await collabRepaired(deps, code);
+// リンクの中身（参加する前に見せる）: さそった人の写真（large なら、もとの絵。ほかはサムネイル）と、お題。さそった人のことは、返さない。
+// code は、長い印か、4 けたのコード
+export async function collabView(deps: CoreDeps, uid: string, code: string, large = false): Promise<WireCollabView> {
+  const collab = await collabRepaired(deps, await longCode(deps, code));
   const owner = collab ? await movedUid(deps, collab.uid) : '';
   const status = collabStatus(collab, owner, uid, deps.now());
   if (status !== 'ok' || !collab) return { status };
@@ -2073,10 +2116,11 @@ export async function collabView(deps: CoreDeps, uid: string, code: string): Pro
   if (!items) return { status: 'gone' };
   const photos: NonNullable<WireCollabView['photos']> = [];
   for (const item of items) {
-    const data = await deps.files.get(item.paths[item.item.thumb] ?? '');
-    photos.push({ thumb: data ? data.toString('base64') : '', thumbType: THUMB_TYPES[item.item.thumb.split('.').pop()?.toLowerCase() ?? ''] ?? 'image/webp' });
+    const file = large ? item.item.image.file : item.item.thumb;
+    const data = await deps.files.get(item.paths[file] ?? '');
+    photos.push({ thumb: data ? data.toString('base64') : '', thumbType: THUMB_TYPES[file.split('.').pop()?.toLowerCase() ?? ''] ?? 'image/webp' });
   }
-  return { status, photos };
+  return { status, code: collab.id, photos, style: collabStyle(collab) };
 }
 
 // 参加する: 確かめる（何も変えない）→ リンクを押さえる（先に押した 1 人だけ）→ A から 1 枚引いて、A の仕事を作る → B の写しの仕事を作る。
@@ -2110,6 +2154,7 @@ export async function collabJoin(deps: CoreDeps, uid: string, code: string, item
     return verdict === 'ok' && cur.status === 'open' ? { ...cur, status: 'joined', joined } : null;
   });
   if (verdict !== 'ok') return { status: verdict };
+  await freeShort(deps, taken); // 使われたコードは、空ける
   return collabStart(deps, taken);
 }
 // 押さえたリンクの、仕事を作る（何度呼ばれてもよい。チケットを引くのは 1 回）

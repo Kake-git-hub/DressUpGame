@@ -513,7 +513,7 @@ describe('服の追加', () => {
     expect((await ok<Content>('GET', '/api/content')).dolls[0].items.some((i) => i.id === item.id)).toBe(false);
     // 背景
     const bg = (await ok<{ dolls: { backgrounds: { id: string; name: string; file: string }[] }[] }>('GET', '/api/content')).dolls[0].backgrounds.find((b) => b.name === 'すなはま')!;
-    // みんなのひろば の背景（v0.90.0）: スタジオの背景を、1024 までの WebP にして置く。ひろば用の絵は 地平線 0.5、ふつうの背景は 0.75
+    // みんなのひろば の背景（v0.91.0）: スタジオの背景を、1024 までの WebP にして置く。ひろば用の絵は 地平線 0.5、ふつうの背景は 0.75
     expect((await post('/api/cloud/plaza/stage', { id: bg.id, plaza: true })).status).toBe(200);
     expect(sent.at(-1)).toMatchObject({ op: 'plazaStageSet', horizon: 0.5 });
     const staged = /^data:image\/webp;base64,(.+)$/.exec(sent.at(-1)!.picture!)!;
@@ -553,7 +553,7 @@ describe('服の追加', () => {
       expect((await post('/api/cloud/plaza/remove', bad)).status).toBe(400);
       expect((await post('/api/cloud/plaza/unblock', bad)).status).toBe(400);
     }
-    // フレンドひろば（v0.90.0）: 一覧・のぞく・消す、みんなのひろばの背景を読む
+    // フレンドひろば（v0.91.0）: 一覧・のぞく・消す、みんなのひろばの背景を読む
     const get = (route: string, query: Record<string, string> = {}) => giver.handle({ method: 'GET', path: route, query: new URLSearchParams(query), host: 'localhost:5173', body: Buffer.alloc(0) });
     const rooms = await get('/api/cloud/rooms');
     expect([rooms.status, JSON.parse(String(rooms.body))]).toEqual([200, { rooms: [{ code: 'ABCD2345', userCode: 'EFGH6789', createdAt: 1, lastAt: 2, background: true }], more: false }]);
@@ -923,7 +923,7 @@ describe('テーマからの自動生成', () => {
     const bg = await ok<{ id: string }>('POST', '/api/backgrounds?name=うみべ', image);
     expect(bg.id).toBe('bg/うみべ');
     expect((await call('POST', '/api/background-jobs', { theme: 'x', count: 11 })).status).toBe(400);
-    // ひろば用（v0.90.0）: 地面を広く、地平線を まん中に、と頼む。ふつうの背景には、付けない
+    // ひろば用（v0.91.0）: 地面を広く、地平線を まん中に、と頼む。ふつうの背景には、付けない
     expect(textCalls.some((t) => /plaza where many small dolls/.test(t.system + t.prompt))).toBe(false);
     expect(imageCalls.some((c) => /lower half/.test(c.prompt))).toBe(false);
     const wide = await ok<{ id: string }>('POST', '/api/background-jobs', { theme: 'こうえん', count: 1, plaza: true });

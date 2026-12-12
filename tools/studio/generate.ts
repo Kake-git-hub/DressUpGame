@@ -960,7 +960,7 @@ export interface PlannedBackground {
   description: string;
 }
 
-// ひろば用（v0.90.0）: 小さなドールが何体も歩き回る、広い地面のある絵
+// ひろば用（v0.91.0）: 小さなドールが何体も歩き回る、広い地面のある絵
 const PLAZA_PLAN_LINE = 'These backgrounds are stages for a plaza where many small dolls walk around: describe a wide, open, flat ground (a lawn, a beach, a town square, a floor) that fills the lower half of the picture, with the scenery only in the upper half. Nothing stands on the ground.';
 const PLAZA_IMAGE_RULES =
   'Rules: no people, no characters, no animals, no text, no frame. Composition: a straight-on view with the horizon exactly at the middle of the picture. The lower half is one wide, open, flat, evenly lit ground with nothing standing on it (no furniture, no trees, no rocks, no paths with strong lines) because many small dolls will walk there. All scenery (sky, buildings, trees, hills) stays in the upper half, behind the ground.';

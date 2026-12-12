@@ -1,5 +1,5 @@
 /**
- * ひろばの いりぐち（v0.90.0）: みんなの ひろば／じぶんの ひろば（作る・入る）／入ったことのある ひろば／あいことばで はいる
+ * ひろばの いりぐち（v0.91.0）: みんなの ひろば／じぶんの ひろば（作る・入る）／入ったことのある ひろば／あいことばで はいる
  */
 import { useEffect, useState } from 'react';
 import type { StudioBackend } from '../cloud/backend';

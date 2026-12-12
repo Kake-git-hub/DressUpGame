@@ -12,7 +12,7 @@ import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
 import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
-import { COLLAB_API, CATEGORY_API, MOVE_DOLL_API, SHARE_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, RAINBOW_COLOR_API, MULTI_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
+import { COLLAB_API, COLLAB_CODE_API, CATEGORY_API, MOVE_DOLL_API, SHARE_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, RAINBOW_COLOR_API, MULTI_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
 import { RAINBOW_COLOR } from './mainColors';
 import type { WireCollabJoin, WireCollabMine, WireCollabOpen, WireCollabView, WireShareOpen, WireShareTake, WireShareView, PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
@@ -488,10 +488,11 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       return { status: 'ok', itemId: answer.itemId ?? '' };
     },
     canCollab: () => atLeast(COLLAB_API),
+    canCollabCode: () => atLeast(COLLAB_CODE_API),
     async collabOpen(input) {
       await collabReady();
       const answer = await transport.call<WireCollabOpen>({ op: 'collabOpen', ...input });
-      return answer.status === 'ok' ? { status: 'ok', code: answer.code ?? '' } : { status: answer.status };
+      return answer.status === 'ok' ? { status: 'ok', code: answer.code ?? '', ...(answer.short ? { short: answer.short } : {}) } : { status: answer.status };
     },
     async collabMine() {
       await collabReady();
@@ -503,8 +504,8 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     },
     async collabView(code) {
       await collabReady();
-      const answer = await transport.call<WireCollabView>({ op: 'collabView', code });
-      return { status: answer.status, ...(answer.photos ? { photos: answer.photos.map((p) => toBlob(p.thumb, p.thumbType)) } : {}) };
+      const answer = await transport.call<WireCollabView>({ op: 'collabView', code, large: true });
+      return { status: answer.status, ...(answer.code ? { code: answer.code } : {}), ...(answer.photos ? { photos: answer.photos.map((p) => toBlob(p.thumb, p.thumbType)) } : {}), ...(answer.style ? { style: answer.style } : {}) };
     },
     async collabJoin(code, itemIds) {
       await collabReady();

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * フレンドひろば（v0.90.0）: あいことばで入る ひろば。作る・入る・出す・背景・とじる・掃除・作者が消す
+ * フレンドひろば（v0.91.0）: あいことばで入る ひろば。作る・入る・出す・背景・とじる・掃除・作者が消す
  */
 import sharp from 'sharp';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';

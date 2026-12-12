@@ -30,6 +30,7 @@ export class MemoryStore implements CloudStore {
   readonly trades = new Map<string, TradeDoc>();
   readonly shares = new Map<string, ShareDoc>();
   readonly collabs = new Map<string, CollabDoc>();
+  readonly collabCodes = new Map<string, { collabId: string; until: number }>();
   readonly plaza = new Map<string, PlazaDoc>();
   readonly rooms = new Map<string, RoomDoc>();
   readonly roomDolls = new Map<string, Map<string, PlazaDoc>>();
@@ -393,6 +394,19 @@ export class MemoryStore implements CloudStore {
     const user = this.mustUser(uid);
     if (collabId === null) delete user.collab;
     else user.collab = collabId;
+  }
+  async takeCollabCode(code: string, collabId: string, now: number, until: number): Promise<boolean> {
+    const row = this.collabCodes.get(code);
+    if (row && row.until > now) return false;
+    this.collabCodes.set(code, { collabId, until });
+    return true;
+  }
+  async findCollabCode(code: string, now: number): Promise<string | null> {
+    const row = this.collabCodes.get(code);
+    return row && row.until > now ? row.collabId : null;
+  }
+  async freeCollabCode(code: string, collabId: string): Promise<void> {
+    if (this.collabCodes.get(code)?.collabId === collabId) this.collabCodes.delete(code);
   }
   async putPlaza(doc: PlazaDoc, room?: string): Promise<void> {
     this.dollsOf(room).set(doc.uid, clone(doc));

@@ -119,6 +119,79 @@ a.share-link-btn {
   overflow-y: auto;
   padding: 4px;
 }
+/* 参加の窓: あいての写真は大きく（1 枚 = 幅いっぱい近く、2 枚 = 半分ずつ）。高さでも押さえる（下の、自分の写真と「つくる」が画面に残るように） */
+.collab-photos.big {
+  width: 100%;
+  flex-wrap: nowrap;
+}
+.collab-photos.big .collab-photo {
+  width: min(100%, 320px, 38vh);
+  flex: 0 1 auto;
+}
+.collab-photos.big[data-count='2'] .collab-photo {
+  width: min(calc(50% - 4px), 260px, 34vh);
+}
+.collab-photos.big .collab-photo img,
+.collab-photos.big .collab-photo canvas {
+  object-fit: contain;
+}
+.collab-style {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  padding: 8px 14px;
+  font-size: clamp(15px, 3.6vmin, 19px);
+  background: #fff6e8;
+  border: 2px solid #ffd9a8;
+  border-radius: 14px;
+}
+.collab-style b {
+  color: #c25e00;
+}
+/* コード（数字 4 けた）: さそう画面の表示と、入れる欄 */
+.collab-code,
+.collab-code-input {
+  margin: 0;
+  font-size: clamp(44px, 14vmin, 72px);
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.18em;
+  line-height: 1.1;
+  color: #5b3a9c;
+}
+.collab-code {
+  padding: 6px 12px 6px calc(12px + 0.18em);
+  background: #fff;
+  border: 3px dashed #d9c8f5;
+  border-radius: 18px;
+  user-select: all;
+}
+.collab-enter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+.collab-code-input {
+  width: 5.2em;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 8px 0 8px 0.18em;
+  text-align: center;
+  background: #fff;
+  border: 3px solid #d9c8f5;
+  border-radius: 18px;
+}
+.collab-code-input:focus {
+  outline: none;
+  border-color: #9370db;
+}
+.collab-code-input::placeholder {
+  color: #e2d9f0;
+}
 .collab-revoke {
   margin-top: 6px;
   padding: 8px 14px;

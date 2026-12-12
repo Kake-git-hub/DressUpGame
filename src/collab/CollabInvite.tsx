@@ -1,18 +1,19 @@
 /**
- * コラボをさそう画面（v0.80.0）: 自分の写真と、リンクの QR・「おくる」（端末の共有メニュー）・コピー・とりけす。
- * あいてが、リンクを開いて、自分の写真を選ぶと、チケットを 1 枚使って、コラボの写真ができる（2 人のアルバムに届く）。
+ * コラボをさそう画面（v0.80.0。v0.90.0 から、リンク・QR ではなく、数字 4 けたのコード）: 自分の写真と、コード・「おくる」（端末の共有メニュー）・コピー・とりけす。
+ * あいてが、アルバムの「コラボ」→「コードを いれる」にコードを入れて、自分の写真を選ぶと、チケットを 1 枚使って、コラボの写真ができる（2 人のアルバムに届く）。
  * 開いている間は、ときどきサーバーに聞いて、あいてが選んだら「つくっているよ」に変える。閉じていても、できた写真は届く
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { MyItem } from '../cloud/backend';
 import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
-import { copyText, qrSvg } from '../home/share';
-import { collabUrl } from './collabLink';
+import { copyText } from '../home/share';
+import { collabInviteText } from './collabText';
 
 export interface CollabInviteProps {
   session: CloudSession;
-  code: string;
+  code: string; // 長い印（とりけす・見はり に使う）
+  short?: string; // 相手に伝えるコード（数字 4 けた。古いサーバーでは無い）
   photos: MyItem[]; // さそいに出した、自分の写真
   onClose: () => void;
   pollMs?: number;
@@ -21,13 +22,12 @@ export interface CollabInviteProps {
 export const COLLAB_POLL_MS = 3000;
 type Phase = 'open' | 'joined' | 'gone';
 
-export function CollabInvite({ session, code, photos, onClose, pollMs = COLLAB_POLL_MS }: CollabInviteProps) {
+export function CollabInvite({ session, code, short: given, photos, onClose, pollMs = COLLAB_POLL_MS }: CollabInviteProps) {
   const backend = session.backend;
   const [phase, setPhase] = useState<Phase>('open');
+  const [short, setShort] = useState(given); // サーバーが付け直したら、新しいコードに替える
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const url = useMemo(() => collabUrl(window.location.origin, import.meta.env.BASE_URL, code), [code]);
-  const svg = useMemo(() => qrSvg(url), [url]);
 
   // あいてが選んだかを、ときどき聞く（聞けなくても、そのまま待つ）
   useEffect(() => {
@@ -44,6 +44,8 @@ export function CollabInvite({ session, code, photos, onClose, pollMs = COLLAB_P
             void session.refresh();
           } else if (!mine || mine.code !== code) {
             setPhase('gone');
+          } else if (mine.short) {
+            setShort(mine.short);
           }
         },
         () => undefined,
@@ -55,19 +57,21 @@ export function CollabInvite({ session, code, photos, onClose, pollMs = COLLAB_P
     };
   }, [backend, session, code, phase, pollMs]);
 
-  const copy = async () => setNote((await copyText(url)) ? 'リンクを コピーしたよ。LINE などに はりつけてね' : 'コピーできなかったよ');
-  // 端末の共有メニュー（LINE・インスタなど）。無い端末・開けなかったときは、コピー
+  const copy = async (text: string) => setNote((await copyText(text)) ? 'コピーしたよ。LINE などに はりつけてね' : 'コピーできなかったよ');
+  // 端末の共有メニュー（LINE・インスタなど）に、コード入りの文。無い端末・開けなかったときは、その文をコピー
   const send = async () => {
+    if (!short) return;
     setNote(null);
+    const text = collabInviteText(short);
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: 'きせかえ', text: 'いっしょに コラボしゃしんを とろう！', url });
+        await navigator.share({ title: 'きせかえ', text });
         return;
       } catch (error) {
         if ((error as { name?: string } | null)?.name === 'AbortError') return; // 自分でやめた
       }
     }
-    await copy();
+    await copy(text);
   };
   const revoke = async () => {
     setBusy(true);
@@ -104,7 +108,7 @@ export function CollabInvite({ session, code, photos, onClose, pollMs = COLLAB_P
           ) : phase === 'gone' ? (
             <>
               <p className="trade-big" data-testid="collab-invite-gone">
-                この リンクは もう つかえないよ
+                この コードは もう つかえないよ
               </p>
               <button type="button" className="trade-btn plain" onClick={onClose} data-testid="collab-invite-ok">
                 とじる
@@ -120,22 +124,33 @@ export function CollabInvite({ session, code, photos, onClose, pollMs = COLLAB_P
                     </span>
                   ))}
                 </div>
-                <div className="trade-qr share-qr" data-testid="collab-qr" role="img" aria-label="コラボの QR コード" dangerouslySetInnerHTML={{ __html: svg }} />
               </div>
-              <p className="trade-big">リンクを おくって さそおう</p>
-              <p className="trade-small">
-                あいてが しゃしんを えらんだら、🎫 1 まい つかって、コラボしゃしんが できるよ。
-                <br />
-                できたら、ふたりの アルバムに とどくよ。とじても だいじょうぶ
-              </p>
-              <div className="trade-row">
-                <button type="button" className="trade-btn" onClick={() => void send()} data-testid="collab-send">
-                  <span aria-hidden="true">📤</span> おくる
-                </button>
-                <button type="button" className="trade-btn plain" onClick={() => void copy()} data-testid="collab-copy">
-                  リンクを コピー
-                </button>
-              </div>
+              {short ? (
+                <>
+                  <p className="trade-small">コラボコード</p>
+                  <p className="collab-code" data-testid="collab-code" aria-label={`コラボコード ${short.split('').join(' ')}`}>
+                    {short}
+                  </p>
+                  <p className="trade-big">コードを おくって さそおう</p>
+                  <p className="trade-small">
+                    あいてが アルバムの「コラボ」→「コードを いれる」に いれて、しゃしんを えらぶと、
+                    <br />
+                    🎫 1 まい つかって、コラボしゃしんが できるよ。ふたりの アルバムに とどくよ。とじても だいじょうぶ
+                  </p>
+                  <div className="trade-row">
+                    <button type="button" className="trade-btn" onClick={() => void send()} data-testid="collab-send">
+                      <span aria-hidden="true">📤</span> おくる
+                    </button>
+                    <button type="button" className="trade-btn plain" onClick={() => void copy(short)} data-testid="collab-copy">
+                      コードを コピー
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="trade-big" data-testid="collab-code-none">
+                  コードは まだ つかえないよ（サーバーが ふるい はんだよ）
+                </p>
+              )}
               {note && (
                 <p className="trade-ok" role="status" data-testid="collab-note">
                   {note}
