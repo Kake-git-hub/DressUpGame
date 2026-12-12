@@ -66,12 +66,12 @@
 いまの決まりどおり、端末は Firestore・Storage を直接は読まない。呼び出しは `studio` の `op` に足す（`SERVER_API` を 28 に、`PLAZA_API = 28`）。
 
 **投稿の絵**
-- 端末で作る。`PixiEngine.takeScreenshot` に、背景を描かない出し方を足す（いまは背景のスプライトが入る）。透明の余白を切り落とし、高さ 384px までに縮めた、透明つきの WebP **（こちらの案。1 枚 30〜40KB の見込み。21 体で 1MB 弱）**。
+- 端末で作る。`PixiEngine.takeScreenshot` に、背景を描かない出し方を足す（いまは背景のスプライトが入る）。透明の余白を切り落とし、高さ 384px までに縮めた、透明つきの WebP **（こちらの案。1 枚 30〜40KB の見込み。21 体で 1MB 弱）**。 iPad・iPhone の Safari は WebP を書き出せない版があるので、そのときは PNG で送る（上限に収まるまで、高さを 320・256 と下げる）。サーバーは WebP と PNG を受ける。
 - サーバーは、大きさ（上限 200KB **こちらの案**）と形式を確かめて、受け取る。
 
 **持ち方（こちらの案）**
 - Firestore `plaza/{uid}`: `{ uid, dollId, createdAt, rand }`。1 人 1 体。出し直すと上書き。`rand` は 0〜1 のくじの数（選ぶのに使う）。
-- Storage `plaza/{uid}/front.webp`。あとで B 案を足すときは、同じ場所に `back.webp` を足せばよい。
+- Storage `plaza/{uid}/front`（形式は Firestore の `type` に覚える）。あとで B 案を足すときは、同じ場所に `back` を足せばよい。
 
 **呼び出し**
 | op | だれが | 中身 |
