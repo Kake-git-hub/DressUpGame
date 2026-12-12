@@ -224,6 +224,7 @@ export function Generate({ doll, status, onChanged }: Common & { status: Status 
   };
   const [count, setCount] = useState(1);
   const [shared, setShared] = useState(false);
+  const [plaza, setPlaza] = useState(false); // 背景を、ひろば用（地面を広く、地平線を まん中）に作る
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<StartedJob[]>([]);
@@ -262,7 +263,7 @@ export function Generate({ doll, status, onChanged }: Common & { status: Status 
   const make = () =>
     guard(async () => {
       if (isBackground) {
-        const { id } = await api.startBackgroundJob({ dollId: doll.id, theme, count, styleId });
+        const { id } = await api.startBackgroundJob({ dollId: doll.id, theme, count, styleId, ...(plaza ? { plaza: true } : {}) });
         setJobs((list) => [{ id, kind: 'backgrounds', styleId, owner: shared ? null : doll.id }, ...list]);
         void onChanged();
         return;
@@ -331,6 +332,11 @@ export function Generate({ doll, status, onChanged }: Common & { status: Status 
         {isBackground && (
           <label>
             <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} /> 全部のドールで使う背景にする（外すと「{doll.name}」専用）
+          </label>
+        )}
+        {isBackground && (
+          <label>
+            <input type="checkbox" checked={plaza} onChange={(e) => setPlaza(e.target.checked)} data-testid="background-plaza" /> ひろば用（地面を広く）に作る
           </label>
         )}
         <div className="row">

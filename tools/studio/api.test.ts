@@ -478,7 +478,7 @@ describe('服の追加', () => {
     expect((await ok<Content>('GET', '/api/content')).dolls[0].items.some((i) => i.name === 'こわれ')).toBe(false);
 
     // スタジオの服・背景を、利用者に移す（give）: 絵ごとサーバーへ渡して、素材フォルダからは消す。利用者の服を、ほかの利用者へ移す（move）は、そのまま取り次ぐ
-    type Sent = { op: string; userCode: string; toCode?: string; id?: string; dollId?: string; item?: { name: string; category: string; image: { file: string; canvasW: number }; thumb: string; set?: unknown; hidden?: unknown; onlyFor?: unknown }; files?: Record<string, string> };
+    type Sent = { op: string; userCode: string; picture?: string | null; horizon?: number; toCode?: string; id?: string; dollId?: string; item?: { name: string; category: string; image: { file: string; canvasW: number }; thumb: string; set?: unknown; hidden?: unknown; onlyFor?: unknown }; files?: Record<string, string> };
     const sent: Sent[] = [];
     let fail = false;
     const giveFetch = (async (_url: string, init: RequestInit) => {
@@ -486,7 +486,10 @@ describe('服の追加', () => {
       sent.push(body);
       if (fail) return Response.json({ error: 'この利用者コードの利用者は、いません' }, { status: 400 });
       if (body.op === 'plaza') return Response.json({ posts: [{ userCode: 'ABCD2345', dollId: 'd', createdAt: 5, picture: 'data:image/webp;base64,AAAA' }] });
-      if (body.op === 'plazaRemove' || body.op === 'plazaUnblock') return Response.json({ ok: true });
+      if (body.op === 'plazaRemove' || body.op === 'plazaUnblock' || body.op === 'roomRemove' || body.op === 'plazaStageSet') return Response.json({ ok: true });
+      if (body.op === 'rooms') return Response.json({ rooms: [{ code: 'ABCD2345', userCode: 'EFGH6789', createdAt: 1, lastAt: 2, background: true }], more: false });
+      if (body.op === 'roomLook') return Response.json({ dolls: [] });
+      if (body.op === 'plazaStage') return Response.json({ stage: { at: 3, horizon: 0.5 }, picture: 'data:image/webp;base64,AAAA' });
       return Response.json(body.op === 'move' ? { id: body.id, name: 'シャツ', toCode: 'EFGH6789' } : { id: 'my:pc-1', name: body.item!.name, already: false });
     }) as unknown as typeof fetch;
     const giver = new StudioApi({ contentDir: path.join(dir, 'content'), ai: { text: null, image: null }, budget, cloud: { url: 'https://cloud.test/studioAdmin', key: 'k'.repeat(24), fetch: giveFetch } });
@@ -510,6 +513,19 @@ describe('服の追加', () => {
     expect((await ok<Content>('GET', '/api/content')).dolls[0].items.some((i) => i.id === item.id)).toBe(false);
     // 背景
     const bg = (await ok<{ dolls: { backgrounds: { id: string; name: string; file: string }[] }[] }>('GET', '/api/content')).dolls[0].backgrounds.find((b) => b.name === 'すなはま')!;
+    // みんなのひろば の背景（v0.90.0）: スタジオの背景を、1024 までの WebP にして置く。ひろば用の絵は 地平線 0.5、ふつうの背景は 0.75
+    expect((await post('/api/cloud/plaza/stage', { id: bg.id, plaza: true })).status).toBe(200);
+    expect(sent.at(-1)).toMatchObject({ op: 'plazaStageSet', horizon: 0.5 });
+    const staged = /^data:image\/webp;base64,(.+)$/.exec(sent.at(-1)!.picture!)!;
+    const stagedMeta = await sharp(Buffer.from(staged[1], 'base64')).metadata();
+    expect(stagedMeta.format).toBe('webp');
+    expect(Math.max(stagedMeta.width!, stagedMeta.height!)).toBeLessThanOrEqual(1024);
+    expect((await post('/api/cloud/plaza/stage', { id: bg.id })).status).toBe(200);
+    expect(sent.at(-1)).toMatchObject({ op: 'plazaStageSet', horizon: 0.75 });
+    expect((await post('/api/cloud/plaza/stage', { id: null })).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'plazaStageSet', picture: null });
+    expect((await post('/api/cloud/plaza/stage', { id: 'ない' })).status).toBe(404);
+    expect((await post('/api/cloud/plaza/stage', {})).status).toBe(400);
     expect((await post('/api/cloud/give', { kind: 'background', id: bg.id, toCode: 'EFGH6789' })).status).toBe(200);
     expect(sent.at(-1)).toMatchObject({ op: 'give', dollId, item: { name: 'すなはま', category: '__background', image: { file: bg.file } } });
     expect(sent.at(-1)!.item!.image.canvasW).toBeGreaterThan(0);
@@ -537,6 +553,23 @@ describe('服の追加', () => {
       expect((await post('/api/cloud/plaza/remove', bad)).status).toBe(400);
       expect((await post('/api/cloud/plaza/unblock', bad)).status).toBe(400);
     }
+    // フレンドひろば（v0.90.0）: 一覧・のぞく・消す、みんなのひろばの背景を読む
+    const get = (route: string, query: Record<string, string> = {}) => giver.handle({ method: 'GET', path: route, query: new URLSearchParams(query), host: 'localhost:5173', body: Buffer.alloc(0) });
+    const rooms = await get('/api/cloud/rooms');
+    expect([rooms.status, JSON.parse(String(rooms.body))]).toEqual([200, { rooms: [{ code: 'ABCD2345', userCode: 'EFGH6789', createdAt: 1, lastAt: 2, background: true }], more: false }]);
+    expect(sent.at(-1)).toEqual({ op: 'rooms' });
+    expect((await get('/api/cloud/rooms', { before: '77' })).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'rooms', before: 77 });
+    expect((await get('/api/cloud/rooms', { before: 'x' })).status).toBe(400);
+    expect((await get('/api/cloud/rooms/look', { code: 'ABCD2345' })).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'roomLook', code: 'ABCD2345' });
+    expect((await get('/api/cloud/rooms/look', { code: ' ' })).status).toBe(400);
+    expect((await post('/api/cloud/rooms/remove', { code: 'ABCD2345' })).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'roomRemove', code: 'ABCD2345' });
+    expect((await post('/api/cloud/rooms/remove', {})).status).toBe(400);
+    const stage = await get('/api/cloud/plaza/stage');
+    expect([stage.status, JSON.parse(String(stage.body))]).toEqual([200, { stage: { at: 3, horizon: 0.5 }, picture: 'data:image/webp;base64,AAAA' }]);
+    expect(sent.at(-1)).toEqual({ op: 'plazaStage' });
   }, 30_000);
   it('シルエットから作った服は、余白つきのキャンバスで処理され、ドールのキャンバスより上に描いた分も残る', async () => {
     const silhouette = (await call('GET', `/api/silhouette?doll=${dollId}`)).body as Buffer;
@@ -890,6 +923,13 @@ describe('テーマからの自動生成', () => {
     const bg = await ok<{ id: string }>('POST', '/api/backgrounds?name=うみべ', image);
     expect(bg.id).toBe('bg/うみべ');
     expect((await call('POST', '/api/background-jobs', { theme: 'x', count: 11 })).status).toBe(400);
+    // ひろば用（v0.90.0）: 地面を広く、地平線を まん中に、と頼む。ふつうの背景には、付けない
+    expect(textCalls.some((t) => /plaza where many small dolls/.test(t.system + t.prompt))).toBe(false);
+    expect(imageCalls.some((c) => /lower half/.test(c.prompt))).toBe(false);
+    const wide = await ok<{ id: string }>('POST', '/api/background-jobs', { theme: 'こうえん', count: 1, plaza: true });
+    await api.waitForJob(wide.id);
+    expect(textCalls.some((t) => /plaza where many small dolls/.test(t.system + t.prompt))).toBe(true);
+    expect(imageCalls.at(-1)!.prompt).toMatch(/lower half/);
   });
 });
 
