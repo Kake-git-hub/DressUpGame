@@ -167,8 +167,8 @@ describe('偽物の裏側（開発とテスト用）', () => {
     const photo = await backend.savePhoto({ dollId: 'd', picture: PNG });
     expect(await backend.collabOpen({ itemIds: [] })).toEqual({ status: 'pick' });
     expect(await backend.collabOpen({ itemIds: ['my:none'] })).toEqual({ status: 'pick' });
-    expect(await backend.collabOpen({ itemIds: [photo.id], pose: 'peace' })).toEqual({ status: 'ok', code: 'FAKEMINE' });
-    expect(await backend.collabMine()).toEqual({ status: 'open', code: 'FAKEMINE', itemIds: [photo.id] });
+    expect(await backend.collabOpen({ itemIds: [photo.id], pose: 'peace' })).toEqual({ status: 'ok', code: 'FAKEMINE', short: '1234' });
+    expect(await backend.collabMine()).toEqual({ status: 'open', code: 'FAKEMINE', short: '1234', itemIds: [photo.id] });
     expect((await backend.signIn()).tickets).toBe(2);
     await vi.advanceTimersByTimeAsync(500);
     const mine = await backend.collabMine();
@@ -199,6 +199,11 @@ describe('偽物の裏側（開発とテスト用）', () => {
     const photo = await backend.savePhoto({ dollId: 'd', picture: PNG });
     const view = await backend.collabView('fakecollab');
     expect([view.status, view.photos?.length]).toEqual(['ok', 1]);
+    // 数字 4 けたのコード（v0.90.0）: 長い印と、お題が返る
+    expect([view.code, view.style]).toEqual(['FAKECOLLAB', { pose: 'peace', look: 'crayon' }]);
+    expect((await backend.collabView('1111')).code).toBe('FAKECOLLAB');
+    expect(await Promise.all(['2222', '3333', '1234', '4444', '9876'].map(async (code) => (await backend.collabView(code)).status))).toEqual(['used', 'gone', 'self', 'ok', 'unknown']);
+    expect(await backend.collabJoin('4444', [photo.id])).toEqual({ status: 'no-tickets' });
     expect(await Promise.all(['FAKEUSED', 'FAKEGONE', 'FAKEMINE', 'なに'].map(async (code) => (await backend.collabView(code)).status))).toEqual(['used', 'gone', 'self', 'unknown']);
     expect(await backend.collabJoin('FAKECOLLAB', ['my:none'])).toEqual({ status: 'pick' });
     expect(await backend.collabJoin('FAKENOTICKET', [photo.id])).toEqual({ status: 'no-tickets' });

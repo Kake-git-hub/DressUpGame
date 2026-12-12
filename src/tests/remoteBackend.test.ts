@@ -304,7 +304,7 @@ describe('本物の裏側', () => {
     for (const call of [() => old.plazaPost({ dollId: 'd', picture: 'p' }), () => old.plazaLeave(), () => old.plazaView()]) await expect(call()).rejects.toMatchObject({ code: 'old-server' });
     const calls: unknown[] = [];
     const answers: Record<string, unknown> = {
-      signIn: { api: 28, user: { userCode: 'ABCD2345', tickets: 0, admin: false } },
+      signIn: { api: 29, user: { userCode: 'ABCD2345', tickets: 0, admin: false } },
       plazaPost: { status: 'limit' },
       plazaLeave: { ok: true },
       plazaView: { dolls: [{ picture: 'data:image/webp;base64,AAAA', mine: true }, { picture: 'data:image/png;base64,BBBB' }] },
@@ -329,14 +329,15 @@ describe('本物の裏側', () => {
   it('コラボ: 版 26 以上のサーバーにだけ送る。断りは、status で返す。写しの仕事の印（mirror）は、仕事に付けて返す', async () => {
     const old = createRemoteBackend(fakeServer(25).transport);
     expect(await old.canCollab()).toBe(false);
+    expect([await createRemoteBackend(fakeServer(28).transport).canCollabCode(), await createRemoteBackend(fakeServer(29).transport).canCollabCode()]).toEqual([false, true]);
     for (const call of [() => old.collabOpen({ itemIds: ['my:a'] }), () => old.collabMine(), () => old.collabCancel('c'), () => old.collabView('c'), () => old.collabJoin('c', ['my:a'])]) await expect(call()).rejects.toMatchObject({ code: 'old-server' });
     const calls: unknown[] = [];
     const answers: Record<string, unknown> = {
       signIn: { api: 26, user: { userCode: 'ABCD2345', tickets: 0, admin: false } },
-      collabOpen: { status: 'ok', code: 'c1' },
+      collabOpen: { status: 'ok', code: 'c1', short: '0420' },
       collabMine: { collab: { status: 'joined', jobId: 'j1' } },
       collabCancel: { ok: true },
-      collabView: { status: 'ok', photos: [{ thumb: 'AAAA', thumbType: 'image/webp' }] },
+      collabView: { status: 'ok', code: 'c1', photos: [{ thumb: 'AAAA', thumbType: 'image/webp' }], style: { pose: 'custom', poseText: 'てを つなぐ' } },
       collabJoin: { status: 'ok', jobId: 'm1' },
       jobs: { jobs: [{ id: 'm1', dollId: 'd', done: false, tickets: 0, createdAt: 1, mirror: true, candidates: [] }], user: { userCode: 'ABCD2345', tickets: 0, admin: false } },
     };
@@ -348,13 +349,13 @@ describe('本物の裏側', () => {
       },
     });
     expect(await backend.canCollab()).toBe(true);
-    expect(await backend.collabOpen({ itemIds: ['my:a'], pose: 'peace' })).toEqual({ status: 'ok', code: 'c1' });
+    expect(await backend.collabOpen({ itemIds: ['my:a'], pose: 'peace' })).toEqual({ status: 'ok', code: 'c1', short: '0420' });
     expect(await backend.collabMine()).toEqual({ status: 'joined', jobId: 'j1' });
     await backend.collabCancel('c1');
     const view = await backend.collabView('c1');
-    expect([view.status, view.photos?.length, view.photos?.[0] instanceof Blob]).toEqual(['ok', 1, true]);
+    expect([view.status, view.photos?.length, view.photos?.[0] instanceof Blob, view.code, view.style]).toEqual(['ok', 1, true, 'c1', { pose: 'custom', poseText: 'てを つなぐ' }]);
     expect(await backend.collabJoin('c1', ['my:b'])).toEqual({ status: 'ok', jobId: 'm1' });
-    expect(calls.slice(-5)).toEqual([{ op: 'collabOpen', itemIds: ['my:a'], pose: 'peace' }, { op: 'collabMine' }, { op: 'collabCancel', code: 'c1' }, { op: 'collabView', code: 'c1' }, { op: 'collabJoin', code: 'c1', itemIds: ['my:b'] }]);
+    expect(calls.slice(-5)).toEqual([{ op: 'collabOpen', itemIds: ['my:a'], pose: 'peace' }, { op: 'collabMine' }, { op: 'collabCancel', code: 'c1' }, { op: 'collabView', code: 'c1', large: true }, { op: 'collabJoin', code: 'c1', itemIds: ['my:b'] }]);
     answers.collabJoin = { status: 'no-tickets' };
     expect(await backend.collabJoin('c1', ['my:b'])).toEqual({ status: 'no-tickets' });
     expect((await backend.openJobs()).map((job) => job.mirror)).toEqual([true]);

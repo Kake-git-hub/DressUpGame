@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ALBUM_MAX, COLLAB_API, COLLAB_FILE, COLLAB_MAX_EACH, SERVER_API } from '../../src/cloud/wire.ts';
+import { ALBUM_MAX, COLLAB_API, COLLAB_CODE_API, COLLAB_FILE, COLLAB_MAX_EACH, SERVER_API } from '../../src/cloud/wire.ts';
 import type { WireCollabJoin } from '../../src/cloud/wire.ts';
 import { ContentStore } from '../content/manifestEdit.ts';
 import { AiError } from '../studio/ai.ts';
@@ -101,7 +101,7 @@ async function joined(a = 1, b = 1, t = 2) {
 
 describe('コラボの印', () => {
   it('版と数', () => {
-    expect([SERVER_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([28, 26, 2, 'files/collab.webp', 7, 30, 30, 300_000]);
+    expect([SERVER_API, COLLAB_CODE_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([29, 29, 26, 2, 'files/collab.webp', 7, 30, 30, 300_000]);
   });
 });
 
@@ -110,7 +110,7 @@ describe('つくる（collabOpen）・じぶんの（collabMine）・とりけ�
     const mine = await ready('A', 2, 1);
     const first = await open('A', [mine[0]]);
     expect([first.length, await tickets('A'), (await store.getUser('A'))?.collab]).toEqual([24, 1, first]);
-    expect(await collabMine(deps, 'A')).toEqual({ status: 'open', code: first, itemIds: [mine[0]] });
+    expect(await collabMine(deps, 'A')).toEqual({ status: 'open', code: first, short: '0000', itemIds: [mine[0]] });
     const second = await open('A', mine);
     expect([(await store.getCollab(first))?.status, (await store.getCollab(second))?.status, (await store.getUser('A'))?.collab]).toEqual(['cancelled', 'open', second]);
   });
@@ -152,6 +152,100 @@ describe('つくる（collabOpen）・じぶんの（collabMine）・とりけ�
   });
 });
 
+describe('コード（数字 4 けた。v0.90.0）', () => {
+  const shortOf = async (uid: string, itemIds: string[], style: Record<string, string> = {}) => {
+    const answer = await collabOpen(deps, uid, { itemIds, ...style });
+    expect(answer.status).toBe('ok');
+    return { code: answer.code!, short: answer.short! };
+  };
+  it('つくると 4 けたが返る。B がコードで見ると、長い印と、お題（ポーズ・ふんいき）が返る', async () => {
+    const mine = await ready('A', 1, 1);
+    await ready('B', 1, 0);
+    deps.random = () => 0.4321;
+    const { code, short } = await shortOf('A', mine, { pose: 'peace', look: 'crayon' });
+    expect(short).toBe('4321');
+    expect((await store.getCollab(code))?.short).toBe('4321');
+    expect(await collabMine(deps, 'A')).toEqual({ status: 'open', code, short: '4321', itemIds: mine });
+    const view = await collabView(deps, 'B', '4321');
+    expect([view.status, view.code, view.style, view.photos?.length]).toEqual(['ok', code, { pose: 'peace', look: 'crayon' }, 1]);
+    // 長い印（古いリンク）でも、同じ
+    expect((await collabView(deps, 'B', code)).style).toEqual({ pose: 'peace', look: 'crayon' });
+    expect(await collabView(deps, 'A', '4321')).toEqual({ status: 'self' });
+    expect(await collabView(deps, 'B', '9999')).toEqual({ status: 'unknown' });
+  });
+  it('お題: 何も決めなければ なかよく。じゆうに は文。おまかせ は おまかせ', async () => {
+    const mine = await ready('A', 1, 1);
+    await shortOf('A', mine);
+    expect((await collabView(deps, 'B', '0000')).style).toEqual({ pose: 'friends' });
+    await shortOf('A', mine, { pose: 'custom', poseText: 'てを つなぐ' });
+    expect((await collabView(deps, 'B', '0000')).style).toEqual({ pose: 'custom', poseText: 'てを つなぐ' });
+    await shortOf('A', mine, { pose: 'random' });
+    expect((await collabView(deps, 'B', '0000')).style).toEqual({ pose: 'random' });
+  });
+  it('large: サムネイルではなく、もとの絵を返す', async () => {
+    const mine = await ready('A', 1, 1);
+    const { short } = await shortOf('A', mine);
+    const width = async (large: boolean) => (await sharp(Buffer.from((await collabView(deps, 'B', short, large)).photos![0].thumb, 'base64')).metadata()).width!;
+    expect(await width(true)).toBeGreaterThan(await width(false));
+    const viaApi = (await handleCall(deps, 'B', { op: 'collabView', code: short, large: true })) as { photos: { thumb: string }[] };
+    expect((await sharp(Buffer.from(viaApi.photos[0].thumb, 'base64')).metadata()).width).toBe(await width(true));
+  });
+  it('重なったコードは、となりの数に ずらす。50 回 ぜんぶ埋まっていれば busy', async () => {
+    const a = await ready('A', 1, 1);
+    const b = await ready('B', 1, 1);
+    deps.random = () => 0.9999;
+    expect((await shortOf('A', a)).short).toBe('9999');
+    expect((await shortOf('B', b)).short).toBe('0000');
+    for (let i = 1; i <= 50; i++) await store.takeCollabCode(String(i).padStart(4, '0'), 'x', clock, clock + 10_000);
+    deps.random = () => 0.0001;
+    const c = await ready('C', 1, 1);
+    expect(await collabOpen(deps, 'C', { itemIds: c })).toEqual({ status: 'busy' });
+    expect((await store.getUser('C'))?.collab).toBeUndefined();
+  });
+  it('とりけす・作り直す・参加・期限 のあとは、そのコードは 知らないコード（ほかの人が使える）', async () => {
+    const mine = await ready('A', 1, 3);
+    const theirs = await ready('B', 1, 1);
+    const first = await shortOf('A', mine);
+    await collabCancel(deps, 'A', first.code);
+    expect((await collabView(deps, 'B', first.short)).status).toBe('unknown');
+    const second = await shortOf('A', mine);
+    const third = await shortOf('A', mine);
+    expect([second.short, third.short, await store.findCollabCode('0000', clock)]).toEqual(['0000', '0000', third.code]);
+    expect((await collabJoin(deps, 'B', third.code, theirs)).status).toBe('ok');
+    expect((await collabView(deps, 'C', '0000')).status).toBe('unknown');
+    const other = await shortOf('B', theirs);
+    expect(other.short).toBe('0000');
+    clock += COLLAB_DAYS * 86_400_000 + 1;
+    expect((await collabView(deps, 'A', '0000')).status).toBe('unknown');
+  });
+  it('コードを付ける所が重なっても、残るコードは 1 つ（負けた回のコードは空ける）。使われたリンクには付けない', async () => {
+    const mine = await ready('A', 1, 1);
+    const theirs = await ready('B', 1, 1);
+    await store.putCollab({ id: 'oldlink', uid: 'A', itemIds: mine, style: {}, createdAt: clock, status: 'open' });
+    await store.setUserCollab('A', 'oldlink');
+    const [one, two] = await Promise.all([collabMine(deps, 'A'), collabMine(deps, 'A')]);
+    const short = (await store.getCollab('oldlink'))!.short!;
+    expect([one, two].map((m) => (m?.status === 'open' ? m.short : 'x'))).toEqual([short, short]);
+    expect([...store.collabCodes.keys()]).toEqual([short]);
+    // つくる所でつまずいたら、取ったコードは空ける
+    const put = store.putCollab.bind(store);
+    store.putCollab = async () => {
+      throw new Error('boom');
+    };
+    await expect(collabOpen(deps, 'B', { itemIds: theirs })).rejects.toThrow('boom');
+    store.putCollab = put;
+    expect([...store.collabCodes.keys()]).toEqual([short]);
+  });
+  it('この版より前に作ったリンク（コードが無い）は、collabMine で付く', async () => {
+    const mine = await ready('A', 1, 1);
+    await store.putCollab({ id: 'oldlink', uid: 'A', itemIds: mine, style: {}, createdAt: clock, status: 'open' });
+    await store.setUserCollab('A', 'oldlink');
+    expect(await collabMine(deps, 'A')).toEqual({ status: 'open', code: 'oldlink', short: '0000', itemIds: mine });
+    expect([(await store.getCollab('oldlink'))?.short, (await collabView(deps, 'B', '0000')).code]).toEqual(['0000', 'oldlink']);
+    expect(await collabMine(deps, 'A')).toEqual({ status: 'open', code: 'oldlink', short: '0000', itemIds: mine });
+  });
+});
+
 describe('みる（collabView）', () => {
   it('知らない印 unknown／自分 self／ok なら、A の写真のサムネイルが枚数ぶん（A のことは入らない）', async () => {
     const mine = await ready('A', 2, 1);
@@ -160,7 +254,7 @@ describe('みる（collabView）', () => {
     expect((await collabView(deps, 'B', 'nope')).status).toBe('unknown');
     expect(await collabView(deps, 'A', code)).toEqual({ status: 'self' });
     const view = await collabView(deps, 'B', code);
-    expect([view.status, view.photos?.length, Object.keys(view).sort()]).toEqual(['ok', 2, ['photos', 'status']]);
+    expect([view.status, view.photos?.length, Object.keys(view).sort()]).toEqual(['ok', 2, ['code', 'photos', 'status', 'style']]);
     expect(view.photos!.every((p) => p.thumb.length > 0 && p.thumbType === 'image/webp')).toBe(true);
   });
   it('8 日後は gone（7 日ちょうどまでは ok）。A の写真を消したら gone', async () => {
@@ -306,7 +400,7 @@ describe('はいる（collabJoin）', () => {
     const code = await open('anon', mine);
     await signIn(deps, 'G');
     expect((await adoptUser(deps, 'G', await offerHandoff(deps, 'anon'))).status).toBe('done');
-    expect([(await store.getUser('G'))?.collab, await collabMine(deps, 'G')]).toEqual([code, { status: 'open', code, itemIds: mine }]);
+    expect([(await store.getUser('G'))?.collab, await collabMine(deps, 'G')]).toEqual([code, { status: 'open', code, short: '0000', itemIds: mine }]);
     expect((await collabView(deps, 'G', code)).status).toBe('self');
     expect((await collabJoin(deps, 'B', code, theirs)).status).toBe('ok');
     expect([await tickets('G'), !!(await aJob('G')), (await mirror('B'))?.mirror?.uid]).toEqual([0, true, 'G']);
@@ -316,7 +410,7 @@ describe('はいる（collabJoin）', () => {
     const theirs = await ready('B', 1, 0);
     const opened = (await handleCall(deps, 'A', { op: 'collabOpen', itemIds: mine, pose: 'peace' })) as { status: string; code: string };
     expect(opened.status).toBe('ok');
-    expect(await handleCall(deps, 'A', { op: 'collabMine' })).toEqual({ collab: { status: 'open', code: opened.code, itemIds: mine } });
+    expect(await handleCall(deps, 'A', { op: 'collabMine' })).toEqual({ collab: { status: 'open', code: opened.code, short: '0000', itemIds: mine } });
     expect(((await handleCall(deps, 'B', { op: 'collabView', code: opened.code })) as { status: string }).status).toBe('ok');
     expect(((await handleCall(deps, 'B', { op: 'collabJoin', code: opened.code, itemIds: theirs })) as WireCollabJoin).status).toBe('ok');
     expect(await handleCall(deps, 'A', { op: 'collabCancel', code: opened.code })).toEqual({ ok: true });

@@ -190,6 +190,7 @@ export interface CollabDoc {
   style: Pick<NonNullable<JobDoc['group']>, 'pose' | 'theme' | 'look'>;
   createdAt: number;
   status: 'open' | 'joined' | 'cancelled';
+  short?: string; // 相手に伝えるコード（数字 4 けた。collabCodes/{コード} が、この印を指す。v0.90.0）
   joined?: { uid: string; itemIds: string[]; jobId: string; mirrorId: string; owner: string; at: number }; // owner = 仕事を作った時の A（移った先を追ったあと）
 }
 
@@ -315,6 +316,11 @@ export interface CloudStore {
   updateCollab(id: string, change: (collab: CollabDoc) => CollabDoc | null): Promise<CollabDoc>;
   // 利用者の、いま開いているコラボの印を書く（null で消す）。利用者がいなければ CloudError('refused')
   setUserCollab(uid: string, collabId: string | null): Promise<void>;
+  // コラボのコード（数字 4 けた → コラボの印。collabCodes/{コード}。v0.90.0）。
+  // take = 空き、または期限（until）が切れた行なら、取って true（割り込まれない）。find = 期限内の行の印。free = 自分の行なら消す
+  takeCollabCode(code: string, collabId: string, now: number, until: number): Promise<boolean>;
+  findCollabCode(code: string, now: number): Promise<string | null>;
+  freeCollabCode(code: string, collabId: string): Promise<void>;
   // ── ひろば（v0.89.0）──
   putPlaza(doc: PlazaDoc): Promise<void>;
   getPlaza(uid: string): Promise<PlazaDoc | null>;

@@ -1,6 +1,6 @@
 /**
  * コラボをさそう帯（v0.80.0。アルバムで、自分の写真を 1〜2 枚選んでいる間、下に出る）。
- * 「リンクを つくる」→ ポーズと画風の札（集合写真と同じ）→ リンクを作る（collabOpen）。チケットは、ここでは引かない
+ * 「コードを つくる」→ ポーズと画風の札（集合写真と同じ）→ コードを作る（collabOpen）。チケットは、ここでは引かない
  * （あいてが しゃしんを えらんだ時に、1 枚）。できたら、onOpened（Album が、さそう画面 = CollabInvite を出す）
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -19,7 +19,7 @@ export interface CollabOrderProps {
   askAdult: boolean; // 作る前に、保護者の確認を毎回出すか（App の ASK_ADULT）
   onLogin?: () => void;
   onCancel: () => void;
-  onOpened: (code: string, itemIds: string[]) => void;
+  onOpened: (code: string, short: string | undefined, itemIds: string[]) => void;
 }
 
 
@@ -73,7 +73,7 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, onOp
     const style = { ...(canStyle ? { pose, ...(pose === 'custom' ? { poseText: said } : {}) } : {}), ...(canLook && look !== 'same' ? { look } : {}) };
     try {
       const answer = await session.backend.collabOpen({ itemIds, ...style });
-      if (answer.status === 'ok') return onOpened(answer.code, itemIds);
+      if (answer.status === 'ok') return onOpened(answer.code, answer.short, itemIds);
       setChoosing(false);
       setProblem(COLLAB_ORDER_TEXT[answer.status]);
     } catch (e) {
@@ -119,7 +119,7 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, onOp
             </button>
           )}
           <button type="button" className="primary" onClick={make} disabled={!canMake} data-testid="album-collab-make">
-            🤝 リンクを つくる
+            🤝 コードを つくる
           </button>
           <button type="button" onClick={onCancel} data-testid="album-collab-cancel">
             やめる
@@ -140,7 +140,7 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, onOp
           onBack={() => setChoosing(false)}
           onMake={make}
           canMake={canMake && styleReady}
-          makeLabel="🤝 リンクを つくる"
+          makeLabel="🤝 コードを つくる"
           note={
             <p className="album-collab-note" data-testid="album-collab-note">
               {COLLAB_ORDER_TEXT.note}
