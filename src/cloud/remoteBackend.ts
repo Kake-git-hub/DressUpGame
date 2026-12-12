@@ -6,8 +6,8 @@
  *   - 生成を進めるのは、サーバーの列。アプリは「進める」を呼ばない（閉じていても、最後まで進む）
  *   - 絵は base64 で届くので、保存用の Blob に直す
  */
-import { PLAZA_API } from './wire';
-import type { WirePlazaPost, WirePlazaView } from './wire';
+import { PLAZA_API, ROOM_API } from './wire';
+import type { WirePlazaPost, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
 import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
@@ -206,6 +206,15 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     return (serverApi ?? 0) >= api;
   };
 
+  // ひろば: room を付けた呼び出しは、フレンドひろば の版から
+  const roomReady = async () => {
+    if (!(await backend.canRoom())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+  };
+  const plazaReady = async (room?: string) => {
+    if (!(await (room === undefined ? backend.canPlaza() : backend.canRoom()))) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+  };
+  // 最後に取った背景の絵（同じ ひろば・同じ時刻の絵は、取り直さない）
+  let stageSeen: { key: string; picture: string | null } | null = null;
   const backend: StudioBackend = {
     get account() {
       return getAccount();
@@ -228,6 +237,8 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       // 古いサーバーは、背景を知らない。呼ばずに、断る
       if (input.target.kind === 'background' && !(await backend.canMakeBackground())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // 古いサーバーは、ポーズも知らない
+      // ひろば用の背景は、版 29 から（古いサーバーは、ふつうの背景を作ってしまうので、呼ばずに断る）
+      if (input.target.kind === 'background' && input.target.plaza && !(await backend.canRoom())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       if (input.target.kind === 'pose' && !(await backend.canPose())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       // 古いサーバーは、集合写真も知らない
       if (input.target.kind === 'group' && !(await backend.canGroup())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
@@ -415,18 +426,48 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       await tradeCall({ op: 'tradeCancel', tradeId });
     },
     canPlaza: () => atLeast(PLAZA_API),
+    // room（フレンドひろば）を付けた呼び出しは、版 29 から
     async plazaPost(input) {
-      if (!(await backend.canPlaza())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
-      return (await transport.call<WirePlazaPost>({ op: 'plazaPost', dollId: input.dollId, picture: input.picture })).status;
+      await plazaReady(input.room);
+      return (await transport.call<WirePlazaPost>({ op: 'plazaPost', dollId: input.dollId, picture: input.picture, ...(input.room !== undefined ? { room: input.room } : {}) })).status;
     },
-    async plazaLeave() {
-      if (!(await backend.canPlaza())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
-      await transport.call({ op: 'plazaLeave' });
+    async plazaLeave(room) {
+      await plazaReady(room);
+      await transport.call({ op: 'plazaLeave', ...(room !== undefined ? { room } : {}) });
     },
-    async plazaView() {
-      if (!(await backend.canPlaza())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
-      const answer = await transport.call<WirePlazaView>({ op: 'plazaView' });
-      return (answer.dolls ?? []).map((doll) => ({ picture: doll.picture, mine: doll.mine === true }));
+    async plazaView(room) {
+      await plazaReady(room);
+      const answer = await transport.call<WirePlazaView>({ op: 'plazaView', ...(room !== undefined ? { room } : {}) });
+      const stage = answer.stage && typeof answer.stage.at === 'number' && typeof answer.stage.horizon === 'number' ? { at: answer.stage.at, horizon: answer.stage.horizon } : null;
+      return { status: answer.status ?? 'ok', owner: answer.owner === true, stage, dolls: (answer.dolls ?? []).map((doll) => ({ picture: doll.picture, mine: doll.mine === true })) };
+    },
+    async plazaStage(room, at) {
+      // 古いサーバーは、背景を知らない
+      if (!(await backend.canRoom())) return null;
+      const key = `${room ?? ''}@${at}`;
+      if (stageSeen?.key === key) return stageSeen.picture;
+      const picture = (await transport.call<WirePlazaStage>({ op: 'plazaStage', ...(room !== undefined ? { room } : {}) })).picture ?? null;
+      stageSeen = { key, picture };
+      return picture;
+    },
+    canRoom: () => atLeast(ROOM_API),
+    async roomOpen() {
+      await roomReady();
+      const answer = await transport.call<WireRoomOpen>({ op: 'roomOpen' });
+      return { status: answer.status, ...(answer.code ? { code: answer.code } : {}) };
+    },
+    async roomMine() {
+      await roomReady();
+      const answer = await transport.call<WireRoomMine>({ op: 'roomMine' });
+      return { code: answer.code ?? null, background: answer.background === true };
+    },
+    async roomClose() {
+      await roomReady();
+      await transport.call({ op: 'roomClose' });
+    },
+    async roomBackground(itemId) {
+      await roomReady();
+      return (await transport.call<WireRoomBackground>({ op: 'roomBackground', itemId })).status;
     },
     canShare: () => atLeast(SHARE_API),
     async shareOpen(itemId) {

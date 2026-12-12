@@ -51,3 +51,50 @@
   width: 48px;
   height: 48px;
 }
+
+/* フレンドひろば（v0.90.0）: 左上に、あいことばと、作った子のボタン */
+.plaza-room-bar {
+  position: absolute;
+  top: calc(var(--top-inset, 0px) + 8px);
+  left: max(10px, env(safe-area-inset-left, 0px));
+  right: calc(max(10px, env(safe-area-inset-right, 0px)) + 58px); /* 🏠 の分をあける */
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.plaza-room-code {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #7a4a6a;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.plaza-room-bar button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #d6336c;
+  font-size: 16px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+.plaza-notice {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  width: min(80%, 360px);
+  margin: 0;
+  padding: 16px 20px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #7a4a6a;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+}

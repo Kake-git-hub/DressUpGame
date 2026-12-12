@@ -4,7 +4,7 @@
  * アプリは、裏側をこの形としてだけ知る。本物は Firebase（段階 E3）、テストと開発は端末の中だけで動く偽物（fakeBackend.ts）。
  * チケットの残り・生成・保存は、どれも裏側が決める（アプリの側では増減しない）。
  */
-import type { PlazaPostStatus } from './wire';
+import type { PlazaPostStatus, RoomOpenStatus } from './wire';
 import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
@@ -22,7 +22,7 @@ export interface StudioUser {
 
 // remake（v0.71.0）= 自分の服 1 点を、もとの絵とコメントで作り直して、新しい 1 点にする（dollId・theme・styleId は見ない）
 // 何を作るか: カテゴリを 1 つ選んで 1 点、カテゴリをいくつか選んでセット、そのドール用の背景を 1 枚、または、着せた姿を、ポーズをつけて 1 枚
-export type StudioTarget = { kind: 'category'; categoryId: string } | { kind: 'remake'; itemId: string; comment: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background' } | { kind: 'pose'; poseId: PoseId; look?: PhotoLookId } | { kind: 'group'; itemIds: string[]; pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string; look?: PhotoLookId };
+export type StudioTarget = { kind: 'category'; categoryId: string } | { kind: 'remake'; itemId: string; comment: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background'; plaza?: true } | { kind: 'pose'; poseId: PoseId; look?: PhotoLookId } | { kind: 'group'; itemIds: string[]; pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string; look?: PhotoLookId };
 
 // 背景の印（仕事の品目の categoryId・できた背景の item.category）と、画面に出す名前
 export { BACKGROUND_CATEGORY };
@@ -256,11 +256,24 @@ export interface StudioBackend {
   // ---- ひろば（v0.89.0。着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める）。サーバーが PLAZA_API 未満なら BackendError('old-server') ----
   canPlaza(): Promise<boolean>;
   // 出す（出し直すと、入れ替わる）。picture = 背景なしの絵の data URL。guest = ログインが要る、limit = 今日の回数の上限、refused = 受け取れない
-  plazaPost(input: { dollId: string; picture: string }): Promise<PlazaPostStatus>;
+  // room = フレンドひろば の あいことば（無ければ、みんなのひろば）。gone = その ひろば は、もう無い
+  plazaPost(input: { dollId: string; picture: string; room?: string }): Promise<PlazaPostStatus>;
   // 自分のドールを、ひろばから下げる
-  plazaLeave(): Promise<void>;
-  // ひろばのドール（自分のドールがあれば先頭。ほかは、開くたびに選び直される）
-  plazaView(): Promise<PlazaDoll[]>;
+  plazaLeave(room?: string): Promise<void>;
+  // ひろばのドール（自分のドールがあれば先頭。ほかは、開くたびに選び直される）と、背景の印
+  plazaView(room?: string): Promise<PlazaView>;
+  // 背景の絵（data URL。無ければ null）。at = plazaView の stage.at（同じ絵は、取り直さない）
+  plazaStage(room: string | undefined, at: number): Promise<string | null>;
+
+  // ---- フレンドひろば（v0.90.0。あいことばで入る ひろば。1 人 1 つ作れる）。サーバーが ROOM_API 未満なら BackendError('old-server') ----
+  canRoom(): Promise<boolean>;
+  // 作る（もうあれば、その あいことば）。guest = ログインが要る、limit = 今日の回数の上限、refused = 作れない
+  roomOpen(): Promise<{ status: RoomOpenStatus; code?: string }>;
+  // 自分の作った ひろば（無ければ code は null）
+  roomMine(): Promise<{ code: string | null; background: boolean }>;
+  roomClose(): Promise<void>;
+  // 背景を選ぶ（itemId = 手持ちの「はいけい」。null = なし）。gone = ひろばが無い、refused = その絵は使えない
+  roomBackground(itemId: string | null): Promise<'ok' | 'gone' | 'refused'>;
 
   // ---- コラボ（v0.80.0。べつの利用者 2 人の写真で、集合写真を 1 枚。チケットは、さそった人だけ）。断られたときは、返事の status。サーバーが COLLAB_API 未満なら BackendError('old-server') ----
   canCollab(): Promise<boolean>;
@@ -321,4 +334,16 @@ export interface PlazaDoll {
   picture: string;
   mine: boolean;
 }
-export type { PlazaPostStatus } from './wire';
+// ひろばの中身。status: gone = その あいことば の ひろば は無い ／ limit = 無い あいことば を、打ちすぎた。
+// owner = 自分が作った ひろば。stage = 背景（at = 変えた時刻。horizon = 絵の高さに対する、地平線の位置）
+export interface PlazaStage {
+  at: number;
+  horizon: number;
+}
+export interface PlazaView {
+  status: 'ok' | 'gone' | 'limit';
+  dolls: PlazaDoll[];
+  owner: boolean;
+  stage: PlazaStage | null;
+}
+export type { PlazaPostStatus, RoomOpenStatus } from './wire';

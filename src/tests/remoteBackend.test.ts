@@ -319,11 +319,67 @@ describe('本物の裏側', () => {
     expect(await backend.canPlaza()).toBe(true);
     expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/webp;base64,AAAA' })).toBe('limit');
     await backend.plazaLeave();
-    expect(await backend.plazaView()).toEqual([
-      { picture: 'data:image/webp;base64,AAAA', mine: true },
-      { picture: 'data:image/png;base64,BBBB', mine: false },
-    ]);
+    expect(await backend.plazaView()).toEqual({
+      status: 'ok',
+      owner: false,
+      stage: null,
+      dolls: [
+        { picture: 'data:image/webp;base64,AAAA', mine: true },
+        { picture: 'data:image/png;base64,BBBB', mine: false },
+      ],
+    });
     expect(calls.slice(-3)).toEqual([{ op: 'plazaPost', dollId: 'd', picture: 'data:image/webp;base64,AAAA' }, { op: 'plazaLeave' }, { op: 'plazaView' }]);
+    // 版 28 のサーバーには、フレンドひろば の呼び出しを送らない
+    expect(await backend.canRoom()).toBe(false);
+    for (const call of [() => backend.roomOpen(), () => backend.roomMine(), () => backend.roomClose(), () => backend.roomBackground(null), () => backend.plazaView('ABCD2345'), () => backend.plazaPost({ dollId: 'd', picture: 'p', room: 'ABCD2345' }), () => backend.plazaLeave('ABCD2345')]) await expect(call()).rejects.toMatchObject({ code: 'old-server' });
+    expect(await backend.plazaStage(undefined, 5)).toBeNull();
+    await expect(backend.startJob({ dollId: 'd', theme: 'うみ', styleId: 'anime', target: { kind: 'background', plaza: true } })).rejects.toMatchObject({ code: 'old-server' });
+  });
+
+  it('フレンドひろば: 版 29 以上のサーバーに送る。room を付ける。背景の絵は、同じ at なら取り直さない', async () => {
+    const calls: Record<string, unknown>[] = [];
+    const answers: Record<string, unknown> = {
+      signIn: { api: 29, user: { userCode: 'ABCD2345', tickets: 0, admin: false } },
+      roomOpen: { status: 'ok', code: 'ROOM2345' },
+      roomMine: { code: 'ROOM2345', background: true },
+      roomClose: { ok: true },
+      roomBackground: { status: 'gone' },
+      plazaPost: { status: 'gone' },
+      plazaLeave: { ok: true },
+      plazaView: { dolls: [{ picture: 'data:image/png;base64,BBBB' }], owner: true, stage: { at: 7, horizon: 0.5 } },
+      plazaStage: { picture: 'data:image/webp;base64,CCCC' },
+    };
+    const backend = createRemoteBackend({
+      ...fakeServer(29).transport,
+      call: async <T,>(data: Record<string, unknown>) => {
+        calls.push(data);
+        return answers[String(data.op)] as T;
+      },
+    });
+    expect(await backend.canRoom()).toBe(true);
+    expect(await backend.roomOpen()).toEqual({ status: 'ok', code: 'ROOM2345' });
+    expect(await backend.roomMine()).toEqual({ code: 'ROOM2345', background: true });
+    await backend.roomClose();
+    expect(await backend.roomBackground('my:bg')).toBe('gone');
+    expect(await backend.plazaPost({ dollId: 'd', picture: 'p', room: 'ROOM2345' })).toBe('gone');
+    await backend.plazaLeave('ROOM2345');
+    expect(await backend.plazaView('ROOM2345')).toEqual({ status: 'ok', owner: true, stage: { at: 7, horizon: 0.5 }, dolls: [{ picture: 'data:image/png;base64,BBBB', mine: false }] });
+    expect(calls.slice(-5)).toEqual([{ op: 'roomClose' }, { op: 'roomBackground', itemId: 'my:bg' }, { op: 'plazaPost', dollId: 'd', picture: 'p', room: 'ROOM2345' }, { op: 'plazaLeave', room: 'ROOM2345' }, { op: 'plazaView', room: 'ROOM2345' }]);
+    answers.plazaView = { status: 'limit', dolls: [] };
+    expect(await backend.plazaView('ZZZZZZZZ')).toEqual({ status: 'limit', owner: false, stage: null, dolls: [] });
+    // 背景の絵
+    expect(await backend.plazaStage('ROOM2345', 7)).toBe('data:image/webp;base64,CCCC');
+    expect(await backend.plazaStage('ROOM2345', 7)).toBe('data:image/webp;base64,CCCC');
+    expect(calls.filter((c) => c.op === 'plazaStage')).toEqual([{ op: 'plazaStage', room: 'ROOM2345' }]);
+    await backend.plazaStage('ROOM2345', 8);
+    await backend.plazaStage(undefined, 8);
+    expect(calls.filter((c) => c.op === 'plazaStage')).toEqual([{ op: 'plazaStage', room: 'ROOM2345' }, { op: 'plazaStage', room: 'ROOM2345' }, { op: 'plazaStage' }]);
+    answers.plazaStage = {};
+    expect(await backend.plazaStage('OTHER234', 1)).toBeNull();
+    // ひろば用の背景
+    answers.startJob = { jobId: 'j1', cost: 1, user: { userCode: 'ABCD2345', tickets: 0, admin: false } };
+    await backend.startJob({ dollId: 'd', theme: 'うみ', styleId: 'anime', target: { kind: 'background', plaza: true } });
+    expect(calls.at(-1)).toMatchObject({ op: 'startJob', target: { kind: 'background', plaza: true } });
   });
 
   it('コラボ: 版 26 以上のサーバーにだけ送る。断りは、status で返す。写しの仕事の印（mirror）は、仕事に付けて返す', async () => {

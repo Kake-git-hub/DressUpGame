@@ -222,20 +222,75 @@ describe('偽物の裏側（開発とテスト用）', () => {
   it('ひろば: はじめから ほかの子が 3 体。ゲストの投稿は guest。ログインすると出せて、先頭が自分。やめると消える', async () => {
     const backend = make();
     expect(await backend.canPlaza()).toBe(true);
-    const before = await backend.plazaView();
+    const view = await backend.plazaView();
+    expect([view.status, view.owner, view.stage]).toEqual(['ok', false, null]);
+    const before = view.dolls;
     expect(before).toHaveLength(3);
     expect(before.every((d) => !d.mine && d.picture.startsWith('data:image/'))).toBe(true);
     expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,AAAA' })).toBe('guest');
-    expect(await backend.plazaView()).toHaveLength(3);
+    expect((await backend.plazaView()).dolls).toHaveLength(3);
     await backend.account.loginWithPopup('link');
     expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,AAAA' })).toBe('ok');
-    const after = await backend.plazaView();
+    const after = (await backend.plazaView()).dolls;
     expect(after).toHaveLength(4);
     expect(after[0]).toEqual({ picture: 'data:image/png;base64,AAAA', mine: true });
     // 覚えている（開き直しても、自分のドールが出る）
-    expect((await make().plazaView())[0]).toMatchObject({ mine: true });
+    expect((await make().plazaView()).dolls[0]).toMatchObject({ mine: true });
     await backend.plazaLeave();
-    expect((await backend.plazaView()).some((d) => d.mine)).toBe(false);
+    expect((await backend.plazaView()).dolls.some((d) => d.mine)).toBe(false);
+  });
+
+  it('フレンドひろば: 作る（ログインが要る）・入る・出す・背景・とじる。FAKEROOM は、いつもある。ほかは gone', async () => {
+    const backend = make({ tickets: 3 });
+    expect(await backend.canRoom()).toBe(true);
+    expect(await backend.roomOpen()).toEqual({ status: 'guest' });
+    expect(await backend.roomMine()).toEqual({ code: null, background: false });
+    await backend.account.loginWithPopup('link');
+    expect(await backend.roomOpen()).toEqual({ status: 'ok', code: 'FAKEMINE' });
+    expect(await backend.roomMine()).toEqual({ code: 'FAKEMINE', background: false });
+    // 自分の ひろば: はじめは、だれもいない。出すと、自分だけ
+    expect(await backend.plazaView('fakemine')).toEqual({ status: 'ok', owner: true, stage: null, dolls: [] });
+    expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,MINE', room: 'FAKEMINE' })).toBe('ok');
+    expect((await backend.plazaView('FAKEMINE')).dolls).toEqual([{ picture: 'data:image/png;base64,MINE', mine: true }]);
+    expect((await backend.plazaView()).dolls.some((d) => d.mine)).toBe(false); // みんなのひろば とは、別
+    // ともだちの ひろば
+    const friend = await backend.plazaView('FAKEROOM');
+    expect([friend.status, friend.owner, friend.dolls.length, friend.stage?.horizon]).toEqual(['ok', false, 2, 0.5]);
+    expect(await backend.plazaStage('FAKEROOM', friend.stage!.at)).toMatch(/^data:image\//);
+    expect((await backend.plazaView('NOSUCH22')).status).toBe('gone');
+    expect(await backend.plazaPost({ dollId: 'd', picture: 'p', room: 'NOSUCH22' })).toBe('gone');
+    // 背景: 手持ちの「はいけい」・なし
+    expect(await backend.roomBackground('my:nothing')).toBe('refused');
+    await backend.startJob({ dollId: 'doll', theme: 'うみ', styleId: 'anime', target: { kind: 'background' } });
+    await vi.advanceTimersByTimeAsync(150);
+    const [item] = await backend.listMyItems();
+    expect(await backend.roomBackground(item.id)).toBe('ok');
+    const withBg = await backend.plazaView('FAKEMINE');
+    expect(withBg.stage?.horizon).toBe(0.75);
+    expect(await backend.plazaStage('FAKEMINE', withBg.stage!.at)).toMatch(/^data:image\//);
+    expect(await backend.roomMine()).toEqual({ code: 'FAKEMINE', background: true });
+    expect(await backend.roomBackground(null)).toBe('ok');
+    expect((await backend.plazaView('FAKEMINE')).stage).toBeNull();
+    // ひろば用の背景を作ると、できたとき、ひろばの背景になる
+    await backend.startJob({ dollId: 'doll', theme: 'もり', styleId: 'anime', target: { kind: 'background', plaza: true } });
+    await vi.advanceTimersByTimeAsync(150);
+    expect((await backend.plazaView('FAKEMINE')).stage?.horizon).toBe(0.5);
+    expect(await backend.listMyItems()).toHaveLength(2);
+    // 開き直しても、覚えている
+    expect((await make().roomMine()).code).toBe('FAKEMINE');
+    await backend.plazaLeave('FAKEMINE');
+    expect((await backend.plazaView('FAKEMINE')).dolls).toEqual([]);
+    await backend.roomClose();
+    expect(await backend.roomMine()).toEqual({ code: null, background: false });
+    expect((await backend.plazaView('FAKEMINE')).status).toBe('gone');
+  });
+
+  it('フレンドひろば: ひろばが無いのに、ひろば用の背景は作れない。古いサーバーなら old-server', async () => {
+    const backend = make({ tickets: 3 });
+    await expect(backend.startJob({ dollId: 'doll', theme: 'もり', styleId: 'anime', target: { kind: 'background', plaza: true } })).rejects.toMatchObject({ code: 'refused' });
+    const old = make({ oldServer: true });
+    expect(await old.canRoom()).toBe(false);
+    for (const call of [() => old.roomOpen(), () => old.roomMine(), () => old.roomClose(), () => old.roomBackground(null)]) await expect(call()).rejects.toMatchObject({ code: 'old-server' });
   });
 
   it('ひろば: 古いサーバーなら canPlaza は false で、old-server', async () => {

@@ -14,7 +14,7 @@ import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
-import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import { GAME_BG_HORIZON, PLAZA_BG_HORIZON, byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import { RAINBOW_COLOR } from './mainColors';
 import type { CollabStatus, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
@@ -162,7 +162,7 @@ export interface FakeBackend extends StudioBackend {
 // dueAt: 作成中の品目が、できあがる時刻
 // pose: ポーズの仕事（頼まれたポーズ・じゆうにの文・送られた PNG の幅と高さ。E2E が、端末の保存から読む）
 // group: 集合写真の仕事（選ばれた写真の ID）
-type FakeJob = StudioJob & { collab?: boolean; dueAt: number; pose?: { id: PoseId; text?: string; size: [number, number]; look?: PhotoLookId }; group?: { itemIds: string[]; pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string; look?: PhotoLookId } };
+type FakeJob = StudioJob & { plaza?: boolean; collab?: boolean; dueAt: number; pose?: { id: PoseId; text?: string; size: [number, number]; look?: PhotoLookId }; group?: { itemIds: string[]; pose?: GroupPoseId; poseText?: string; theme?: GroupThemeId; themeText?: string; look?: PhotoLookId } };
 interface State {
   user: StoredUser;
   jobs: FakeJob[];
@@ -174,6 +174,8 @@ interface State {
   outfits?: UserOutfit[]; // じぶんのセット
   sharesTaken?: string[]; // もらった「くばる」の印
   plaza?: string; // ひろばに出した、自分のドールの絵（data URL）
+  room?: { bg?: { at: number; horizon: number; color: string } }; // 自分の作った フレンドひろば（あいことばは、いつも FAKEMINE）
+  roomDolls?: Record<string, string>; // フレンドひろば に出した、自分のドールの絵（あいことば → data URL）
   collab?: { code: string; itemIds: string[]; at: number; jobId?: string }; // 自分のコラボのリンク（1 本）
   collabsJoined?: string[]; // 参加したコラボの印
 }
@@ -185,6 +187,14 @@ const fakePlazaDoll = (color: string) =>
   encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="300"><circle cx="60" cy="42" r="34" fill="#f6d2b8"/><path d="M26 42a34 34 0 0 1 68 0z" fill="#7a4a2a"/><path d="M36 82h48l22 120H14z" fill="${color}"/><rect x="42" y="202" width="12" height="80" fill="#f6d2b8"/><rect x="66" y="202" width="12" height="80" fill="#f6d2b8"/><rect x="38" y="280" width="20" height="14" rx="5" fill="#444"/><rect x="62" y="280" width="20" height="14" rx="5" fill="#444"/></svg>`,
   );
+
+// にせの フレンドひろば: 自分のは FAKEMINE、ともだちのは FAKEROOM（いつもある。ひろば用の背景つき・ほかの子 2 体）。ほかの あいことば は、無い
+const FAKE_MY_ROOM = 'FAKEMINE';
+const FAKE_FRIEND_ROOM = 'FAKEROOM';
+const fakeRoomCode = (typed: string) => typed.toUpperCase().replace(/[\s-]/g, '');
+// にせの背景の絵（空と地面。horizon = 絵の高さに対する、地平線の位置）
+const fakeStage = (color: string, horizon: number) =>
+  'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><rect width="512" height="512" fill="${color}"/><rect y="${Math.round(512 * horizon)}" width="512" height="${512 - Math.round(512 * horizon)}" fill="#9ad08a"/></svg>`);
 
 async function defaultImage(color: string): Promise<Blob> {
   const canvas = document.createElement('canvas');
@@ -424,6 +434,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         const id = `my:${job.id}-${current.index}-1`;
         current.status = 'kept';
         current.itemId = id;
+        // ひろば用の背景は、できたとき、自分の ひろば の背景になる
+        if (job.plaza && state.room) state.room = { bg: { at: now, horizon: PLAZA_BG_HORIZON, color: COLORS[state.counter % COLORS.length] } };
         state.items = [
           ...state.items,
           { id, dollId: job.dollId, name: current.name, categoryId: current.categoryId, index: current.index, ...(job.set ? { set: job.set } : {}), ...(job.group ? { group: job.group.itemIds.length } : {}), ...(job.collab ? { collab: true } : {}), createdAt: job.dueAt, hue: 0, order: job.dueAt, updatedAt: job.dueAt },
@@ -579,6 +591,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     if (!trade) throw tradeRefuse('unknown', 'この交換は見つかりません');
     return trade;
   };
+  const roomExists = (code: string) => code === FAKE_FRIEND_ROOM || (code === FAKE_MY_ROOM && !!state.room);
   const plazaOld = () => {
     if (options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
   };
@@ -795,6 +808,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       }
       // 古い版のサーバーは、背景を知らない
       if (target.kind === 'background' && noBackground()) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      // ひろば用の背景は、作った ひろば があるときだけ
+      const plazaBg = target.kind === 'background' && target.plaza === true;
+      if (plazaBg && options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      if (plazaBg && !state.room) throw new BackendError('refused', 'さきに、ひろばを つくってください');
       const cost = ticketCost(target);
       if (!state.user.admin && state.user.tickets < cost) throw new BackendError('no-tickets', `チケットが足りません（のこり ${state.user.tickets} 枚、必要 ${cost} 枚）`);
       // 企画を作る時間のまね（この間は、まだ引いていない）
@@ -818,6 +835,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         dueAt: now + delay,
         ...(pose ? { pose } : {}),
         ...(group ? { group } : {}),
+        ...(plazaBg ? { plaza: true } : {}),
       };
       state.jobs = [job, ...state.jobs];
       if (!state.user.admin) spend(cost);
@@ -1163,21 +1181,86 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       plazaOld();
       if ((await account.prepare()).kind === 'guest') return 'guest';
-      state.plaza = input.picture;
+      if (input.room !== undefined) {
+        const code = fakeRoomCode(input.room);
+        if (!roomExists(code)) return 'gone';
+        state.roomDolls = { ...state.roomDolls, [code]: input.picture };
+      } else state.plaza = input.picture;
       save();
       return 'ok';
     },
-    async plazaLeave() {
+    async plazaLeave(room) {
       online();
       plazaOld();
-      delete state.plaza;
+      if (room !== undefined) {
+        const { [fakeRoomCode(room)]: _gone, ...rest } = state.roomDolls ?? {};
+        state.roomDolls = rest;
+      } else delete state.plaza;
       save();
     },
-    async plazaView() {
+    async plazaView(room) {
       online();
       plazaOld();
-      const others = FAKE_PLAZA_COLORS.map((color) => ({ picture: fakePlazaDoll(color), mine: false }));
-      return state.plaza ? [{ picture: state.plaza, mine: true }, ...others] : others;
+      const fakes = (colors: string[]) => colors.map((color) => ({ picture: fakePlazaDoll(color), mine: false }));
+      if (room === undefined) {
+        const others = fakes(FAKE_PLAZA_COLORS);
+        return { status: 'ok', owner: false, stage: null, dolls: state.plaza ? [{ picture: state.plaza, mine: true }, ...others] : others };
+      }
+      const code = fakeRoomCode(room);
+      if (!roomExists(code)) return { status: 'gone', owner: false, stage: null, dolls: [] };
+      const mine = state.roomDolls?.[code];
+      const others = code === FAKE_FRIEND_ROOM ? fakes(FAKE_PLAZA_COLORS.slice(0, 2)) : [];
+      const bg = code === FAKE_MY_ROOM ? state.room?.bg : { at: 1, horizon: PLAZA_BG_HORIZON };
+      return { status: 'ok', owner: code === FAKE_MY_ROOM, stage: bg ? { at: bg.at, horizon: bg.horizon } : null, dolls: mine ? [{ picture: mine, mine: true }, ...others] : others };
+    },
+    async plazaStage(room) {
+      online();
+      if (options.oldServer || room === undefined) return null;
+      const code = fakeRoomCode(room);
+      if (code === FAKE_FRIEND_ROOM) return fakeStage('#bfe6ff', PLAZA_BG_HORIZON);
+      const bg = code === FAKE_MY_ROOM ? state.room?.bg : undefined;
+      return bg ? fakeStage(bg.color, bg.horizon) : null;
+    },
+    // フレンドひろば: 自分の ひろば は、端末に覚える
+    async canRoom() {
+      online();
+      return !options.oldServer;
+    },
+    async roomOpen() {
+      online();
+      plazaOld();
+      if ((await account.prepare()).kind === 'guest') return { status: 'guest' };
+      if (!state.room) {
+        state.room = {};
+        save();
+      }
+      return { status: 'ok', code: FAKE_MY_ROOM };
+    },
+    async roomMine() {
+      online();
+      plazaOld();
+      return { code: state.room ? FAKE_MY_ROOM : null, background: !!state.room?.bg };
+    },
+    async roomClose() {
+      online();
+      plazaOld();
+      delete state.room;
+      const { [FAKE_MY_ROOM]: _gone, ...rest } = state.roomDolls ?? {};
+      state.roomDolls = rest;
+      save();
+    },
+    async roomBackground(itemId) {
+      online();
+      plazaOld();
+      if (!state.room) return 'gone';
+      if (itemId === null) state.room = {};
+      else {
+        const item = state.items.find((i) => i.id === itemId && i.categoryId === BACKGROUND_CATEGORY);
+        if (!item) return 'refused';
+        state.room = { bg: { at: Date.now(), horizon: GAME_BG_HORIZON, color: COLORS[item.index % COLORS.length] } };
+      }
+      save();
+      return 'ok';
     },
     // くばる: 印 FAKEGIFT は、にせの服が 1 点もらえる（1 回だけ）。FAKEFULL は、いっぱい。ほかは、知らない印
     async canShare() {
