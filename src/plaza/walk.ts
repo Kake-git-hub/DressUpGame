@@ -62,7 +62,7 @@ export interface Placed {
 export function placeWalker(w: Walker, width: number, height: number, time: number): Placed {
   const ground = height * HORIZON;
   const scale = FAR_SCALE + (1 - FAR_SCALE) * w.v;
-  const h = Math.min(height * 0.3, width * 0.19) * scale;
+  const h = Math.min(height * 0.3, width * 0.3) * scale; // 縦画面では、幅で決まる（21 体でも見分けられる大きさ）
   return {
     x: width / 2 + (w.u - 0.5) * width * (0.62 + 0.3 * w.v),
     y: ground + (height - ground) * (0.2 + 0.72 * w.v),
