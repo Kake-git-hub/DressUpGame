@@ -123,7 +123,8 @@ export async function roomBackground(deps: CoreDeps, uid: string, itemId: string
   if (!room) return { status: 'gone' };
   if (itemId === null) {
     await deps.store.updateRoom(room.id, (r) => {
-      const { bg: _bg, ...rest } = r;
+      const rest = { ...r };
+      delete rest.bg;
       return rest;
     });
     await deps.files.removeAll(roomStagePath(room.id));

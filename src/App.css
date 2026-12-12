@@ -1814,3 +1814,28 @@ textarea {
   background: #fff0ee;
   border-radius: 12px;
 }
+
+/* 「ひろばに だす」の札の、出す先（v0.90.0） */
+.plaza-dests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.plaza-dest {
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 2px solid #f0d6e6;
+  border-radius: 14px;
+  background: #fff;
+  color: #7a4a6a;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.plaza-dest[aria-pressed='true'] {
+  border-color: #ff69b4;
+  background: #fff0f7;
+}

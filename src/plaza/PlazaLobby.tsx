@@ -1,0 +1,124 @@
+/**
+ * ひろばの いりぐち（v0.90.0）: みんなの ひろば／じぶんの ひろば（作る・入る）／入ったことのある ひろば／あいことばで はいる
+ */
+import { useEffect, useState } from 'react';
+import type { StudioBackend } from '../cloud/backend';
+import { CloseX } from '../components/CloseX';
+import { showCode, tidyCode } from './plazaLink';
+
+export interface PlazaLobbyProps {
+  backend: StudioBackend;
+  rooms: string[]; // 端末が覚えている ひろば（新しい順）
+  onPublic: () => void;
+  onRoom: (code: string) => void;
+  onLogin: () => void;
+  onClose: () => void;
+}
+
+export function PlazaLobby({ backend, rooms, onPublic, onRoom, onLogin, onClose }: PlazaLobbyProps) {
+  // フレンドひろば が使えるか（古いサーバーでは、みんなの ひろば だけ）。mine = 自分の作った ひろば
+  const [canRoom, setCanRoom] = useState(false);
+  const [mine, setMine] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [guest, setGuest] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        if (!(await backend.canRoom())) return;
+        if (alive) setCanRoom(true);
+        const room = await backend.roomMine();
+        if (alive) setMine(room.code);
+      } catch {
+        // 読めなくても、みんなの ひろば には入れる
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [backend]);
+
+  // じぶんの ひろば: あれば入る。無ければ、作って入る
+  const openMine = async () => {
+    if (busy) return;
+    if (mine) return onRoom(mine);
+    setBusy(true);
+    setError(null);
+    try {
+      const made = await backend.roomOpen();
+      if (made.status === 'guest') setGuest(true);
+      else if (made.status === 'ok' && made.code) onRoom(made.code);
+      else setError(made.status === 'limit' ? 'きょうは、もう つくれないよ。あした ためしてね' : 'いまは、つくれないよ');
+    } catch {
+      setError('うまく いかなかったよ');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const enter = () => {
+    const code = tidyCode(typed);
+    if (!code) return setError('あいことばは、8 もじ だよ');
+    onRoom(code);
+  };
+  const others = rooms.filter((code) => code !== mine);
+
+  return (
+    <div className="plaza-lobby-overlay" data-testid="plaza-lobby">
+      <div className="plaza-lobby close-x-host">
+        <CloseX onClick={onClose} testId="plaza-lobby-close" home />
+        <h2>⛲ ひろば</h2>
+        <button type="button" className="plaza-lobby-main" onClick={onPublic} data-testid="plaza-lobby-public">
+          🌍 みんなの ひろば
+        </button>
+        {canRoom && (
+          <>
+            <button type="button" className="plaza-lobby-main" onClick={() => void openMine()} disabled={busy} data-testid="plaza-lobby-mine">
+              {mine ? '🏡 じぶんの ひろば' : '🏡 じぶんの ひろばを つくる'}
+            </button>
+            {guest && (
+              <div className="plaza-lobby-guest">
+                <p>ひろばを つくるには、ログインが いるよ</p>
+                <button type="button" onClick={onLogin} data-testid="plaza-lobby-login">
+                  Google で ログイン
+                </button>
+              </div>
+            )}
+            {others.length > 0 && (
+              <div className="plaza-lobby-rooms">
+                <p>はいったことの ある ひろば</p>
+                {others.map((code) => (
+                  <button type="button" key={code} onClick={() => onRoom(code)} data-testid="plaza-lobby-room">
+                    👭 {showCode(code)}
+                  </button>
+                ))}
+              </div>
+            )}
+            <form
+              className="plaza-lobby-code"
+              onSubmit={(e) => {
+                e.preventDefault();
+                enter();
+              }}
+            >
+              <label htmlFor="plaza-lobby-code">あいことばで はいる</label>
+              <div>
+                <input id="plaza-lobby-code" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={12} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder="ABCD-2345" data-testid="plaza-lobby-code" />
+                <button type="submit" data-testid="plaza-lobby-enter">
+                  はいる
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+        {error && (
+          <p className="plaza-lobby-error" data-testid="plaza-lobby-error">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

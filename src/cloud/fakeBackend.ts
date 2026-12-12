@@ -191,6 +191,7 @@ const fakePlazaDoll = (color: string) =>
 // にせの フレンドひろば: 自分のは FAKEMINE、ともだちのは FAKEROOM（いつもある。ひろば用の背景つき・ほかの子 2 体）。ほかの あいことば は、無い
 const FAKE_MY_ROOM = 'FAKEMINE';
 const FAKE_FRIEND_ROOM = 'FAKEROOM';
+const withoutRoom = (dolls: Record<string, string> | undefined, code: string) => Object.fromEntries(Object.entries(dolls ?? {}).filter(([room]) => room !== code));
 const fakeRoomCode = (typed: string) => typed.toUpperCase().replace(/[\s-]/g, '');
 // にせの背景の絵（空と地面。horizon = 絵の高さに対する、地平線の位置）
 const fakeStage = (color: string, horizon: number) =>
@@ -1193,8 +1194,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       plazaOld();
       if (room !== undefined) {
-        const { [fakeRoomCode(room)]: _gone, ...rest } = state.roomDolls ?? {};
-        state.roomDolls = rest;
+        state.roomDolls = withoutRoom(state.roomDolls, fakeRoomCode(room));
       } else delete state.plaza;
       save();
     },
@@ -1245,8 +1245,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       plazaOld();
       delete state.room;
-      const { [FAKE_MY_ROOM]: _gone, ...rest } = state.roomDolls ?? {};
-      state.roomDolls = rest;
+      state.roomDolls = withoutRoom(state.roomDolls, FAKE_MY_ROOM);
       save();
     },
     async roomBackground(itemId) {

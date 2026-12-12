@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { StudioBackend } from '../cloud/backend';
 import { fitsPlaza } from './sprite';
+import { showCode } from './plazaLink';
 import { backdropBox, screenHorizon } from './stage';
 import { CloseX } from '../components/CloseX';
 import { HORIZON, drawOrder, newWalker, placeWalker, stepWalker } from './walk';
@@ -56,8 +57,6 @@ const loadStage = (src: string) =>
     image.onerror = () => reject(new Error('えを よめなかったよ'));
     image.src = src;
   });
-// あいことばを、4 文字ずつに分けて見せる
-export const showCode = (code: string) => (code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code);
 
 const FAIL_TEXT = 'うまく いかなかったよ';
 const RING = '#ff4f93';
