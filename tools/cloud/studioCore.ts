@@ -2045,8 +2045,13 @@ export async function collabOpen(deps: CoreDeps, uid: string, input: { itemIds: 
   const short = await takeShort(deps, base);
   if (!short) return { status: 'busy' };
   const collab: CollabDoc = { ...base, uid, itemIds: [...input.itemIds], style, status: 'open', short };
-  await deps.store.putCollab(collab);
-  await deps.store.setUserCollab(uid, collab.id);
+  try {
+    await deps.store.putCollab(collab);
+    await deps.store.setUserCollab(uid, collab.id);
+  } catch (e) {
+    await freeShort(deps, collab); // つまずいたら、取ったコードは空ける
+    throw e;
+  }
   return { status: 'ok', code: collab.id, short };
 }
 
@@ -2060,8 +2065,14 @@ export async function collabMine(deps: CoreDeps, uid: string): Promise<WireColla
     // この版より前に作ったリンクには、ここでコードを付ける
     let short = collab.short;
     if (!short) {
-      short = (await takeShort(deps, collab)) ?? undefined;
-      if (short) await deps.store.updateCollab(collab.id, (cur) => (cur.short ? null : { ...cur, short }));
+      const taken = await takeShort(deps, collab);
+      if (taken) {
+        // 重なった回・そのあいだに使われた・取り消された なら、取ったコードは空けて、残ったほうを返す
+        const after = await deps.store.updateCollab(collab.id, (cur) => (cur.status === 'open' && !cur.short ? { ...cur, short: taken } : null)).catch(() => null);
+        if (after?.short !== taken) await deps.store.freeCollabCode(taken, collab.id).catch(() => undefined);
+        if (after?.status !== 'open') return null;
+        short = after.short;
+      }
     }
     return { status: 'open', code: collab.id, ...(short ? { short } : {}), itemIds: collab.itemIds };
   }

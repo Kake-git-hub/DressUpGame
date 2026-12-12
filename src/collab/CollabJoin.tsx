@@ -59,6 +59,8 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
       try {
         await session.connect();
         if (!(await backend.canCollab())) throw new BackendError('old-server', '');
+        // 手で入れたコードは、新しいサーバーでだけ（古いサーバーは、どのコードも「知らない」と答える）
+        if (given === null && !(await backend.canCollabCode())) throw new BackendError('old-server', '');
         const next = await backend.collabView(code);
         // つないだあとの控え（サーバーと合わせてある）から、自分の写真を読む
         const all = next.status === 'ok' ? await library.all() : [];

@@ -329,6 +329,7 @@ describe('本物の裏側', () => {
   it('コラボ: 版 26 以上のサーバーにだけ送る。断りは、status で返す。写しの仕事の印（mirror）は、仕事に付けて返す', async () => {
     const old = createRemoteBackend(fakeServer(25).transport);
     expect(await old.canCollab()).toBe(false);
+    expect([await createRemoteBackend(fakeServer(28).transport).canCollabCode(), await createRemoteBackend(fakeServer(29).transport).canCollabCode()]).toEqual([false, true]);
     for (const call of [() => old.collabOpen({ itemIds: ['my:a'] }), () => old.collabMine(), () => old.collabCancel('c'), () => old.collabView('c'), () => old.collabJoin('c', ['my:a'])]) await expect(call()).rejects.toMatchObject({ code: 'old-server' });
     const calls: unknown[] = [];
     const answers: Record<string, unknown> = {

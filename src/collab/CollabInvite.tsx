@@ -22,9 +22,10 @@ export interface CollabInviteProps {
 export const COLLAB_POLL_MS = 3000;
 type Phase = 'open' | 'joined' | 'gone';
 
-export function CollabInvite({ session, code, short, photos, onClose, pollMs = COLLAB_POLL_MS }: CollabInviteProps) {
+export function CollabInvite({ session, code, short: given, photos, onClose, pollMs = COLLAB_POLL_MS }: CollabInviteProps) {
   const backend = session.backend;
   const [phase, setPhase] = useState<Phase>('open');
+  const [short, setShort] = useState(given); // サーバーが付け直したら、新しいコードに替える
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -43,6 +44,8 @@ export function CollabInvite({ session, code, short, photos, onClose, pollMs = C
             void session.refresh();
           } else if (!mine || mine.code !== code) {
             setPhase('gone');
+          } else if (mine.short) {
+            setShort(mine.short);
           }
         },
         () => undefined,

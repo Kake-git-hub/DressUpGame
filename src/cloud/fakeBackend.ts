@@ -34,6 +34,7 @@ export interface FakeOptions {
   silentFail?: boolean; // 画面なしの行き来（prompt=none）を、Google が interaction_required で断ったことにする
   noShare?: boolean; // くばる が、サーバーが古い版のときの動き
   noCollab?: boolean; // コラボ が、サーバーが古い版のときの動き
+  noCollabCode?: boolean; // コラボのコード（数字 4 けた）だけ、サーバーが古い版のときの動き
   collabJoinMs?: number; // コラボの「にせの あいて」が、こちらがリンクを作ってから、参加するまで（無ければ、参加しない）
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
   noRemake?: boolean; // リメイクを知らない、古い版（20）のサーバーのときの動き（「リメイク」を出さない。頼むと old-server）
@@ -1217,6 +1218,10 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async canCollab() {
       online();
       return !(options.noCollab || options.oldServer);
+    },
+    async canCollabCode() {
+      online();
+      return !(options.noCollab || options.noCollabCode || options.oldServer);
     },
     async collabOpen(input) {
       online();

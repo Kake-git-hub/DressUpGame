@@ -218,6 +218,24 @@ describe('コード（数字 4 けた。v0.90.0）', () => {
     clock += COLLAB_DAYS * 86_400_000 + 1;
     expect((await collabView(deps, 'A', '0000')).status).toBe('unknown');
   });
+  it('コードを付ける所が重なっても、残るコードは 1 つ（負けた回のコードは空ける）。使われたリンクには付けない', async () => {
+    const mine = await ready('A', 1, 1);
+    const theirs = await ready('B', 1, 1);
+    await store.putCollab({ id: 'oldlink', uid: 'A', itemIds: mine, style: {}, createdAt: clock, status: 'open' });
+    await store.setUserCollab('A', 'oldlink');
+    const [one, two] = await Promise.all([collabMine(deps, 'A'), collabMine(deps, 'A')]);
+    const short = (await store.getCollab('oldlink'))!.short!;
+    expect([one, two].map((m) => (m?.status === 'open' ? m.short : 'x'))).toEqual([short, short]);
+    expect([...store.collabCodes.keys()]).toEqual([short]);
+    // つくる所でつまずいたら、取ったコードは空ける
+    const put = store.putCollab.bind(store);
+    store.putCollab = async () => {
+      throw new Error('boom');
+    };
+    await expect(collabOpen(deps, 'B', { itemIds: theirs })).rejects.toThrow('boom');
+    store.putCollab = put;
+    expect([...store.collabCodes.keys()]).toEqual([short]);
+  });
   it('この版より前に作ったリンク（コードが無い）は、collabMine で付く', async () => {
     const mine = await ready('A', 1, 1);
     await store.putCollab({ id: 'oldlink', uid: 'A', itemIds: mine, style: {}, createdAt: clock, status: 'open' });

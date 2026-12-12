@@ -267,6 +267,8 @@ export interface StudioBackend {
 
   // ---- コラボ（v0.80.0。べつの利用者 2 人の写真で、集合写真を 1 枚。チケットは、さそった人だけ）。断られたときは、返事の status。サーバーが COLLAB_API 未満なら BackendError('old-server') ----
   canCollab(): Promise<boolean>;
+  // コラボのコード（数字 4 けた。v0.90.0）が使えるサーバーか（COLLAB_CODE_API 以上）
+  canCollabCode(): Promise<boolean>;
   // さそう: 自分の写真 1〜2 枚と、ポーズ・画風で、リンクの印を作る（チケットは、相手が参加した時に 1 枚）。前のリンクは、使えなくなる
   collabOpen(input: { itemIds: string[]; pose?: GroupPoseId; poseText?: string; look?: PhotoLookId }): Promise<CollabOpened>;
   // 自分のリンク（まだ使われていない = open、使われて、結果をまだ見ていない = joined）

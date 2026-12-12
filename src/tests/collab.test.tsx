@@ -223,6 +223,16 @@ describe('コラボ: さそう画面', () => {
     expect(write.mock.calls.map((c) => c[0])).toEqual([text, '0420']);
   });
 
+  it('コードが変わったら（つまずいて、付け直された）、新しいコードを出す', async () => {
+    vi.useFakeTimers();
+    const { backend, session } = world([photo('my:p1')]);
+    vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'open', code: 'CODE1234', short: '0777', itemIds: ['my:p1'] });
+    render(<CollabInvite session={session} code="CODE1234" short="0420" photos={[]} onClose={() => undefined} />);
+    expect(screen.getByTestId('collab-code').textContent).toBe('0420');
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.getByTestId('collab-code').textContent).toBe('0777');
+  });
+
   it('コードが無い（古いサーバー）: 「まだ つかえないよ」と、とりけす だけ', () => {
     const { session } = world([]);
     render(<CollabInvite session={session} code="CODE1234" photos={[]} onClose={() => undefined} />);
@@ -259,6 +269,15 @@ describe('コラボ: リンクを開いた窓（さそわれた側）', () => {
     join([...three(), { ...photo('my:o1', 9), owner: 'OLD23456' }]);
     await screen.findByTestId('collab-join-photos');
     expect(picks().map((p) => p.getAttribute('data-item'))).toEqual(['my:p3', 'my:p2', 'my:p1']);
+  });
+
+  it('コードを入れる段: サーバーが コードの前の版なら、「まだ つかえないよ」（「コードが ちがうよ」とは言わない）', async () => {
+    const w = world(three(), { noCollabCode: true });
+    render(<CollabJoin code={null} session={w.session} library={w.library} onClose={() => undefined} />);
+    fireEvent.change(await screen.findByTestId('collab-code-input'), { target: { value: '1111' } });
+    fireEvent.click(screen.getByTestId('collab-code-go'));
+    await waitFor(() => expect(screen.getByTestId('collab-join-message').textContent).toBe('コラボは まだ つかえないよ（サーバーが ふるい はんだよ）'));
+    expect(screen.queryByTestId('collab-code-wrong')).toBeNull();
   });
 
   it('お題: じゆうに は、その文。ふんいきが「そのまま」なら、出さない。お題の無い返事（古いサーバー）は、何も出さない', async () => {
