@@ -450,7 +450,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     async collabOpen(input) {
       await collabReady();
       const answer = await transport.call<WireCollabOpen>({ op: 'collabOpen', ...input });
-      return answer.status === 'ok' ? { status: 'ok', code: answer.code ?? '' } : { status: answer.status };
+      return answer.status === 'ok' ? { status: 'ok', code: answer.code ?? '', ...(answer.short ? { short: answer.short } : {}) } : { status: answer.status };
     },
     async collabMine() {
       await collabReady();
@@ -462,8 +462,8 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     },
     async collabView(code) {
       await collabReady();
-      const answer = await transport.call<WireCollabView>({ op: 'collabView', code });
-      return { status: answer.status, ...(answer.photos ? { photos: answer.photos.map((p) => toBlob(p.thumb, p.thumbType)) } : {}) };
+      const answer = await transport.call<WireCollabView>({ op: 'collabView', code, large: true });
+      return { status: answer.status, ...(answer.code ? { code: answer.code } : {}), ...(answer.photos ? { photos: answer.photos.map((p) => toBlob(p.thumb, p.thumbType)) } : {}), ...(answer.style ? { style: answer.style } : {}) };
     },
     async collabJoin(code, itemIds) {
       await collabReady();

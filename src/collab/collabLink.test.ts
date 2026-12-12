@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clearCollab, collabUrl, pendingCollab, readCollabCode, rememberCollab, withoutCollab } from './collabLink';
+import { cleanShortCode, clearCollab, collabUrl, pendingCollab, readCollabCode, rememberCollab, withoutCollab } from './collabLink';
 
 describe('コラボのリンク', () => {
   beforeEach(() => sessionStorage.clear());
@@ -21,5 +21,8 @@ describe('コラボのリンク', () => {
     expect(pendingCollab()).toBe('abc123');
     rememberCollab(null);
     expect(pendingCollab()).toBeNull();
+  });
+  it('手で入れたコード: 全角の数字は半角に、数字のほかは落とす、4 けたまで', () => {
+    expect([cleanShortCode('１２３４'), cleanShortCode(' 12 3a4 '), cleanShortCode('123456'), cleanShortCode('あ')]).toEqual(['1234', '1234', '1234', '']);
   });
 });

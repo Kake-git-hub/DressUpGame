@@ -59,3 +59,12 @@ export function pendingCollab(): string | null {
     return null;
   }
 }
+
+// 手で入れたコード（v0.90.0）: 全角の数字は半角に直し、数字のほかは落として、4 けたまで
+export const COLLAB_SHORT_LENGTH = 4;
+export function cleanShortCode(text: string): string {
+  return text
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replace(/\D/g, '')
+    .slice(0, COLLAB_SHORT_LENGTH);
+}
