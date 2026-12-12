@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES } from '../../src/cloud/wire.ts';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
-import { PLAZA_POST_PER_DAY, plazaLeave, plazaPath, plazaPost, plazaView } from './plaza.ts';
+import { handleAdmin } from './adminApi.ts';
+import { PLAZA_DAYS, PLAZA_POST_PER_DAY, plazaLeave, plazaPath, plazaPost, plazaRemove, plazaSweep, plazaView } from './plaza.ts';
+import { sweep } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 
 const webpBytes = (extra = 20) => Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(extra)]);
@@ -172,5 +174,76 @@ describe('ひろば: 受け口', () => {
   it('plazaPost: dollId・picture が文字列でなければ断る', async () => {
     await expect(handleCall(deps, 'u1', { op: 'plazaPost', dollId: 1, picture: WEBP }, named)).rejects.toThrow();
     await expect(handleCall(deps, 'u1', { op: 'plazaPost', dollId: 'doll' }, named)).rejects.toThrow();
+  });
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+describe('ひろば: 掃除', () => {
+  it('30 日たった投稿だけ、掃除で消える', async () => {
+    await plazaPost(deps, 'old', named, { dollId: 'doll', picture: WEBP });
+    clock += DAY;
+    await plazaPost(deps, 'new', named, { dollId: 'doll', picture: WEBP });
+    clock += (PLAZA_DAYS - 1) * DAY + 1;
+    expect(await plazaSweep(deps)).toBe(1);
+    expect(await store.getPlaza('old')).toBeNull();
+    expect(await files.get(plazaPath('old'))).toBeNull();
+    expect(await store.getPlaza('new')).not.toBeNull();
+    expect(await files.get(plazaPath('new'))).not.toBeNull();
+  });
+
+  it('ちょうど 30 日の投稿は、まだ残る', async () => {
+    await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP });
+    clock += PLAZA_DAYS * DAY;
+    expect(await plazaSweep(deps)).toBe(0);
+  });
+
+  it('毎時の sweep が、ひろばの掃除もする。掃除が失敗しても sweep は通る', async () => {
+    await plazaPost(deps, 'old', named, { dollId: 'doll', picture: WEBP });
+    clock += PLAZA_DAYS * DAY + 1;
+    await sweep(deps);
+    expect(await store.getPlaza('old')).toBeNull();
+    store.listPlazaBefore = async () => {
+      throw new Error('boom');
+    };
+    await expect(sweep(deps)).resolves.toBe(0);
+  });
+});
+
+describe('ひろば: 作者の手段', () => {
+  it('消す: 絵と記録が消え、出し直しは refused。もどすと、また出せる', async () => {
+    await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP });
+    await plazaRemove(deps, 'u1');
+    expect(await store.getPlaza('u1')).toBeNull();
+    expect(await files.get(plazaPath('u1'))).toBeNull();
+    expect((await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP })).status).toBe('refused');
+    await store.setPlazaBlocked('u1', false);
+    expect((await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP })).status).toBe('ok');
+  });
+
+  it('PC スタジオ: 一覧は新しい順で、絵・利用者コード・日時。uid は返さない', async () => {
+    await plazaPost(deps, 'uid-first', named, { dollId: 'doll-a', picture: WEBP });
+    clock += 1000;
+    await plazaPost(deps, 'uid-second', named, { dollId: 'doll-b', picture: PNG });
+    const codeOf = async (uid: string) => (await store.getUser(uid))!.userCode;
+    const answer = (await handleAdmin(deps, { op: 'plaza' })) as { posts: unknown[] };
+    expect(answer.posts).toEqual([
+      { userCode: await codeOf('uid-second'), dollId: 'doll-b', createdAt: clock, picture: PNG },
+      { userCode: await codeOf('uid-first'), dollId: 'doll-a', createdAt: clock - 1000, picture: WEBP },
+    ]);
+    expect(JSON.stringify(answer)).not.toContain('uid-');
+  });
+
+  it('PC スタジオ: plazaRemove・plazaUnblock は利用者コードで。users に印が出る', async () => {
+    await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP });
+    const userCode = (await store.getUser('u1'))!.userCode;
+    const blocked = async () => ((await handleAdmin(deps, { op: 'users' })) as { users: { userCode: string; plazaBlocked?: boolean }[] }).users.find((u) => u.userCode === userCode)?.plazaBlocked;
+    expect(await blocked()).toBeUndefined();
+    expect(await handleAdmin(deps, { op: 'plazaRemove', userCode })).toEqual({ ok: true });
+    expect(((await handleAdmin(deps, { op: 'plaza' })) as { posts: unknown[] }).posts).toEqual([]);
+    expect(await blocked()).toBe(true);
+    expect((await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP })).status).toBe('refused');
+    expect(await handleAdmin(deps, { op: 'plazaUnblock', userCode })).toEqual({ ok: true });
+    expect(await blocked()).toBeUndefined();
+    await expect(handleAdmin(deps, { op: 'plazaRemove', userCode: 'ZZZZ9999' })).rejects.toThrow();
   });
 });

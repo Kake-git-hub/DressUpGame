@@ -6,6 +6,7 @@
  * tickets（利用者に、チケットを配る。v0.78.0。アプリの「チケットを配る」と同じ: 配った分（無料・期限なし）に足す。減らす操作は無い）。
  * 合い鍵の確かめは、関数の側（functions/src/index.ts）。ここは、確かめたあとに呼ばれる。
  */
+import { plazaList, plazaRemove } from './plaza.ts';
 import { createHash } from 'node:crypto';
 import type { ManifestImage, ManifestItem } from '../../src/content/manifest.ts';
 import type { WireStatsAccount } from '../../src/cloud/wire.ts';
@@ -29,6 +30,7 @@ export interface AdminUser {
   made: number; // 作った点数（仕事の記録から。消した・交換した分も含む）
   tickets: number; // チケットの残り（v0.78.0）
   movedTo?: string; // ほかの利用者（アカウント）へ移した先の利用者コード
+  plazaBlocked?: true; // ひろばに出せない（作者が、投稿を消した）
 }
 export type AdminItemKind = 'clothes' | 'background' | 'photo';
 export interface AdminItem {
@@ -109,6 +111,7 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
           made: made.get(uid)?.made ?? 0,
           tickets: user.tickets,
           ...(movedTo ? { movedTo } : {}),
+          ...(user.plazaBlocked ? { plazaBlocked: true as const } : {}),
         };
       });
       // 最近使った人から（頼んだことが無い人は、作った日の新しい順で、あと）
@@ -157,6 +160,19 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
       }
       return { dollId: item.dollId, kind: kindOfItem(item), item: item.item, hue: item.hue ?? 0, files };
     }
+    case 'plaza': {
+      // ひろばの投稿の一覧（新しい順）。PC のスタジオへも、uid は返さない（利用者コードで指す）
+      const posts = await plazaList(deps);
+      const users = await Promise.all(posts.map((post) => deps.store.getUser(post.uid)));
+      return { posts: posts.map(({ dollId, createdAt, picture }, i) => ({ userCode: users[i]?.userCode ?? '?', dollId, createdAt, picture })) };
+    }
+    case 'plazaRemove':
+      // 投稿を消して、その利用者を、ひろばに出せなくする
+      await plazaRemove(deps, await uidOfCode(deps, d.userCode));
+      return { ok: true };
+    case 'plazaUnblock':
+      await deps.store.setPlazaBlocked(await uidOfCode(deps, d.userCode), false);
+      return { ok: true };
     case 'move': {
       // 利用者の服・背景・写真 1 点を、ほかの利用者へ移す（絵のファイルは、動かさない。服が、置き場のパスを持っている）
       const from = await uidOfCode(deps, d.userCode);

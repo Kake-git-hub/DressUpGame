@@ -79,3 +79,25 @@ export async function plazaView(deps: CoreDeps, uid: string): Promise<WirePlazaV
   const dolls = (await Promise.all(others.map((doc) => dollOf(deps, doc)))).filter((d): d is WirePlazaDoll => d !== null);
   return { dolls: mineDoll ? [{ ...mineDoll, mine: true }, ...dolls] : dolls };
 }
+
+// 古い投稿を消す（毎時の sweep から）。返り値は、消した数
+const SWEEP_PLAZA_MAX = 100;
+export async function plazaSweep(deps: CoreDeps): Promise<number> {
+  const old = await deps.store.listPlazaBefore(deps.now() - PLAZA_DAYS * 24 * 60 * 60 * 1000, SWEEP_PLAZA_MAX);
+  for (const doc of old) await plazaLeave(deps, doc.uid);
+  return old.length;
+}
+
+// 作者が消す: その利用者を、ひろばに出せなくしてから、投稿を消す（消しただけだと、すぐ出し直せるため）
+export async function plazaRemove(deps: CoreDeps, uid: string): Promise<void> {
+  await deps.store.setPlazaBlocked(uid, true);
+  await plazaLeave(deps, uid);
+}
+
+// PC のスタジオの一覧（新しい順）。絵の無い記録は、出さない
+export const ADMIN_PLAZA_MAX = 200;
+export async function plazaList(deps: CoreDeps): Promise<{ uid: string; dollId: string; createdAt: number; picture: string }[]> {
+  const docs = await deps.store.listPlaza(ADMIN_PLAZA_MAX);
+  const rows = await Promise.all(docs.map(async (doc) => ({ doc, doll: await dollOf(deps, doc) })));
+  return rows.flatMap(({ doc, doll }) => (doll ? [{ uid: doc.uid, dollId: doc.dollId, createdAt: doc.createdAt, picture: doll.picture }] : []));
+}
