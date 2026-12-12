@@ -291,7 +291,7 @@ export async function deviceEmpty(backend: Pick<StudioBackend, 'signIn' | 'listM
 }
 
 // 端末の控えから、その利用者コードの服だけを外し、NEW の印と「見た仕事」の覚えを消す。
-// 「前の利用者の服」（owner が違う・無い）は、サーバーに無くても着られるように残しているので、触らない
+// 「前の利用者の服」（owner が違う・無い）は、ここでは触らない（次につないで合わせるとき、サーバーの一覧に無ければ消える）
 export async function forgetAccount(library: Library, userCode: string, local: Store | null): Promise<void> {
   for (const item of await library.all()) {
     if (item.owner !== userCode) continue;

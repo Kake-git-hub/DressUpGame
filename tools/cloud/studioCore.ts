@@ -24,7 +24,7 @@ import { isFaceCategory } from '../studio/processFace.ts';
 import { CloudError } from './store.ts';
 import { readWallet, usable as usableCount } from './wallet.ts';
 import type { PayDeps } from './payment.ts';
-import { albumFull, albumMaxOf, COLLAB_FILE, COLLAB_MAX_EACH, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
+import { albumFull, albumMaxOf, ASIS_ID_PREFIX, isAsIsId, COLLAB_FILE, COLLAB_MAX_EACH, ASIS_NAME, BACKGROUND_CATEGORY, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_POSE_NAMES, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPoseId, POSE_CATEGORY, POSE_NAMES, POSE_PICTURE_SIDE, POSE_TEXT_MAX } from '../../src/cloud/wire.ts';
 import type { PhotoLookId, PoseId, UserOutfit } from '../../src/cloud/wire.ts';
 import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX } from '../../src/cloud/wire.ts';
 import { HUNT_CATEGORY, HUNT_FILE, HUNT_MAX, HUNT_THUMB } from '../../src/cloud/wire.ts';
@@ -554,7 +554,7 @@ export async function savePhoto(deps: CoreDeps, uid: string, input: { dollId: st
   const picture = await normalizePhoto(input.picture, POSE_PICTURE_SIDE).catch(() => {
     throw new CloudError('refused', '絵を読み取れませんでした。もう一度ためしてください');
   });
-  const itemId = `my:photo-${deps.newId()}`;
+  const itemId = `${ASIS_ID_PREFIX}${deps.newId()}`;
   try {
     return await savePose(deps, uid, doll, itemId, { name: ASIS_NAME, png: picture });
   } catch (error) {
@@ -617,7 +617,8 @@ async function startGroupJob(
   const items: ItemDoc[] = [];
   for (const id of ids) {
     const item = await deps.store.getItem(uid, id);
-    if (!item || !isPose(item) || isGroup(item)) throw new CloudError('refused', GROUP_PICK_AGAIN);
+    // 選べるのは、「そのまま」の写真だけ（v0.88.4。AI が描いたポーズの写真は、選べない）
+    if (!item || !isPose(item) || isGroup(item) || !isAsIsId(id)) throw new CloudError('refused', GROUP_PICK_AGAIN);
     items.push(item);
   }
   const doll = await dollOf(deps, items[0].dollId);
@@ -1977,7 +1978,7 @@ async function collabPhotos(deps: CoreDeps, uid: string, ids: unknown): Promise<
   const items: ItemDoc[] = [];
   for (const id of ids as string[]) {
     const item = await deps.store.getItem(uid, id);
-    if (!item || !isPose(item) || isGroup(item)) return null;
+    if (!item || !isPose(item) || isGroup(item) || !isAsIsId(id)) return null;
     items.push(item);
   }
   return items;

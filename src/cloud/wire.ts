@@ -230,6 +230,9 @@ export const ASIS_API = 13;
 export const ALBUM_MAX = 20;
 // 「そのまま」の写真の名前
 export const ASIS_NAME = 'そのまま';
+// 「そのまま」の写真か（ID の頭で見分ける。サーバーも偽物も、この頭で作る）。集合写真・コラボに選べるのは、この写真だけ（v0.88.4）
+export const ASIS_ID_PREFIX = 'my:photo-';
+export const isAsIsId = (id: string): boolean => id.startsWith(ASIS_ID_PREFIX);
 // 上限のときの文（サーバーも偽物も、この文で断る）
 export const albumFull = (max: number): string => `アルバムが いっぱいだよ（${max} まい）。しゃしんを けしてから、ためしてね`;
 export const ALBUM_FULL = albumFull(ALBUM_MAX);

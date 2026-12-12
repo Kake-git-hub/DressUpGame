@@ -1,7 +1,7 @@
 /**
  * アルバム: ポーズで作った絵の一覧と、大きく見る画面（左右にスライドで次々に見る・ダウンロード・きょうゆう・けす）。子どもも使う画面なので、文は出さない。
  * 「とうこう」（v0.55.0）: 大きい画面から、見ている写真を、このアプリの URL と一緒に X・Instagram へ（services/postPicture）。
- * 「しゅうごうしゃしん」（v0.54.0）: 一覧で写真を 2〜4 枚選んで（1 枚 = 1 人）、みんなが写った 1 枚を頼む（下の帯 = GroupOrder）。集合写真は、選べない。
+ * 「しゅうごうしゃしん」（v0.54.0）: 一覧で写真を 2〜4 枚選んで（1 枚 = 1 人）、みんなが写った 1 枚を頼む（下の帯 = GroupOrder）。選べるのは、「そのまま」の写真だけ（v0.88.4）。
  * 「＋5」（v0.69.0）: 枚数の横。チケット 1 枚で、上限が 5 枚ふえる（ずっと残る）。確かめの札（と、askAdult なら保護者の確認）を通す。
  * 「えらんで けす」（v0.69.0）: 一覧で写真をいくつも選んで、まとめて消す（集合写真も選べる）。
  * ズーム（v0.69.0）: 大きい画面で、2 本指でつまむ・ダブルタップ・ホイール。拡大中は、なぞると絵の中を動く（次の絵へは、等倍にもどしてから）。
@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ShopArt } from '../appStudio/OrderShow';
-import { BackendError, isCollabItem, isGroupItem } from '../cloud/backend';
+import { BackendError, isAsIsItem, isCollabItem, isGroupItem } from '../cloud/backend';
 import type { MyItem } from '../cloud/backend';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
@@ -148,10 +148,10 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     for (const id of seen) session.markSeen(id);
   }, [pictures, state.newItemIds, session]);
 
-  // 集合写真に選べる写真（集合写真でないもの）。消えた写真は、選んだ中からも外す
-  // 端末の控えには、ほかの利用者だったころの写真も残る（サーバーには無いので、選ぶと断られる）。つないだあとは、いまの利用者の写真だけ
+  // 集合写真・コラボに選べる写真（「そのまま」の写真だけ。v0.88.4。ポーズの写真・集合写真は選べない）。消えた写真は、選んだ中からも外す
+  // つなぐ前の控えには、ほかの利用者だったころの写真が残っていることがある（サーバーには無いので、選ぶと断られる）。つないだあとは、いまの利用者の写真だけ
   const userCode = state.user?.userCode ?? null;
-  const pickable = useMemo(() => new Set(pictures.filter((item) => !isGroupItem(item) && isMine(item, userCode)).map((item) => item.id)), [pictures, userCode]);
+  const pickable = useMemo(() => new Set(pictures.filter((item) => isAsIsItem(item) && isMine(item, userCode)).map((item) => item.id)), [pictures, userCode]);
   const chosen = useMemo(() => picked.filter((id) => pickable.has(id)), [picked, pickable]);
   const togglePick = (id: string) => {
     if (!pickable.has(id)) return;

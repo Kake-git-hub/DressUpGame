@@ -83,12 +83,13 @@ describe('端末の控えを、サーバーの一覧に合わせる', () => {
     expect(await ids(library)).toEqual(['my:2']);
   });
 
-  it('ほかの利用者だったころの服（利用者が替わった・持ち主の印が無い）は、サーバーに無くても消さない', async () => {
+  it('ほかの利用者だったころの服（利用者が替わった・持ち主の印が無い）も、サーバーに無ければ消す（v0.88.4。端末にためない）', async () => {
     await library.put(myItem('my:old', 'ZZZZ9999'));
     await library.put(myItem('my:unknown'));
     await library.put(myItem('my:mine', ME));
-    expect(await syncLibrary(server([]), library, ME)).toEqual({ added: 0, removed: 1, failed: 0, updated: 0 });
-    expect(await ids(library)).toEqual(['my:old', 'my:unknown']);
+    await library.put(myItem('my:kept', ME));
+    expect(await syncLibrary(server(['my:kept']), library, ME)).toEqual({ added: 0, removed: 3, failed: 0, updated: 0 });
+    expect(await ids(library)).toEqual(['my:kept']);
   });
 
   it('1 点を取れなくても、ほかの服は取る。取れなかった数を返す（次に開いたとき、もう一度ためす）', async () => {
@@ -139,14 +140,14 @@ describe('端末の控えを、サーバーの一覧に合わせる', () => {
     expect((await syncLibrary(backend, library, ME)).updated).toBe(0);
   });
 
-  it('サーバーの一覧にある服は、持ち主の無い・ほかの利用者の印でも、いまの利用者の印に直す（絵は取り直さない）。サーバーに無い、ほかの利用者の服は、そのまま', async () => {
+  it('サーバーの一覧にある服は、持ち主の無い・ほかの利用者の印でも、いまの利用者の印に直す（絵は取り直さない）。サーバーに無い、ほかの利用者の服は、消す', async () => {
     await library.put(myItem('my:none'));
     await library.put(myItem('my:moved', 'OLD23456'));
     await library.put(myItem('my:gone', 'OLD23456'));
     const backend = server(['my:none', 'my:moved']);
-    expect(await syncLibrary(backend, library, ME)).toEqual({ added: 0, removed: 0, failed: 0, updated: 2 });
+    expect(await syncLibrary(backend, library, ME)).toEqual({ added: 0, removed: 1, failed: 0, updated: 2 });
     expect(backend.fetched).toEqual([]);
-    expect(Object.fromEntries((await library.all()).map((i) => [i.id, i.owner]))).toEqual({ 'my:none': ME, 'my:moved': ME, 'my:gone': 'OLD23456' });
+    expect(Object.fromEntries((await library.all()).map((i) => [i.id, i.owner]))).toEqual({ 'my:none': ME, 'my:moved': ME });
     expect((await syncLibrary(backend, library, ME)).updated).toBe(0);
   });
 });

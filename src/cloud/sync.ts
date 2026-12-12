@@ -5,8 +5,8 @@
  *   - 端末に無い服だけ、絵ごと取って足す
  *   - 端末にある服は、名前・色・並び順がサーバーと違えば（updatedAt が違えば）、そこだけ直す（絵は取り直さない）
  *     ただし、カテゴリ・隠す所が違えば、絵ごと取り直す（カテゴリを変えると、サーバーが隠す所を作り直すので）
- *   - 消すのは、「いまの利用者の服」で、サーバーから無くなったものだけ
- *     （ほかの利用者だったころの服は、サーバーに無くても、端末で着られるまま残す）
+ *   - サーバーの一覧に無い服は、端末からも消す（v0.88.4）。ほかの利用者だったころの服・持ち主の印が無い服も、残さない
+ *     （新しい利用者になるたびに、はじめのチケットで作った服が、端末にたまっていくのを防ぐ。服はサーバーにあるので、その利用者に入り直せば、また届く）
  */
 import type { MyItem, MyItemInfo } from './backend';
 import type { Library } from './library';
@@ -86,7 +86,7 @@ export async function syncLibrary(backend: SyncSource, library: Library, userCod
     }
   }
   for (const item of local) {
-    if (item.owner !== userCode || wanted.has(item.id)) continue;
+    if (wanted.has(item.id)) continue;
     try {
       await library.remove(item.id);
       result.removed++;

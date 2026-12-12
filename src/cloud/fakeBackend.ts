@@ -14,7 +14,7 @@ import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
-import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_ID_PREFIX, ASIS_NAME, isAsIsId, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import { RAINBOW_COLOR } from './mainColors';
 import type { CollabStatus, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
@@ -588,7 +588,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const collabPick = (ids: string[]): boolean =>
     Array.isArray(ids) && ids.length >= 1 && ids.length <= COLLAB_MAX_EACH && new Set(ids).size === ids.length && ids.every((id) => {
       const saved = state.items.find((i) => i.id === id);
-      return !!saved && isPose(saved) && !saved.group;
+      return !!saved && isPose(saved) && !saved.group && isAsIsId(id);
     });
   // コラボの集合写真の仕事（mirror = さそわれた側。チケットは使わない）
   const collabJob = (count: number, mirror: boolean): FakeJob => {
@@ -757,7 +757,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         if (ids.length < GROUP_MIN || ids.length > GROUP_MAX) throw new BackendError('refused', `しゃしんは ${GROUP_MIN}〜${GROUP_MAX} まい えらんでください`);
         for (const id of ids) {
           const saved = state.items.find((i) => i.id === id);
-          if (!saved || !isPose(saved) || isGroupItem(toInfo(saved))) throw new BackendError('refused', 'しゃしんを えらびなおしてください');
+          if (!saved || !isPose(saved) || isGroupItem(toInfo(saved)) || !isAsIsId(id)) throw new BackendError('refused', 'しゃしんを えらびなおしてください');
         }
         // ポーズ・テーマ（サーバーの groupStyle と同じ決まり）
         const styled = target.pose !== undefined || target.theme !== undefined || target.poseText !== undefined || target.themeText !== undefined;
@@ -831,7 +831,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       if (!pngSize(picture)) throw new BackendError('refused', '絵を読み取れませんでした。もう一度ためしてください');
       albumRoom();
       const now = Date.now();
-      const saved: SavedItem = { id: `my:photo-${++state.counter}`, dollId, name: ASIS_NAME, categoryId: POSE_CATEGORY, index: state.counter, createdAt: now, hue: 0, order: now, updatedAt: now };
+      const saved: SavedItem = { id: `${ASIS_ID_PREFIX}${++state.counter}`, dollId, name: ASIS_NAME, categoryId: POSE_CATEGORY, index: state.counter, createdAt: now, hue: 0, order: now, updatedAt: now };
       state.items = [...state.items, saved];
       save();
       return toInfo(saved);

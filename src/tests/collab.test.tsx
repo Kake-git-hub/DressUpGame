@@ -253,7 +253,7 @@ describe('コラボ: リンクを開いた窓（さそわれた側）', () => {
 
   it('自分の写真が無いときは、「さきに しゃしんを とってね」と、とじる（つくる は出さない）', async () => {
     join([photo('my:g', 1, GROUP_FILE)]);
-    expect((await screen.findByTestId('collab-join-empty')).textContent).toBe('しゃしんが まだ ないよ。さきに しゃしんを とってね');
+    expect((await screen.findByTestId('collab-join-empty')).textContent).toBe('えらべる しゃしんが まだ ないよ。さきに 「そのまま とる」で しゃしんを とってね');
     expect([screen.queryByTestId('collab-join-make'), screen.getByTestId('collab-join-photos') !== null]).toEqual([null, true]);
   });
 

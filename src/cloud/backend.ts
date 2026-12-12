@@ -7,7 +7,7 @@
 import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
-import { BACKGROUND_CATEGORY, COLLAB_FILE, GROUP_FILE, POSE_CATEGORY } from './wire';
+import { BACKGROUND_CATEGORY, COLLAB_FILE, GROUP_FILE, isAsIsId, POSE_CATEGORY } from './wire';
 import type { CollabStatus, GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
 
 export interface StudioUser {
@@ -36,6 +36,8 @@ export const POSE_LABEL = 'しゃしん';
 export const isPoseItem = (item: { item: { category: string } }): boolean => item.item.category === POSE_CATEGORY;
 // 集合写真か（ポーズの絵のうち、絵の名前が集合写真の印のもの。アルバムには出るが、次の集合写真には選べない）
 export const isGroupItem = (item: { item: { category: string; image: { file: string } } }): boolean => isPoseItem(item) && (item.item.image.file === GROUP_FILE || item.item.image.file === COLLAB_FILE);
+// 「そのまま」の写真か（AI を使わずに入れた写真）。集合写真・コラボに選べるのは、この写真だけ（v0.88.4）
+export const isAsIsItem = (item: { id: string; item: { category: string; image: { file: string } } }): boolean => isPoseItem(item) && !isGroupItem(item) && isAsIsId(item.id);
 // コラボの写真か（v0.80.0。集合写真のうち、べつの利用者と作ったもの。isGroupItem も真）
 export const isCollabItem = (item: { item: { category: string; image: { file: string } } }): boolean => isPoseItem(item) && item.item.image.file === COLLAB_FILE;
 
@@ -76,7 +78,7 @@ export interface MyItem {
   files: Record<string, Blob>;
   set?: SetRef;
   createdAt: number;
-  // どの利用者の服か（利用者コード）。端末の控えをサーバーに合わせるとき、ほかの利用者だったころの服を消さないために持つ
+  // どの利用者の服か（利用者コード）。つなぐ前から端末にあった控えが、いまの利用者のものかを見分ける（ちがえば、合わせるときに消す）
   owner?: string;
   hue: number; // 既定の色（色スライダーの角度。-180〜180。0 = もとの色）
   order: number; // 並び順（大きいほど先。作ったときは createdAt）

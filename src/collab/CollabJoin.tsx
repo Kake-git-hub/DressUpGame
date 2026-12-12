@@ -4,7 +4,7 @@
  * できた写真は、2 人のアルバムに届く（いつもの「届いた」の演出）。さそった人のことは、出さない。ひらがな中心
  */
 import { useEffect, useRef, useState } from 'react';
-import { BackendError, isGroupItem, isPoseItem } from '../cloud/backend';
+import { BackendError, isAsIsItem } from '../cloud/backend';
 import { isMine } from '../album/albumView';
 import type { CollabView, MyItem } from '../cloud/backend';
 import type { Library } from '../cloud/library';
@@ -58,7 +58,7 @@ export function CollabJoin({ code, session, library, onClose, onLogin }: CollabJ
         const all = next.status === 'ok' ? await library.all() : [];
         if (!on) return;
         const userCode = session.getState().user?.userCode ?? null;
-        setMine(all.filter((item) => isPoseItem(item) && !isGroupItem(item) && isMine(item, userCode)).sort((a, b) => b.order - a.order));
+        setMine(all.filter((item) => isAsIsItem(item) && isMine(item, userCode)).sort((a, b) => b.order - a.order));
         setView(next);
       } catch (error) {
         if (on) setProblem(errorText(error));
