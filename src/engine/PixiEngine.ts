@@ -1012,8 +1012,29 @@ export class PixiEngine {
   }
 
   // スクリーンショットを取得（Data URL）- 横画面は1:1正方形、縦画面は画面全体
-  async takeScreenshot(): Promise<string | null> {
+  // options.background: false = 背景を描かない（ひろばに出す絵。写したあと、元へ戻す）
+  async takeScreenshot(options: { background?: boolean } = {}): Promise<string | null> {
     if (!this.app || !this.initialized || this.destroyed) {
+      return null;
+    }
+    const background = this.backgroundContainer;
+    if (options.background !== false || !background || !background.visible) return this.capture();
+    background.visible = false;
+    try {
+      return await this.capture();
+    } finally {
+      background.visible = true;
+      // 画面を、背景つきに描き直す（次のコマを待たない）
+      try {
+        this.app?.render();
+      } catch {
+        // 無視
+      }
+    }
+  }
+
+  private async capture(): Promise<string | null> {
+    if (!this.app) {
       return null;
     }
 
