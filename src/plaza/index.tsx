@@ -25,54 +25,47 @@ export interface PlazaRootProps {
   onJob?: (jobId: string) => void; // 作り始めた仕事（できあがりを見張ってもらう）
   loadImage?: (src: string) => Promise<PlazaPicture>;
   loadBackdrop?: (src: string) => Promise<PlazaPicture>;
-  pollMs?: number; // 背景ができるのを待つ間、見に行く間隔
 }
 
-const POLL_MS = 4000;
-const POLL_TRIES = 60; // 4 分ほど待って、あきらめる（できたら、次に開いたときに出る）
 
-export default function PlazaRoot({ backend, start, onClose, onLogin, backgrounds, dollId, onJob, loadImage, loadBackdrop, pollMs = POLL_MS }: PlazaRootProps) {
+export default function PlazaRoot({ backend, start, onClose, onLogin, backgrounds, dollId, onJob, loadImage, loadBackdrop }: PlazaRootProps) {
   const [at, setAt] = useState<PlazaStart>(start);
   const [rooms, setRooms] = useState(() => readRooms(localStorage));
   const [refresh, setRefresh] = useState(0);
   const [sheet, setSheet] = useState<'bg' | 'close' | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // 背景を作っている間、できあがり（背景の印が変わる）を待つ。値 = 待ち始めたときの印
-  const [making, setMaking] = useState<number | null>(null);
+  // 背景を作っている仕事（できた・できなかった、が決まるまで見る）
+  const [making, setMaking] = useState<string | null>(null);
   const room = at.kind === 'room' ? at.code : undefined;
 
-  // リンクから開いた ひろば も、覚える
+  // リンクから開いた ひろば も、覚える（裏側が古くて、フレンドひろば を使えないときは、覚えない）
   useEffect(() => {
-    if (start.kind === 'room') {
-      rememberRoom(localStorage, start.code);
-      setRooms(readRooms(localStorage));
-    }
-  }, [start]);
-
-  useEffect(() => {
-    if (making === null || room === undefined) return;
+    if (start.kind !== 'room') return;
     let alive = true;
-    let tries = 0;
-    const timer = setInterval(async () => {
-      tries++;
-      try {
-        const view = await backend.plazaView(room);
-        if (!alive) return;
-        if (view.stage && view.stage.at !== making) {
-          setMaking(null);
-          setNote(null);
-          setRefresh((n) => n + 1);
-        } else if (tries >= POLL_TRIES || view.status !== 'ok') setMaking(null);
-      } catch {
-        // つながらない間は、待つ
-      }
-    }, pollMs);
+    void backend.canRoom().then(
+      (can) => {
+        if (!alive || !can) return;
+        rememberRoom(localStorage, start.code);
+        setRooms(readRooms(localStorage));
+      },
+      () => undefined,
+    );
     return () => {
       alive = false;
-      clearInterval(timer);
     };
-  }, [backend, making, room, pollMs]);
+  }, [backend, start]);
+
+  // 背景の仕事が決まったら、知らせを消して、ひろばを 1 回だけ読み直す（待つ間は、ひろばを読まない）
+  useEffect(() => {
+    if (making === null) return;
+    return backend.watchJob(making, (job) => {
+      if (!job.done) return;
+      setMaking(null);
+      setNote(null);
+      setRefresh((n) => n + 1);
+    });
+  }, [backend, making]);
 
   const enter = (code: string) => {
     rememberRoom(localStorage, code);
@@ -151,11 +144,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
             setSheet(null);
             setNote('つくっているよ。できたら、ひろばの はいけいに なるよ');
             onJob?.(jobId);
-            // いまの背景の印を覚えて、変わるのを待つ
-            void backend.plazaView(room).then(
-              (view) => setMaking(view.stage?.at ?? 0),
-              () => setMaking(0),
-            );
+            setMaking(jobId);
           }}
           onGone={() => {
             setSheet(null);

@@ -351,6 +351,10 @@ export interface CloudStore {
   // 利用者の印。利用者がいなければ CloudError('refused')
   setUserRoom(uid: string, roomId: string | null): Promise<void>;
   setUserPlazaRooms(uid: string, roomIds: string[]): Promise<void>; // 空なら、消す
+  // 利用者の「ドールを出している ひろば」を、読んで書くまで ひと続きで変える。返り値は、変えたあとの並び（利用者がいなければ、空）
+  changeUserPlazaRooms(uid: string, change: (now: string[]) => string[]): Promise<string[]>;
+  // 利用者の ひろば を、ひと続きで決める: もう ひろば（記録のある物）を持っていれば、その ID を返す。無ければ roomId を書いて、それを返す
+  claimUserRoom(uid: string, roomId: string): Promise<string>;
   // みんなのひろばの背景の印（絵は、置き場の plaza-stage/background）
   getPlazaStage(): Promise<{ at: number; horizon: number } | null>;
   setPlazaStage(stage: { at: number; horizon: number } | null): Promise<void>;

@@ -4,6 +4,7 @@
  * 自分のドールは、足もとに輪。自分が出ているときだけ「やめる」（ひろばから下げる）
  */
 import { useEffect, useRef, useState } from 'react';
+import { BackendError } from '../cloud/backend';
 import type { StudioBackend } from '../cloud/backend';
 import { fitsPlaza } from './sprite';
 import { showCode } from './plazaLink';
@@ -59,6 +60,7 @@ const loadStage = (src: string) =>
   });
 
 const FAIL_TEXT = 'うまく いかなかったよ';
+const OLD_TEXT = 'いまは つかえないよ';
 const RING = '#ff4f93';
 const SHADOW = 'rgba(122, 59, 90, 0.2)';
 
@@ -158,8 +160,9 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         if (!alive) return;
         backdropRef.current = backdrop;
         setStaged(backdrop ? backdrop.horizon : null);
-      } catch {
-        if (alive) setError(FAIL_TEXT);
+      } catch (e) {
+        // 裏側が古い（フレンドひろば を、まだ使えない）ときは、そう知らせる
+        if (alive) setError(e instanceof BackendError && e.code === 'old-server' ? OLD_TEXT : FAIL_TEXT);
       } finally {
         if (alive) setReady(true);
       }

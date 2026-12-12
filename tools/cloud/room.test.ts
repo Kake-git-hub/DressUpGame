@@ -159,6 +159,55 @@ describe('フレンドひろば: 出す・見る', () => {
   });
 });
 
+describe('フレンドひろば: 最終レビューの直し', () => {
+  it('入っていた ひろば が消えていたら、その分は数えない（上限で、ずっと出せなくならない）', async () => {
+    const codes: string[] = [];
+    for (let i = 0; i <= PLAZA_ROOMS_MAX; i++) {
+      lot = i / 32;
+      codes.push(await open(`owner${i}`));
+    }
+    for (const code of codes.slice(0, PLAZA_ROOMS_MAX)) expect((await post('u2', code)).status).toBe('ok');
+    // 1 つめの ひろば を、作った人が とじる
+    await roomClose(deps, 'owner0');
+    clock += DAY; // 1 日に出せる回数の上限とは、べつの話
+    expect(await post('u2', codes[PLAZA_ROOMS_MAX])).toEqual({ status: 'ok' });
+    const rooms = (await store.getUser('u2'))?.plazaRooms ?? [];
+    expect(rooms).toHaveLength(PLAZA_ROOMS_MAX);
+    expect(rooms).not.toContain(codes[0]);
+    expect(rooms).toContain(codes[PLAZA_ROOMS_MAX]);
+  });
+
+  it('2 つの ひろば に同時に出しても、どちらも印が残り、作者が消すと、どちらのドールも消える', async () => {
+    const a = await open('u1');
+    lot = 0.5;
+    const b = await open('u3');
+    await store.createUser('u2', () => 'USERCODE', clock);
+    // 利用者を読んでから書くまでに、もう片方が割りこむ（読むのを、少し遅らせる）
+    const getUser = store.getUser.bind(store);
+    store.getUser = async (uid) => {
+      const user = await getUser(uid);
+      await new Promise((done) => setTimeout(done, 5));
+      return user;
+    };
+    expect((await Promise.all([post('u2', a), post('u2', b)])).map((r) => r.status)).toEqual(['ok', 'ok']);
+    expect([...((await store.getUser('u2'))?.plazaRooms ?? [])].sort()).toEqual([a, b].sort());
+    await plazaRemove(deps, 'u2');
+    expect(await store.getPlaza('u2', a)).toBeNull();
+    expect(await store.getPlaza('u2', b)).toBeNull();
+  });
+
+  it('同時に 2 回 作っても、ひろば は 1 つ（あいことば も同じ）', async () => {
+    await store.createUser('u1', () => 'USERCODE', clock);
+    let n = 0;
+    deps.random = () => (n++ % 32) / 32; // 呼ぶたびに、ちがう文字
+    const [x, y] = await Promise.all([roomOpen(deps, 'u1', named), roomOpen(deps, 'u1', named)]);
+    expect([x.status, y.status]).toEqual(['ok', 'ok']);
+    expect(x.code).toBe(y.code);
+    expect((await store.listRooms(10)).map((r) => r.id)).toEqual([x.code]);
+    expect((await store.getUser('u1'))?.room).toBe(x.code);
+  });
+});
+
 describe('フレンドひろば: 背景', () => {
   it('手持ちの「はいけい」を、ひろばの背景にする（1024 までの WebP の写し）。なし に戻せる', async () => {
     const code = await open('u1');

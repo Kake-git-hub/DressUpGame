@@ -69,8 +69,16 @@ export async function roomOpen(deps: CoreDeps, uid: string, caller: Caller): Pro
   for (let i = 0; i < 5; i++) {
     const id = newRoomCode(deps);
     if (!(await deps.store.createRoom({ id, uid, createdAt: now, lastAt: now }))) continue;
-    await deps.store.setUserRoom(uid, id);
-    return { status: 'ok', code: id };
+    // 同時に 2 回 頼まれても、ひろば は 1 つ: 先に決まっていた ひろば があれば、いま作った分は消す
+    let held: string;
+    try {
+      held = await deps.store.claimUserRoom(uid, id);
+    } catch (e) {
+      await deps.store.deleteRoom(id).catch(() => undefined);
+      throw e;
+    }
+    if (held !== id) await deps.store.deleteRoom(id);
+    return { status: 'ok', code: held };
   }
   throw new CloudError('unknown', 'ひろばを作れませんでした。もう一度ためしてください');
 }
@@ -160,13 +168,18 @@ export async function plazaStage(deps: CoreDeps, uid: string, typed?: string): P
   return data ? { picture: `data:image/webp;base64,${data.toString('base64')}` } : {};
 }
 
-// 利用者の「ドールを出している ひろば」の印を、足す・外す
-async function markRoom(deps: CoreDeps, uid: string, room: string, joined: boolean): Promise<void> {
-  const user = await deps.store.getUser(uid);
-  if (!user) return;
-  const now = user.plazaRooms ?? [];
-  if (now.includes(room) === joined) return;
-  await deps.store.setUserPlazaRooms(uid, joined ? [...now, room] : now.filter((id) => id !== room));
+// 利用者の「ドールを出している ひろば」の印を外す
+const unmarkRoom = (deps: CoreDeps, uid: string, room: string) => deps.store.changeUserPlazaRooms(uid, (now) => now.filter((id) => id !== room));
+// 印を足す（PLAZA_ROOMS_MAX 個まで）。足せた（もう入っていた）ら true。
+// 上限のときは、もう無い ひろば の印を外してから、もう一度だけ ためす（消えた ひろば の分で、ずっと出せなくならないように）
+async function markRoom(deps: CoreDeps, uid: string, room: string): Promise<boolean> {
+  const join = (now: string[]) => (now.includes(room) || now.length >= PLAZA_ROOMS_MAX ? now : [...now, room]);
+  const first = await deps.store.changeUserPlazaRooms(uid, join);
+  if (first.includes(room)) return true;
+  const alive = await Promise.all(first.map((id) => deps.store.getRoom(id)));
+  const dead = first.filter((_, i) => !alive[i]);
+  if (dead.length === 0) return false;
+  return (await deps.store.changeUserPlazaRooms(uid, (now) => join(now.filter((id) => !dead.includes(id))))).includes(room);
 }
 
 export async function plazaPost(deps: CoreDeps, uid: string, caller: Caller, input: { dollId: string; picture: string; room?: string }): Promise<WirePlazaPost> {
@@ -181,7 +194,8 @@ export async function plazaPost(deps: CoreDeps, uid: string, caller: Caller, inp
   if (input.room !== undefined) {
     const code = roomCode(input.room);
     if (!code || !(await deps.store.getRoom(code))) return { status: 'gone' };
-    if (!user?.plazaRooms?.includes(code) && (user?.plazaRooms?.length ?? 0) >= PLAZA_ROOMS_MAX) return { status: 'limit' };
+    // 印を、絵と記録より先に付ける（途中で止まっても、印の無いドールが残らない。作者が消すときに、たどれる）
+    if (!(await markRoom(deps, uid, code))) return { status: 'limit' };
     room = code;
   }
   await deps.files.put(plazaPath(uid, room), picture.data, `image/${picture.type}`);
@@ -190,7 +204,6 @@ export async function plazaPost(deps: CoreDeps, uid: string, caller: Caller, inp
   await deps.store.putPlaza({ uid, dollId: input.dollId, type: picture.type, createdAt: now, rand: random(deps) }, room);
   if (room !== undefined) {
     const id = room;
-    await markRoom(deps, uid, id, true);
     try {
       await deps.store.updateRoom(id, (r) => ({ ...r, lastAt: now }));
     } catch (e) {
@@ -209,7 +222,7 @@ export async function plazaLeave(deps: CoreDeps, uid: string, typed?: string): P
   if (room === null) return;
   await deps.store.deletePlaza(uid, room);
   await deps.files.removeAll(plazaPrefix(uid, room));
-  if (room !== undefined) await markRoom(deps, uid, room, false);
+  if (room !== undefined) await unmarkRoom(deps, uid, room);
 }
 
 async function dollOf(deps: CoreDeps, doc: PlazaDoc, room?: string): Promise<WirePlazaDoll | null> {
@@ -252,7 +265,9 @@ export async function plazaView(deps: CoreDeps, uid: string, typed?: string): Pr
   const mineDoll = mine ? await dollOf(deps, mine, id) : null;
   const dolls = (await Promise.all(others.map((doc) => dollOf(deps, doc, id)))).filter((d): d is WirePlazaDoll => d !== null);
   const stage = room ? room.bg : await deps.store.getPlazaStage();
-  return { dolls: mineDoll ? [{ ...mineDoll, mine: true }, ...dolls] : dolls, ...(room && room.uid === uid ? { owner: true as const } : {}), ...(stage ? { stage: { at: stage.at, horizon: stage.horizon } } : {}) };
+  // 作った人 = その ひろば が、自分の ひろば（とじる・はいけい が効く物）のとき
+  const owner = room !== undefined && room.uid === uid && (await deps.store.getUser(uid))?.room === room.id;
+  return { dolls: mineDoll ? [{ ...mineDoll, mine: true }, ...dolls] : dolls, ...(owner ? { owner: true as const } : {}), ...(stage ? { stage: { at: stage.at, horizon: stage.horizon } } : {}) };
 }
 
 // 古い投稿を消す（毎時の sweep から）。返り値は、消した数

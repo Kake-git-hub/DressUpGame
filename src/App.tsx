@@ -457,6 +457,22 @@ function App() {
   // 開発用の設定（StrictMode）で 2 回走っても、証明を使うのは 1 回（completeRedirect と finishRedirect の守り）。
   // 1 回めが取り消されても、知らせの文は失わない（2 回めは、同じ受け取りの結果を受ける。取り消しに関わらず、文は入れる）
   const [session, setSession] = useState<CloudSession | null>(null);
+  // 「ひろばに だす」の札: 裏側が古くて フレンドひろば を使えないときは、出す先に出さない（みんなの ひろば だけ）
+  useEffect(() => {
+    if (!plazaSheet || !session) return;
+    let alive = true;
+    void session.backend.canRoom().then(
+      (can) => {
+        if (!alive || can) return;
+        setPlazaRooms([]);
+        setPlazaTarget(null);
+      },
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [plazaSheet, session]);
   // 開いたことを覚える（次からは、起動のときに用意する。届いた知らせが、開かなくても出るように）
   useEffect(() => {
     if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen || plazaOpen || plazaSheet)) markStudioUsed();

@@ -567,6 +567,28 @@ export class FirestoreStore implements CloudStore {
   async setUserPlazaRooms(uid: string, roomIds: string[]): Promise<void> {
     await this.setUserField(uid, { plazaRooms: roomIds.length > 0 ? roomIds : FieldValue.delete() });
   }
+  async changeUserPlazaRooms(uid: string, change: (now: string[]) => string[]): Promise<string[]> {
+    return this.db.runTransaction(async (tx) => {
+      const ref = this.user(uid);
+      const snap = await tx.get(ref);
+      if (!snap.exists) return [];
+      const stored = (snap.data() as { plazaRooms?: unknown }).plazaRooms;
+      const next = change(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []);
+      tx.update(ref, { plazaRooms: next.length > 0 ? next : FieldValue.delete() });
+      return next;
+    });
+  }
+  async claimUserRoom(uid: string, roomId: string): Promise<string> {
+    return this.db.runTransaction(async (tx) => {
+      const ref = this.user(uid);
+      const snap = await tx.get(ref);
+      if (!snap.exists) throw new CloudError('refused', '利用者が見つかりません');
+      const held = (snap.data() as { room?: unknown }).room;
+      if (typeof held === 'string' && held !== roomId && (await tx.get(this.roomDoc(held))).exists) return held;
+      tx.update(ref, { room: roomId });
+      return roomId;
+    });
+  }
   async getPlazaStage(): Promise<{ at: number; horizon: number } | null> {
     const snap = await this.db.collection('system').doc('plaza').get();
     const data = snap.exists ? (snap.data() as { at?: unknown; horizon?: unknown }) : null;

@@ -442,6 +442,20 @@ export class MemoryStore implements CloudStore {
     if (roomIds.length === 0) delete user.plazaRooms;
     else user.plazaRooms = [...roomIds];
   }
+  async changeUserPlazaRooms(uid: string, change: (now: string[]) => string[]): Promise<string[]> {
+    const user = this.users.get(uid);
+    if (!user) return [];
+    const next = change([...(user.plazaRooms ?? [])]);
+    if (next.length === 0) delete user.plazaRooms;
+    else user.plazaRooms = [...next];
+    return next;
+  }
+  async claimUserRoom(uid: string, roomId: string): Promise<string> {
+    const user = this.mustUser(uid);
+    if (user.room && user.room !== roomId && this.rooms.has(user.room)) return user.room;
+    user.room = roomId;
+    return roomId;
+  }
   async getPlazaStage(): Promise<{ at: number; horizon: number } | null> {
     return this.plazaStage ? { ...this.plazaStage } : null;
   }

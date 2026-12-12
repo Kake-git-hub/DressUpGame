@@ -69,4 +69,21 @@ describe('ひろばごとの記録', () => {
     await store.setPlazaStage(null);
     expect(await store.getPlazaStage()).toBeNull();
   });
+
+  it('入っている ひろば を、ひと続きで変える。作った ひろば は、先に決まった物が勝つ（消えていたら、入れかえる）', async () => {
+    await store.createUser('u1', () => 'AAAA2222', 1);
+    expect(await store.changeUserPlazaRooms('u1', (now) => [...now, 'R1'])).toEqual(['R1']);
+    expect(await store.changeUserPlazaRooms('u1', (now) => [...now, 'R2'])).toEqual(['R1', 'R2']);
+    expect((await store.getUser('u1'))?.plazaRooms).toEqual(['R1', 'R2']);
+    expect(await store.changeUserPlazaRooms('u1', () => [])).toEqual([]);
+    expect((await store.getUser('u1'))?.plazaRooms).toBeUndefined();
+    expect(await store.changeUserPlazaRooms('nobody', (now) => [...now, 'R1'])).toEqual([]);
+    await store.createRoom({ id: 'R1', uid: 'u1', createdAt: 1, lastAt: 1 });
+    expect(await store.claimUserRoom('u1', 'R1')).toBe('R1');
+    expect(await store.claimUserRoom('u1', 'R2')).toBe('R1'); // もう、ある
+    await store.deleteRoom('R1');
+    expect(await store.claimUserRoom('u1', 'R2')).toBe('R2'); // 前の ひろば は、もう無い
+    expect((await store.getUser('u1'))?.room).toBe('R2');
+    await expect(store.claimUserRoom('nobody', 'R1')).rejects.toMatchObject({ code: 'refused' });
+  });
 });

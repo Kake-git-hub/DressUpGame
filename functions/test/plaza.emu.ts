@@ -71,4 +71,27 @@ describe('ひろばの読み書き（Firestore）', () => {
     await store.setPlazaStage(null);
     expect(await store.getPlazaStage()).toBeNull();
   });
+
+  it('入っている ひろば は、同時に足しても、どちらも残る。作った ひろば は、同時に決めても 1 つ', async () => {
+    const uid = `plaza-${run}-joiner`;
+    await store.createUser(uid, () => `J${run}`.toUpperCase(), 1);
+    const add = (room: string) => store.changeUserPlazaRooms(uid, (now) => (now.includes(room) ? now : [...now, room]));
+    await Promise.all([add('RA'), add('RB'), add('RC')]);
+    expect([...((await store.getUser(uid))?.plazaRooms ?? [])].sort()).toEqual(['RA', 'RB', 'RC']);
+    expect(await store.changeUserPlazaRooms(uid, () => [])).toEqual([]);
+    expect((await store.getUser(uid))?.plazaRooms).toBeUndefined();
+    expect(await store.changeUserPlazaRooms(`plaza-${run}-nobody`, (now) => [...now, 'RA'])).toEqual([]);
+    const a = `CA${run}`.toUpperCase();
+    const b = `CB${run}`.toUpperCase();
+    await store.createRoom({ id: a, uid, createdAt: 1, lastAt: 1 });
+    await store.createRoom({ id: b, uid, createdAt: 1, lastAt: 1 });
+    const [x, y] = await Promise.all([store.claimUserRoom(uid, a), store.claimUserRoom(uid, b)]);
+    expect(x).toBe(y);
+    expect((await store.getUser(uid))?.room).toBe(x);
+    // 持っている ひろば が消えていたら、新しい物に入れかえる
+    await store.deleteRoom(x);
+    const other = x === a ? b : a;
+    expect(await store.claimUserRoom(uid, other)).toBe(other);
+    await store.deleteRoom(other);
+  });
 });

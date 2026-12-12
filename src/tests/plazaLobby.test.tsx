@@ -4,6 +4,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBackend } from '../cloud/fakeBackend';
+import { BACKGROUND_CATEGORY } from '../cloud/wire';
 import PlazaRoot from '../plaza';
 import type { PlazaRootProps } from '../plaza';
 import type { PlazaPicture } from '../plaza/PlazaScreen';
@@ -23,21 +24,21 @@ const login = async (backend: ReturnType<typeof createFakeBackend>) => {
   await backend.account.loginWithPopup('link');
 };
 
-async function setup(extra: Partial<PlazaRootProps> = {}, loggedIn = true) {
-  const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 20, planMs: 0, tickets: 3 });
+async function setup(extra: Partial<PlazaRootProps> = {}, loggedIn = true, fake: Partial<Parameters<typeof createFakeBackend>[0]> = {}) {
+  const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 20, planMs: 0, tickets: 3, ...fake });
   if (loggedIn) await login(backend);
   const onClose = vi.fn();
   const onLogin = vi.fn();
   const onJob = vi.fn();
-  const props: PlazaRootProps = { backend, start: { kind: 'lobby' }, onClose, onLogin, onJob, backgrounds: [], dollId: 'doll', loadImage, loadBackdrop, pollMs: 30, ...extra };
+  const props: PlazaRootProps = { backend, start: { kind: 'lobby' }, onClose, onLogin, onJob, backgrounds: [], dollId: 'doll', loadImage, loadBackdrop, ...extra };
   const utils = render(<PlazaRoot {...props} />);
   const canvas = () => screen.getByTestId('plaza-canvas');
   const ready = () => waitFor(() => expect(canvas().dataset.ready).toBe('1'));
   return { backend, onClose, onLogin, onJob, canvas, ready, ...utils };
 }
 // いりぐち → じぶんの ひろばを つくる → 中へ
-async function intoMine(extra: Partial<PlazaRootProps> = {}) {
-  const made = await setup(extra);
+async function intoMine(extra: Partial<PlazaRootProps> = {}, fake: Partial<Parameters<typeof createFakeBackend>[0]> = {}) {
+  const made = await setup(extra, true, fake);
   fireEvent.click(await screen.findByTestId('plaza-lobby-mine'));
   await made.ready();
   return made;
@@ -109,6 +110,12 @@ describe('ひろばの いりぐち', () => {
     expect(screen.getByTestId('plaza-room-code').textContent).toContain('FAKE-ROOM');
   });
 
+  it('古いサーバーで、リンクから開いたら、「いまは つかえないよ」と知らせて、覚えない', async () => {
+    await setup({ start: { kind: 'room', code: 'FAKEROOM' } }, true, { oldServer: true });
+    expect((await screen.findByTestId('plaza-error')).textContent).toContain('いまは つかえないよ');
+    expect(readRooms(localStorage)).toEqual([]);
+  });
+
   it('古いサーバーでは、みんなの ひろば だけ', async () => {
     const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 0, planMs: 0, oldServer: true });
     render(<PlazaRoot backend={backend} start={{ kind: 'lobby' }} onClose={() => undefined} onLogin={() => undefined} backgrounds={[]} dollId="doll" />);
@@ -173,6 +180,7 @@ describe('じぶんの ひろば', () => {
     expect(make).toBeDisabled(); // テーマが空
     fireEvent.change(screen.getByTestId('plaza-bg-theme'), { target: { value: 'おしろ' } });
     const start = vi.spyOn(backend, 'startJob');
+    const views = vi.spyOn(backend, 'plazaView');
     fireEvent.click(make);
     await waitFor(() => expect(onJob).toHaveBeenCalledTimes(1));
     expect(start.mock.calls[0][0]).toMatchObject({ dollId: 'doll', theme: 'おしろ', target: { kind: 'background', plaza: true } });
@@ -180,6 +188,20 @@ describe('じぶんの ひろば', () => {
     await waitFor(() => expect(canvas().dataset.stage).toBe('1'), { timeout: 3000 });
     expect(canvas().dataset.horizon).toBe('0.5');
     expect((await backend.signIn()).tickets).toBe(2);
+    // 待つ間、ひろば（ドールの絵 全部）を読み直さない。できたときに、1 回だけ
+    expect(views.mock.calls.length).toBeLessThanOrEqual(1);
+    await waitFor(() => expect(screen.queryByTestId('plaza-note')).toBeNull());
+  });
+
+  it('背景が できなかったら、「つくっているよ」を消す（チケットは戻る）', async () => {
+    const { backend, onJob } = await intoMine({}, { failCategories: [BACKGROUND_CATEGORY] });
+    fireEvent.click(screen.getByTestId('plaza-bg'));
+    fireEvent.change(await screen.findByTestId('plaza-bg-theme'), { target: { value: 'おしろ' } });
+    fireEvent.click(screen.getByTestId('plaza-bg-make'));
+    await waitFor(() => expect(onJob).toHaveBeenCalledTimes(1));
+    await screen.findByTestId('plaza-note');
+    await waitFor(() => expect(screen.queryByTestId('plaza-note')).toBeNull(), { timeout: 1500 });
+    expect((await backend.signIn()).tickets).toBe(3);
   });
 
   it('チケットが足りないときは、知らせる（頼まない）', async () => {

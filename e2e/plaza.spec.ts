@@ -285,3 +285,11 @@ test('じぶんの ひろばの「はいけい」: あたらしく つくる（�
   await expect(page.getByTestId('plaza-lobby-mine')).toContainText('つくる');
 });
 
+test('古いサーバーでは、出す先に フレンドひろば が出ない（覚えていても）', async ({ page }) => {
+  await asGoogle(page);
+  await page.addInitScript(() => localStorage.setItem('dressup_plaza_rooms', JSON.stringify(['FAKEROOM'])));
+  await openHome(page, { oldServer: true });
+  await toSheet(page);
+  await expect(page.getByTestId('plaza-post')).toBeVisible();
+  await expect(page.getByTestId('plaza-dest')).toHaveCount(0);
+});
