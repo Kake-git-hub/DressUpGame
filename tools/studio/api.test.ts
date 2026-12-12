@@ -515,7 +515,7 @@ describe('服の追加', () => {
     const bg = (await ok<{ dolls: { backgrounds: { id: string; name: string; file: string }[] }[] }>('GET', '/api/content')).dolls[0].backgrounds.find((b) => b.name === 'すなはま')!;
     // みんなのひろば の背景（v0.92.0）: スタジオの背景を、1024 までの WebP にして置く。ひろば用の絵は 地平線 0.5、ふつうの背景は 0.75
     expect((await post('/api/cloud/plaza/stage', { id: bg.id, plaza: true })).status).toBe(200);
-    expect(sent.at(-1)).toMatchObject({ op: 'plazaStageSet', horizon: 0.5 });
+    expect(sent.at(-1)).toMatchObject({ op: 'plazaStageSet', horizon: 0.58 });
     const staged = /^data:image\/webp;base64,(.+)$/.exec(sent.at(-1)!.picture!)!;
     const stagedMeta = await sharp(Buffer.from(staged[1], 'base64')).metadata();
     expect(stagedMeta.format).toBe('webp');
@@ -925,11 +925,11 @@ describe('テーマからの自動生成', () => {
     expect((await call('POST', '/api/background-jobs', { theme: 'x', count: 11 })).status).toBe(400);
     // ひろば用（v0.92.0）: 地面を広く、地平線を まん中に、と頼む。ふつうの背景には、付けない
     expect(textCalls.some((t) => /plaza where many small dolls/.test(t.system + t.prompt))).toBe(false);
-    expect(imageCalls.some((c) => /lower half/.test(c.prompt))).toBe(false);
+    expect(imageCalls.some((c) => /open, walkable ground in the foreground/.test(c.prompt))).toBe(false);
     const wide = await ok<{ id: string }>('POST', '/api/background-jobs', { theme: 'こうえん', count: 1, plaza: true });
     await api.waitForJob(wide.id);
     expect(textCalls.some((t) => /plaza where many small dolls/.test(t.system + t.prompt))).toBe(true);
-    expect(imageCalls.at(-1)!.prompt).toMatch(/lower half/);
+    expect(imageCalls.at(-1)!.prompt).toMatch(/open, walkable ground in the foreground/);
   });
 });
 

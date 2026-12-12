@@ -29,6 +29,7 @@ export interface ManifestItem {
   category: string; // ManifestCategory.id
   image: ManifestImage;
   thumb: string;
+  plaza?: true; // ひろば専用の背景（利用者が ひろば用に作った絵。v0.93.0）。ゲームの「はいけい」には出さない
   // カテゴリの値と違うときだけ持つ（同じカテゴリでも重ね順が違う服がある）
   layer?: number;
   overlap?: boolean;

@@ -3,6 +3,7 @@
  * v0.92.0: いりぐち → みんなの ひろば／フレンドひろば。作った子の「おくる」「はいけい」「とじる」も、ここ
  */
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import type { StudioBackend } from '../cloud/backend';
 import { copyText } from '../home/share';
 import { PlazaBackground } from './PlazaBackground';
@@ -21,18 +22,19 @@ export interface PlazaRootProps {
   onClose: () => void;
   onLogin: () => void; // アカウントの窓を開く
   backgrounds: PlazaBackgroundChoice[]; // 手持ちの「はいけい」
-  dollId: string | null; // いまのドール（ひろば用の背景を作るとき、ここに入る）
+  // ひろば用の背景を作る画面（「つくる」と同じ様式。v0.93.0）。done(仕事の番号) = 頼めた、done(null) = 頼まずに閉じた。無ければ、「あたらしく つくる」を出さない
+  maker?: (done: (jobId: string | null) => void) => ReactNode;
   onJob?: (jobId: string) => void; // 作り始めた仕事（できあがりを見張ってもらう）
   loadImage?: (src: string) => Promise<PlazaPicture>;
   loadBackdrop?: (src: string) => Promise<PlazaPicture>;
 }
 
 
-export default function PlazaRoot({ backend, start, onClose, onLogin, backgrounds, dollId, onJob, loadImage, loadBackdrop }: PlazaRootProps) {
+export default function PlazaRoot({ backend, start, onClose, onLogin, backgrounds, maker, onJob, loadImage, loadBackdrop }: PlazaRootProps) {
   const [at, setAt] = useState<PlazaStart>(start);
   const [rooms, setRooms] = useState(() => readRooms(localStorage));
   const [refresh, setRefresh] = useState(0);
-  const [sheet, setSheet] = useState<'bg' | 'close' | null>(null);
+  const [sheet, setSheet] = useState<'bg' | 'make' | 'close' | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // 背景を作っている仕事（できた・できなかった、が決まるまで見る）
@@ -134,23 +136,29 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
         <PlazaBackground
           backend={backend}
           backgrounds={backgrounds}
-          dollId={dollId}
           onClose={() => setSheet(null)}
           onChanged={() => {
             setSheet(null);
             setRefresh((n) => n + 1);
           }}
-          onMaking={(jobId) => {
-            setSheet(null);
-            setNote('つくっているよ。できたら、ひろばの はいけいに なるよ');
-            onJob?.(jobId);
-            setMaking(jobId);
-          }}
+          onMake={maker ? () => setSheet('make') : undefined}
           onGone={() => {
             setSheet(null);
             setRefresh((n) => n + 1);
           }}
         />
+      )}
+      {room && sheet === 'make' && maker && (
+        // ひろばの部品（知らせ・ボタン）より上に、画面いっぱいで重ねる
+        <div className="plaza-maker">
+          {maker((jobId) => {
+            setSheet(null);
+            if (jobId === null) return;
+            setNote('つくっているよ。できたら、ひろばの はいけいに なるよ');
+            onJob?.(jobId);
+            setMaking(jobId);
+          })}
+        </div>
       )}
       {room && sheet === 'close' && (
         <div className="plaza-sheet-overlay plaza-over" data-testid="plaza-close-sheet">

@@ -36,6 +36,36 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 describe('つくる', () => {
+  it('ひろばの背景を作る（v0.93.0）: 段は テーマ → え → かくにん の 3 つ（どのこに・なにを は無い）。選んだ絵柄で、ひろば用の背景を頼み、OK で 仕事の番号を返す', async () => {
+    const onOrdered = vi.fn();
+    const session = open({ tickets: 3 }, { plaza: true, onOrdered });
+    const start = vi.spyOn(session.backend, 'startJob');
+    // じぶんの ひろば を持っている（Google でログインして、作ってある）
+    await session.backend.account.prepare();
+    await session.backend.account.loginWithPopup('link');
+    expect((await session.backend.roomOpen()).status).toBe('ok');
+    await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 3 まい'));
+    expect(screen.getByTestId('app-studio').querySelector('h2')?.textContent).toContain('ひろばの はいけい');
+    expect(Array.from(screen.getByTestId('studio-step').querySelectorAll('.studio-steps button')).map((b) => b.getAttribute('aria-label'))).toEqual(['どんな テーマ？', 'どんな えに する？', 'これで つくる？']);
+    expect(stepOf()).toBe('theme');
+    expect(screen.queryByTestId('studio-back')).toBeNull();
+    fireEvent.change(screen.getByTestId('studio-theme'), { target: { value: 'おしろ' } });
+    next();
+    tap('studio-style', 'ポップ');
+    expect(stepOf()).toBe('check');
+    const summary = screen.getByTestId('studio-summary');
+    expect(summary.textContent).toContain('ひろばの はいけい');
+    expect(summary.textContent).toContain('「おしろ」');
+    expect(summary.textContent).toContain('ポップ');
+    expect(screen.getByTestId('studio-make').textContent).toContain('チケット 1 まい');
+    fireEvent.click(screen.getByTestId('studio-make'));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+    expect(start.mock.calls[0][0]).toMatchObject({ dollId: 'girl', theme: 'おしろ', styleId: 'pop', target: { kind: 'background', plaza: true } });
+    const { jobId } = await start.mock.results[0].value;
+    fireEvent.click(await screen.findByTestId('order-ok', undefined, { timeout: 4000 }));
+    expect(onOrdered).toHaveBeenCalledWith(jobId);
+  });
+
   it('段は 5 つ（v0.91.0）: どのこに → なにを → テーマ → え → かくにん。最初は、ドールを選ぶ段（最後に遊んだドールに印）。どの段にも「つぎへ」があり、絵柄の段も 毎回 通る', async () => {
     open();
     await waitFor(() => expect(screen.getByTestId('studio-tickets').textContent).toContain('のこり 5 まい'));

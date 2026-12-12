@@ -260,7 +260,7 @@ describe('偽物の裏側（開発とテスト用）', () => {
     expect((await backend.plazaView()).dolls.some((d) => d.mine)).toBe(false); // みんなのひろば とは、別
     // ともだちの ひろば
     const friend = await backend.plazaView('FAKEROOM');
-    expect([friend.status, friend.owner, friend.dolls.length, friend.stage?.horizon]).toEqual(['ok', false, 2, 0.5]);
+    expect([friend.status, friend.owner, friend.dolls.length, friend.stage?.horizon]).toEqual(['ok', false, 2, 0.58]);
     expect(await backend.plazaStage('FAKEROOM', friend.stage!.at)).toMatch(/^data:image\//);
     expect((await backend.plazaView('NOSUCH22')).status).toBe('gone');
     expect(await backend.plazaPost({ dollId: 'd', picture: 'p', room: 'NOSUCH22' })).toBe('gone');
@@ -279,8 +279,10 @@ describe('偽物の裏側（開発とテスト用）', () => {
     // ひろば用の背景を作ると、できたとき、ひろばの背景になる
     await backend.startJob({ dollId: 'doll', theme: 'もり', styleId: 'anime', target: { kind: 'background', plaza: true } });
     await vi.advanceTimersByTimeAsync(150);
-    expect((await backend.plazaView('FAKEMINE')).stage?.horizon).toBe(0.5);
+    expect((await backend.plazaView('FAKEMINE')).stage?.horizon).toBe(0.58);
     expect(await backend.listMyItems()).toHaveLength(2);
+    // ひろば用に作った絵には、ひろば専用の印（ふつうの背景には、無い）
+    expect((await backend.listMyItems()).map((i) => i.item.plaza === true)).toEqual([false, true]);
     // 開き直しても、覚えている
     expect((await make().roomMine()).code).toBe('FAKEMINE');
     await backend.plazaLeave('FAKEMINE');
