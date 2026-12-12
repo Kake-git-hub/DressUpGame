@@ -104,3 +104,16 @@ describe('ひろばの画面', () => {
     expect(cancel).toHaveBeenCalled();
   });
 });
+
+describe('ホームの「ひろば」', () => {
+  it('onPlaza が無ければ出ない。あれば、押すと呼ばれる', async () => {
+    const { default: HomeScreen } = await import('../home/HomeScreen');
+    const onPlaza = vi.fn();
+    const { rerender } = render(<HomeScreen onPlay={() => undefined} />);
+    expect(screen.queryByTestId('home-plaza')).toBeNull();
+    rerender(<HomeScreen onPlay={() => undefined} onPlaza={onPlaza} />);
+    expect(screen.getByTestId('home-plaza').textContent).toContain('ひろば');
+    fireEvent.click(screen.getByTestId('home-plaza'));
+    expect(onPlaza).toHaveBeenCalledTimes(1);
+  });
+});

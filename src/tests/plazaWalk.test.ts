@@ -16,7 +16,10 @@ describe('ひろばの歩き', () => {
   it('newWalker: 場所と行き先は 0〜1、速さは 0.75〜1.25、待ちは 0〜2', () => {
     for (const r of [0, 0.5, 0.999]) {
       const w = newWalker(() => r);
-      for (const value of [w.u, w.v, w.tu, w.tv]) expect(value).toBeGreaterThanOrEqual(0), expect(value).toBeLessThanOrEqual(1);
+      for (const value of [w.u, w.v, w.tu, w.tv]) {
+        expect(value).toBeGreaterThanOrEqual(0);
+        expect(value).toBeLessThanOrEqual(1);
+      }
       expect(w.speed).toBeGreaterThanOrEqual(0.75);
       expect(w.speed).toBeLessThanOrEqual(1.25);
       expect(w.wait).toBeGreaterThanOrEqual(0);

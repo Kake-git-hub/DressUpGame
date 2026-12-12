@@ -5,6 +5,8 @@
  * 横でも縦でも遊べる（配置は src/components/layout.ts）。
  * ドール・服・背景の画像は、別リポジトリ（DressUpGame-content）から配信されたものを読む。
  */
+import { makePlazaSprite } from './plaza/sprite';
+import { PLAZA_BACKGROUND_ID } from './plaza/background';
 import { Component, Suspense, lazy, useCallback, useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { AvatarCanvas, DressUpMenu, ItemAdjustPanel, DragPreviewLayer, EquipFlash } from './components';
@@ -146,6 +148,7 @@ const AccountRoot = lazy(() => import('./appStudio/accountRoot'));
 // ポーズの画面（カメラのボタンを押したときに読み込む）
 const PoseRoot = lazy(() => import('./pose'));
 const AlbumRoot = lazy(() => import('./album'));
+const PlazaRoot = lazy(() => import('./plaza'));
 // 服が届いた演出（届いたときに読み込む）
 const RevealRoot = lazy(() => import('./reveal'));
 // ホーム画面（あそぶ・つくる・クローゼット・ともだちにおしえる）。だれにでも、開いたときに出る
@@ -328,6 +331,11 @@ function App() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [poseOpen, setPoseOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
+  // ひろば（v0.89.0）: 画面（ホームの上に重ねる）と、遊ぶ画面の「ひろばに だす」の札
+  const [plazaOpen, setPlazaOpen] = useState(false);
+  const [plazaSheet, setPlazaSheet] = useState(false);
+  const [plazaBusy, setPlazaBusy] = useState(false);
+  const [plazaError, setPlazaError] = useState(false);
   const [poseIds, setPoseIds] = useState<ReadonlySet<string>>(new Set()); // 端末の控えの、ポーズの絵の ID（ホームの印の分け方）
   const closeStudio = useCallback(() => {
     setStudioOpen(false);
@@ -439,13 +447,13 @@ function App() {
   const [session, setSession] = useState<CloudSession | null>(null);
   // 開いたことを覚える（次からは、起動のときに用意する。届いた知らせが、開かなくても出るように）
   useEffect(() => {
-    if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen)) markStudioUsed();
-  }, [studioOpen, closetOpen, albumOpen, ticketsOpen, accountOpen]);
+    if (STUDIO_MODE && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen || plazaOpen || plazaSheet)) markStudioUsed();
+  }, [studioOpen, closetOpen, albumOpen, ticketsOpen, accountOpen, plazaOpen, plazaSheet]);
   // 1 回用意すると決めたら、閉じても、そのまま
   const [sessionAsked, setSessionAsked] = useState(() => sessionAtStart() || (STUDIO_MODE !== null && (giftCode !== null || collabCode !== null) && !IN_APP));
   // ホームを離れたら、アカウントの窓は閉じる（もどったときに、開いたままにしない）
   if (accountOpen && !onHome) setAccountOpen(false);
-  if (!sessionAsked && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen)) setSessionAsked(true);
+  if (!sessionAsked && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen || plazaOpen || plazaSheet)) setSessionAsked(true);
   useEffect(() => {
     if (!STUDIO_MODE || !sessionAsked) return;
     let cancelled = false;
@@ -752,7 +760,10 @@ function App() {
 
   // ホームへもどる・調整を始めるときは、ポーズの画面を閉じる
   useEffect(() => {
-    if (onHome || isAdjustingItem) setPoseOpen(false);
+    if (onHome || isAdjustingItem) {
+      setPoseOpen(false);
+      setPlazaSheet(false);
+    }
   }, [onHome, isAdjustingItem]);
 
   // ドラッグ中プレビュー（再レンダリングなしで動かす）
@@ -1173,6 +1184,70 @@ function App() {
     </StudioBoundary>
   );
 
+  // ひろば（ホームから開く。「ひろばに だす」のあとも、ホームの上に重ねる）。背景は、決めた 1 枚（無ければ、共通の背景の先頭）
+  const plazaBackground = (allBackgrounds.find((bg) => bg.id === PLAZA_BACKGROUND_ID) ?? allBackgrounds.find((bg) => !bg.dollId))?.imageUrl;
+  const plazaLayer = plazaOpen && STUDIO_MODE && (
+    <StudioBoundary onClose={() => setPlazaOpen(false)}>
+      <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
+        {session ? <PlazaRoot backend={session.backend} backgroundUrl={plazaBackground} onClose={() => setPlazaOpen(false)} /> : <div className="studio-loading">よみこみちゅう…</div>}
+      </Suspense>
+    </StudioBoundary>
+  );
+  // 「ひろばに だす」: いまのドールと服を、背景なしの 1 枚の絵にして送る。出せたら、ひろばを開く
+  const postToPlaza = async () => {
+    if (!session || !currentDoll || plazaBusy) return;
+    setPlazaBusy(true);
+    setPlazaError(false);
+    try {
+      const shot = await avatarCanvasRef.current?.takeScreenshot({ background: false });
+      const picture = shot ? await makePlazaSprite(shot) : null;
+      if (!picture) throw new Error('no picture');
+      const status = await session.backend.plazaPost({ dollId: currentDoll.id, picture });
+      if (status === 'guest') {
+        setGuest(true); // ログインの案内に切り替わる
+        return;
+      }
+      if (status !== 'ok') throw new Error(status);
+      setPlazaSheet(false);
+      setOnHome(true);
+      setPlazaOpen(true);
+    } catch {
+      setPlazaError(true);
+    } finally {
+      setPlazaBusy(false);
+    }
+  };
+  const plazaSheetLayer = plazaSheet && STUDIO_MODE && (
+    <div className="plaza-sheet-overlay" onClick={() => !plazaBusy && setPlazaSheet(false)} data-testid="plaza-sheet">
+      <div className="plaza-sheet close-x-host" onClick={(e) => e.stopPropagation()}>
+        <CloseX onClick={() => setPlazaSheet(false)} testId="plaza-sheet-close" disabled={plazaBusy} />
+        {plazaError && (
+          <p className="plaza-sheet-error" data-testid="plaza-post-error">
+            うまく いかなかったよ
+          </p>
+        )}
+        {session && guest ? (
+          <button
+            type="button"
+            className="plaza-sheet-button"
+            onClick={() => {
+              setPlazaSheet(false);
+              setOnHome(true);
+              setAccountOpen(true);
+            }}
+            data-testid="plaza-login"
+          >
+            Google で ログイン
+          </button>
+        ) : (
+          <button type="button" className="plaza-sheet-button" onClick={() => void postToPlaza()} disabled={!session || plazaBusy} data-testid="plaza-post">
+            ⛲ ひろばに だす
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
   // 服を作る画面（ホームから開く、ひとつの画面。遊ぶ画面には入らない。開いたときに読み込む）。
   // 素材の読み込みが済むまでは「よみこみちゅう…」。読めなかったら、やり直すか、閉じる
   const studioLayer = studioOpen && STUDIO_MODE && (
@@ -1330,6 +1405,7 @@ function App() {
               closetDot={closetDot}
               onAlbum={STUDIO_MODE ? () => setAlbumOpen(true) : undefined}
               albumDot={albumDot}
+              onPlaza={STUDIO_MODE ? () => setPlazaOpen(true) : undefined}
               onTickets={STUDIO_MODE ? () => setTicketsOpen(true) : undefined}
               onAccount={STUDIO_MODE ? () => setAccountOpen(true) : undefined}
               accountName={accountName}
@@ -1342,6 +1418,7 @@ function App() {
         )}
         {closetLayer}
         {albumLayer}
+        {plazaLayer}
         {studioLayer}
         {ticketsLayer}
         {accountLayer}
@@ -1380,6 +1457,21 @@ function App() {
   const screenshotButton = currentDoll && (
     <button className="screenshot-button" onClick={STUDIO_MODE ? () => setPoseOpen(true) : handleScreenshot} title="スクショ" data-testid="screenshot-button">
       📷
+    </button>
+  );
+  // ひろばに だす（押すと、確かめの札が出る）
+  const plazaButton = currentDoll && STUDIO_MODE && (
+    <button
+      className="plaza-button"
+      onClick={() => {
+        setPlazaError(false);
+        setPlazaSheet(true);
+      }}
+      title="ひろばに だす"
+      aria-label="ひろばに だす"
+      data-testid="plaza-button"
+    >
+      ⛲
     </button>
   );
   // リセットボタン（服を着ている場合のみ表示）
@@ -1460,6 +1552,7 @@ function App() {
             {homeButton}
             {adjustButton}
             {screenshotButton}
+            {plazaButton}
             {resetButton}
           </div>
         )}
@@ -1497,6 +1590,7 @@ function App() {
               <div className="portrait-tools" data-testid="portrait-tools">
                 {adjustButton}
                 {screenshotButton}
+                {plazaButton}
                 {resetButton}
               </div>
             )}
@@ -1547,6 +1641,7 @@ function App() {
 
       {revealLayer}
       {poseLayer}
+      {plazaSheetLayer}
       {setSheetOpen && (
         <SetSheet
           sets={plainSets}
