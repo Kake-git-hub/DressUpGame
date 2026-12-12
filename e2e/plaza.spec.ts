@@ -262,12 +262,25 @@ test('じぶんの ひろばの「はいけい」: あたらしく つくる（�
   await openMine(page);
   await expect(canvas(page)).toHaveAttribute('data-stage', '0');
   await page.getByTestId('plaza-bg').click();
-  await page.getByTestId('plaza-bg-theme').fill('おしろ');
+  // 「あたらしく つくる」は、「つくる」と同じ様式（テーマ → え → かくにん。v0.93.0）
+  await expect(page.getByTestId('plaza-bg-theme')).toHaveCount(0);
   await page.getByTestId('plaza-bg-make').click();
-  await expect(page.getByTestId('plaza-note')).toContainText('つくって');
+  await expect(page.getByTestId('app-studio')).toContainText('ひろばの はいけい');
+  await expect(page.getByTestId('studio-step')).toHaveAttribute('data-step', 'theme');
+  await page.getByTestId('studio-theme').fill('おしろ');
+  await page.getByTestId('studio-next').click();
+  await page.locator('[data-testid="studio-style"] button[data-value="pop"]').click();
+  await expect(page.getByTestId('studio-summary')).toContainText('ひろばの はいけい');
+  await expect(page.getByTestId('studio-summary')).toContainText('ポップ');
+  await page.getByTestId('studio-make').click();
+  await page.getByTestId('order-ok').click({ timeout: 20_000 });
+  // ひろばに戻る（チケットの演出の間に できていれば、「つくっているよ」は すぐ消える。知らせは、単体テストで確かめる）
+  await expect(page.getByTestId('app-studio')).toHaveCount(0);
   await expect(canvas(page)).toHaveAttribute('data-stage', '1', { timeout: 30_000 });
-  await expect(canvas(page)).toHaveAttribute('data-horizon', '0.5');
-  // できた「はいけい」は、手持ちにも入っている → 札に並ぶ。「なし」で外す
+  await expect(canvas(page)).toHaveAttribute('data-horizon', '0.58');
+  // できた絵は、ひろば専用（v0.93.0）: 「できたよ」に「つかってみる」は無い。ひろばの札には並ぶ。「なし」で外す
+  await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('reveal-try')).toHaveCount(0);
   await dismissReveal(page);
   await page.getByTestId('plaza-bg').click();
   await expect(page.getByTestId('plaza-bg-item')).toHaveCount(1);
@@ -277,7 +290,7 @@ test('じぶんの ひろばの「はいけい」: あたらしく つくる（�
   await page.getByTestId('plaza-bg').click();
   await page.getByTestId('plaza-bg-item').click();
   await expect(canvas(page)).toHaveAttribute('data-stage', '1');
-  await expect(canvas(page)).toHaveAttribute('data-horizon', '0.75');
+  await expect(canvas(page)).toHaveAttribute('data-horizon', '0.58'); // ひろば用に作った絵は、選び直しても、地面の位置は ひろば用
   // とじる
   await page.getByTestId('plaza-room-close').click();
   await page.getByTestId('plaza-close-yes').click();

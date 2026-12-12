@@ -24,13 +24,23 @@ const login = async (backend: ReturnType<typeof createFakeBackend>) => {
   await backend.account.loginWithPopup('link');
 };
 
+// にせの「つくる」の画面: 押すと、ひろば用の背景を頼んで、仕事の番号を返す。✕ は、頼まずに閉じる
+let current: ReturnType<typeof createFakeBackend>;
+const maker: NonNullable<PlazaRootProps['maker']> = (done) => (
+  <div data-testid="fake-maker">
+    <button type="button" data-testid="fake-maker-order" onClick={() => void current.startJob({ dollId: 'doll', theme: 'おしろ', styleId: 'pop', target: { kind: 'background', plaza: true } }).then(({ jobId }) => done(jobId))} />
+    <button type="button" data-testid="fake-maker-close" onClick={() => done(null)} />
+  </div>
+);
+
 async function setup(extra: Partial<PlazaRootProps> = {}, loggedIn = true, fake: Partial<Parameters<typeof createFakeBackend>[0]> = {}) {
   const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 20, planMs: 0, tickets: 3, ...fake });
   if (loggedIn) await login(backend);
   const onClose = vi.fn();
   const onLogin = vi.fn();
   const onJob = vi.fn();
-  const props: PlazaRootProps = { backend, start: { kind: 'lobby' }, onClose, onLogin, onJob, backgrounds: [], dollId: 'doll', loadImage, loadBackdrop, ...extra };
+  const props: PlazaRootProps = { backend, start: { kind: 'lobby' }, onClose, onLogin, onJob, backgrounds: [], maker, loadImage, loadBackdrop, ...extra };
+  current = props.backend as typeof backend;
   const utils = render(<PlazaRoot {...props} />);
   const canvas = () => screen.getByTestId('plaza-canvas');
   const ready = () => waitFor(() => expect(canvas().dataset.ready).toBe('1'));
@@ -118,7 +128,7 @@ describe('ひろばの いりぐち', () => {
 
   it('古いサーバーでは、みんなの ひろば だけ', async () => {
     const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 0, planMs: 0, oldServer: true });
-    render(<PlazaRoot backend={backend} start={{ kind: 'lobby' }} onClose={() => undefined} onLogin={() => undefined} backgrounds={[]} dollId="doll" />);
+    render(<PlazaRoot backend={backend} start={{ kind: 'lobby' }} onClose={() => undefined} onLogin={() => undefined} backgrounds={[]} />);
     expect(await screen.findByTestId('plaza-lobby-public')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByTestId('plaza-lobby-mine')).toBeNull());
     expect(screen.queryByTestId('plaza-lobby-code')).toBeNull();
@@ -173,20 +183,21 @@ describe('じぶんの ひろば', () => {
     await waitFor(() => expect(canvas().dataset.stage).toBe('0'));
   });
 
-  it('「あたらしく つくる」: テーマを書いて頼む（チケット 1 枚）。できたら、背景が敷かれる', async () => {
+  it('「あたらしく つくる」: 「つくる」と同じ画面が開く（テーマの欄は、札には無い）。頼むと、ひろばに戻って、できたら背景が敷かれる', async () => {
     const { backend, onJob, canvas } = await intoMine();
     fireEvent.click(screen.getByTestId('plaza-bg'));
     const make = await screen.findByTestId('plaza-bg-make');
-    expect(make).toBeDisabled(); // テーマが空
-    fireEvent.change(screen.getByTestId('plaza-bg-theme'), { target: { value: 'おしろ' } });
-    const start = vi.spyOn(backend, 'startJob');
+    expect(screen.queryByTestId('plaza-bg-theme')).toBeNull();
     const views = vi.spyOn(backend, 'plazaView');
     fireEvent.click(make);
+    expect(await screen.findByTestId('fake-maker')).toBeInTheDocument();
+    expect(screen.queryByTestId('plaza-bg-sheet')).toBeNull();
+    fireEvent.click(screen.getByTestId('fake-maker-order'));
     await waitFor(() => expect(onJob).toHaveBeenCalledTimes(1));
-    expect(start.mock.calls[0][0]).toMatchObject({ dollId: 'doll', theme: 'おしろ', target: { kind: 'background', plaza: true } });
+    expect(screen.queryByTestId('fake-maker')).toBeNull();
     expect((await screen.findByTestId('plaza-note')).textContent).toContain('つくって');
     await waitFor(() => expect(canvas().dataset.stage).toBe('1'), { timeout: 3000 });
-    expect(canvas().dataset.horizon).toBe('0.5');
+    expect(canvas().dataset.horizon).toBe('0.58');
     expect((await backend.signIn()).tickets).toBe(2);
     // 待つ間、ひろば（ドールの絵 全部）を読み直さない。できたときに、1 回だけ
     expect(views.mock.calls.length).toBeLessThanOrEqual(1);
@@ -196,23 +207,28 @@ describe('じぶんの ひろば', () => {
   it('背景が できなかったら、「つくっているよ」を消す（チケットは戻る）', async () => {
     const { backend, onJob } = await intoMine({}, { failCategories: [BACKGROUND_CATEGORY] });
     fireEvent.click(screen.getByTestId('plaza-bg'));
-    fireEvent.change(await screen.findByTestId('plaza-bg-theme'), { target: { value: 'おしろ' } });
-    fireEvent.click(screen.getByTestId('plaza-bg-make'));
+    fireEvent.click(await screen.findByTestId('plaza-bg-make'));
+    fireEvent.click(await screen.findByTestId('fake-maker-order'));
     await waitFor(() => expect(onJob).toHaveBeenCalledTimes(1));
     await screen.findByTestId('plaza-note');
     await waitFor(() => expect(screen.queryByTestId('plaza-note')).toBeNull(), { timeout: 1500 });
     expect((await backend.signIn()).tickets).toBe(3);
   });
 
-  it('チケットが足りないときは、知らせる（頼まない）', async () => {
-    const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 0, planMs: 0, tickets: 0 });
-    await login(backend);
-    const { onJob } = await setup({ backend }, false);
-    fireEvent.click(await screen.findByTestId('plaza-lobby-mine'));
-    fireEvent.click(await screen.findByTestId('plaza-bg'));
-    fireEvent.change(await screen.findByTestId('plaza-bg-theme'), { target: { value: 'おしろ' } });
-    fireEvent.click(screen.getByTestId('plaza-bg-make'));
-    expect((await screen.findByTestId('plaza-bg-error')).textContent).toContain('チケット');
+  it('「つくる」の画面を、頼まずに閉じたら、ひろばに戻るだけ', async () => {
+    const { onJob } = await intoMine();
+    fireEvent.click(screen.getByTestId('plaza-bg'));
+    fireEvent.click(await screen.findByTestId('plaza-bg-make'));
+    fireEvent.click(await screen.findByTestId('fake-maker-close'));
+    expect(screen.queryByTestId('fake-maker')).toBeNull();
+    expect(screen.queryByTestId('plaza-note')).toBeNull();
     expect(onJob).not.toHaveBeenCalled();
+  });
+
+  it('「つくる」の画面を出せないとき（maker が無い）は、「あたらしく つくる」を出さない', async () => {
+    await intoMine({ maker: undefined });
+    fireEvent.click(screen.getByTestId('plaza-bg'));
+    await screen.findByTestId('plaza-bg-none');
+    expect(screen.queryByTestId('plaza-bg-make')).toBeNull();
   });
 });

@@ -6,7 +6,7 @@
  * - 出せるのは、匿名でない利用者だけ。見るのは、だれでも
  */
 import sharp from 'sharp';
-import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH, ROOM_CODE_LENGTH } from '../../src/cloud/wire.ts';
+import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_BG_HORIZON, PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH, ROOM_CODE_LENGTH } from '../../src/cloud/wire.ts';
 import type { WirePlazaDoll, WirePlazaPost, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
 import { CloudError } from './store.ts';
@@ -142,7 +142,7 @@ export async function roomBackground(deps: CoreDeps, uid: string, itemId: string
   if (!item || item.item.category !== BACKGROUND_CATEGORY) return { status: 'refused' };
   const data = await deps.files.get(item.paths[item.item.image.file] ?? '');
   if (!data) return { status: 'refused' };
-  return { status: (await setRoomBackground(deps, room.id, data, GAME_BG_HORIZON)) ? 'ok' : 'gone' };
+  return { status: (await setRoomBackground(deps, room.id, data, item.item.plaza ? PLAZA_BG_HORIZON : GAME_BG_HORIZON)) ? 'ok' : 'gone' };
 }
 
 // みんなのひろばの背景（作者が置く。data = null で外す）

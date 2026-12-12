@@ -960,10 +960,13 @@ export interface PlannedBackground {
   description: string;
 }
 
-// ひろば用（v0.92.0）: 小さなドールが何体も歩き回る、広い地面のある絵
-const PLAZA_PLAN_LINE = 'These backgrounds are stages for a plaza where many small dolls walk around: describe a wide, open, flat ground (a lawn, a beach, a town square, a floor) that fills the lower half of the picture, with the scenery only in the upper half. Nothing stands on the ground.';
+// ひろば用（v0.92.0）: 小さなドールが何体も歩き回る場所の絵。
+// v0.93.0: 「下半分は地面・上半分は景色」と強く言うと、上下に割れた不自然な絵になったので、
+// ふつうの 1 枚の風景として描かせて、手前に歩ける地面を広めに残してもらう
+const PLAZA_PLAN_LINE =
+  'These backgrounds are places for a plaza where many small dolls walk around together: describe one natural, attractive place that fits the theme, like a location in a picture book, with the interesting scenery in the middle and far distance and plenty of open ground in the foreground. Do not describe the picture as split into an upper and a lower part.';
 const PLAZA_IMAGE_RULES =
-  'Rules: no people, no characters, no animals, no text, no frame. Composition: a straight-on view with the horizon exactly at the middle of the picture. The lower half is one wide, open, flat, evenly lit ground with nothing standing on it (no furniture, no trees, no rocks, no paths with strong lines) because many small dolls will walk there. All scenery (sky, buildings, trees, hills) stays in the upper half, behind the ground.';
+  "Rules: no people, no characters, no animals, no text, no frame. Draw one natural, well-composed scene seen from a child's eye level, like a location in a picture book. Leave a generous stretch of open, walkable ground in the foreground (about the lower two fifths to half of the picture) without large objects on it, because many small dolls will walk there; small details near the edges (flowers, pebbles, a soft path) are welcome. Let the ground lead naturally into the scenery behind it with normal perspective; do not divide the picture with a hard horizontal line, and do not leave the ground as an empty flat band.";
 
 export async function planBackgrounds(text: TextAi, input: { theme: string; count: number; existing: string[]; extra?: string[]; plaza?: boolean }): Promise<PlannedBackground[]> {
   const result = await text.json<{ items: PlannedBackground[] }>({

@@ -44,7 +44,7 @@ export const SERVER_API = 30;
 export const ROOM_API = 30;
 export const ROOM_CODE_LENGTH = 8;
 export const PLAZA_HORIZON = 0.46; // 背景なし（画面の高さに対して）
-export const PLAZA_BG_HORIZON = 0.5; // ひろば用に作った絵（絵の高さに対して）
+export const PLAZA_BG_HORIZON = 0.58; // ひろば用に作った絵（絵の高さに対して。v0.93.0 で 0.5 から。手前の地面は、絵の下 4 割ほど）
 export const GAME_BG_HORIZON = 0.75; // ふつうの「はいけい」（絵の高さに対して）
 // ひろば（v0.89.0）に要るサーバーの版。ほかの子の数・絵の高さ・絵の大きさ（バイト）の上限
 export const PLAZA_API = 28;

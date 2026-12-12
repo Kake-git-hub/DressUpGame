@@ -88,6 +88,7 @@ interface SavedItem {
   categoryId: string;
   index: number;
   set?: SetRef;
+  plaza?: true; // ひろば専用の背景
   createdAt: number;
   hue: number;
   order: number;
@@ -440,7 +441,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         if (job.plaza && state.room) state.room = { bg: { at: now, horizon: PLAZA_BG_HORIZON, color: COLORS[state.counter % COLORS.length] } };
         state.items = [
           ...state.items,
-          { id, dollId: job.dollId, name: current.name, categoryId: current.categoryId, index: current.index, ...(job.set ? { set: job.set } : {}), ...(job.group ? { group: job.group.itemIds.length } : {}), ...(job.collab ? { collab: true } : {}), createdAt: job.dueAt, hue: 0, order: job.dueAt, updatedAt: job.dueAt },
+          { id, dollId: job.dollId, name: current.name, categoryId: current.categoryId, index: current.index, ...(job.set ? { set: job.set } : {}), ...(job.group ? { group: job.group.itemIds.length } : {}), ...(job.collab ? { collab: true } : {}), ...(job.plaza ? { plaza: true as const } : {}), createdAt: job.dueAt, hue: 0, order: job.dueAt, updatedAt: job.dueAt },
         ];
       }
       const next = job.candidates.find((c) => c.status === 'waiting');
@@ -560,7 +561,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     // 集合写真は、本物と同じく、絵の名前で見分ける（横長）
     item: saved.group
       ? { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: saved.collab ? COLLAB_FILE : GROUP_FILE, canvasW: 640, canvasH: 480, box: { x: 0, y: 0, w: 640, h: 480 } }, thumb: 'thumb' }
-      : { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: 'image', canvasW: CANVAS, canvasH: CANVAS, box: isBg(saved) || isPose(saved) ? { x: 0, y: 0, w: CANVAS, h: CANVAS } : boxOf(saved.index) }, thumb: 'thumb', ...(ARMS_FREE.test(`${saved.categoryId} ${saved.name}`) ? { armsFree: true } : {}) },
+      : { id: saved.id, name: saved.name, category: saved.categoryId, image: { file: 'image', canvasW: CANVAS, canvasH: CANVAS, box: isBg(saved) || isPose(saved) ? { x: 0, y: 0, w: CANVAS, h: CANVAS } : boxOf(saved.index) }, thumb: 'thumb', ...(saved.plaza ? { plaza: true as const } : {}), ...(ARMS_FREE.test(`${saved.categoryId} ${saved.name}`) ? { armsFree: true } : {}) },
     ...(saved.set ? { set: saved.set } : {}),
     createdAt: saved.createdAt,
     hue: saved.hue,
@@ -1260,7 +1261,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       else {
         const item = state.items.find((i) => i.id === itemId && i.categoryId === BACKGROUND_CATEGORY);
         if (!item) return 'refused';
-        state.room = { bg: { at: Date.now(), horizon: GAME_BG_HORIZON, color: COLORS[item.index % COLORS.length] } };
+        state.room = { bg: { at: Date.now(), horizon: item.plaza ? PLAZA_BG_HORIZON : GAME_BG_HORIZON, color: COLORS[item.index % COLORS.length] } };
       }
       save();
       return 'ok';

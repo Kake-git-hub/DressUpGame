@@ -272,6 +272,8 @@ function App() {
   // 配信された素材
   const [allDolls, setAllDolls] = useState<DollData[]>([]);
   const [allBackgrounds, setAllBackgrounds] = useState<BackgroundData[]>([]);
+  // ゲームで使える背景（ひろば専用の背景は、ひろばの札だけに出す。v0.93.0）
+  const gameBackgrounds = useMemo(() => allBackgrounds.filter((bg) => !bg.plazaOnly), [allBackgrounds]);
   const [allClothing, setAllClothing] = useState<ClothingItemData[]>([]);
 
   // 素材の読み込み状態（装備の復元と保存の開始条件でもある）
@@ -405,7 +407,7 @@ function App() {
       // キャッシュに入るよう、サービスワーカーの準備を待ってから始める
       await waitForServiceWorkerControl(SERVICE_WORKER_WAIT_MS);
       if (cancelled) return;
-      await prefetchUrls(contentUrlsForDoll(CONTENT_URL, currentDoll, allClothing, allBackgrounds));
+      await prefetchUrls(contentUrlsForDoll(CONTENT_URL, currentDoll, allClothing, gameBackgrounds));
       // 完了の目印（オフライン動作のテストが待ち合わせに使う）
       if (!cancelled) document.documentElement.dataset.prefetch = currentDoll.id;
     }, PREFETCH_DELAY_MS);
@@ -413,7 +415,7 @@ function App() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [loadState, currentDoll, allClothing, allBackgrounds]);
+  }, [loadState, currentDoll, allClothing, gameBackgrounds]);
 
   // 着せ替え状態管理フック（選べる服の絞り込みはメニュー側で行う）
   const { equipItem, unequipItemById, equippedItems, resetAll, updateItemAdjustment, restoreEquipped } = useDressUp();
@@ -633,8 +635,8 @@ function App() {
 
   // 現在のドールの背景（共通の背景を含む）
   const filteredBackgrounds = useMemo(() => {
-    return allBackgrounds.filter(bg => !bg.dollId || bg.dollId === currentDoll?.id);
-  }, [allBackgrounds, currentDoll]);
+    return gameBackgrounds.filter(bg => !bg.dollId || bg.dollId === currentDoll?.id);
+  }, [gameBackgrounds, currentDoll]);
 
   // 作っている途中の服・背景（v0.58.0）: メニューの、できたら入る所（そのカテゴリの先頭・背景の先頭）に、進み具合の円を出す
   const cloudJobs = cloud?.jobs;
@@ -934,13 +936,13 @@ function App() {
       saveCurrentDollId(dollId);
       resetAll();
       // 前のドール専用の背景は外す（共通の背景はそのまま）
-      const bg = allBackgrounds.find((b) => b.id === currentBackgroundId);
+      const bg = gameBackgrounds.find((b) => b.id === currentBackgroundId);
       if (bg?.dollId && bg.dollId !== dollId) {
         setCurrentBackgroundId(null);
         saveCurrentBackgroundId(null);
       }
     },
-    [resetAll, allBackgrounds, currentBackgroundId]
+    [resetAll, gameBackgrounds, currentBackgroundId]
   );
 
   // ドールの位置・大きさは、いつも はじめの値（背景の中央）。前に動かしていた端末の覚えは、消す（v0.88.1）
@@ -951,8 +953,8 @@ function App() {
 
   // 現在の背景
   const currentBackground = useMemo(() =>
-    currentBackgroundId ? allBackgrounds.find(bg => bg.id === currentBackgroundId) : null,
-    [currentBackgroundId, allBackgrounds]
+    currentBackgroundId ? gameBackgrounds.find(bg => bg.id === currentBackgroundId) : null,
+    [currentBackgroundId, gameBackgrounds]
   );
 
   // 背景切り替え（保存も行う）
@@ -1065,7 +1067,7 @@ function App() {
     [allClothing],
   );
   // 届いた背景（そのドールの、自分の背景。1 枚）
-  const arrivedBackground = (dollId: string, itemIds: string[]) => (itemIds.length === 1 ? allBackgrounds.find((bg) => bg.id === itemIds[0] && bg.dollId === dollId) : undefined);
+  const arrivedBackground = (dollId: string, itemIds: string[]) => (itemIds.length === 1 ? gameBackgrounds.find((bg) => bg.id === itemIds[0] && bg.dollId === dollId) : undefined);
   const closeReveal = () => {
     if (revealJob && session) void session.ack(revealJob.id);
   };
@@ -1233,7 +1235,25 @@ function App() {
               setAccountOpen(true);
             }}
             backgrounds={plazaChoices}
-            dollId={currentDoll?.id ?? null}
+            // ひろば用の背景を作る: 「つくる」と同じ画面（テーマ → え → かくにん。v0.93.0）。いまのドールの持ち物として作る
+            maker={
+              currentDoll
+                ? (done) => (
+                    <StudioRoot
+                      session={session}
+                      dolls={[currentDoll]}
+                      categoriesByDoll={categoriesByDoll}
+                      clothing={allClothing}
+                      initialDollId={currentDoll.id}
+                      onClose={() => done(null)}
+                      onOrdered={(jobId) => done(jobId)}
+                      plaza
+                      skipGate={!ASK_ADULT}
+                      demo={STUDIO_MODE === 'fake'}
+                    />
+                  )
+                : undefined
+            }
             // ひろば用の背景を作り始めた: つないで（まだなら）、できあがりを見張る
             onJob={(jobId) => void session.connect().then(() => session.track(jobId))}
           />
@@ -1343,7 +1363,7 @@ function App() {
             dolls={allDolls}
             categoriesByDoll={categoriesByDoll}
             clothing={allClothing}
-            backgrounds={allBackgrounds}
+            backgrounds={gameBackgrounds}
             initialDollId={currentDoll.id}
             onClose={closeStudio}
             onOrdered={() => {

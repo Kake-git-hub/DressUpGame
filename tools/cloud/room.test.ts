@@ -215,6 +215,14 @@ describe('フレンドひろば: 背景', () => {
     expect(await roomBackground(deps, 'u1', item.id)).toEqual({ status: 'ok' });
     const view = await plazaView(deps, 'u2', code);
     expect(view.stage).toEqual({ at: clock, horizon: GAME_BG_HORIZON });
+    // ひろば用に作った絵（ひろば専用の印つき）を選び直したら、地面の位置は ひろば用
+    const wide = await background('u1', 'my:bg-plaza');
+    await store.putItem('u1', { ...wide, item: { ...wide.item, plaza: true } });
+    clock += 1;
+    expect(await roomBackground(deps, 'u1', 'my:bg-plaza')).toEqual({ status: 'ok' });
+    expect((await plazaView(deps, 'u2', code)).stage).toEqual({ at: clock, horizon: PLAZA_BG_HORIZON });
+    clock += 1;
+    expect(await roomBackground(deps, 'u1', item.id)).toEqual({ status: 'ok' });
     const { picture } = await plazaStage(deps, 'u2', code);
     const meta = await sharp(Buffer.from(picture!.split(',')[1], 'base64')).metadata();
     expect([picture!.startsWith('data:image/webp;base64,'), meta.format, meta.width, meta.height]).toEqual([true, 'webp', 1024, 1024]);

@@ -282,3 +282,10 @@
   font-size: 17px;
   font-weight: 700;
 }
+
+/* ひろば用の背景を作る画面（「つくる」と同じ様式。v0.93.0）: ひろばの部品より上に重ねる */
+.plaza-maker {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+}

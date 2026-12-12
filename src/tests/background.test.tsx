@@ -357,6 +357,11 @@ describe('ゲームに重ねる: 自分の背景', () => {
     // もとの content は書き換えない
     expect(content.backgrounds).toHaveLength(1);
   });
+  it('ひろば専用の背景（v0.93.0）には、印が付く（ゲームの「はいけい」には出さない。ひろばの札には出す）', async () => {
+    const wide = myItem('my:bg-plaza', 'girl', BACKGROUND_CATEGORY, 2);
+    const merged = await mergeMyItems(content, [{ ...wide, item: { ...wide.item, plaza: true } }, myItem('my:bg1', 'girl', BACKGROUND_CATEGORY, 1)]);
+    expect(merged.backgrounds.map((b) => [b.id, b.plazaOnly === true])).toEqual([['my:bg-plaza', true], ['my:bg1', false], ['bg/public', false]]);
+  });
   it('ゲームに出ていないドールの背景・絵の欠けた背景は、足さない。背景を消したあとは、公開の背景だけに戻る', async () => {
     const broken = { ...myItem('my:bg-broken', 'girl', BACKGROUND_CATEGORY), files: { thumb: blob('t') } };
     const merged = await mergeMyItems(content, [myItem('my:bg-gone', 'いない', BACKGROUND_CATEGORY), broken]);
