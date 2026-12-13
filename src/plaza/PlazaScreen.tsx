@@ -2,7 +2,7 @@
  * ひろば（v0.89.0）: みんなのドールが、1 つのステージを歩き回るのを眺める。
  * v0.92.0: 背景の絵（裏側から取る）と、フレンドひろば（あいことばで入る。作った子には、送る・はいけい・とじる）
  * 自分のドールは、足もとに輪。自分が出ているときだけ、上のメニューに「ドールを けす」（ひろばから下げる）
- * v0.93.0: ほかの子のドールを押すと、その絵を大きく見る。それ以外の所を押すと、自分のドールからハートが出て、同じ ひろば を見ている人にも出る（数秒おきに聞く）
+ * v0.94.0: ほかの子のドールを押すと、その絵を大きく見る。それ以外の所を押すと、自分のドールからハートが出て、同じ ひろば を見ている人にも出る（数秒おきに聞く）
  */
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
@@ -388,7 +388,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       <CloseX onClick={onClose} testId="plaza-close" home />
       {((room !== undefined && state === 'ok') || mine) && (
         <div className="plaza-room-bar" data-testid="plaza-bar">
-          {/* あいことば: 押すと、あいことばだけをコピーして、共有の窓を開く（v0.93.0。「おくる」のボタンは、これに まとめた） */}
+          {/* あいことば: 押すと、あいことばだけをコピーして、共有の窓を開く（v0.94.0。「おくる」のボタンは、これに まとめた） */}
           {room !== undefined && state === 'ok' && (
             <button type="button" className="plaza-room-code" onClick={onShare} aria-label={`あいことば ${showCode(room)} を コピーする・おくる`} data-testid="plaza-room-code">
               🔑 {showCode(room)}

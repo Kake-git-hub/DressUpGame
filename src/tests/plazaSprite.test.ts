@@ -66,7 +66,7 @@ function sheet(w: number, h: number, boxes: { x0: number; y0: number; x1: number
 }
 const alphaAt = (rgba: Uint8ClampedArray, w: number, x: number, y: number) => rgba[(y * w + x) * 4 + 3];
 
-describe('アルバムの写真から、ドールを切り抜く（v0.93.0）', () => {
+describe('アルバムの写真から、ドールを切り抜く（v0.94.0）', () => {
   it('plainEdge: まわりが白い写真だけ、切り抜ける（景色の写った写真は、切り抜けない）', () => {
     expect(plainEdge(sheet(20, 20, [{ x0: 6, y0: 4, x1: 13, y1: 19, color: [200, 60, 90] }]), 20, 20)).toBe(true); // 足が下の端に届いていても
     expect(plainEdge(sheet(20, 20, [], [250, 248, 246]), 20, 20)).toBe(true); // 少し色の付いた白

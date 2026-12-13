@@ -306,7 +306,7 @@ export async function mergeMyItems(content: LoadedContent, items: MyItem[], tint
             return url;
           }),
         );
-        backgrounds.push({ id: mine.id, name: mine.item.name, imageUrl, thumbnailUrl, dollId: mine.dollId, isCustom: true });
+        backgrounds.push({ id: mine.id, name: mine.item.name, imageUrl, thumbnailUrl, dollId: mine.dollId, isCustom: true, ...(mine.item.plaza ? { plazaOnly: true } : {}) });
         continue;
       }
       const category = content.categories?.[mine.dollId]?.find((c) => c.id === mine.item.category);

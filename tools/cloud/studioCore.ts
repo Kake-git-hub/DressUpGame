@@ -778,13 +778,15 @@ async function saveHunt(deps: CoreDeps, uid: string, itemId: string, source: { n
 
 // できた背景を、自分の背景（そのドール用）として保存する。置き場・一覧は、服と同じ（カテゴリが、背景の印）。
 // 絵は、長い辺 1024 の WebP と、小さいサムネイル
-async function saveBackground(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId: string, source: { name: string; png: Buffer }): Promise<ItemDoc> {
+async function saveBackground(deps: CoreDeps, uid: string, doll: ManifestDoll, itemId: string, source: { name: string; png: Buffer; plaza?: boolean }): Promise<ItemDoc> {
   const base = sharp(source.png).flatten({ background: '#ffffff' });
   const main = await base.clone().resize({ width: BACKGROUND_SIZE, height: BACKGROUND_SIZE, fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer({ resolveWithObject: true });
   const thumb = await base.clone().resize({ width: BACKGROUND_THUMB, height: BACKGROUND_THUMB, fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
   const { width, height } = main.info;
   const name = plainName(source.name, 'はいけい');
   const item: ManifestItem = { id: itemId, name, category: BACKGROUND_CATEGORY, image: { file: 'files/background.webp', canvasW: width, canvasH: height, box: { x: 0, y: 0, w: width, h: height } }, thumb: 'files/background-thumb.webp' };
+  // ひろば用に作った絵は、ひろば専用（ゲームの「はいけい」には出さない）
+  if (source.plaza) item.plaza = true;
   const paths: Record<string, string> = { [item.image.file]: `${itemPrefix(uid, itemId)}background.webp`, [item.thumb]: `${itemPrefix(uid, itemId)}background-thumb.webp` };
   await deps.files.put(paths[item.image.file], main.data, 'image/webp');
   await deps.files.put(paths[item.thumb], thumb, 'image/webp');
@@ -1164,8 +1166,8 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
             made = {
               notes: [],
               save: async (itemId) => {
-                const saved = await saveBackground(deps, uid, doll, itemId, { name: c.name, png });
-                // ひろば用なら、作った ひろば の背景にする（ひろばが もう無い・置けない ときも、「はいけい」は手元に残す）
+                const saved = await saveBackground(deps, uid, doll, itemId, { name: c.name, png, ...(first.plaza ? { plaza: true } : {}) });
+                // ひろば用なら、作った ひろば の背景にする（ひろばが もう無い・置けない ときも、絵は手元に残る。ひろばの「はいけい」の札から選び直せる）
                 if (first.plaza) {
                   const room = (await deps.store.getUser(uid).catch(() => null))?.room;
                   if (room) await setRoomBackground(deps, room, png, PLAZA_BG_HORIZON).catch(() => false);

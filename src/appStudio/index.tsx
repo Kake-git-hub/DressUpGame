@@ -21,7 +21,8 @@ export interface StudioRootProps {
   backgrounds?: BackgroundData[]; // 背景の一覧（「はいけい」の絵に使う）
   initialDollId: string;
   onClose: () => void;
-  onOrdered?: () => void; // チケットを切ったあとの OK（クローゼットへ）
+  onOrdered?: (jobId: string) => void; // チケットを切ったあとの OK（クローゼットへ）
+  plaza?: boolean; // ひろばの背景を作る（v0.93.0）
   skipGate?: boolean; // 保護者の確認をしない（販売を始めるまで）
   demo?: boolean; // 確認用（偽物の裏側）
 }
@@ -29,7 +30,7 @@ export interface StudioRootProps {
 // 注文の演出の絵（洋服屋の店員とお店。この画面と一緒に、開いたときに読み込む）
 const ART: ShopArt = { shop: shopArt, order: orderArt, ticket: ticketArt };
 
-export default function StudioRoot({ session, dolls, categoriesByDoll, clothing, backgrounds, initialDollId, onClose, onOrdered, skipGate = false, demo = false }: StudioRootProps) {
+export default function StudioRoot({ session, dolls, categoriesByDoll, clothing, backgrounds, initialDollId, onClose, onOrdered, plaza = false, skipGate = false, demo = false }: StudioRootProps) {
   // 保護者の確認は、開くたびに毎回たずねる（覚えない）
   const [confirmed, setConfirmed] = useState(skipGate);
   // 確認の間も、うしろは「つくる」の画面の色（ホームや遊ぶ画面は、うしろに無い）
@@ -41,5 +42,5 @@ export default function StudioRoot({ session, dolls, categoriesByDoll, clothing,
       </>
     );
   }
-  return <AppStudio session={session} dolls={dolls} categoriesByDoll={categoriesByDoll} clothing={clothing} backgrounds={backgrounds} initialDollId={initialDollId} onClose={onClose} onOrdered={onOrdered} demo={demo} art={ART} />;
+  return <AppStudio session={session} dolls={dolls} categoriesByDoll={categoriesByDoll} clothing={clothing} backgrounds={backgrounds} initialDollId={initialDollId} onClose={onClose} onOrdered={onOrdered} plaza={plaza} demo={demo} art={ART} />;
 }

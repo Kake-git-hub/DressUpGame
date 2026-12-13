@@ -590,7 +590,7 @@ describe('ひろば用の背景（v0.92.0）', () => {
     expect(await tickets('u1')).toBe(2);
   });
 
-  it('できたら、作った ひろば の背景になる（地平線は まんなか）。手持ちの「はいけい」にも入る', async () => {
+  it('できたら、作った ひろば の背景になる。手持ちには、ひろば専用の印つきで入る', async () => {
     await userWith('u1', 2);
     const { code: room } = await roomOpen(deps, 'u1', named);
     const { jobId, cost } = await startJob(deps, 'u1', plazaBg());
@@ -602,9 +602,11 @@ describe('ひろば用の背景（v0.92.0）', () => {
     const items = await store.listItems('u1');
     expect(items).toHaveLength(1);
     expect(items[0].item.category).toBe(BACKGROUND_CATEGORY);
-    // 頼みの文: 地面が下半分・地面に何も置かない
+    // ひろば専用の印（v0.93.0。ゲームの「はいけい」には出さない）
+    expect(items[0].item.plaza).toBe(true);
+    // 頼みの文: 手前に、歩ける地面
     expect(prompts.join('\n')).toMatch(/plaza/i);
-    expect(imagePrompts.at(-1)).toMatch(/lower half/);
+    expect(imagePrompts.at(-1)).toMatch(/open, walkable ground in the foreground/);
     expect(imagePrompts.at(-1)).not.toMatch(/lower quarter/);
   });
 

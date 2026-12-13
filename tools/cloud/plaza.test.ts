@@ -143,7 +143,7 @@ describe('ひろば: 投稿', () => {
   });
 });
 
-describe('ひろば: ハート（v0.93.0）', () => {
+describe('ひろば: ハート（v0.94.0）', () => {
   it('ハートを出すと、同じ ひろば を見ている人に、そのドールの key で届く（uid は返さない）', async () => {
     const [a, b] = await crowd(2);
     const keyOfA = (await plazaView(deps, a)).dolls[0].key;

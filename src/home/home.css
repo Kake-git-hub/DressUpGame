@@ -394,7 +394,7 @@ p.install-hint-steps {
   overflow-wrap: anywhere;
 }
 
-/* 遊べない間（v0.93.0）: ボタンを押せなくして、うすくする。読んでいる間は、すぐ終わることが多いので、少し待ってから うすくする */
+/* 遊べない間（v0.94.0）: ボタンを押せなくして、うすくする。読んでいる間は、すぐ終わることが多いので、少し待ってから うすくする */
 .home-button:disabled,
 .home-share-button:disabled {
   cursor: default;

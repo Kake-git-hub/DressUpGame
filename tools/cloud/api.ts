@@ -299,7 +299,7 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return { ok: true };
     case 'plazaView':
       return await plazaView(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
-    // ハート（v0.93.0）: heart = 自分のドールから出す。返事は、さいきん ハートを出したドール
+    // ハート（v0.94.0）: heart = 自分のドールから出す。返事は、さいきん ハートを出したドール
     case 'plazaPulse':
       return await plazaPulse(deps, uid, { ...(d.room === undefined ? {} : { room: str(d.room, 40) }), heart: d.heart === true, ...(typeof d.since === 'number' ? { since: d.since } : {}) });
     // フレンドひろば（あいことばで入る ひろば。1 人 1 つ作れる。v0.92.0）。room = あいことば

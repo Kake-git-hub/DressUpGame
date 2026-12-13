@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH, ROOM_CODE_LENGTH } from '../../src/cloud/wire.ts';
+import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_BG_HORIZON, PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH, ROOM_CODE_LENGTH } from '../../src/cloud/wire.ts';
 import type { WirePlazaDoll, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
 import { CloudError } from './store.ts';
@@ -143,7 +143,7 @@ export async function roomBackground(deps: CoreDeps, uid: string, itemId: string
   if (!item || item.item.category !== BACKGROUND_CATEGORY) return { status: 'refused' };
   const data = await deps.files.get(item.paths[item.item.image.file] ?? '');
   if (!data) return { status: 'refused' };
-  return { status: (await setRoomBackground(deps, room.id, data, GAME_BG_HORIZON)) ? 'ok' : 'gone' };
+  return { status: (await setRoomBackground(deps, room.id, data, item.item.plaza ? PLAZA_BG_HORIZON : GAME_BG_HORIZON)) ? 'ok' : 'gone' };
 }
 
 // みんなのひろばの背景（作者が置く。data = null で外す）
@@ -226,14 +226,14 @@ export async function plazaLeave(deps: CoreDeps, uid: string, typed?: string): P
   if (room !== undefined) await unmarkRoom(deps, uid, room);
 }
 
-// ハートの あて先（v0.93.0）: その投稿だけの印。uid には戻せない。出し直すと変わる
+// ハートの あて先（v0.94.0）: その投稿だけの印。uid には戻せない。出し直すと変わる
 const heartKey = (doc: PlazaDoc) => createHash('sha256').update(`${doc.uid}:${doc.createdAt}:${doc.rand}`).digest('base64url').slice(0, 16);
 async function dollOf(deps: CoreDeps, doc: PlazaDoc, room?: string): Promise<WirePlazaDoll | null> {
   const data = await deps.files.get(plazaPath(doc.uid, room));
   return data ? { picture: `data:image/${doc.type};base64,${data.toString('base64')}`, key: heartKey(doc) } : null;
 }
 
-// ── ハート（v0.93.0）: 押すと、自分のドールからハートが出る。同じ ひろば を見ている人は、数秒おきに聞いて、同じドールから出す ──
+// ── ハート（v0.94.0）: 押すと、自分のドールからハートが出る。同じ ひろば を見ている人は、数秒おきに聞いて、同じドールから出す ──
 export const HEART_GAP_MS = 700; // 1 人が、これより短い間に出したハートは、書かない
 export const HEART_WINDOW_MS = 15_000; // これより古いハートは、返さない
 export const HEART_FIRST_MS = 4_000; // はじめて聞いたときに、さかのぼる長さ

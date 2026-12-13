@@ -1,6 +1,6 @@
 /**
  * ひろばに出す絵を作る: 背景なしの写真から、透明の余白を落として、高さ PLAZA_SPRITE_HEIGHT までに縮める。
- * v0.93.0: アルバムの写真（白い紙の上の絵）から、ドールを切り抜く（makePhotoSprite）。
+ * v0.94.0: アルバムの写真（白い紙の上の絵）から、ドールを切り抜く（makePhotoSprite）。
  * WebP で書き出せる端末は WebP、書き出せない端末（Safari の一部）は PNG。大きさの上限に収まるまで、高さを下げる
  */
 import { PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH } from '../cloud/wire';
@@ -91,7 +91,7 @@ export async function makePlazaSprite(dataUrl: string): Promise<string | null> {
   }
 }
 
-// ── アルバムの写真から、ドールを切り抜く（v0.93.0）──
+// ── アルバムの写真から、ドールを切り抜く（v0.94.0）──
 // アルバムの写真は、白い紙の上に描いた 1 枚の絵（透明の所が無い）。まわりが白い写真だけ、ふちから つながる白を透明にして、ドールを残す。
 // 景色の写った写真（まわりが白くない）は、切り抜けない
 export const PAPER_MIN = 236; // これ以上の明るさ（R・G・B のいちばん暗い色）を、白い紙とみなす

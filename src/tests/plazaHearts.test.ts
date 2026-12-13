@@ -1,5 +1,5 @@
 /**
- * ひろばのハート（v0.93.0）: 出す・進める・返事から、まだ出していない物を選ぶ
+ * ひろばのハート（v0.94.0）: 出す・進める・返事から、まだ出していない物を選ぶ
  */
 import { describe, expect, it } from 'vitest';
 import { HEARTS_PER_BURST, HEART_EVERY, HEART_LIFE, freshHearts, heartLook, newBurst, stepHearts } from '../plaza/hearts';

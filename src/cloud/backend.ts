@@ -265,7 +265,7 @@ export interface StudioBackend {
   plazaLeave(room?: string): Promise<void>;
   // ひろばのドール（自分のドールがあれば先頭。ほかは、開くたびに選び直される）と、背景の印
   plazaView(room?: string): Promise<PlazaView>;
-  // ハート（v0.93.0）が使えるサーバーか（HEART_API 以上）
+  // ハート（v0.94.0）が使えるサーバーか（HEART_API 以上）
   canHeart(): Promise<boolean>;
   // heart = 自分のドールからハートを出す。since = 前の返事の now あたり（これより新しいハートを返す）。使えないサーバーなら、空
   plazaPulse(input: { room?: string; heart?: boolean; since?: number }): Promise<PlazaPulse>;

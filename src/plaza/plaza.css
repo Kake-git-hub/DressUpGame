@@ -291,7 +291,7 @@
   font-weight: 700;
 }
 
-/* 押したドールを、大きく見る（v0.93.0）。どこを押しても閉じる */
+/* 押したドールを、大きく見る（v0.94.0）。どこを押しても閉じる */
 .plaza-zoom {
   position: absolute;
   inset: 0;
@@ -313,4 +313,11 @@
 .plaza-zoom > button.close-x.close-x {
   top: calc(var(--top-inset, 0px) + 8px);
   right: max(10px, env(safe-area-inset-right, 0px));
+}
+
+/* ひろば用の背景を作る画面（「つくる」と同じ様式。v0.93.0）: ひろばの部品より上に重ねる */
+.plaza-maker {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
 }

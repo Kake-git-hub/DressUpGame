@@ -27,7 +27,7 @@ export interface HomeScreenProps {
   onAccount?: () => void; // 無ければ、アカウントのボタンを出さない（ログイン・ログアウトは、このボタンの中だけ）
   accountName?: string | null; // ログインしている人の名前（null = ログインしていない）
   onGuideReset?: () => void; // 「つかいかた」: 操作ガイドを、また出す
-  // 遊べない間（v0.93.0）: ボタンを押せなくして、わけを出す。
+  // 遊べない間（v0.94.0）: ボタンを押せなくして、わけを出す。
   // loading = 素材を読んでいる ／ offline = インターネットにつながっていない・素材を読めなかった ／ server = サーバーにつながらない
   blocked?: 'loading' | 'offline' | 'server' | null;
   canPlay?: boolean; // 「あそぶ」は、素材が読めていれば押せる（つながっていなくても遊べる）

@@ -308,6 +308,7 @@ export interface BackgroundData {
   author?: string;
   createdAt?: string;
   isCustom?: boolean;
+  plazaOnly?: boolean; // ひろば専用（利用者が ひろば用に作った背景。ゲームの「はいけい」には出さない。v0.93.0）
   dollId?: string; // 紐付けられたドールID（プリセット取り込み時に設定）
 }
 

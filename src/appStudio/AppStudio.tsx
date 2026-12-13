@@ -35,7 +35,8 @@ interface Props {
   backgrounds?: BackgroundData[]; // 背景の一覧（「はいけい」の絵に、そのドールの先頭の背景のサムネイルを使う）
   initialDollId: string; // 最初に選んでおくドール（最後に遊んだドール）
   onClose: () => void;
-  onOrdered?: () => void; // チケットを切ったあとの OK（クローゼットへ。v0.78.0。無ければ onClose）
+  onOrdered?: (jobId: string) => void; // チケットを切ったあとの OK（クローゼットへ。v0.78.0。無ければ onClose）。jobId = 頼んだ仕事
+  plaza?: boolean; // ひろばの背景を作る（v0.93.0）: 段は テーマ → え → かくにん。作る物は、ひろば用の背景に決まっている
   demo?: boolean; // 確認用（偽物の裏側）。絵は色の四角で、チケットもにせもの
   art?: ShopArt;
 }
@@ -54,6 +55,8 @@ type Step = 'doll' | 'what' | 'theme' | 'style' | 'check';
 // 段は 5 つ（v0.91.0。v0.86.0〜v0.90.0 は 3 つにしていたが、小学生に分かりにくかったので戻した）:
 // どのこに → なにを → テーマ → え → かくにん。どの段も、毎回 通る（ドールが 1 人なら、「どのこに」は無くて 4 つ）
 const ALL_STEPS: Step[] = ['doll', 'what', 'theme', 'style', 'check'];
+const PLAZA_STEPS: Step[] = ['theme', 'style', 'check'];
+const PLAZA_LABEL = 'ひろばの はいけい';
 // 絵柄は、前に選んだものに印を付けておく（端末の保存。読めなければ、いつもの絵柄）。段は、毎回 出す
 const STYLE_KEY = 'dressup_studio_style';
 const readStyle = (): string => {
@@ -102,7 +105,7 @@ const NOTICE = {
   crowded: 'こみあっているよ。できたら、クローゼットに はいるよ',
 };
 
-export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOTHING, backgrounds = NO_BACKGROUNDS, initialDollId, onClose, onOrdered, demo = false, art }: Props) {
+export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOTHING, backgrounds = NO_BACKGROUNDS, initialDollId, onClose, onOrdered, plaza = false, demo = false, art }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const { user } = state;
   const [dollId, setDollId] = useState(() => (dolls.some((d) => d.id === initialDollId) ? initialDollId : (dolls[0]?.id ?? '')));
@@ -119,7 +122,8 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const [theme, setTheme] = useState('');
   const [savedStyleId, setStyleId] = useState(readStyle);
   const [colorIds, setColorIds] = useState<string[]>([]); // メインカラー（空 = おまかせ。複数は 3 つまで。にじいろ は 1 つだけ。v0.83.0）
-  const steps = dolls.length > 1 ? ALL_STEPS : ALL_STEPS.slice(1);
+  // ひろばの背景は、だれの・なにを が決まっているので、テーマ から
+  const steps = plaza ? PLAZA_STEPS : dolls.length > 1 ? ALL_STEPS : ALL_STEPS.slice(1);
   const [step, setStep] = useState<Step>(steps[0]);
   const stepIndex = Math.max(0, steps.indexOf(step));
   // カテゴリの ID → 先頭の服のサムネイル（公開の服を先に。自分の服しか無いカテゴリは、自分の服）
@@ -190,6 +194,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const bgArt = bgThumb ? <img className="studio-thumb" src={bgThumb} alt="" draggable={false} /> : <span className="studio-tile-emoji" aria-hidden="true">🖼️</span>;
   const [phase, setPhase] = useState<OrderPhase | null>(null);
   const [lines, setLines] = useState<string[]>([]);
+  const [orderedJob, setOrderedJob] = useState<string | null>(null); // 頼めた仕事（OK で、呼び元へ渡す）
   // お知らせ（ようこそ・もうすぐ切れる・足された）。買うのは、ホームの「チケット」の画面
   const pay = usePay(session, null);
   const [moreLots, setMoreLots] = useState(false);
@@ -228,10 +233,10 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
     setStep('check');
   };
 
-  const isSet = target === SET;
-  const isBg = target === BG && canBg;
+  const isSet = !plaza && target === SET;
+  const isBg = plaza || (target === BG && canBg);
   const chosen = targets.filter((c) => setCats.includes(c.id)).map((c) => c.id);
-  const current: StudioTarget = isBg ? { kind: 'background' } : isSet ? { kind: 'set', categoryIds: chosen } : { kind: 'category', categoryId: target };
+  const current: StudioTarget = plaza ? { kind: 'background', plaza: true } : isBg ? { kind: 'background' } : isSet ? { kind: 'set', categoryIds: chosen } : { kind: 'category', categoryId: target };
   const cost = ticketCost(current);
   const text = theme.trim();
   const problem =
@@ -267,7 +272,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const make = async () => {
     if (blocked || phase || !doll) return;
     const style = STYLE_PRESETS.find((s) => s.id === styleId)?.label ?? '';
-    setLines([`${isSet ? `セット（${chosen.length} てん）` : labelOf(doll.id, target)} ・ ${style}`, `「${text}」${picked.length ? ` ・ ${colorLabel}` : ''}`]);
+    setLines([`${plaza ? PLAZA_LABEL : isSet ? `セット（${chosen.length} てん）` : labelOf(doll.id, target)} ・ ${style}`, `「${text}」${picked.length ? ` ・ ${colorLabel}` : ''}`]);
     setPhase({ kind: 'ordering' });
     const started = clock();
     const shown = () => new Promise((resolve) => setTimeout(resolve, Math.max(0, ORDER_MIN_MS - (clock() - started))));
@@ -275,6 +280,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
       const { jobId, cost: used } = await session.backend.startJob({ dollId: doll.id, theme: text, styleId, target: current, ...(picked.length ? { color: joinMainColors(picked.map((c) => c.id)) } : {}) });
       // ここからは、閉じても、サーバーが最後まで作る
       session.track(jobId);
+      setOrderedJob(jobId);
       await shown();
       const after = session.getState().user;
       setPhase({ kind: 'ticket', cost: used, left: after?.tickets ?? 0, admin: after?.admin ?? false });
@@ -297,14 +303,14 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
     <div className="studio-screen" data-testid="app-studio">
       <div className="studio-panel" inert={phase !== null}>
         <header className="studio-header">
-          <h2>✨ つくる</h2>
+          <h2>{plaza ? `⛲ ${PLAZA_LABEL}` : '✨ つくる'}</h2>
           {user && (
             <span className="studio-tickets" data-testid="studio-tickets">
               {ticketText}
             </span>
           )}
-          <button type="button" onClick={onClose} aria-label="ホームへ" data-testid="studio-close">
-            🏠
+          <button type="button" onClick={onClose} aria-label={plaza ? 'ひろばへ もどる' : 'ホームへ'} data-testid="studio-close">
+            {plaza ? '✕' : '🏠'}
           </button>
         </header>
         {user && user.lots.length > 0 && (
@@ -468,19 +474,21 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
 
               {step === 'check' && (
                 <div className="studio-check-list" data-testid="studio-summary">
-                  {dolls.length > 1 && doll && (
+                  {!plaza && dolls.length > 1 && doll && (
                     <button type="button" className="studio-summary" onClick={() => setStep('doll')} data-testid="studio-summary-doll">
                       <img src={doll.bodyImageUrl} alt="" className="studio-summary-doll" />
                       <span>{doll.name}</span>
                     </button>
                   )}
-                  <button type="button" className="studio-summary" onClick={() => setStep('what')}>
+                  <button type="button" className="studio-summary" onClick={() => !plaza && setStep('what')} disabled={plaza}>
                     <span className="studio-summary-thumbs">
-                      {isBg
+                      {plaza
+                        ? <span className="studio-tile-emoji" aria-hidden="true">⛲</span>
+                        : isBg
                         ? bgArt
                         : (isSet ? chosen : [target]).map((id) => <Thumb key={id} src={thumbs[id]} label={labelOf(doll?.id ?? '', id)} />)}
                     </span>
-                    <span>{isSet ? `セット（${chosen.map((id) => labelOf(doll?.id ?? '', id)).join('・')}）` : labelOf(doll?.id ?? '', target)}</span>
+                    <span>{plaza ? PLAZA_LABEL : isSet ? `セット（${chosen.map((id) => labelOf(doll?.id ?? '', id)).join('・')}）` : labelOf(doll?.id ?? '', target)}</span>
                   </button>
                   <button type="button" className="studio-summary" onClick={() => setStep('theme')}>
                     <span className="studio-tile-emoji" aria-hidden="true">💭</span>
@@ -562,7 +570,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
         )}
       </div>
 
-      {phase && <OrderShow phase={phase} lines={lines} art={art} onDone={() => (phase.kind === 'ticket' ? (onOrdered ?? onClose)() : setPhase(null))} />}
+      {phase && <OrderShow phase={phase} lines={lines} art={art} onDone={() => (phase.kind === 'ticket' ? (onOrdered && orderedJob ? onOrdered(orderedJob) : onClose()) : setPhase(null))} />}
     </div>
   );
 }

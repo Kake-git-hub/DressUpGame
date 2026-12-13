@@ -20,7 +20,7 @@ export function tidyCode(typed: string): string | null {
 // あいことばを、4 文字ずつに分けて見せる
 export const showCode = (code: string) => (code.length === ROOM_CODE_LENGTH ? `${code.slice(0, 4)}-${code.slice(4)}` : code);
 
-// コピー・共有する文（v0.93.0）: リンクは付けない。コラボのコード（「コラボ:1234」）と見分けられるように、前置きを付ける
+// コピー・共有する文（v0.94.0）: リンクは付けない。コラボのコード（「コラボ:1234」）と見分けられるように、前置きを付ける
 export const PLAZA_PREFIX = 'ひろば';
 export const plazaShareText = (code: string) => `${PLAZA_PREFIX}:${showCode(code)}`;
 // コラボのコードを、まちがえて貼ったか（「コラボ:1234」）

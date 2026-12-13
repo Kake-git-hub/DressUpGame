@@ -264,7 +264,7 @@ test.describe('ホーム画面に追加の案内（まだアプリとして開�
   }
 });
 
-// ── 遊べない間は、ホームのボタンを押せない（v0.93.0）──
+// ── 遊べない間は、ホームのボタンを押せない（v0.94.0）──
 const FAKE_APP = `${APP}&studio=fake`;
 const CLOUD_BUTTONS = ['home-create', 'home-closet', 'home-album', 'home-plaza', 'home-tickets', 'home-account'];
 

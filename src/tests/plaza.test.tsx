@@ -119,7 +119,7 @@ describe('ひろばの画面', () => {
   });
 });
 
-describe('ひろばのハート（v0.93.0）', () => {
+describe('ひろばのハート（v0.94.0）', () => {
   it('画面を押すと、自分のドールからハートが出て、サーバーへ知らせる。続けて押しても、知らせるのは 1 回', async () => {
     const { backend, canvas } = setup([doll('me', true), doll('a')]);
     const pulse = vi.spyOn(backend, 'plazaPulse').mockResolvedValue({ now: 1000, hearts: [] });

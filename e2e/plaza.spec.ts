@@ -1,6 +1,6 @@
 /**
  * E2Eテスト: ひろば（v0.89.0）と、フレンドひろば（v0.92.0）。みんなのドールが歩き回るのを眺める・自分のドールを出す・けす。
- * v0.93.0: 出すのは、アルバムの写真のドール（まわりの白を切り抜く）。画面を押すとハート。「ドールを けす」は、上のメニュー。
+ * v0.94.0: 出すのは、アルバムの写真のドール（まわりの白を切り抜く）。画面を押すとハート。「ドールを けす」は、上のメニュー。
  * 裏側は、端末の中だけで動く偽物（ほかの子は、いつも にせの 3 体）
  */
 import { test, expect, type Page } from '@playwright/test';
@@ -32,7 +32,7 @@ async function toSheet(page: Page) {
   await play(page);
   await page.locator('.palette-section button', { hasText: 'トップス' }).first().click();
   await wear(page, 'red');
-  await expect(page.getByTestId('plaza-button')).toHaveCount(0); // 遊ぶ画面からは、出さない（v0.93.0）
+  await expect(page.getByTestId('plaza-button')).toHaveCount(0); // 遊ぶ画面からは、出さない（v0.94.0）
   await page.getByTestId('screenshot-button').click();
   await page.getByTestId('pose-asis').click();
   await page.getByTestId('pose-asis-album').click({ timeout: 30_000 });
@@ -318,12 +318,25 @@ test('じぶんの ひろばの「はいけい」: あたらしく つくる（�
   await openMine(page);
   await expect(canvas(page)).toHaveAttribute('data-stage', '0');
   await page.getByTestId('plaza-bg').click();
-  await page.getByTestId('plaza-bg-theme').fill('おしろ');
+  // 「あたらしく つくる」は、「つくる」と同じ様式（テーマ → え → かくにん。v0.93.0）
+  await expect(page.getByTestId('plaza-bg-theme')).toHaveCount(0);
   await page.getByTestId('plaza-bg-make').click();
-  await expect(page.getByTestId('plaza-note')).toContainText('つくって');
+  await expect(page.getByTestId('app-studio')).toContainText('ひろばの はいけい');
+  await expect(page.getByTestId('studio-step')).toHaveAttribute('data-step', 'theme');
+  await page.getByTestId('studio-theme').fill('おしろ');
+  await page.getByTestId('studio-next').click();
+  await page.locator('[data-testid="studio-style"] button[data-value="pop"]').click();
+  await expect(page.getByTestId('studio-summary')).toContainText('ひろばの はいけい');
+  await expect(page.getByTestId('studio-summary')).toContainText('ポップ');
+  await page.getByTestId('studio-make').click();
+  await page.getByTestId('order-ok').click({ timeout: 20_000 });
+  // ひろばに戻る（チケットの演出の間に できていれば、「つくっているよ」は すぐ消える。知らせは、単体テストで確かめる）
+  await expect(page.getByTestId('app-studio')).toHaveCount(0);
   await expect(canvas(page)).toHaveAttribute('data-stage', '1', { timeout: 30_000 });
-  await expect(canvas(page)).toHaveAttribute('data-horizon', '0.5');
-  // できた「はいけい」は、手持ちにも入っている → 札に並ぶ。「なし」で外す
+  await expect(canvas(page)).toHaveAttribute('data-horizon', '0.58');
+  // できた絵は、ひろば専用（v0.93.0）: 「できたよ」に「つかってみる」は無い。ひろばの札には並ぶ。「なし」で外す
+  await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('reveal-try')).toHaveCount(0);
   await dismissReveal(page);
   await page.getByTestId('plaza-bg').click();
   await expect(page.getByTestId('plaza-bg-item')).toHaveCount(1);
@@ -333,7 +346,7 @@ test('じぶんの ひろばの「はいけい」: あたらしく つくる（�
   await page.getByTestId('plaza-bg').click();
   await page.getByTestId('plaza-bg-item').click();
   await expect(canvas(page)).toHaveAttribute('data-stage', '1');
-  await expect(canvas(page)).toHaveAttribute('data-horizon', '0.75');
+  await expect(canvas(page)).toHaveAttribute('data-horizon', '0.58'); // ひろば用に作った絵は、選び直しても、地面の位置は ひろば用
   // とじる
   await page.getByTestId('plaza-room-close').click();
   await page.getByTestId('plaza-close-yes').click();
