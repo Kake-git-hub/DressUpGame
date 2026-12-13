@@ -106,6 +106,33 @@ describe('アルバムの写真から、ドールを切り抜く（v0.94.0）', 
     expect(alphaAt(rgba, w, 5, 5)).toBe(255);
   });
 
+  // v0.95.1: かみの毛と体の すきま など、色に囲まれた「紙の白」
+  const dark: [number, number, number] = [200, 60, 110];
+  const frame = { x0: 20, y0: 20, x1: 99, y1: 99, color: dark };
+  const hole = { x0: 40, y0: 40, x1: 79, y1: 79, color: [255, 254, 253] as [number, number, number] };
+  it('cutPaper: 濃い色に囲まれた、もようの無い白（すきま）は、透明にする。ふちも うすくなる', () => {
+    const rgba = sheet(120, 120, [frame, hole]);
+    cutPaper(rgba, 120, 120);
+    expect(alphaAt(rgba, 120, 60, 60)).toBe(0);
+    expect(alphaAt(rgba, 120, 40, 40)).toBe(0);
+    expect(alphaAt(rgba, 120, 30, 60)).toBe(255); // まわりの色は、残る
+  });
+  it('cutPaper: 中に もようのある白（白い くつした・服）は、残す', () => {
+    const dots = [0, 1, 2, 3].map((i) => ({ x0: 46 + i * 8, y0: 58, x1: 48 + i * 8, y1: 60, color: [230, 190, 60] as [number, number, number] }));
+    const rgba = sheet(120, 120, [frame, hole, ...dots]);
+    cutPaper(rgba, 120, 120);
+    expect(alphaAt(rgba, 120, 42, 42)).toBe(255);
+  });
+  it('cutPaper: うすい色の線に囲まれた白（白い服）は、残す。小さな白（目の白）も、残す', () => {
+    const line = { x0: 37, y0: 37, x1: 82, y1: 82, color: [205, 205, 215] as [number, number, number] };
+    const rgba = sheet(120, 120, [frame, line, hole]);
+    cutPaper(rgba, 120, 120);
+    expect(alphaAt(rgba, 120, 60, 60)).toBe(255);
+    const small = sheet(120, 120, [frame, { x0: 50, y0: 50, x1: 59, y1: 59, color: [255, 255, 255] }]);
+    cutPaper(small, 120, 120);
+    expect(alphaAt(small, 120, 55, 55)).toBe(255);
+  });
+
   it('cutPaper: 全部が白なら、何も残らない', () => {
     expect(cutPaper(sheet(8, 8, []), 8, 8)).toBe(0);
   });
