@@ -207,6 +207,19 @@ describe('じぶんの ひろば', () => {
     await waitFor(() => expect(screen.queryByTestId('plaza-note')).toBeNull());
   });
 
+  it('「コピーしたよ」の知らせは、少しすると ひとりでに消える。押しても消える（v0.94.1）', async () => {
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true });
+    await intoMine();
+    fireEvent.click(screen.getByTestId('plaza-room-code'));
+    await screen.findByTestId('plaza-note');
+    await waitFor(() => expect(screen.queryByTestId('plaza-note')).toBeNull(), { timeout: 4000 });
+    // 押しても消える
+    fireEvent.click(screen.getByTestId('plaza-room-code'));
+    fireEvent.click(await screen.findByTestId('plaza-note'));
+    expect(screen.queryByTestId('plaza-note')).toBeNull();
+  });
+
   it('背景が できなかったら、「つくっているよ」を消す（チケットは戻る）', async () => {
     const { backend, onJob } = await intoMine({}, { failCategories: [BACKGROUND_CATEGORY] });
     fireEvent.click(screen.getByTestId('plaza-bg'));

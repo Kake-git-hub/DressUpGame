@@ -163,6 +163,11 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const [hearts, setHearts] = useState(0); // 出したハートの回数（自分 + ほかの子）
   const [hint, setHint] = useState(false);
   const [zoom, setZoom] = useState<string | null>(null); // 大きく見ている絵
+  // 大きい絵の上で、押し始めたか。指で押すと、ドールを押した その指の「クリック」が、出たばかりの大きい絵に届く。それでは閉じない（v0.94.1）
+  const zoomPressRef = useRef(false);
+  const closeZoom = () => {
+    if (zoomPressRef.current) setZoom(null);
+  };
 
   // ひろばのドールと背景を読む（開いたとき・refresh が変わったとき）。読めない絵の 1 体は、飛ばす
   useEffect(() => {
@@ -342,6 +347,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     const box = event.currentTarget.getBoundingClientRect();
     const hit = dollAt(event.clientX - box.left, event.clientY - box.top);
     if (hit && !hit.mine) {
+      zoomPressRef.current = false;
       setZoom(hit.src);
       return;
     }
@@ -427,7 +433,14 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         </p>
       )}
       {zoom && (
-        <div className="plaza-zoom" onClick={() => setZoom(null)} data-testid="plaza-zoom">
+        <div
+          className="plaza-zoom"
+          onPointerDown={() => {
+            zoomPressRef.current = true;
+          }}
+          onClick={closeZoom}
+          data-testid="plaza-zoom"
+        >
           <img src={zoom} alt="" draggable={false} />
           <CloseX onClick={() => setZoom(null)} testId="plaza-zoom-close" />
         </div>
