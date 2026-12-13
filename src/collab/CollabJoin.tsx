@@ -13,7 +13,7 @@ import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
 import { COLLAB_MAX_EACH, GROUP_POSE_NAMES, PHOTO_LOOK_NAMES } from '../cloud/wire';
 import type { CollabStatus } from '../cloud/wire';
-import { cleanShortCode, COLLAB_SHORT_LENGTH } from './collabLink';
+import { cleanShortCode, COLLAB_SHORT_LENGTH, looksLikePlaza } from './collabLink';
 import { COLLAB_JOIN_TEXT } from './collabText';
 
 export interface CollabJoinProps {
@@ -36,6 +36,7 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
   const [code, setCode] = useState<string | null>(given); // 見ているコード（null = 入れる段）
   const [typed, setTyped] = useState('');
   const [wrong, setWrong] = useState(false);
+  const [plazaCode, setPlazaCode] = useState(false); // ひろばの あいことば を貼った
   const [view, setView] = useState<CollabView | null>(null);
   const [mine, setMine] = useState<MyItem[]>([]); // 自分の、選べる写真（新しい順）
   const [picked, setPicked] = useState<string[]>([]);
@@ -156,7 +157,12 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
         <input
           className="collab-code-input"
           value={typed}
-          onChange={(event) => (setWrong(false), setTyped(cleanShortCode(event.target.value)))}
+          onChange={(event) => {
+            const plaza = looksLikePlaza(event.target.value);
+            setWrong(false);
+            setPlazaCode(plaza);
+            setTyped(plaza ? '' : cleanShortCode(event.target.value));
+          }}
           inputMode="numeric"
           autoComplete="off"
           enterKeyHint="go"
@@ -165,6 +171,11 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
           autoFocus
           data-testid="collab-code-input"
         />
+        {plazaCode && (
+          <p className="trade-message" role="alert" data-testid="collab-code-plaza">
+            これは ひろばの あいことばだよ。「ひろば」に いれてね
+          </p>
+        )}
         {wrong && (
           <p className="trade-message" role="alert" data-testid="collab-code-wrong">
             {COLLAB_JOIN_TEXT.unknown}

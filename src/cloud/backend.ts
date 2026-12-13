@@ -265,6 +265,10 @@ export interface StudioBackend {
   plazaLeave(room?: string): Promise<void>;
   // ひろばのドール（自分のドールがあれば先頭。ほかは、開くたびに選び直される）と、背景の印
   plazaView(room?: string): Promise<PlazaView>;
+  // ハート（v0.94.0）が使えるサーバーか（HEART_API 以上）
+  canHeart(): Promise<boolean>;
+  // heart = 自分のドールからハートを出す。since = 前の返事の now あたり（これより新しいハートを返す）。使えないサーバーなら、空
+  plazaPulse(input: { room?: string; heart?: boolean; since?: number }): Promise<PlazaPulse>;
   // 背景の絵（data URL。無ければ null）。at = plazaView の stage.at（同じ絵は、取り直さない）
   plazaStage(room: string | undefined, at: number): Promise<string | null>;
 
@@ -335,9 +339,16 @@ export const HUE_MIN = -180;
 export const HUE_MAX = 180;
 
 // ひろばのドール 1 体（picture = 絵の data URL。mine = 自分のドール）
+// key = ハートの あて先（古いサーバーは、付けない）
 export interface PlazaDoll {
   picture: string;
   mine: boolean;
+  key?: string;
+}
+// ひろばのハート: now = サーバーの時刻。hearts = さいきん ハートを出したドール
+export interface PlazaPulse {
+  now: number;
+  hearts: { key: string; at: number }[];
 }
 // ひろばの中身。status: gone = その あいことば の ひろば は無い ／ limit = 無い あいことば を、打ちすぎた。
 // owner = 自分が作った ひろば。stage = 背景（at = 変えた時刻。horizon = 絵の高さに対する、地平線の位置）

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cleanShortCode, clearCollab, collabUrl, pendingCollab, readCollabCode, rememberCollab, withoutCollab } from './collabLink';
+import { cleanShortCode, looksLikePlaza, clearCollab, collabUrl, pendingCollab, readCollabCode, rememberCollab, withoutCollab } from './collabLink';
 
 describe('コラボのリンク', () => {
   beforeEach(() => sessionStorage.clear());
@@ -24,5 +24,8 @@ describe('コラボのリンク', () => {
   });
   it('手で入れたコード: 全角の数字は半角に、数字のほかは落とす、4 けたまで', () => {
     expect([cleanShortCode('１２３４'), cleanShortCode(' 12 3a4 '), cleanShortCode('123456'), cleanShortCode('あ')]).toEqual(['1234', '1234', '1234', '']);
+    // コピーした文のまま貼っても通る。ひろばの あいことば は、見分ける
+    expect([cleanShortCode('コラボ:0420'), cleanShortCode('コラボ：０４２０'), cleanShortCode('コード: 0420')]).toEqual(['0420', '0420', '0420']);
+    expect([looksLikePlaza('ひろば:ABCD-2345'), looksLikePlaza('コラボ:0420'), looksLikePlaza('0420')]).toEqual([true, false, false]);
   });
 });

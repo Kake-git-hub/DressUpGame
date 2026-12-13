@@ -334,12 +334,40 @@ describe('本物の裏側', () => {
     for (const call of [() => backend.roomOpen(), () => backend.roomMine(), () => backend.roomClose(), () => backend.roomBackground(null), () => backend.plazaView('ABCD2345'), () => backend.plazaPost({ dollId: 'd', picture: 'p', room: 'ABCD2345' }), () => backend.plazaLeave('ABCD2345')]) await expect(call()).rejects.toMatchObject({ code: 'old-server' });
     expect(await backend.plazaStage(undefined, 5)).toBeNull();
     await expect(backend.startJob({ dollId: 'd', theme: 'うみ', styleId: 'anime', target: { kind: 'background', plaza: true } })).rejects.toMatchObject({ code: 'old-server' });
+    // 版 30 までのサーバーには、ハートを送らない（空の返事）
+    expect(await backend.canHeart()).toBe(false);
+    expect((await backend.plazaPulse({ heart: true })).hearts).toEqual([]);
+    expect(calls.some((c) => (c as { op?: string }).op === 'plazaPulse')).toBe(false);
+  });
+
+  it('ハート: 版 31 以上のサーバーに送る。ドールの key を受け取る。形のちがうハートは、捨てる', async () => {
+    const calls: Record<string, unknown>[] = [];
+    const answers: Record<string, unknown> = {
+      signIn: { api: 31, user: { userCode: 'ABCD2345', tickets: 0, admin: false } },
+      plazaView: { dolls: [{ picture: 'data:image/webp;base64,AAAA', mine: true, key: 'k-me' }, { picture: 'data:image/png;base64,BBBB', key: 'k-a' }] },
+      plazaPulse: { now: 5000, hearts: [{ key: 'k-a', at: 4000 }, { key: 7, at: 1 }, null] },
+    };
+    const backend = createRemoteBackend({
+      ...fakeServer(31).transport,
+      call: async <T,>(data: Record<string, unknown>) => {
+        calls.push(data);
+        return answers[String(data.op)] as T;
+      },
+    });
+    expect(await backend.canHeart()).toBe(true);
+    expect((await backend.plazaView()).dolls).toEqual([
+      { picture: 'data:image/webp;base64,AAAA', mine: true, key: 'k-me' },
+      { picture: 'data:image/png;base64,BBBB', mine: false, key: 'k-a' },
+    ]);
+    expect(await backend.plazaPulse({ heart: true, since: 1000, room: 'ROOM2345' })).toEqual({ now: 5000, hearts: [{ key: 'k-a', at: 4000 }] });
+    expect(await backend.plazaPulse({})).toEqual({ now: 5000, hearts: [{ key: 'k-a', at: 4000 }] });
+    expect(calls.slice(-2)).toEqual([{ op: 'plazaPulse', room: 'ROOM2345', heart: true, since: 1000 }, { op: 'plazaPulse' }]);
   });
 
   it('フレンドひろば: 版 30 以上のサーバーに送る。room を付ける。背景の絵は、同じ at なら取り直さない', async () => {
     const calls: Record<string, unknown>[] = [];
     const answers: Record<string, unknown> = {
-      signIn: { api: 30, user: { userCode: 'ABCD2345', tickets: 0, admin: false } },
+      signIn: { api: 31, user: { userCode: 'ABCD2345', tickets: 0, admin: false } },
       roomOpen: { status: 'ok', code: 'ROOM2345' },
       roomMine: { code: 'ROOM2345', background: true },
       roomClose: { ok: true },

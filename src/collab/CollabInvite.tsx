@@ -141,7 +141,7 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
                     <button type="button" className="trade-btn" onClick={() => void send()} data-testid="collab-send">
                       <span aria-hidden="true">📤</span> おくる
                     </button>
-                    <button type="button" className="trade-btn plain" onClick={() => void copy(short)} data-testid="collab-copy">
+                    <button type="button" className="trade-btn plain" onClick={() => void copy(collabInviteText(short))} data-testid="collab-copy">
                       コードを コピー
                     </button>
                   </div>

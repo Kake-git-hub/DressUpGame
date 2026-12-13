@@ -2,7 +2,7 @@
  * ひろばの歩き（正面から見たステージ。u = 左右、v = 奥 0 〜 手前 1）
  */
 import { describe, expect, it } from 'vitest';
-import { HORIZON, drawOrder, newWalker, placeWalker, stepWalker } from '../plaza/walk';
+import { HORIZON, drawOrder, hitWalker, newWalker, placeWalker, stepWalker } from '../plaza/walk';
 import type { Walker } from '../plaza/walk';
 
 const walker = (over: Partial<Walker> = {}): Walker => ({ u: 0.5, v: 0.5, tu: 0.5, tv: 0.5, wait: 0, speed: 1, phase: 0, left: false, walk: 0, moving: false, ...over });
@@ -106,5 +106,23 @@ describe('ひろばの歩き', () => {
   it('drawOrder: 奥から手前の順', () => {
     expect(drawOrder([walker({ v: 0.9 }), walker({ v: 0.1 }), walker({ v: 0.5 })])).toEqual([1, 2, 0]);
     expect(drawOrder([])).toEqual([]);
+  });
+});
+
+describe('押した場所のドール（v0.94.0）', () => {
+  const size = { width: 100, height: 250 };
+  it('ドールの絵の上を押すと、そのドール。外なら -1', () => {
+    const w = walker();
+    const p = placeWalker(w, 800, 600, 0);
+    expect(hitWalker([w], [size], p.x, p.y - p.h / 2, 800, 600, 0)).toBe(0);
+    expect(hitWalker([w], [size], p.x, p.y - p.h - 30, 800, 600, 0)).toBe(-1); // 頭の上
+    expect(hitWalker([w], [size], p.x + p.h, p.y - p.h / 2, 800, 600, 0)).toBe(-1); // 横
+  });
+  it('重なっているときは、手前のドール', () => {
+    const far = walker({ v: 0.5 });
+    const near = walker({ v: 0.55 });
+    const p = placeWalker(far, 800, 600, 0);
+    expect(hitWalker([near, far], [size, size], p.x, p.y - p.h / 2, 800, 600, 0)).toBe(0);
+    expect(hitWalker([far, near], [size, size], p.x, p.y - p.h / 2, 800, 600, 0)).toBe(1);
   });
 });

@@ -263,3 +263,62 @@ test.describe('ホーム画面に追加の案内（まだアプリとして開�
     });
   }
 });
+
+// ── 遊べない間は、ホームのボタンを押せない（v0.94.0）──
+const FAKE_APP = `${APP}&studio=fake`;
+const CLOUD_BUTTONS = ['home-create', 'home-closet', 'home-album', 'home-plaza', 'home-tickets', 'home-account'];
+
+test('素材を読めないとき: どのボタンも押せず、「インターネットに つないでね」。「もういちど」で読めたら、押せる', async ({ page }) => {
+  let broken = true;
+  await page.route(/e2e-content\/manifest\.json/, (route) => (broken ? route.abort() : route.continue()));
+  await page.goto(FAKE_APP);
+  await expect(page.getByTestId('home-blocked')).toContainText('インターネットに つないでね', { timeout: 30_000 });
+  for (const id of ['home-play', ...CLOUD_BUTTONS]) await expect(page.getByTestId(id)).toBeDisabled();
+  await expect(page.getByTestId('home-share')).toBeEnabled(); // 「ともだちにおしえる」は、つながなくても使える
+  broken = false;
+  await page.getByTestId('home-retry').click();
+  await expect(page.getByTestId('home-blocked')).toHaveCount(0, { timeout: 30_000 });
+  for (const id of ['home-play', ...CLOUD_BUTTONS]) await expect(page.getByTestId(id)).toBeEnabled();
+});
+
+test('素材を読んでいる間は、クローゼットを開けない（読めてから開くので、ドールが「いまは つかえない ドール」にならない）', async ({ page }) => {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/e2e-content\/manifest\.json/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto(FAKE_APP);
+  await expect(page.getByTestId('home-screen')).toHaveAttribute('data-blocked', 'loading');
+  for (const id of ['home-play', ...CLOUD_BUTTONS]) await expect(page.getByTestId(id)).toBeDisabled();
+  release();
+  await expect(page.getByTestId('home-blocked')).toHaveCount(0, { timeout: 30_000 });
+  await page.getByTestId('home-closet').click();
+  await expect(page.getByTestId('closet')).toBeVisible({ timeout: 60_000 });
+});
+
+test('インターネットが切れたら、サーバーを使うボタンは押せない（あそぶ は、押せる）。つながったら、もどる', async ({ page, context }) => {
+  await page.goto(FAKE_APP);
+  await expect(page.getByTestId('home-play')).toBeEnabled({ timeout: 30_000 });
+  await context.setOffline(true);
+  await expect(page.getByTestId('home-blocked')).toContainText('インターネットに つないでね');
+  for (const id of CLOUD_BUTTONS) await expect(page.getByTestId(id)).toBeDisabled();
+  await expect(page.getByTestId('home-play')).toBeEnabled();
+  await context.setOffline(false);
+  await expect(page.getByTestId('home-blocked')).toHaveCount(0);
+  for (const id of CLOUD_BUTTONS) await expect(page.getByTestId(id)).toBeEnabled();
+});
+
+test('サーバーにつながらないとき: 知らせが出て、サーバーを使うボタンは押せない。あそぶ は、押せる', async ({ page }) => {
+  // 前に「つくる」を開いた端末（起動のときに、つなぐ）で、にせの裏側が つながらない
+  await page.addInitScript(() => {
+    localStorage.setItem('dressup_cloud_used', '1');
+    localStorage.setItem('dressup_fake_options', JSON.stringify({ offline: true }));
+  });
+  await page.goto(FAKE_APP);
+  await expect(page.getByTestId('home-blocked')).toContainText('サーバーに つながらないよ', { timeout: 30_000 });
+  for (const id of CLOUD_BUTTONS) await expect(page.getByTestId(id)).toBeDisabled();
+  await expect(page.getByTestId('home-retry')).toBeVisible();
+  await page.getByTestId('home-play').click();
+  await gameReady(page);
+});

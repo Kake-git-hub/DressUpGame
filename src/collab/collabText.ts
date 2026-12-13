@@ -27,5 +27,6 @@ export const COLLAB_JOIN_TEXT = {
   other: 'うまく いかなかったよ。もういちど ためしてね',
 };
 
-// さそう人が送る文（コード入り。リンクは付けない。v0.90.0）
-export const collabInviteText = (short: string): string => `いっしょに コラボしゃしんを とろう！ コラボコードは「${short}」だよ。きせかえの アルバムの「コラボ」→「コードを いれる」に いれてね`;
+// さそう人が送る・コピーする文（v0.94.0 から、コードだけ。ひろばの あいことば（「ひろば:ABCD-2345」）と見分けられるように、前置きを付ける）
+export const COLLAB_PREFIX = 'コラボ';
+export const collabInviteText = (short: string): string => `${COLLAB_PREFIX}:${short}`;

@@ -5,9 +5,10 @@
  * - ほかの人へ返すのは、絵だけ（uid・名前・利用者コードは返さない）
  * - 出せるのは、匿名でない利用者だけ。見るのは、だれでも
  */
+import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_BG_HORIZON, PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH, ROOM_CODE_LENGTH } from '../../src/cloud/wire.ts';
-import type { WirePlazaDoll, WirePlazaPost, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from '../../src/cloud/wire.ts';
+import type { WirePlazaDoll, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
 import { CloudError } from './store.ts';
 import type { PlazaDoc, RoomDoc } from './store.ts';
@@ -225,9 +226,31 @@ export async function plazaLeave(deps: CoreDeps, uid: string, typed?: string): P
   if (room !== undefined) await unmarkRoom(deps, uid, room);
 }
 
+// ハートの あて先（v0.94.0）: その投稿だけの印。uid には戻せない。出し直すと変わる
+const heartKey = (doc: PlazaDoc) => createHash('sha256').update(`${doc.uid}:${doc.createdAt}:${doc.rand}`).digest('base64url').slice(0, 16);
 async function dollOf(deps: CoreDeps, doc: PlazaDoc, room?: string): Promise<WirePlazaDoll | null> {
   const data = await deps.files.get(plazaPath(doc.uid, room));
-  return data ? { picture: `data:image/${doc.type};base64,${data.toString('base64')}` } : null;
+  return data ? { picture: `data:image/${doc.type};base64,${data.toString('base64')}`, key: heartKey(doc) } : null;
+}
+
+// ── ハート（v0.94.0）: 押すと、自分のドールからハートが出る。同じ ひろば を見ている人は、数秒おきに聞いて、同じドールから出す ──
+export const HEART_GAP_MS = 700; // 1 人が、これより短い間に出したハートは、書かない
+export const HEART_WINDOW_MS = 15_000; // これより古いハートは、返さない
+export const HEART_FIRST_MS = 4_000; // はじめて聞いたときに、さかのぼる長さ
+export const HEART_MAX = 40; // 1 回に返す数
+// heart = 自分のドールから出す（ドールを出していなければ、何もしない）。since = 前に聞いたときの時刻（これより新しいハートを返す）
+export async function plazaPulse(deps: CoreDeps, uid: string, input: { room?: string; heart?: boolean; since?: number }): Promise<WirePlazaPulse> {
+  const now = deps.now();
+  let room: string | undefined;
+  if (input.room !== undefined) {
+    const code = roomCode(input.room);
+    if (!code) return { now, hearts: [] };
+    room = code;
+  }
+  if (input.heart) await deps.store.heartPlaza(uid, now, HEART_GAP_MS, room);
+  const asked = typeof input.since === 'number' && Number.isFinite(input.since) ? input.since : now - HEART_FIRST_MS;
+  const docs = await deps.store.listPlazaHearts(Math.max(asked, now - HEART_WINDOW_MS), HEART_MAX, room);
+  return { now, hearts: docs.map((doc) => ({ key: heartKey(doc), at: doc.heartAt ?? 0 })) };
 }
 
 // 自分の絵（あれば先頭）＋ ほかの子を、くじで PLAZA_OTHERS_MAX 体まで。typed = フレンドひろば の あいことば

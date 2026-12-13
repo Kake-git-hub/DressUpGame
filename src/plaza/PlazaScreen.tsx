@@ -1,16 +1,20 @@
 /**
  * ひろば（v0.89.0）: みんなのドールが、1 つのステージを歩き回るのを眺める。
  * v0.92.0: 背景の絵（裏側から取る）と、フレンドひろば（あいことばで入る。作った子には、送る・はいけい・とじる）
- * 自分のドールは、足もとに輪。自分が出ているときだけ「やめる」（ひろばから下げる）
+ * 自分のドールは、足もとに輪。自分が出ているときだけ、上のメニューに「ドールを けす」（ひろばから下げる）
+ * v0.94.0: ほかの子のドールを押すと、その絵を大きく見る。それ以外の所を押すと、自分のドールからハートが出て、同じ ひろば を見ている人にも出る（数秒おきに聞く）
  */
 import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { BackendError } from '../cloud/backend';
 import type { StudioBackend } from '../cloud/backend';
 import { fitsPlaza } from './sprite';
 import { showCode } from './plazaLink';
 import { backdropBox, screenHorizon } from './stage';
+import { HEART_BUSY_MS, HEART_OVERLAP_MS, HEART_POLL_MS, HEART_POLL_SLOW_MS, HEART_SEND_GAP_MS, freshHearts, heartLook, newBurst, stepHearts } from './hearts';
+import type { Burst, Heart } from './hearts';
 import { CloseX } from '../components/CloseX';
-import { HORIZON, drawOrder, newWalker, placeWalker, stepWalker } from './walk';
+import { HORIZON, drawOrder, hitWalker, newWalker, placeWalker, stepWalker } from './walk';
 import type { Walker } from './walk';
 
 // 読めた絵（width・height は、絵そのものの大きさ）
@@ -27,8 +31,9 @@ export interface PlazaScreenProps {
   onClose: () => void;
   loadImage?: (src: string) => Promise<PlazaPicture>; // テスト用（jsdom は絵を読めない）
   loadBackdrop?: (src: string) => Promise<PlazaPicture>; // 背景の絵の読み手（テスト用）
-  // 作った子だけに出すボタン（あいことばを送る・背景を選ぶ・ひろばを とじる）
+  // あいことばを押した（コピー・共有。その ひろば にいる だれでも）
   onShare?: () => void;
+  // 作った子だけに出すボタン（背景を選ぶ・ひろばを とじる）
   onBackground?: () => void;
   onCloseRoom?: () => void;
   onGone?: () => void; // その ひろば が、もう無かった
@@ -46,6 +51,8 @@ interface Doll {
   picture: PlazaPicture;
   walker: Walker;
   mine: boolean;
+  key?: string; // ハートの あて先
+  src: string; // 絵（大きく見るとき）
 }
 
 // 背景の絵（ドールの絵より大きい。上限は、端末を止めない大きさ）
@@ -107,6 +114,28 @@ function drawDoll(g: CanvasRenderingContext2D, doll: Doll, w: number, h: number,
   g.restore();
 }
 
+// ハート 1 個（上が くぼんだ形）
+function drawHeart(g: CanvasRenderingContext2D, heart: Heart) {
+  const { alpha, scale } = heartLook(heart);
+  const s = heart.size * scale;
+  g.save();
+  g.globalAlpha = alpha;
+  g.translate(heart.x, heart.y);
+  g.fillStyle = RING;
+  g.strokeStyle = '#fff';
+  g.lineWidth = Math.max(1, s * 0.12);
+  g.beginPath();
+  g.moveTo(0, s * 0.35);
+  g.bezierCurveTo(-s * 1.1, -s * 0.35, -s * 0.5, -s * 1.05, 0, -s * 0.4);
+  g.bezierCurveTo(s * 0.5, -s * 1.05, s * 1.1, -s * 0.35, 0, s * 0.35);
+  g.closePath();
+  g.stroke();
+  g.fill();
+  g.restore();
+}
+
+const HINT_TEXT = 'ドールを だすと、ハートを おくれるよ';
+
 export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = loadPicture, loadBackdrop = loadStage, onShare, onBackground, onCloseRoom, onGone }: PlazaScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dollsRef = useRef<Doll[]>([]);
@@ -122,6 +151,18 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const [leaving, setLeaving] = useState(false);
   const goneRef = useRef(onGone);
   goneRef.current = onGone;
+  // ハート: 飛んでいるハート・出している途中・ドールごとの「最後に出した時刻」・画面の大きさと地平線（毎コマ書く）
+  const heartsRef = useRef<Heart[]>([]);
+  const burstsRef = useRef<Burst<Doll>[]>([]);
+  const seenRef = useRef(new Map<string, number>());
+  const sinceRef = useRef<number | undefined>(undefined);
+  const sentRef = useRef(0);
+  const busyUntilRef = useRef(0);
+  const viewRef = useRef({ w: 0, h: 0, horizon: HORIZON, time: 0 });
+  const [canHeart, setCanHeart] = useState(false);
+  const [hearts, setHearts] = useState(0); // 出したハートの回数（自分 + ほかの子）
+  const [hint, setHint] = useState(false);
+  const [zoom, setZoom] = useState<string | null>(null); // 大きく見ている絵
 
   // ひろばのドールと背景を読む（開いたとき・refresh が変わったとき）。読めない絵の 1 体は、飛ばす
   useEffect(() => {
@@ -136,7 +177,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         const loaded = await Promise.all(
           view.dolls.map(async (doll): Promise<Doll | null> => {
             try {
-              return { picture: await loadImage(doll.picture), walker: newWalker(Math.random), mine: doll.mine };
+              return { picture: await loadImage(doll.picture), walker: newWalker(Math.random), mine: doll.mine, ...(doll.key ? { key: doll.key } : {}), src: doll.picture };
             } catch {
               return null;
             }
@@ -203,10 +244,127 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       const horizon = backdrop ? screenHorizon(backdrop.picture.width, backdrop.picture.height, w, h, backdrop.horizon) : HORIZON;
       const walkers = dolls.map((d) => d.walker);
       for (const i of drawOrder(walkers)) drawDoll(g, dolls[i], w, h, now / 1000, horizon);
+      // ハート: ドールの頭の上から出して、いちばん手前に描く
+      viewRef.current = { w, h, horizon, time: now / 1000 };
+      stepHearts(
+        heartsRef.current,
+        burstsRef.current,
+        dt,
+        (doll) => {
+          if (!dollsRef.current.includes(doll)) return null;
+          const p = placeWalker(doll.walker, w, h, now / 1000, horizon);
+          return { x: p.x, top: p.y - p.h, h: p.h };
+        },
+        Math.random,
+      );
+      for (const heart of heartsRef.current) drawHeart(g, heart);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, []);
+
+  // ハートが使えるサーバーか（古ければ、押しても何も出さない）
+  useEffect(() => {
+    let alive = true;
+    backend.canHeart().then(
+      (can) => alive && setCanHeart(can),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [backend]);
+
+  const burst = (doll: Doll) => {
+    burstsRef.current.push(newBurst(doll));
+    busyUntilRef.current = Date.now() + HEART_BUSY_MS;
+    setHearts((n) => n + 1);
+  };
+  // 返事のハートを、そのドールから出す（自分の分は、押したときに もう出した）
+  const play = (pulse: { now: number; hearts: { key: string; at: number }[] }) => {
+    sinceRef.current = pulse.now - HEART_OVERLAP_MS;
+    const mineKey = dollsRef.current.find((d) => d.mine)?.key;
+    for (const key of freshHearts(pulse.hearts, seenRef.current, mineKey)) {
+      const doll = dollsRef.current.find((d) => d.key === key);
+      if (doll) burst(doll);
+    }
+  };
+  const playRef = useRef(play);
+  playRef.current = play;
+
+  // ほかの子のハートを、数秒おきに聞く（だれも押さない間は、ゆっくり。画面を見ていない間は、聞かない）
+  useEffect(() => {
+    if (!ready || !canHeart || state !== 'ok' || count === 0) return;
+    let alive = true;
+    let timer = 0;
+    const ask = async () => {
+      if (!document.hidden) {
+        try {
+          const pulse = await backend.plazaPulse({ ...(room !== undefined ? { room } : {}), ...(sinceRef.current !== undefined ? { since: sinceRef.current } : {}) });
+          if (alive) playRef.current(pulse);
+        } catch {
+          // 聞けなくても、次にまた聞く
+        }
+      }
+      if (alive) timer = window.setTimeout(ask, Date.now() < busyUntilRef.current ? HEART_POLL_MS : HEART_POLL_SLOW_MS);
+    };
+    busyUntilRef.current = Date.now() + HEART_BUSY_MS;
+    timer = window.setTimeout(ask, HEART_POLL_MS);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [backend, room, ready, canHeart, state, count]);
+
+  // 押した場所にいるドール（手前が先。いなければ null）
+  const dollAt = (x: number, y: number): Doll | null => {
+    const { w, h, horizon, time } = viewRef.current;
+    if (w <= 0 || h <= 0) return null;
+    const dolls = dollsRef.current;
+    const i = hitWalker(dolls.map((d) => d.walker), dolls.map((d) => d.picture), x, y, w, h, time, horizon);
+    return i < 0 ? null : dolls[i];
+  };
+  // テスト用: いまのドールの場所（頭と足の まん中）を、canvas から聞けるようにする
+  useEffect(() => {
+    const canvas = canvasRef.current as (HTMLCanvasElement & { plazaSpots?: () => { x: number; y: number; mine: boolean }[] }) | null;
+    if (!canvas) return;
+    canvas.plazaSpots = () => {
+      const { w, h, horizon, time } = viewRef.current;
+      return dollsRef.current.map((d) => {
+        const p = placeWalker(d.walker, w, h, time, horizon);
+        return { x: p.x, y: p.y - p.h / 2, mine: d.mine };
+      });
+    };
+  }, []);
+
+  // 画面を押す: ほかの子のドールなら、その絵を大きく見る。それ以外は、自分のドールから、すぐハートを出す（サーバーへは、間をあけて知らせる）
+  const tap = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const hit = dollAt(event.clientX - box.left, event.clientY - box.top);
+    if (hit && !hit.mine) {
+      setZoom(hit.src);
+      return;
+    }
+    if (!canHeart) return;
+    const me = dollsRef.current.find((d) => d.mine);
+    if (!me) {
+      setHint(true);
+      return;
+    }
+    burst(me);
+    const now = Date.now();
+    if (now - sentRef.current < HEART_SEND_GAP_MS) return;
+    sentRef.current = now;
+    backend.plazaPulse({ ...(room !== undefined ? { room } : {}), heart: true, ...(sinceRef.current !== undefined ? { since: sinceRef.current } : {}) }).then(
+      (pulse) => playRef.current(pulse),
+      () => undefined,
+    );
+  };
+  useEffect(() => {
+    if (!hint) return;
+    const timer = window.setTimeout(() => setHint(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [hint]);
 
   const leave = async () => {
     if (leaving) return;
@@ -226,26 +384,29 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
 
   return (
     <div className="plaza-screen" data-testid="plaza-screen">
-      <canvas ref={canvasRef} className="plaza-canvas" data-testid="plaza-canvas" data-ready={ready ? '1' : '0'} data-dolls={count} data-mine={mine ? '1' : '0'} data-stage={staged === null ? '0' : '1'} data-horizon={staged ?? HORIZON} />
+      <canvas ref={canvasRef} className="plaza-canvas" data-testid="plaza-canvas" data-ready={ready ? '1' : '0'} data-dolls={count} data-mine={mine ? '1' : '0'} data-stage={staged === null ? '0' : '1'} data-horizon={staged ?? HORIZON} data-hearts={hearts} onPointerDown={tap} />
       <CloseX onClick={onClose} testId="plaza-close" home />
-      {room !== undefined && state === 'ok' && (
-        <div className="plaza-room-bar">
-          <span className="plaza-room-code" data-testid="plaza-room-code">
-            あいことば {showCode(room)}
-          </span>
-          {owner && onShare && (
-            <button type="button" onClick={onShare} data-testid="plaza-share">
-              📨 おくる
+      {((room !== undefined && state === 'ok') || mine) && (
+        <div className="plaza-room-bar" data-testid="plaza-bar">
+          {/* あいことば: 押すと、あいことばだけをコピーして、共有の窓を開く（v0.94.0。「おくる」のボタンは、これに まとめた） */}
+          {room !== undefined && state === 'ok' && (
+            <button type="button" className="plaza-room-code" onClick={onShare} aria-label={`あいことば ${showCode(room)} を コピーする・おくる`} data-testid="plaza-room-code">
+              🔑 {showCode(room)}
             </button>
           )}
-          {owner && onBackground && (
+          {room !== undefined && state === 'ok' && owner && onBackground && (
             <button type="button" onClick={onBackground} data-testid="plaza-bg">
               🖼 はいけい
             </button>
           )}
-          {owner && onCloseRoom && (
+          {room !== undefined && state === 'ok' && owner && onCloseRoom && (
             <button type="button" onClick={onCloseRoom} data-testid="plaza-room-close">
               🚪 とじる
+            </button>
+          )}
+          {mine && (
+            <button type="button" onClick={leave} disabled={leaving} data-testid="plaza-leave">
+              🧸 ドールを けす
             </button>
           )}
         </div>
@@ -265,10 +426,16 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
           {error}
         </p>
       )}
-      {mine && (
-        <button type="button" className="plaza-leave" onClick={leave} disabled={leaving} data-testid="plaza-leave">
-          やめる
-        </button>
+      {zoom && (
+        <div className="plaza-zoom" onClick={() => setZoom(null)} data-testid="plaza-zoom">
+          <img src={zoom} alt="" draggable={false} />
+          <CloseX onClick={() => setZoom(null)} testId="plaza-zoom-close" />
+        </div>
+      )}
+      {hint && (
+        <p className="plaza-hint" data-testid="plaza-hint">
+          {HINT_TEXT}
+        </p>
       )}
     </div>
   );

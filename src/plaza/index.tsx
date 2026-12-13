@@ -1,6 +1,7 @@
 /**
  * ひろば（ホームのボタン・「ひろばに だす」・あいことばのリンクから開く。開いたときに読み込む）。
- * v0.92.0: いりぐち → みんなの ひろば／フレンドひろば。作った子の「おくる」「はいけい」「とじる」も、ここ
+ * v0.92.0: いりぐち → みんなの ひろば／フレンドひろば。作った子の「はいけい」「とじる」も、ここ
+ * v0.94.0: あいことばは、押すとコピー・共有（あいことばだけ。リンクは付けない）
  */
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -11,7 +12,7 @@ import type { PlazaBackgroundChoice } from './PlazaBackground';
 import { PlazaLobby } from './PlazaLobby';
 import { PlazaScreen } from './PlazaScreen';
 import type { PlazaPicture } from './PlazaScreen';
-import { plazaUrl, showCode } from './plazaLink';
+import { plazaShareText } from './plazaLink';
 import { forgetRoom, readRooms, rememberRoom } from './rooms';
 import './plaza.css';
 
@@ -79,19 +80,17 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
     forgetRoom(localStorage, code);
     setRooms(readRooms(localStorage));
   };
-  // あいことばを送る: 端末の共有メニュー（LINE など）。無い端末・開けなかったときは、コピー
+  // あいことばを押した: あいことばだけ（リンクは付けない）をコピーして、端末の共有メニュー（LINE など）があれば開く
   const share = async (code: string) => {
-    const url = plazaUrl(window.location.origin, import.meta.env.BASE_URL, code);
-    setNote(null);
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title: 'きせかえ', text: `ひろばで あそぼう！ あいことば: ${showCode(code)}`, url });
-        return;
-      } catch (error) {
-        if ((error as { name?: string } | null)?.name === 'AbortError') return; // 自分でやめた
-      }
+    const text = plazaShareText(code);
+    const copied = await copyText(text);
+    setNote(copied ? 'あいことばを コピーしたよ' : `あいことば: ${text}`);
+    if (typeof navigator.share !== 'function') return;
+    try {
+      await navigator.share({ text });
+    } catch {
+      // 自分でやめた・開けなかった: コピーは済んでいる
     }
-    setNote((await copyText(url)) ? 'リンクを コピーしたよ。LINE などに はりつけてね' : `あいことば: ${showCode(code)}`);
   };
   const closeRoom = async (code: string) => {
     if (busy) return;

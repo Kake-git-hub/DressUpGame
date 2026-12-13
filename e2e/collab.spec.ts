@@ -63,7 +63,7 @@ test('さそう: アルバム → コラボ → さそう → 1 枚選ぶ → �
   const shared = await page.evaluate(() => (window as unknown as { __shared: { url?: string; text: string }[] }).__shared);
   expect(shared).toHaveLength(1);
   expect(shared[0].url).toBeUndefined(); // リンクは、送らない
-  expect(shared[0].text).toBe('いっしょに コラボしゃしんを とろう！ コラボコードは「1234」だよ。きせかえの アルバムの「コラボ」→「コードを いれる」に いれてね');
+  expect(shared[0].text).toBe('コラボ:1234');
   // にせの あいて が、写真を選んだ
   await expect(page.getByTestId('collab-joined')).toContainText('あいてが えらんだよ！ つくっているよ', { timeout: 20_000 });
   await shot(page, 'e-joined');

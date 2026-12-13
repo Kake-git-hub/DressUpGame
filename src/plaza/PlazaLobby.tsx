@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { StudioBackend } from '../cloud/backend';
 import { CloseX } from '../components/CloseX';
-import { showCode, tidyCode } from './plazaLink';
+import { looksLikeCollab, showCode, tidyCode } from './plazaLink';
 
 export interface PlazaLobbyProps {
   backend: StudioBackend;
@@ -60,7 +60,7 @@ export function PlazaLobby({ backend, rooms, onPublic, onRoom, onLogin, onClose 
   };
   const enter = () => {
     const code = tidyCode(typed);
-    if (!code) return setError('あいことばは、8 もじ だよ');
+    if (!code) return setError(looksLikeCollab(typed) ? 'これは コラボの コードだよ。アルバムの「コラボ」に いれてね' : 'あいことばは、8 もじ だよ');
     onRoom(code);
   };
   const others = rooms.filter((code) => code !== mine);
@@ -105,7 +105,7 @@ export function PlazaLobby({ backend, rooms, onPublic, onRoom, onLogin, onClose 
             >
               <label htmlFor="plaza-lobby-code">あいことばで はいる</label>
               <div>
-                <input id="plaza-lobby-code" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={12} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder="ABCD-2345" data-testid="plaza-lobby-code" />
+                <input id="plaza-lobby-code" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={40} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder="ABCD-2345" data-testid="plaza-lobby-code" />
                 <button type="submit" data-testid="plaza-lobby-enter">
                   はいる
                 </button>

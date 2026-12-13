@@ -204,12 +204,12 @@ describe('コラボ: さそう画面', () => {
     expect(screen.getByTestId('collab-invite-gone').textContent).toBe('この コードは もう つかえないよ');
   });
 
-  it('おくる: 共有メニューに、コード入りの文（リンクは付けない）。共有が無い端末は、その文をコピー。「コードを コピー」は、コードだけ', async () => {
+  it('おくる: 共有メニューに「コラボ:コード」だけ（リンク・文は付けない）。共有が無い端末は、それをコピー。「コードを コピー」も同じ', async () => {
     const { session } = world([]);
     const share = vi.fn(async () => undefined);
     Object.defineProperty(navigator, 'share', { value: share, configurable: true });
     render(<CollabInvite session={session} code="CODE1234" short="0420" photos={[]} onClose={() => undefined} />);
-    const text = 'いっしょに コラボしゃしんを とろう！ コラボコードは「0420」だよ。きせかえの アルバムの「コラボ」→「コードを いれる」に いれてね';
+    const text = 'コラボ:0420';
     fireEvent.click(screen.getByTestId('collab-send'));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(share.mock.calls[0]).toEqual([{ title: 'きせかえ', text }]);
@@ -220,7 +220,7 @@ describe('コラボ: さそう画面', () => {
     await waitFor(() => expect(screen.getByTestId('collab-note').textContent).toContain('コピーしたよ'));
     fireEvent.click(screen.getByTestId('collab-copy'));
     await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
-    expect(write.mock.calls.map((c) => c[0])).toEqual([text, '0420']);
+    expect(write.mock.calls.map((c) => c[0])).toEqual([text, text]);
   });
 
   it('コードが変わったら（つまずいて、付け直された）、新しいコードを出す', async () => {

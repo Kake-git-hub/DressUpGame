@@ -60,10 +60,15 @@ export function pendingCollab(): string | null {
   }
 }
 
+// ひろばの あいことば を、まちがえて貼ったか（「ひろば:ABCD-2345」）
+export const looksLikePlaza = (text: string) => /ひろば\s*[:：]/.test(text);
+
 // 手で入れたコード（v0.90.0）: 全角の数字は半角に直し、数字のほかは落として、4 けたまで
 export const COLLAB_SHORT_LENGTH = 4;
+// コピーした文（「コラボ:1234」）を、そのまま貼っても通る（「:」までの前置きは落とす）
 export function cleanShortCode(text: string): string {
   return text
+    .replace(/^[\s\S]*[:：]/, '')
     .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
     .replace(/\D/g, '')
     .slice(0, COLLAB_SHORT_LENGTH);

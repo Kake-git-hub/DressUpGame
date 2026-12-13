@@ -2,7 +2,7 @@
  * フレンドひろば の リンク（?plaza=あいことば）と、端末が覚える ひろば
  */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { plazaUrl, readPlazaCode, tidyCode, withoutPlaza } from '../plaza/plazaLink';
+import { looksLikeCollab, plazaShareText, plazaUrl, readPlazaCode, tidyCode, withoutPlaza } from '../plaza/plazaLink';
 import { ROOMS_MAX, forgetRoom, readRooms, rememberRoom } from '../plaza/rooms';
 
 describe('ひろばのリンク', () => {
@@ -12,6 +12,10 @@ describe('ひろばのリンク', () => {
   it('tidyCode: 小文字・空白・ハイフンを気にしない。8 文字でなければ null', () => {
     expect(tidyCode(' abcd-2345 ')).toBe('ABCD2345');
     expect(tidyCode('ABCD2345')).toBe('ABCD2345');
+    // コピーした文（前置き付き）のまま貼っても通る
+    for (const pasted of ['ひろば:ABCD-2345', 'ひろば：ａｂｃｄ－２３４５', 'コード: abcd 2345', plazaShareText('ABCD2345')]) expect(tidyCode(pasted)).toBe('ABCD2345');
+    expect([plazaShareText('ABCD2345'), looksLikeCollab('コラボ:0420'), looksLikeCollab('ひろば:ABCD-2345')]).toEqual(['ひろば:ABCD-2345', true, false]);
+    expect(tidyCode('コラボ:0420')).toBeNull();
     for (const bad of ['', 'ABCD234', 'ABCD23456', 'ABCD234!', 'あいうえおかきく']) expect(tidyCode(bad)).toBeNull();
   });
   it('readPlazaCode: URL の ?plaza= を読む（形がちがえば null）', () => {

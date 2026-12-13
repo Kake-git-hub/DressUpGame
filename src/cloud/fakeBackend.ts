@@ -183,6 +183,7 @@ interface State {
 }
 
 // ひろばの、にせの ほかの子（色ちがいの、かんたんな人形の絵）
+export const FAKE_MY_HEART = 'fake-mine';
 const FAKE_PLAZA_COLORS = ['#ff8fb8', '#7fb8ff', '#ffd166'];
 const fakePlazaDoll = (color: string) =>
   'data:image/svg+xml,' +
@@ -595,6 +596,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     return trade;
   };
   const roomExists = (code: string) => code === FAKE_FRIEND_ROOM || (code === FAKE_MY_ROOM && !!state.room);
+  // ハート（にせ）: 自分が出すと、少しあとに、にせの 1 体めが返してくれる
+  const fakeHearts: { key: string; at: number; place: string }[] = [];
   const plazaOld = () => {
     if (options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
   };
@@ -1206,17 +1209,35 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async plazaView(room) {
       online();
       plazaOld();
-      const fakes = (colors: string[]) => colors.map((color) => ({ picture: fakePlazaDoll(color), mine: false }));
+      const fakes = (colors: string[]) => colors.map((color, i) => ({ picture: fakePlazaDoll(color), mine: false, key: `fake-${i}` }));
       if (room === undefined) {
         const others = fakes(FAKE_PLAZA_COLORS);
-        return { status: 'ok', owner: false, stage: null, dolls: state.plaza ? [{ picture: state.plaza, mine: true }, ...others] : others };
+        return { status: 'ok', owner: false, stage: null, dolls: state.plaza ? [{ picture: state.plaza, mine: true, key: FAKE_MY_HEART }, ...others] : others };
       }
       const code = fakeRoomCode(room);
       if (!roomExists(code)) return { status: 'gone', owner: false, stage: null, dolls: [] };
       const mine = state.roomDolls?.[code];
       const others = code === FAKE_FRIEND_ROOM ? fakes(FAKE_PLAZA_COLORS.slice(0, 2)) : [];
       const bg = code === FAKE_MY_ROOM ? state.room?.bg : { at: 1, horizon: PLAZA_BG_HORIZON };
-      return { status: 'ok', owner: code === FAKE_MY_ROOM, stage: bg ? { at: bg.at, horizon: bg.horizon } : null, dolls: mine ? [{ picture: mine, mine: true }, ...others] : others };
+      return { status: 'ok', owner: code === FAKE_MY_ROOM, stage: bg ? { at: bg.at, horizon: bg.horizon } : null, dolls: mine ? [{ picture: mine, mine: true, key: FAKE_MY_HEART }, ...others] : others };
+    },
+    async canHeart() {
+      online();
+      return !options.oldServer;
+    },
+    async plazaPulse(input) {
+      online();
+      const at = Date.now();
+      if (options.oldServer) return { now: at, hearts: [] };
+      const place = input.room === undefined ? '' : fakeRoomCode(input.room);
+      const out = place === '' ? !!state.plaza : !!state.roomDolls?.[place];
+      if (input.heart && out) {
+        fakeHearts.push({ key: FAKE_MY_HEART, at, place });
+        // にせの子がいる ひろば では、1 体めが、少しあとに返す
+        if (place === '' || place === FAKE_FRIEND_ROOM) fakeHearts.push({ key: 'fake-0', at: at + 1, place });
+      }
+      const since = input.since ?? at - 4000;
+      return { now: at, hearts: fakeHearts.filter((h) => h.place === place && h.at > since).map(({ key, at: when }) => ({ key, at: when })) };
     },
     async plazaStage(room) {
       online();

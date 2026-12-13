@@ -418,6 +418,15 @@ export class MemoryStore implements CloudStore {
   async deletePlaza(uid: string, room?: string): Promise<void> {
     this.dollsOf(room).delete(uid);
   }
+  async heartPlaza(uid: string, at: number, gap: number, room?: string): Promise<boolean> {
+    const doc = this.dollsOf(room).get(uid);
+    if (!doc || (doc.heartAt ?? 0) + gap > at) return false;
+    doc.heartAt = at;
+    return true;
+  }
+  async listPlazaHearts(since: number, max: number, room?: string): Promise<PlazaDoc[]> {
+    return [...this.dollsOf(room).values()].filter((d) => (d.heartAt ?? 0) > since).sort((a, b) => (a.heartAt ?? 0) - (b.heartAt ?? 0)).slice(0, max).map(clone);
+  }
   async pickPlaza(from: number, max: number, room?: string): Promise<PlazaDoc[]> {
     return [...this.dollsOf(room).values()].filter((d) => d.rand >= from).sort((a, b) => a.rand - b.rand).slice(0, max).map(clone);
   }

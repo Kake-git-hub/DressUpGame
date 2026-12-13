@@ -531,6 +531,19 @@ export class FirestoreStore implements CloudStore {
     const snap = await this.plazaDoc(uid, room).get();
     return snap.exists ? (snap.data() as PlazaDoc) : null;
   }
+  async heartPlaza(uid: string, at: number, gap: number, room?: string): Promise<boolean> {
+    const ref = this.plazaDoc(uid, room);
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists || ((snap.data() as PlazaDoc).heartAt ?? 0) + gap > at) return false;
+      tx.update(ref, { heartAt: at });
+      return true;
+    });
+  }
+  async listPlazaHearts(since: number, max: number, room?: string): Promise<PlazaDoc[]> {
+    const snap = await this.plazaAll(room).where('heartAt', '>', since).orderBy('heartAt', 'asc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as PlazaDoc);
+  }
   async deletePlaza(uid: string, room?: string): Promise<void> {
     await this.plazaDoc(uid, room).delete();
   }

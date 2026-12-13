@@ -86,7 +86,7 @@ describe('ひろばの いりぐち', () => {
     await intoMine();
     expect(screen.getByTestId('plaza-room-code').textContent).toContain('FAKE-MINE');
     expect(readRooms(localStorage)).toEqual(['FAKEMINE']);
-    expect(screen.getByTestId('plaza-share')).toBeInTheDocument();
+    expect(screen.getByTestId('plaza-bg')).toBeInTheDocument();
   });
 
   it('あいことばを打って入る。形がちがえば、知らせる', async () => {
@@ -99,7 +99,7 @@ describe('ひろばの いりぐち', () => {
     await ready();
     expect(canvas().dataset.dolls).toBe('2');
     expect(readRooms(localStorage)).toEqual(['FAKEROOM']);
-    expect(screen.queryByTestId('plaza-share')).toBeNull(); // 作った子では、ない
+    expect(screen.queryByTestId('plaza-bg')).toBeNull(); // 作った子では、ない
   });
 
   it('覚えている ひろば が並ぶ。無くなった ひろば は、忘れる', async () => {
@@ -136,20 +136,23 @@ describe('ひろばの いりぐち', () => {
 });
 
 describe('じぶんの ひろば', () => {
-  it('「おくる」: 共有メニューに、あいことばつきのリンクを渡す。無ければ、コピー', async () => {
+  it('あいことばを押す: あいことばだけ（リンクなし）をコピーして、共有メニューにも渡す。「おくる」のボタンは無い', async () => {
     const share = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
-    await intoMine();
-    fireEvent.click(screen.getByTestId('plaza-share'));
-    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-    expect(share.mock.calls[0][0].url).toMatch(/\?plaza=FAKEMINE&openExternalBrowser=1$/);
-    expect(share.mock.calls[0][0].text).toContain('FAKE-MINE');
-    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
     const write = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });
-    fireEvent.click(screen.getByTestId('plaza-share'));
+    await intoMine();
+    expect(screen.queryByTestId('plaza-share')).toBeNull();
+    fireEvent.click(screen.getByTestId('plaza-room-code'));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
+    expect(share.mock.calls[0][0]).toEqual({ text: 'ひろば:FAKE-MINE' });
+    expect(write.mock.calls).toEqual([['ひろば:FAKE-MINE']]);
     expect((await screen.findByTestId('plaza-note')).textContent).toContain('コピー');
-    expect(write.mock.calls[0][0]).toMatch(/\?plaza=FAKEMINE/);
+    // 共有メニューの無い端末: コピーだけ
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    fireEvent.click(screen.getByTestId('plaza-room-code'));
+    await waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+    expect(write.mock.calls[1][0]).toBe('ひろば:FAKE-MINE');
   });
 
   it('「とじる」は、確かめてから。とじると、いりぐちへ戻り、端末も忘れる', async () => {

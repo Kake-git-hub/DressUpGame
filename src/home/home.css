@@ -393,3 +393,63 @@ p.install-hint-steps {
   text-align: center;
   overflow-wrap: anywhere;
 }
+
+/* 遊べない間（v0.94.0）: ボタンを押せなくして、うすくする。読んでいる間は、すぐ終わることが多いので、少し待ってから うすくする */
+.home-button:disabled,
+.home-share-button:disabled {
+  cursor: default;
+  opacity: 0.4;
+  filter: grayscale(0.6);
+}
+.home-button:disabled:active {
+  transform: none;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12);
+}
+.home-screen[data-blocked='loading'] .home-button:disabled,
+.home-screen[data-blocked='loading'] .home-share-button:disabled {
+  opacity: 1;
+  filter: none;
+  animation: home-dim 0.3s ease 0.8s forwards;
+}
+@keyframes home-dim {
+  to {
+    opacity: 0.4;
+    filter: grayscale(0.6);
+  }
+}
+.home-blocked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: center;
+  max-width: 92%;
+  padding: 8px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #c2255c;
+  font-size: clamp(15px, 3.4vmin, 20px);
+  font-weight: 700;
+  text-align: center;
+}
+.home-screen[data-blocked='loading'] .home-blocked {
+  color: #7a4a6a;
+  opacity: 0;
+  animation: home-note 0.3s ease 0.8s forwards;
+}
+@keyframes home-note {
+  to {
+    opacity: 1;
+  }
+}
+.home-blocked button {
+  min-height: 40px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #ff69b4;
+  color: #fff;
+  font-size: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

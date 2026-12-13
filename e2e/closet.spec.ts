@@ -258,7 +258,8 @@ test('ゲームに出ていないドールの服は「いまは つかえない 
   await play(page);
 });
 
-test('つながっていないと、一覧は見えるが、直せない', async ({ page }) => {
+// v0.94.0 から: サーバーとつながっていない間は、ホームのボタンを押せない（クローゼットにも入れない）
+test('つながっていないと、ホームから クローゼットを開けない', async ({ page }) => {
   await openHome(page);
   await makeItems(page, ['うみ']);
   // つながらない状態にして、開き直す
@@ -268,15 +269,9 @@ test('つながっていないと、一覧は見えるが、直せない', async
   });
   await page.reload();
   await expect(page.getByTestId('home-screen')).toBeVisible();
-  await openCloset(page);
-  await expect(page.getByTestId('closet-offline')).toBeVisible({ timeout: 20_000 });
-  await expect(items(page)).toHaveCount(1);
-  await items(page).first().click();
-  await expect(page.getByTestId('closet-offline-note')).toContainText('いまは なおせないよ');
-  await expect(page.getByTestId('closet-name')).toBeDisabled();
-  await openMore(page);
-  await expect(page.getByTestId('closet-hue')).toBeEnabled();
-  await expect(page.getByTestId('closet-delete')).toBeDisabled();
+  await expect(page.getByTestId('home-blocked')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('home-closet')).toBeDisabled();
+  await expect(page.getByTestId('closet')).toHaveCount(0);
 });
 
 for (const [w, h] of [[360, 640], [390, 844]]) {

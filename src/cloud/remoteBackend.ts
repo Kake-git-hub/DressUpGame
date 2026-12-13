@@ -6,8 +6,8 @@
  *   - 生成を進めるのは、サーバーの列。アプリは「進める」を呼ばない（閉じていても、最後まで進む）
  *   - 絵は base64 で届くので、保存用の Blob に直す
  */
-import { PLAZA_API, ROOM_API } from './wire';
-import type { WirePlazaPost, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
+import { HEART_API, PLAZA_API, ROOM_API } from './wire';
+import type { WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
 import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
@@ -439,7 +439,14 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       await plazaReady(room);
       const answer = await transport.call<WirePlazaView>({ op: 'plazaView', ...(room !== undefined ? { room } : {}) });
       const stage = answer.stage && typeof answer.stage.at === 'number' && typeof answer.stage.horizon === 'number' ? { at: answer.stage.at, horizon: answer.stage.horizon } : null;
-      return { status: answer.status ?? 'ok', owner: answer.owner === true, stage, dolls: (answer.dolls ?? []).map((doll) => ({ picture: doll.picture, mine: doll.mine === true })) };
+      return { status: answer.status ?? 'ok', owner: answer.owner === true, stage, dolls: (answer.dolls ?? []).map((doll) => ({ picture: doll.picture, mine: doll.mine === true, ...(typeof doll.key === 'string' && doll.key ? { key: doll.key } : {}) })) };
+    },
+    canHeart: () => atLeast(HEART_API),
+    async plazaPulse(input) {
+      if (!(await backend.canHeart())) return { now: Date.now(), hearts: [] };
+      const answer = await transport.call<WirePlazaPulse>({ op: 'plazaPulse', ...(input.room !== undefined ? { room: input.room } : {}), ...(input.heart ? { heart: true } : {}), ...(input.since !== undefined ? { since: input.since } : {}) });
+      const hearts = (Array.isArray(answer.hearts) ? answer.hearts : []).filter((h) => typeof h?.key === 'string' && typeof h?.at === 'number').map((h) => ({ key: h.key, at: h.at }));
+      return { now: typeof answer.now === 'number' ? answer.now : Date.now(), hearts };
     },
     async plazaStage(room, at) {
       // 古いサーバーは、背景を知らない
