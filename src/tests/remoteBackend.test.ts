@@ -364,6 +364,39 @@ describe('本物の裏側', () => {
     expect(calls.slice(-2)).toEqual([{ op: 'plazaPulse', room: 'ROOM2345', heart: true, since: 1000 }, { op: 'plazaPulse' }]);
   });
 
+  it('大きい絵（v0.95.0）: 版 32 以上のサーバーから取る。plazaPost に big を付け、plazaView の big の印を受け取る', async () => {
+    const calls: Record<string, unknown>[] = [];
+    const answers: Record<string, unknown> = {
+      plazaView: { dolls: [{ picture: 'data:image/webp;base64,AAAA', key: 'k-a', big: true }, { picture: 'data:image/png;base64,BBBB', key: 'k-b' }] },
+      plazaPost: { status: 'ok' },
+      plazaBig: { picture: 'data:image/webp;base64,BIGG' },
+    };
+    const make = (api: number) =>
+      createRemoteBackend({
+        ...fakeServer(api).transport,
+        call: async <T,>(data: Record<string, unknown>) => {
+          calls.push(data);
+          return (data.op === 'signIn' ? { api, user: { userCode: 'ABCD2345', tickets: 0, admin: false } } : answers[String(data.op)]) as T;
+        },
+      });
+    const backend = make(32);
+    expect((await backend.plazaView()).dolls).toEqual([
+      { picture: 'data:image/webp;base64,AAAA', mine: false, key: 'k-a', big: true },
+      { picture: 'data:image/png;base64,BBBB', mine: false, key: 'k-b' },
+    ]);
+    expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/webp;base64,AAAA', big: 'data:image/webp;base64,BIGG' })).toBe('ok');
+    expect(calls.at(-1)).toEqual({ op: 'plazaPost', dollId: 'd', picture: 'data:image/webp;base64,AAAA', big: 'data:image/webp;base64,BIGG' });
+    expect(await backend.plazaBig('k-a', 'ROOM2345')).toBe('data:image/webp;base64,BIGG');
+    expect(calls.at(-1)).toEqual({ op: 'plazaBig', key: 'k-a', room: 'ROOM2345' });
+    answers.plazaBig = {};
+    expect(await backend.plazaBig('k-b')).toBeNull();
+    // 古いサーバーには、聞かない
+    const old = make(31);
+    calls.length = 0;
+    expect(await old.plazaBig('k-a')).toBeNull();
+    expect(calls.some((c) => c.op === 'plazaBig')).toBe(false);
+  });
+
   it('フレンドひろば: 版 30 以上のサーバーに送る。room を付ける。背景の絵は、同じ at なら取り直さない', async () => {
     const calls: Record<string, unknown>[] = [];
     const answers: Record<string, unknown> = {

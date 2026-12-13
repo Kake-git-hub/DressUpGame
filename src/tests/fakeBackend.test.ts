@@ -239,6 +239,15 @@ describe('偽物の裏側（開発とテスト用）', () => {
     const after = (await backend.plazaView()).dolls;
     expect(after).toHaveLength(4);
     expect(after[0]).toEqual({ picture: 'data:image/png;base64,AAAA', mine: true, key: 'fake-mine' });
+    // 大きい絵（v0.95.0）: にせの子は、いつもある。自分のは、付けて出したときだけ
+    expect(after[1].big).toBe(true);
+    expect(await backend.plazaBig('fake-0')).toContain('svg');
+    expect(await backend.plazaBig('fake-mine')).toBeNull();
+    await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,AAAA', big: 'data:image/png;base64,BIGG' });
+    expect((await backend.plazaView()).dolls[0].big).toBe(true);
+    expect(await backend.plazaBig('fake-mine')).toBe('data:image/png;base64,BIGG');
+    await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,AAAA' });
+    expect(await backend.plazaBig('fake-mine')).toBeNull();
     // ハート: 出すと、自分の key と、にせの 1 体めの お返しが返る。ドールを下げると、出ない
     expect(await backend.canHeart()).toBe(true);
     const pulse = await backend.plazaPulse({ heart: true });

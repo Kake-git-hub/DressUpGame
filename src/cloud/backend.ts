@@ -260,11 +260,14 @@ export interface StudioBackend {
   canPlaza(): Promise<boolean>;
   // 出す（出し直すと、入れ替わる）。picture = 背景なしの絵の data URL。guest = ログインが要る、limit = 今日の回数の上限、refused = 受け取れない
   // room = フレンドひろば の あいことば（無ければ、みんなのひろば）。gone = その ひろば は、もう無い
-  plazaPost(input: { dollId: string; picture: string; room?: string }): Promise<PlazaPostStatus>;
+  // big = 大きい絵（v0.95.0。ドールを押した人だけが、あとから取る。古いサーバーは、捨てる）
+  plazaPost(input: { dollId: string; picture: string; big?: string; room?: string }): Promise<PlazaPostStatus>;
   // 自分のドールを、ひろばから下げる
   plazaLeave(room?: string): Promise<void>;
   // ひろばのドール（自分のドールがあれば先頭。ほかは、開くたびに選び直される）と、背景の印
   plazaView(room?: string): Promise<PlazaView>;
+  // 大きい絵（v0.95.0。data URL）。key = plazaView のドールの key。無い・古いサーバーなら null
+  plazaBig(key: string, room?: string): Promise<string | null>;
   // ハート（v0.94.0）が使えるサーバーか（HEART_API 以上）
   canHeart(): Promise<boolean>;
   // heart = 自分のドールからハートを出す。since = 前の返事の now あたり（これより新しいハートを返す）。使えないサーバーなら、空
@@ -344,6 +347,7 @@ export interface PlazaDoll {
   picture: string;
   mine: boolean;
   key?: string;
+  big?: true; // 大きい絵がある（plazaBig で取る）
 }
 // ひろばのハート: now = サーバーの時刻。hearts = さいきん ハートを出したドール
 export interface PlazaPulse {

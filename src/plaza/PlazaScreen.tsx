@@ -52,6 +52,7 @@ interface Doll {
   walker: Walker;
   mine: boolean;
   key?: string; // ハートの あて先
+  big?: true; // 大きい絵がある（押したときに取る）
   src: string; // 絵（大きく見るとき）
 }
 
@@ -162,7 +163,11 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const [canHeart, setCanHeart] = useState(false);
   const [hearts, setHearts] = useState(0); // 出したハートの回数（自分 + ほかの子）
   const [hint, setHint] = useState(false);
-  const [zoom, setZoom] = useState<string | null>(null); // 大きく見ている絵
+  // 大きく見ている絵（big = べつに取った、くっきりした絵に入れ替えた）
+  const [zoom, setZoom] = useState<{ src: string; big: boolean } | null>(null);
+  // 大きい絵は、押したときだけ取る（v0.95.0）。取るまでは、歩いている絵を引きのばして見せる。取った絵は、この画面の間 覚える
+  const bigRef = useRef(new Map<string, string>());
+  const zoomKeyRef = useRef<string | null>(null);
   // 大きい絵の上で、押し始めたか。指で押すと、ドールを押した その指の「クリック」が、出たばかりの大きい絵に届く。それでは閉じない（v0.94.1）
   const zoomPressRef = useRef(false);
   const closeZoom = () => {
@@ -182,7 +187,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         const loaded = await Promise.all(
           view.dolls.map(async (doll): Promise<Doll | null> => {
             try {
-              return { picture: await loadImage(doll.picture), walker: newWalker(Math.random), mine: doll.mine, ...(doll.key ? { key: doll.key } : {}), src: doll.picture };
+              return { picture: await loadImage(doll.picture), walker: newWalker(Math.random), mine: doll.mine, ...(doll.key ? { key: doll.key } : {}), ...(doll.big ? { big: true as const } : {}), src: doll.picture };
             } catch {
               return null;
             }
@@ -348,7 +353,20 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     const hit = dollAt(event.clientX - box.left, event.clientY - box.top);
     if (hit && !hit.mine) {
       zoomPressRef.current = false;
-      setZoom(hit.src);
+      const key = hit.big ? hit.key : undefined;
+      zoomKeyRef.current = key ?? null;
+      const known = key ? bigRef.current.get(key) : undefined;
+      setZoom(known ? { src: known, big: true } : { src: hit.src, big: false });
+      if (key && !known) {
+        backend.plazaBig(key, room).then(
+          (picture) => {
+            if (!picture) return;
+            bigRef.current.set(key, picture);
+            if (zoomKeyRef.current === key) setZoom((now) => (now ? { src: picture, big: true } : now));
+          },
+          () => undefined,
+        );
+      }
       return;
     }
     if (!canHeart) return;
@@ -441,7 +459,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
           onClick={closeZoom}
           data-testid="plaza-zoom"
         >
-          <img src={zoom} alt="" draggable={false} />
+          <img src={zoom.src} alt="" draggable={false} data-big={zoom.big ? '1' : '0'} />
           <CloseX onClick={() => setZoom(null)} testId="plaza-zoom-close" />
         </div>
       )}

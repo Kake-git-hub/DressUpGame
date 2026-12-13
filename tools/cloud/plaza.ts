@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_BG_HORIZON, PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH, ROOM_CODE_LENGTH } from '../../src/cloud/wire.ts';
+import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_BG_HORIZON, PLAZA_BIG_BYTES, PLAZA_BIG_HEIGHT, PLAZA_BIG_WIDTH, PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH, ROOM_CODE_LENGTH } from '../../src/cloud/wire.ts';
 import type { WirePlazaDoll, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
 import { CloudError } from './store.ts';
@@ -20,6 +20,8 @@ export const PLAZA_POST_PER_DAY = 20; // 1 人が 1 日に出せる回数
 // room = フレンドひろば の あいことば（無ければ、みんなのひろば）
 export const plazaPrefix = (uid: string, room?: string) => (room === undefined ? `plaza/${uid}/` : `${roomPrefix(room)}dolls/${uid}/`);
 export const plazaPath = (uid: string, room?: string) => `${plazaPrefix(uid, room)}front`;
+// 大きい絵（v0.95.0。ドールを押したときだけ取る）
+export const plazaBigPath = (uid: string, room?: string) => `${plazaPrefix(uid, room)}big`;
 
 // ── フレンドひろば（v0.92.0）: あいことばを知っている人だけが入れる ひろば。1 人 1 つ作れる ──
 export const ROOM_OPEN_PER_DAY = 5; // 1 人が 1 日に作れる回数
@@ -183,7 +185,7 @@ async function markRoom(deps: CoreDeps, uid: string, room: string): Promise<bool
   return (await deps.store.changeUserPlazaRooms(uid, (now) => join(now.filter((id) => !dead.includes(id))))).includes(room);
 }
 
-export async function plazaPost(deps: CoreDeps, uid: string, caller: Caller, input: { dollId: string; picture: string; room?: string }): Promise<WirePlazaPost> {
+export async function plazaPost(deps: CoreDeps, uid: string, caller: Caller, input: { dollId: string; picture: string; big?: string; room?: string }): Promise<WirePlazaPost> {
   if (caller.anonymous) return { status: 'guest' };
   await signIn(deps, uid);
   const user = await deps.store.getUser(uid);
@@ -200,9 +202,14 @@ export async function plazaPost(deps: CoreDeps, uid: string, caller: Caller, inp
     room = code;
   }
   await deps.files.put(plazaPath(uid, room), picture.data, `image/${picture.type}`);
+  // 大きい絵（あれば）。受け取れない絵は、大きい絵だけ捨てる。無いときは、前の大きい絵を消す
+  const big = input.big === undefined ? null : await readPicture(input.big, BIG_LIMIT);
+  if (big) await deps.files.put(plazaBigPath(uid, room), big.data, `image/${big.type}`);
+  else await deps.files.removeAll(plazaBigPath(uid, room));
   // くじの数は、0 以上 1 未満
   const now = deps.now();
-  await deps.store.putPlaza({ uid, dollId: input.dollId, type: picture.type, createdAt: now, rand: random(deps) }, room);
+  const doc: PlazaDoc = { uid, dollId: input.dollId, type: picture.type, createdAt: now, rand: random(deps) };
+  await deps.store.putPlaza(big ? { ...doc, big: big.type, key: heartKey(doc) } : doc, room);
   if (room !== undefined) {
     const id = room;
     try {
@@ -227,10 +234,26 @@ export async function plazaLeave(deps: CoreDeps, uid: string, typed?: string): P
 }
 
 // ハートの あて先（v0.94.0）: その投稿だけの印。uid には戻せない。出し直すと変わる
-const heartKey = (doc: PlazaDoc) => createHash('sha256').update(`${doc.uid}:${doc.createdAt}:${doc.rand}`).digest('base64url').slice(0, 16);
+function heartKey(doc: PlazaDoc): string {
+  return createHash('sha256').update(`${doc.uid}:${doc.createdAt}:${doc.rand}`).digest('base64url').slice(0, 16);
+}
 async function dollOf(deps: CoreDeps, doc: PlazaDoc, room?: string): Promise<WirePlazaDoll | null> {
   const data = await deps.files.get(plazaPath(doc.uid, room));
-  return data ? { picture: `data:image/${doc.type};base64,${data.toString('base64')}`, key: heartKey(doc) } : null;
+  return data ? { picture: `data:image/${doc.type};base64,${data.toString('base64')}`, key: heartKey(doc), ...(doc.big ? { big: true as const } : {}) } : null;
+}
+
+// 大きい絵（v0.95.0）: ドールを押したときに、1 枚だけ取る。key = plazaView の key（ひろばを見た人だけが知っている）。無ければ、空
+export async function plazaBig(deps: CoreDeps, input: { key: string; room?: string }): Promise<WirePlazaStage> {
+  let room: string | undefined;
+  if (input.room !== undefined) {
+    const code = roomCode(input.room);
+    if (!code) return {};
+    room = code;
+  }
+  const doc = await deps.store.findPlazaByKey(input.key, room);
+  if (!doc?.big) return {};
+  const data = await deps.files.get(plazaBigPath(doc.uid, room));
+  return data ? { picture: `data:image/${doc.big};base64,${data.toString('base64')}` } : {};
 }
 
 // ── ハート（v0.94.0）: 押すと、自分のドールからハートが出る。同じ ひろば を見ている人は、数秒おきに聞いて、同じドールから出す ──
@@ -324,18 +347,20 @@ const PNG_HEAD = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 // data URL を、形式と中身に分ける。受け取れない絵は null。
 // 絵として開けること・形式が合うこと・縦横が上限の中であること・動く絵でないこと、も確かめる
 // （小さなファイルでも、開くと巨大な絵だと、見た人の端末が止まるため）
-async function readPicture(picture: string): Promise<{ type: PlazaDoc['type']; data: Buffer } | null> {
+const SMALL_LIMIT = { bytes: PLAZA_SPRITE_BYTES, width: PLAZA_SPRITE_WIDTH, height: PLAZA_SPRITE_HEIGHT };
+const BIG_LIMIT = { bytes: PLAZA_BIG_BYTES, width: PLAZA_BIG_WIDTH, height: PLAZA_BIG_HEIGHT };
+async function readPicture(picture: string, limit = SMALL_LIMIT): Promise<{ type: PlazaDoc['type']; data: Buffer } | null> {
   const match = /^data:image\/(webp|png);base64,([A-Za-z0-9+/]+={0,2})$/.exec(picture);
   if (!match) return null;
   const type = match[1] as PlazaDoc['type'];
   const data = Buffer.from(match[2], 'base64');
-  if (data.length === 0 || data.length > PLAZA_SPRITE_BYTES) return null;
+  if (data.length === 0 || data.length > limit.bytes) return null;
   const ok = type === 'png' ? data.subarray(0, 8).equals(PNG_HEAD) : data.subarray(0, 4).toString('latin1') === 'RIFF' && data.subarray(8, 12).toString('latin1') === 'WEBP';
   if (!ok) return null;
   try {
     const meta = await sharp(data).metadata();
     if (meta.format !== type || (meta.pages ?? 1) > 1) return null;
-    if (!meta.width || !meta.height || meta.width > PLAZA_SPRITE_WIDTH || meta.height > PLAZA_SPRITE_HEIGHT) return null;
+    if (!meta.width || !meta.height || meta.width > limit.width || meta.height > limit.height) return null;
   } catch {
     return null;
   }

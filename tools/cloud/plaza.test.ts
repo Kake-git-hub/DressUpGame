@@ -2,11 +2,11 @@
 // ひろば（v0.89.0）: 着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める。ほかの人へは、絵だけを返す
 import sharp from 'sharp';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH } from '../../src/cloud/wire.ts';
+import { PLAZA_BIG_HEIGHT, PLAZA_BIG_WIDTH, PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH } from '../../src/cloud/wire.ts';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { handleAdmin } from './adminApi.ts';
-import { ADMIN_PLAZA_PAGE, PLAZA_DAYS, PLAZA_POST_PER_DAY, HEART_GAP_MS, HEART_WINDOW_MS, plazaLeave, plazaPath, plazaPost, plazaPulse, plazaRemove, plazaSweep, plazaView } from './plaza.ts';
+import { ADMIN_PLAZA_PAGE, PLAZA_DAYS, PLAZA_POST_PER_DAY, HEART_GAP_MS, HEART_WINDOW_MS, plazaBig, plazaBigPath, plazaLeave, plazaPath, plazaPost, plazaPulse, plazaRemove, plazaSweep, plazaView } from './plaza.ts';
 import { sweep } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 
@@ -193,6 +193,57 @@ describe('ひろば: ハート（v0.94.0）', () => {
     clock += 1;
     await plazaPost(deps, a, named, { dollId: 'doll', picture: WEBP });
     expect((await plazaView(deps, a)).dolls[0].key).not.toBe(before);
+  });
+});
+
+describe('ひろば: 大きい絵（v0.95.0）', () => {
+  const bigOf = async (w = 300, h = 750) => url('webp', await image(w, h, 5).webp().toBuffer());
+
+  it('大きい絵も出すと、見る人には big の印だけ。大きい絵は、key で 1 枚だけ取る', async () => {
+    const BIG = await bigOf();
+    expect(await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP, big: BIG })).toEqual({ status: 'ok' });
+    const [doll] = (await plazaView(deps, 'visitor')).dolls;
+    expect(doll.picture).toBe(WEBP);
+    expect(doll.big).toBe(true);
+    expect(await plazaBig(deps, { key: doll.key! })).toEqual({ picture: BIG });
+    expect(await handleCall(deps, 'visitor', { op: 'plazaBig', key: doll.key })).toEqual({ picture: BIG });
+    expect(await plazaBig(deps, { key: 'no-such-key' })).toEqual({});
+  });
+
+  it('大きい絵なしの投稿（古いアプリ）には、big の印が無い。出し直すと、前の大きい絵は消える', async () => {
+    await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP, big: await bigOf() });
+    clock += 1;
+    await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP });
+    const [doll] = (await plazaView(deps, 'visitor')).dolls;
+    expect(doll.big).toBeUndefined();
+    expect(await files.get(plazaBigPath('u1'))).toBeNull();
+    expect(await plazaBig(deps, { key: doll.key! })).toEqual({});
+  });
+
+  it('受け取れない大きい絵（縦横が上限より大きい・こわれている）は、大きい絵だけ捨てる（投稿は通る）', async () => {
+    for (const bad of [await bigOf(100, PLAZA_BIG_HEIGHT + 1), await bigOf(PLAZA_BIG_WIDTH + 1, 100), 'data:image/webp;base64,AAAA']) {
+      expect((await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP, big: bad })).status).toBe('ok');
+      expect((await plazaView(deps, 'visitor')).dolls[0].big).toBeUndefined();
+      expect(await files.get(plazaBigPath('u1'))).toBeNull();
+    }
+  });
+
+  it('取り下げると、大きい絵も消える', async () => {
+    await plazaPost(deps, 'u1', named, { dollId: 'doll', picture: WEBP, big: await bigOf() });
+    const key = (await plazaView(deps, 'visitor')).dolls[0].key!;
+    await plazaLeave(deps, 'u1');
+    expect(await files.get(plazaBigPath('u1'))).toBeNull();
+    expect(await plazaBig(deps, { key })).toEqual({});
+  });
+
+  it('フレンドひろば の大きい絵は、その ひろば の あいことば と一緒のときだけ', async () => {
+    const BIG = await bigOf();
+    const made = (await handleCall(deps, 'owner-user', { op: 'roomOpen' }, named)) as { code: string };
+    await plazaPost(deps, 'owner-user', named, { dollId: 'doll', picture: WEBP, big: BIG, room: made.code });
+    const key = (await plazaView(deps, 'visitor', made.code)).dolls[0].key!;
+    expect(await plazaBig(deps, { key, room: made.code })).toEqual({ picture: BIG });
+    expect(await plazaBig(deps, { key })).toEqual({});
+    expect(await plazaBig(deps, { key, room: '???' })).toEqual({});
   });
 });
 

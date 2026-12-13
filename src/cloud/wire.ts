@@ -40,9 +40,12 @@ import type { SetRef, StudioUser } from './backend';
 //   29 = コラボのコード（collabOpen・collabMine の返事に short = 数字 4 けた。collabView は、4 けたでも見られ、長い印・お題（style）を返し、large: true で もとの絵を返す。v0.90.0）
 //   30 = フレンドひろば（op: 'roomOpen'・'roomMine'・'roomClose'・'roomBackground'・'plazaStage'。plazaPost・plazaLeave・plazaView に room。背景の仕事に plaza の印。v0.92.0）
 //   31 = ひろばのハート（op: 'plazaPulse'。押すと、自分のドールからハートが出て、同じ ひろば を見ている人にも出る。plazaView のドールに key。v0.94.0）
-export const SERVER_API = 31;
+//   32 = ひろばの大きい絵（op: 'plazaBig'。plazaPost に big、plazaView のドールに big の印。ドールを押したときだけ、大きい絵を 1 枚取る。v0.95.0）
+export const SERVER_API = 32;
 // ひろばのハート（v0.94.0）に要るサーバーの版
 export const HEART_API = 31;
+// ひろばの大きい絵（op: 'plazaBig'）が使える版
+export const BIG_API = 32;
 // フレンドひろば（v0.92.0）に要るサーバーの版。あいことばの長さ。地平線（歩く場所の上の端）が、絵・画面の上から どれだけの所か
 export const ROOM_API = 30;
 export const ROOM_CODE_LENGTH = 8;
@@ -57,6 +60,10 @@ export const PLAZA_OTHERS_MAX = 20;
 export const PLAZA_SPRITE_HEIGHT = 384;
 export const PLAZA_SPRITE_WIDTH = 768; // 絵の幅の上限（すその広いドレスでも、高さの 2 倍まで）
 export const PLAZA_SPRITE_BYTES = 200_000;
+// 大きい絵（v0.95.0。ドールを押したときだけ、1 枚ずつ取る）の上限
+export const PLAZA_BIG_HEIGHT = 1024;
+export const PLAZA_BIG_WIDTH = 2048;
+export const PLAZA_BIG_BYTES = 700_000;
 // メインカラーを複数（v0.83.0）に要るサーバーの版
 export const MULTI_COLOR_API = 27;
 // コラボ（v0.80.0）に要るサーバーの版。1 人が出せる写真の数。コラボの絵の名前（集合写真は GROUP_FILE。どちらも、次の集合写真・コラボには選べない）
@@ -566,6 +573,7 @@ export interface WirePlazaPost {
 export interface WirePlazaDoll {
   picture: string;
   key?: string;
+  big?: true; // 大きい絵がある（op: 'plazaBig' に key を渡して取る）
   mine?: true;
 }
 // 自分の絵があれば、先頭

@@ -92,6 +92,13 @@ test('ログインして、アルバムの写真を「ひろばに だす」→ 
     picture,
   );
   expect(size.h).toBeLessThanOrEqual(384);
+  // 大きい絵（v0.95.0）: 写真のドールが、歩く絵より はっきり大きいときだけ付ける（テストの写真は 512px と小さいので、付かないこともある）。付くなら、高さ 1024px まで
+  const big = ((await fakeState(page)) as unknown as { plazaBig?: string }).plazaBig;
+  if (big !== undefined) {
+    const bigHeight = await page.evaluate((src) => new Promise<number>((resolve) => { const image = new Image(); image.onload = () => resolve(image.naturalHeight); image.src = src; }), big);
+    expect(bigHeight).toBeGreaterThanOrEqual(size.h * 1.25);
+    expect(bigHeight).toBeLessThanOrEqual(1024);
+  }
   expect(size.h).toBeGreaterThan(100);
   expect(size.w).toBeLessThan(size.h); // 立っているドールは、縦長（余白が落ちている）
   expect(size.corner).toBe(0); // すみは透明（白い紙が入っていない）
@@ -173,6 +180,20 @@ test('ほかの子のドールを押すと、その絵が大きく出る。押�
 });
 
 // v0.94.1: 指で押したとき（タッチ）。押した直後の「クリック」で、大きい絵が すぐ閉じていた
+test('ほかの子のドールを押すと、大きい絵は、あとから くっきりした絵（べつに取った絵）に入れ替わる（v0.95.0）', async ({ page }) => {
+  await openHome(page);
+  await openPublic(page);
+  await plazaReady(page);
+  await expect(async () => {
+    const [spot] = await otherSpots(page);
+    await canvas(page).click({ position: { x: spot.x, y: spot.y }, timeout: 2000 });
+    await expect(page.getByTestId('plaza-zoom')).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 30_000 });
+  const img = page.getByTestId('plaza-zoom').locator('img');
+  await expect(img).toHaveAttribute('data-big', '1');
+  expect(await img.evaluate((el) => (el as HTMLImageElement).naturalHeight)).toBeGreaterThan(384);
+});
+
 test.describe('指で押す', () => {
   test.use({ hasTouch: true });
   test('ほかの子のドールを指で押すと、大きい絵が出たままになる。もう一度 押すと閉じる', async ({ page }) => {
