@@ -31,6 +31,12 @@ export interface PlazaRootProps {
 }
 
 
+// 知らせを出しておく長さ（あいことばを読むための知らせは、長め）
+const NOTE_MS = 2500;
+const NOTE_LONG_MS = 8000;
+const CODE_NOTE = 'あいことば: ';
+const MAKING_TEXT = 'つくっているよ。できたら、ひろばの はいけいに なるよ';
+
 export default function PlazaRoot({ backend, start, onClose, onLogin, backgrounds, maker, onJob, loadImage, loadBackdrop }: PlazaRootProps) {
   const [at, setAt] = useState<PlazaStart>(start);
   const [rooms, setRooms] = useState(() => readRooms(localStorage));
@@ -70,6 +76,13 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
     });
   }, [backend, making]);
 
+  // 知らせは、少しすると ひとりでに消す（背景を作っている間の知らせだけは、できるまで出しておく。v0.94.1）
+  useEffect(() => {
+    if (note === null || note === MAKING_TEXT) return;
+    const timer = window.setTimeout(() => setNote(null), note.startsWith(CODE_NOTE) ? NOTE_LONG_MS : NOTE_MS);
+    return () => window.clearTimeout(timer);
+  }, [note]);
+
   const enter = (code: string) => {
     rememberRoom(localStorage, code);
     setRooms(readRooms(localStorage));
@@ -84,7 +97,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
   const share = async (code: string) => {
     const text = plazaShareText(code);
     const copied = await copyText(text);
-    setNote(copied ? 'あいことばを コピーしたよ' : `あいことば: ${text}`);
+    setNote(copied ? 'あいことばを コピーしたよ' : `${CODE_NOTE}${text}`);
     if (typeof navigator.share !== 'function') return;
     try {
       await navigator.share({ text });
@@ -127,9 +140,10 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
         onCloseRoom={room ? () => setSheet('close') : undefined}
       />
       {note && (
-        <p className="plaza-note" data-testid="plaza-note">
+        // 押しても消える
+        <button type="button" className="plaza-note" onClick={() => setNote(null)} data-testid="plaza-note">
           {note}
-        </p>
+        </button>
       )}
       {room && sheet === 'bg' && (
         <PlazaBackground
@@ -153,7 +167,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
           {maker((jobId) => {
             setSheet(null);
             if (jobId === null) return;
-            setNote('つくっているよ。できたら、ひろばの はいけいに なるよ');
+            setNote(MAKING_TEXT);
             onJob?.(jobId);
             setMaking(jobId);
           })}

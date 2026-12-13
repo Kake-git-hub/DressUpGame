@@ -172,6 +172,27 @@ test('ほかの子のドールを押すと、その絵が大きく出る。押�
   await expect(canvas(page)).toHaveAttribute('data-hearts', '0');
 });
 
+// v0.94.1: 指で押したとき（タッチ）。押した直後の「クリック」で、大きい絵が すぐ閉じていた
+test.describe('指で押す', () => {
+  test.use({ hasTouch: true });
+  test('ほかの子のドールを指で押すと、大きい絵が出たままになる。もう一度 押すと閉じる', async ({ page }) => {
+    await openHome(page);
+    await openPublic(page);
+    await plazaReady(page);
+    const box = (await canvas(page).boundingBox())!;
+    await expect(async () => {
+      const [spot] = await otherSpots(page);
+      await page.touchscreen.tap(box.x + spot.x, box.y + spot.y);
+      await expect(page.getByTestId('plaza-zoom')).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 30_000 });
+    await page.waitForTimeout(800);
+    await expect(page.getByTestId('plaza-zoom')).toBeVisible();
+    await page.touchscreen.tap(box.x + 30, box.y + 400);
+    await expect(page.getByTestId('plaza-zoom')).toHaveCount(0);
+    await expect(canvas(page)).toHaveAttribute('data-hearts', '0');
+  });
+});
+
 test('ドールを出していない人が ひろばを押すと、ひとこと出る（ハートは出ない）', async ({ page }) => {
   await openHome(page);
   await openPublic(page);
