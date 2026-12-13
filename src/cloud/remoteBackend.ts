@@ -6,7 +6,7 @@
  *   - 生成を進めるのは、サーバーの列。アプリは「進める」を呼ばない（閉じていても、最後まで進む）
  *   - 絵は base64 で届くので、保存用の Blob に直す
  */
-import { HEART_API, PLAZA_API, ROOM_API } from './wire';
+import { BIG_API, HEART_API, PLAZA_API, ROOM_API } from './wire';
 import type { WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
 import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
@@ -429,7 +429,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     // room（フレンドひろば）を付けた呼び出しは、版 29 から
     async plazaPost(input) {
       await plazaReady(input.room);
-      return (await transport.call<WirePlazaPost>({ op: 'plazaPost', dollId: input.dollId, picture: input.picture, ...(input.room !== undefined ? { room: input.room } : {}) })).status;
+      return (await transport.call<WirePlazaPost>({ op: 'plazaPost', dollId: input.dollId, picture: input.picture, ...(input.big !== undefined ? { big: input.big } : {}), ...(input.room !== undefined ? { room: input.room } : {}) })).status;
     },
     async plazaLeave(room) {
       await plazaReady(room);
@@ -439,7 +439,12 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       await plazaReady(room);
       const answer = await transport.call<WirePlazaView>({ op: 'plazaView', ...(room !== undefined ? { room } : {}) });
       const stage = answer.stage && typeof answer.stage.at === 'number' && typeof answer.stage.horizon === 'number' ? { at: answer.stage.at, horizon: answer.stage.horizon } : null;
-      return { status: answer.status ?? 'ok', owner: answer.owner === true, stage, dolls: (answer.dolls ?? []).map((doll) => ({ picture: doll.picture, mine: doll.mine === true, ...(typeof doll.key === 'string' && doll.key ? { key: doll.key } : {}) })) };
+      return { status: answer.status ?? 'ok', owner: answer.owner === true, stage, dolls: (answer.dolls ?? []).map((doll) => ({ picture: doll.picture, mine: doll.mine === true, ...(typeof doll.key === 'string' && doll.key ? { key: doll.key } : {}), ...(doll.big === true ? { big: true as const } : {}) })) };
+    },
+    async plazaBig(key, room) {
+      if (!(await atLeast(BIG_API))) return null;
+      const answer = await transport.call<WirePlazaStage>({ op: 'plazaBig', key, ...(room !== undefined ? { room } : {}) });
+      return typeof answer?.picture === 'string' && answer.picture ? answer.picture : null;
     },
     canHeart: () => atLeast(HEART_API),
     async plazaPulse(input) {

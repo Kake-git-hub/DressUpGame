@@ -13,7 +13,7 @@ import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
 import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
-import { plazaLeave, plazaPost, plazaPulse, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
+import { plazaBig, plazaLeave, plazaPost, plazaPulse, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
 
 
 export type CandidateView = WireCandidate;
@@ -293,13 +293,15 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return await collabJoin(deps, uid, str(d.code, 200), idList(d.itemIds));
     // ひろば（着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める。v0.89.0）。断るときも、返事の status で返す
     case 'plazaPost':
-      return await plazaPost(deps, uid, caller, { dollId: str(d.dollId, 200), picture: str(d.picture, 400_000), ...(d.room === undefined ? {} : { room: str(d.room, 40) }) });
+      return await plazaPost(deps, uid, caller, { dollId: str(d.dollId, 200), picture: str(d.picture, 400_000), ...(typeof d.big === 'string' && d.big.length <= 1_000_000 ? { big: d.big } : {}), ...(d.room === undefined ? {} : { room: str(d.room, 40) }) });
     case 'plazaLeave':
       await plazaLeave(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
       return { ok: true };
     case 'plazaView':
       return await plazaView(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
     // ハート（v0.94.0）: heart = 自分のドールから出す。返事は、さいきん ハートを出したドール
+    case 'plazaBig':
+      return await plazaBig(deps, { key: str(d.key, 40), ...(d.room === undefined ? {} : { room: str(d.room, 40) }) });
     case 'plazaPulse':
       return await plazaPulse(deps, uid, { ...(d.room === undefined ? {} : { room: str(d.room, 40) }), heart: d.heart === true, ...(typeof d.since === 'number' ? { since: d.since } : {}) });
     // フレンドひろば（あいことばで入る ひろば。1 人 1 つ作れる。v0.92.0）。room = あいことば

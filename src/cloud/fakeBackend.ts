@@ -177,6 +177,7 @@ interface State {
   sharesTaken?: string[]; // もらった「くばる」の印
   plaza?: string; // ひろばに出した、自分のドールの絵（data URL）
   room?: { bg?: { at: number; horizon: number; color: string } }; // 自分の作った フレンドひろば（あいことばは、いつも FAKEMINE）
+  plazaBig?: string; // ひろばに出した、自分のドールの大きい絵
   roomDolls?: Record<string, string>; // フレンドひろば に出した、自分のドールの絵（あいことば → data URL）
   collab?: { code: string; itemIds: string[]; at: number; jobId?: string }; // 自分のコラボのリンク（1 本）
   collabsJoined?: string[]; // 参加したコラボの印
@@ -185,10 +186,11 @@ interface State {
 // ひろばの、にせの ほかの子（色ちがいの、かんたんな人形の絵）
 export const FAKE_MY_HEART = 'fake-mine';
 const FAKE_PLAZA_COLORS = ['#ff8fb8', '#7fb8ff', '#ffd166'];
-const fakePlazaDoll = (color: string) =>
+// scale = 絵の大きさの倍率（大きい絵は 3 倍）
+const fakePlazaDoll = (color: string, scale = 1) =>
   'data:image/svg+xml,' +
   encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="300"><circle cx="60" cy="42" r="34" fill="#f6d2b8"/><path d="M26 42a34 34 0 0 1 68 0z" fill="#7a4a2a"/><path d="M36 82h48l22 120H14z" fill="${color}"/><rect x="42" y="202" width="12" height="80" fill="#f6d2b8"/><rect x="66" y="202" width="12" height="80" fill="#f6d2b8"/><rect x="38" y="280" width="20" height="14" rx="5" fill="#444"/><rect x="62" y="280" width="20" height="14" rx="5" fill="#444"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${120 * scale}" height="${300 * scale}" viewBox="0 0 120 300"><circle cx="60" cy="42" r="34" fill="#f6d2b8"/><path d="M26 42a34 34 0 0 1 68 0z" fill="#7a4a2a"/><path d="M36 82h48l22 120H14z" fill="${color}"/><rect x="42" y="202" width="12" height="80" fill="#f6d2b8"/><rect x="66" y="202" width="12" height="80" fill="#f6d2b8"/><rect x="38" y="280" width="20" height="14" rx="5" fill="#444"/><rect x="62" y="280" width="20" height="14" rx="5" fill="#444"/></svg>`,
   );
 
 // にせの フレンドひろば: 自分のは FAKEMINE、ともだちのは FAKEROOM（いつもある。ひろば用の背景つき・ほかの子 2 体）。ほかの あいことば は、無い
@@ -1194,7 +1196,11 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         const code = fakeRoomCode(input.room);
         if (!roomExists(code)) return 'gone';
         state.roomDolls = { ...state.roomDolls, [code]: input.picture };
-      } else state.plaza = input.picture;
+      } else {
+        state.plaza = input.picture;
+        if (input.big !== undefined && !options.oldServer) state.plazaBig = input.big;
+        else delete state.plazaBig;
+      }
       save();
       return 'ok';
     },
@@ -1203,16 +1209,19 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       plazaOld();
       if (room !== undefined) {
         state.roomDolls = withoutRoom(state.roomDolls, fakeRoomCode(room));
-      } else delete state.plaza;
+      } else {
+        delete state.plaza;
+        delete state.plazaBig;
+      }
       save();
     },
     async plazaView(room) {
       online();
       plazaOld();
-      const fakes = (colors: string[]) => colors.map((color, i) => ({ picture: fakePlazaDoll(color), mine: false, key: `fake-${i}` }));
+      const fakes = (colors: string[]) => colors.map((color, i) => ({ picture: fakePlazaDoll(color), mine: false, key: `fake-${i}`, ...(options.oldServer ? {} : { big: true as const }) }));
       if (room === undefined) {
         const others = fakes(FAKE_PLAZA_COLORS);
-        return { status: 'ok', owner: false, stage: null, dolls: state.plaza ? [{ picture: state.plaza, mine: true, key: FAKE_MY_HEART }, ...others] : others };
+        return { status: 'ok', owner: false, stage: null, dolls: state.plaza ? [{ picture: state.plaza, mine: true, key: FAKE_MY_HEART, ...(state.plazaBig ? { big: true as const } : {}) }, ...others] : others };
       }
       const code = fakeRoomCode(room);
       if (!roomExists(code)) return { status: 'gone', owner: false, stage: null, dolls: [] };
@@ -1220,6 +1229,14 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const others = code === FAKE_FRIEND_ROOM ? fakes(FAKE_PLAZA_COLORS.slice(0, 2)) : [];
       const bg = code === FAKE_MY_ROOM ? state.room?.bg : { at: 1, horizon: PLAZA_BG_HORIZON };
       return { status: 'ok', owner: code === FAKE_MY_ROOM, stage: bg ? { at: bg.at, horizon: bg.horizon } : null, dolls: mine ? [{ picture: mine, mine: true, key: FAKE_MY_HEART }, ...others] : others };
+    },
+    // にせの子は、いつも大きい絵がある（3 倍の大きさ）。自分のは、みんなの ひろば に出した分だけ
+    async plazaBig(key, room) {
+      online();
+      if (options.oldServer) return null;
+      if (key === FAKE_MY_HEART) return room === undefined ? (state.plazaBig ?? null) : null;
+      const color = FAKE_PLAZA_COLORS[Number(key.replace('fake-', ''))];
+      return color ? fakePlazaDoll(color, 3) : null;
     },
     async canHeart() {
       online();

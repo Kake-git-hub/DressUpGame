@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH } from '../cloud/wire';
-import { SPRITE_HEIGHTS, cutPaper, dataUrlBytes, fitsPlaza, plainEdge, spriteSize, trimBox } from '../plaza/sprite';
+import { BIG_HEIGHTS, worthBig, SPRITE_HEIGHTS, cutPaper, dataUrlBytes, fitsPlaza, plainEdge, spriteSize, trimBox } from '../plaza/sprite';
 
 // 10×10 の絵で、(x0,y0)〜(x1,y1) だけ、アルファが value
 const alphaOf = (x0: number, y0: number, x1: number, y1: number, value = 255) => (x: number, y: number) => (x >= x0 && x <= x1 && y >= y0 && y <= y1 ? value : 0);
@@ -48,6 +48,10 @@ describe('ひろばに出す絵', () => {
 
   it('高さは、384 から順に下げる', () => {
     expect(SPRITE_HEIGHTS).toEqual([PLAZA_SPRITE_HEIGHT, 320, 256]);
+    // 大きい絵（v0.95.0）: 高さ 1024 から。歩く絵と ほぼ同じ大きさなら、付けない
+    expect(BIG_HEIGHTS).toEqual([1024, 768, 512]);
+    expect(spriteSize(3000, 1500, 1024, 2048)).toEqual({ w: 2048, h: 1024 });
+    expect([worthBig(384, 1024), worthBig(384, 480), worthBig(384, 400), worthBig(200, 200)]).toEqual([true, true, false, false]);
   });
 
   it('dataUrlBytes: base64 を戻したときの大きさ', () => {

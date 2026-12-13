@@ -46,6 +46,8 @@ export interface PlazaDoc {
   createdAt: number;
   rand: number;
   heartAt?: number; // 最後に ハートを出した時刻（v0.94.0）
+  big?: 'webp' | 'png'; // 大きい絵の形式（v0.95.0。あるときだけ）
+  key?: string; // 大きい絵を取るときの印（ハートの key と同じ。大きい絵があるときだけ）
 }
 // フレンドひろば（rooms/{あいことば}。v0.92.0）。ドールは rooms/{id}/dolls/{uid}（PlazaDoc と同じ形）。lastAt = 最後に だれかが出した時刻。bg = 背景（絵は、置き場の rooms/{id}/background）
 export interface RoomDoc {
@@ -345,6 +347,8 @@ export interface CloudStore {
   heartPlaza(uid: string, at: number, gap: number, room?: string): Promise<boolean>;
   // heartAt > since のドールを、古い順に max 件
   listPlazaHearts(since: number, max: number, room?: string): Promise<PlazaDoc[]>;
+  // key の付いた投稿（大きい絵のある投稿。v0.95.0）。無ければ null
+  findPlazaByKey(key: string, room?: string): Promise<PlazaDoc | null>;
   // 新しい順に max 件（before があれば、createdAt < before の投稿から）
   listPlaza(max: number, before?: number, room?: string): Promise<PlazaDoc[]>;
   // ── フレンドひろば（v0.92.0）──

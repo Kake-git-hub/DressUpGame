@@ -1327,7 +1327,7 @@ function App() {
         return;
       }
       if (sprite.status !== 'ok') throw new Error('no picture');
-      const status = await session.backend.plazaPost({ dollId: plazaSource.dollId, picture: sprite.picture, ...(room ? { room } : {}) });
+      const status = await session.backend.plazaPost({ dollId: plazaSource.dollId, picture: sprite.picture, ...(sprite.big ? { big: sprite.big } : {}), ...(room ? { room } : {}) });
       if (status === 'guest') {
         setGuest(true); // ログインの案内に切り替わる
         return;

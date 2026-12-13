@@ -40,6 +40,21 @@ describe('ひろばの読み書き（Firestore）', () => {
     expect(await store.getPlaza(doc('b', 0, 0).uid)).toBeNull();
   });
 
+  it('大きい絵の印（key）で探す（v0.95.0）: みんなのひろば と フレンドひろば は、別', async () => {
+    const key = `key-${run}`;
+    const room = `BIG${run}`.toUpperCase().slice(0, 8).padEnd(8, 'X');
+    await store.putPlaza({ ...doc('big', 0.3, 4000), big: 'webp', key });
+    expect((await store.findPlazaByKey(key))?.uid).toBe(doc('big', 0, 0).uid);
+    expect(await store.findPlazaByKey(`${key}-none`)).toBeNull();
+    expect(await store.findPlazaByKey(key, room)).toBeNull();
+    await store.putPlaza({ ...doc('bigroom', 0.3, 4000), big: 'png', key: `${key}-r` }, room);
+    expect((await store.findPlazaByKey(`${key}-r`, room))?.big).toBe('png');
+    expect(await store.findPlazaByKey(`${key}-r`)).toBeNull();
+    await store.deletePlaza(doc('big', 0, 0).uid);
+    await store.deletePlaza(doc('bigroom', 0, 0).uid, room);
+    expect(await store.findPlazaByKey(key)).toBeNull();
+  });
+
   it('出せない印は、利用者の文書に入る。利用者がいなければ断る', async () => {
     const uid = `plaza-${run}-user`;
     await store.createUser(uid, () => `P${run}`.toUpperCase(), 1);
