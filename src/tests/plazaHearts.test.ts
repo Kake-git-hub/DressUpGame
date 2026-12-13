@@ -54,3 +54,13 @@ describe('ひろばのハート', () => {
     expect(seen.get('me')).toBe(11);
   });
 });
+
+// v0.95.1: ほかの子のハートを聞く間（さいごのハートからの時間で決める）。前は、いつも 3 秒おき
+describe('ハートを聞く間', () => {
+  it('ハートが出た すぐあとは 0.7 秒おき、しばらくは 1.5 秒おき、だれも押さなくなったら 5 秒おき', async () => {
+    const { pollDelay } = await import('../plaza/hearts');
+    expect([pollDelay(0), pollDelay(14_000)]).toEqual([700, 700]);
+    expect([pollDelay(16_000), pollDelay(4 * 60_000)]).toEqual([1500, 1500]);
+    expect(pollDelay(6 * 60_000)).toBe(5000);
+  });
+});

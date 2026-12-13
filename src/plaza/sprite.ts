@@ -128,7 +128,111 @@ export function plainEdge(rgba: Uint8ClampedArray, w: number, h: number): boolea
   return all > 0 && white / all >= PAPER_EDGE;
 }
 
-// ふちから つながる白を、透明にする（rgba を書きかえる）。白い所と となり合う ふちの 1 px は、白さに合わせて うすくする（白い ふちどりを残さない）。
+// ── 色に囲まれた「紙の白」（かみの毛と体の すきま など。v0.95.1）──
+// ふちから つながらない白のうち、次の 3 つが そろう物だけ、紙（すきま）とみなして透明にする。白い服・くつした・目の白は、残す:
+//   大きさが GAP_MIN_AREA 以上 ／ 中に もよう（囲まれた、白でない所）が ほとんど無い ／ まわり 3 px が、濃い色（線や かみの毛）
+// 本物の AI の写真 25 枚で決めた数（すきまは、まわりの暗さ 50〜120・もよう 0。白い くつしたは、暗さ 160〜210・もよう 2〜5%）
+export const GAP_MIN_AREA = 300; // px。これより小さい白は、さわらない
+export const GAP_MIN_PART = 0.0005; // 写真の広さに対する割合（これより小さい白は、さわらない）
+export const GAP_MAX_ISLANDS = 0.005; // 中の もよう の割合
+export const GAP_MAX_RING = 120; // まわりの明るさ（R・G・B の いちばん暗い色の平均）。これより暗ければ、すきま
+const GAP_RING = 3; // まわりを見る幅（px）
+
+function cutGaps(rgba: Uint8ClampedArray, w: number, h: number, out: Uint8Array): void {
+  const n = w * h;
+  const minArea = Math.max(GAP_MIN_AREA, n * GAP_MIN_PART);
+  const seen = new Uint8Array(n); // 調べた白
+  const mark = new Int32Array(n); // いま調べている かたまり の印（かたまりごとに、ちがう数）
+  let stamp = 0;
+  const near = (p: number, each: (q: number) => void) => {
+    const x = p % w;
+    if (x > 0) each(p - 1);
+    if (x < w - 1) each(p + 1);
+    if (p >= w) each(p - w);
+    if (p < n - w) each(p + w);
+  };
+  for (let start = 0; start < n; start++) {
+    if (seen[start] || out[start] || !paper(rgba, start * 4)) continue;
+    // 1 つの かたまり を集める
+    stamp++;
+    const inside = stamp;
+    const region: number[] = [start];
+    seen[start] = 1;
+    mark[start] = inside;
+    let x0 = start % w;
+    let x1 = x0;
+    let y0 = Math.floor(start / w);
+    let y1 = y0;
+    for (let k = 0; k < region.length; k++) {
+      const p = region[k];
+      const x = p % w;
+      const y = (p - x) / w;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      near(p, (q) => {
+        if (seen[q] || out[q] || !paper(rgba, q * 4)) return;
+        seen[q] = 1;
+        mark[q] = inside;
+        region.push(q);
+      });
+    }
+    if (region.length < minArea) continue;
+    // まわり GAP_RING px の明るさ
+    stamp++;
+    const ringMark = stamp;
+    let front = region;
+    let sum = 0;
+    let count = 0;
+    for (let step = 0; step < GAP_RING; step++) {
+      const next: number[] = [];
+      for (const p of front) {
+        near(p, (q) => {
+          if (mark[q] === inside || mark[q] === ringMark) return;
+          mark[q] = ringMark;
+          next.push(q);
+          const i = q * 4;
+          sum += Math.min(rgba[i], rgba[i + 1], rgba[i + 2]);
+          count++;
+        });
+      }
+      front = next;
+    }
+    if (count === 0 || sum / count >= GAP_MAX_RING) continue;
+    // 中の もよう: かたまり を囲む箱の外から たどれない、かたまり でない所
+    stamp++;
+    const outside = stamp;
+    const bx0 = Math.max(0, x0 - 1);
+    const bx1 = Math.min(w - 1, x1 + 1);
+    const by0 = Math.max(0, y0 - 1);
+    const by1 = Math.min(h - 1, y1 + 1);
+    const stack: number[] = [];
+    const reach = (q: number) => {
+      if (mark[q] === inside || mark[q] === outside) return;
+      const x = q % w;
+      const y = (q - x) / w;
+      if (x < bx0 || x > bx1 || y < by0 || y > by1) return;
+      mark[q] = outside;
+      stack.push(q);
+    };
+    for (let x = bx0; x <= bx1; x++) {
+      reach(by0 * w + x);
+      reach(by1 * w + x);
+    }
+    for (let y = by0; y <= by1; y++) {
+      reach(y * w + bx0);
+      reach(y * w + bx1);
+    }
+    while (stack.length > 0) near(stack.pop()!, reach);
+    let islands = 0;
+    for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) if (mark[y * w + x] !== inside && mark[y * w + x] !== outside) islands++;
+    if (islands / region.length > GAP_MAX_ISLANDS) continue;
+    for (const p of region) out[p] = 1;
+  }
+}
+
+// ふちから つながる白を、透明にする（rgba を書きかえる）。色に囲まれた すきま の白も（cutGaps）。白い所と となり合う ふちの 1 px は、白さに合わせて うすくする（白い ふちどりを残さない）。
 // 返り値は、残った所の割合（0〜1）。服の中の白（ふちから つながらない白）は、残る
 export function cutPaper(rgba: Uint8ClampedArray, w: number, h: number): number {
   const out = new Uint8Array(w * h); // 1 = 透明にする
@@ -154,6 +258,7 @@ export function cutPaper(rgba: Uint8ClampedArray, w: number, h: number): number 
     if (p >= w) visit(p - w);
     if (p < w * (h - 1)) visit(p + w);
   }
+  cutGaps(rgba, w, h, out);
   let kept = 0;
   for (let p = 0; p < w * h; p++) {
     const i = p * 4;

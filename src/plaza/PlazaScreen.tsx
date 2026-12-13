@@ -11,7 +11,7 @@ import type { StudioBackend } from '../cloud/backend';
 import { fitsPlaza } from './sprite';
 import { showCode } from './plazaLink';
 import { backdropBox, screenHorizon } from './stage';
-import { HEART_BUSY_MS, HEART_OVERLAP_MS, HEART_POLL_MS, HEART_POLL_SLOW_MS, HEART_SEND_GAP_MS, freshHearts, heartLook, newBurst, stepHearts } from './hearts';
+import { HEART_HOT_MS, HEART_OVERLAP_MS, HEART_POLL_MS, HEART_SEND_GAP_MS, pollDelay, freshHearts, heartLook, newBurst, stepHearts } from './hearts';
 import type { Burst, Heart } from './hearts';
 import { CloseX } from '../components/CloseX';
 import { HORIZON, drawOrder, hitWalker, newWalker, placeWalker, stepWalker } from './walk';
@@ -158,7 +158,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const seenRef = useRef(new Map<string, number>());
   const sinceRef = useRef<number | undefined>(undefined);
   const sentRef = useRef(0);
-  const busyUntilRef = useRef(0);
+  const lastHeartRef = useRef(0); // さいごにハートが出た時刻（自分・ほかの子）。聞く間を決める
   const viewRef = useRef({ w: 0, h: 0, horizon: HORIZON, time: 0 });
   const [canHeart, setCanHeart] = useState(false);
   const [hearts, setHearts] = useState(0); // 出したハートの回数（自分 + ほかの子）
@@ -287,7 +287,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
 
   const burst = (doll: Doll) => {
     burstsRef.current.push(newBurst(doll));
-    busyUntilRef.current = Date.now() + HEART_BUSY_MS;
+    lastHeartRef.current = Date.now();
     setHearts((n) => n + 1);
   };
   // 返事のハートを、そのドールから出す（自分の分は、押したときに もう出した）
@@ -316,9 +316,10 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
           // 聞けなくても、次にまた聞く
         }
       }
-      if (alive) timer = window.setTimeout(ask, Date.now() < busyUntilRef.current ? HEART_POLL_MS : HEART_POLL_SLOW_MS);
+      if (alive) timer = window.setTimeout(ask, pollDelay(Date.now() - lastHeartRef.current));
     };
-    busyUntilRef.current = Date.now() + HEART_BUSY_MS;
+    // 開いた すぐあとは、「しばらくの間」の間で聞く
+    lastHeartRef.current = Math.max(lastHeartRef.current, Date.now() - HEART_HOT_MS);
     timer = window.setTimeout(ask, HEART_POLL_MS);
     return () => {
       alive = false;

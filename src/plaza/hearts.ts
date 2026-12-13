@@ -6,9 +6,14 @@ export const HEARTS_PER_BURST = 6;
 export const HEART_EVERY = 0.11; // 次の 1 個までの秒
 export const HEART_LIFE = 1.5; // 1 個が消えるまでの秒
 export const HEART_SEND_GAP_MS = 800; // サーバーへ知らせる間（これより短い連打は、手元だけ）
-export const HEART_POLL_MS = 3000; // ほかの子のハートを聞く間
-export const HEART_POLL_SLOW_MS = 10_000; // しばらく だれも押さないときの間
+// ほかの子のハートを聞く間（v0.95.1: 前は、いつも 3 秒おきで、相手の画面に出るのが遅かった）
+export const HEART_POLL_HOT_MS = 700; // ハートが出た すぐあと（やりとりの間）
+export const HEART_POLL_MS = 1500; // しばらくの間
+export const HEART_POLL_SLOW_MS = 5000; // だれも押さなくなったとき
+export const HEART_HOT_MS = 15_000; // さいごのハートから、これだけの間は、いちばん こまめに聞く
 export const HEART_BUSY_MS = 5 * 60_000; // さいごのハートから、これだけの間は こまめに聞く
+// idle = さいごのハート（自分・ほかの子）からの時間（ms）
+export const pollDelay = (idle: number) => (idle < HEART_HOT_MS ? HEART_POLL_HOT_MS : idle < HEART_BUSY_MS ? HEART_POLL_MS : HEART_POLL_SLOW_MS);
 export const HEART_OVERLAP_MS = 3000; // 聞き直すときに、重ねる長さ（書きこみの遅れで、取りこぼさないように）
 
 export interface Heart {
