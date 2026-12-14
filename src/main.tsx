@@ -10,6 +10,9 @@ import { APP_VERSION } from './version'
 // ホーム画面への追加の案内: ブラウザの知らせを、いちばん最初から聞いておく（home/installHint.ts）
 import './home/installBoot'
 
+// 本体が始まった印（index.html の見張りが見る。v0.95.2）
+;(window as unknown as { __dressupBooted?: boolean }).__dressupBooted = true
+
 // Google のログイン（方法 2）から戻った直後なら、URL の # を、いちばん最初に取り込んで消す。
 // 自動の更新（下の setupAutoUpdate）で読み込み直されても、戻りが無くならないように、先に session へ移しておく
 const loginReturned = captureReturn({

@@ -25,6 +25,32 @@
         if (window.navigator.standalone === true) document.documentElement.classList.add('standalone');
       })();
     </script>
+    <script>
+      // 見張り（v0.95.2）: アプリの本体が始まらないとき（本体のファイルが こわれて届いた・こわれたまま端末が覚えた）は、
+      // 覚えているファイルを捨てて、1 回だけ読み直す。つながっていないとき・10 分以内に 1 回したあとは、しない。
+      // 本体が始まると、src/main.tsx が window.__dressupBooted を立てる
+      (function() {
+        var KEY = 'dressup_boot_fix';
+        setTimeout(function() {
+          if (window.__dressupBooted || navigator.onLine === false) return;
+          try {
+            if (Date.now() - Number(localStorage.getItem(KEY) || 0) < 600000) return;
+            localStorage.setItem(KEY, String(Date.now()));
+          } catch (e) { return; }
+          var again = function() { location.reload(); };
+          var jobs = [];
+          try {
+            if (window.caches) jobs.push(caches.keys().then(function(keys) {
+              return Promise.all(keys.filter(function(k) { return k.indexOf('workbox-precache') === 0; }).map(function(k) { return caches.delete(k); }));
+            }));
+            if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function(list) {
+              return Promise.all(list.map(function(r) { return r.unregister(); }));
+            }));
+          } catch (e) { /* 捨てられなくても、読み直す */ }
+          Promise.all(jobs).then(again, again);
+        }, 15000);
+      })();
+    </script>
     <div id="root"></div>
     <!-- 開いたとき、新しい版の確認が済むまでの幕（src/pwaUpdate.ts。ふだんは、かくれている） -->
     <div id="boot-curtain" role="status" data-testid="boot-curtain" hidden style="position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:#fff0f7;color:#c2417f;font:bold 22px sans-serif;"></div>
