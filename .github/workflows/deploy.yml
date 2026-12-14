@@ -34,6 +34,20 @@ jobs:
       - name: Build
         run: npm run build
 
+      # 空のファイルを公開しない（v0.95.1 の公開で、0 バイトのファイルが配られて、アプリが真っ白になった）
+      - name: Check built files
+        run: |
+          empty=$(find dist -type f -size 0 ! -name '.*')
+          if [ -n "$empty" ]; then echo "空のファイルがある:"; echo "$empty"; exit 1; fi
+          (cd dist && find . -type f ! -name '.*' -printf '%s %P\n' | sort -k2) > dist-sizes.txt
+          wc -l dist-sizes.txt
+
+      - name: Upload file sizes
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-sizes
+          path: dist-sizes.txt
+
       - name: Setup Pages
         uses: actions/configure-pages@v4
 
@@ -52,3 +66,29 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  # 公開のあと: 配られているファイルの大きさが、作った物と同じか（ちがえば、この仕事が赤くなる。そのときは、Actions で「Re-run all jobs」）
+  verify:
+    runs-on: ubuntu-latest
+    needs: [build, deploy]
+    steps:
+      - name: Download file sizes
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-sizes
+
+      - name: Compare with the published site
+        env:
+          PAGE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: |
+          for try in 1 2 3 4 5 6; do
+            bad=0
+            while read -r size path; do
+              live=$(curl -s --max-time 30 "${PAGE_URL}${path}?verify=${GITHUB_RUN_ID}-${try}" | wc -c)
+              if [ "$live" != "$size" ]; then bad=$((bad + 1)); echo "ちがう: $path（作った物 $size / 配られている物 $live）"; fi
+            done < dist-sizes.txt
+            if [ "$bad" = "0" ]; then echo "全部、同じ大きさ"; exit 0; fi
+            echo "$bad 個 ちがう（$try 回め）。少し待って、もう一度"
+            sleep 30
+          done
+          exit 1

@@ -2,6 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+const ASSET_TAG = 'r2'
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
@@ -73,6 +75,15 @@ export default defineConfig({
   base: '/DressUpGame/',
   build: {
     // スタジオは別ページ。開いたときだけ読み込まれる
-    rollupOptions: { input: { main: 'index.html', studio: 'studio.html' } },
+    rollupOptions: {
+      input: { main: 'index.html', studio: 'studio.html' },
+      // ファイルの名前の印（ASSET_TAG）。v0.95.1 の公開で、0 バイトのファイルが配られ、それを覚えた端末が真っ白のままになった。
+      // 名前が同じだと、端末は取り直さないので、印を変えて、全部の名前を変える（また起きたら、印を上げる）
+      output: {
+        entryFileNames: `assets/[name]-[hash]-${ASSET_TAG}.js`,
+        chunkFileNames: `assets/[name]-[hash]-${ASSET_TAG}.js`,
+        assetFileNames: `assets/[name]-[hash]-${ASSET_TAG}[extname]`,
+      },
+    },
   },
 })
