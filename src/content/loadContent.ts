@@ -2,7 +2,7 @@
  * 配信された素材（一覧ファイル）を取得して、アプリの型に変換する
  */
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
-import { itemSetIds, parseManifest, visibleTo } from './manifest';
+import { itemSetIds, parseManifest, shownDolls, visibleTo } from './manifest';
 import { registerDolls } from '../engine/dollSkin';
 import type { Manifest, ManifestBackground, ManifestCategory, ManifestDoll, ManifestItem } from './manifest';
 
@@ -155,16 +155,9 @@ function buildContent(manifest: Manifest, baseUrl: string, viewer: string | null
   const clothing: ClothingItemData[] = [];
   const backgrounds: BackgroundData[] = [];
   const categoriesByDoll: Record<string, ManifestCategory[]> = {};
-  // 服が 1 点も無いドール（スタジオで作りかけ・服を全部ゲームに出さない）と、非表示にしたドールは、遊ぶ側には出さない。
-  // 出せるドールが 1 体も無くなるときは、服のあるドールを（それも無ければ全部を）そのまま出す
   // 「ゲームに出さない」にした服・背景は、遊ぶ側には無いものとして扱う。限定公開の服・背景は、その利用者にだけ出す
   const visibleItems = (d: ManifestDoll) => d.items.filter((i) => visibleTo(i, viewer));
-  const playable = (d: ManifestDoll) => visibleItems(d).length > 0 && !d.hidden;
-  const shown = manifest.dolls.some(playable)
-    ? manifest.dolls.filter(playable)
-    : manifest.dolls.some((d) => visibleItems(d).length > 0)
-      ? manifest.dolls.filter((d) => visibleItems(d).length > 0)
-      : manifest.dolls;
+  const shown = shownDolls(manifest, viewer);
   for (const doll of shown) {
     dolls.push({
       id: doll.id,

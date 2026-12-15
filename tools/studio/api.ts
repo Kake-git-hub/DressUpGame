@@ -19,7 +19,7 @@ import { isBackHairCategory } from '../../src/pipeline/hairSplit.ts';
 import { ContentError, ContentStore } from '../content/manifestEdit.ts';
 import { merge3, mergeManifest } from '../content/merge3.ts';
 import type { Json } from '../content/merge3.ts';
-import { parseManifest } from '../../src/content/manifest.ts';
+import { parseManifest, shownDolls } from '../../src/content/manifest.ts';
 import { AiError } from './ai.ts';
 import type { AiClients } from './ai.ts';
 import { BudgetError } from './budget.ts';
@@ -399,8 +399,14 @@ export class StudioApi {
     const read = async (file: string) => (await fs.readFile(path.join(this.store.dir, file))).toString('base64');
     const files: Record<string, string> = {};
     let body: { dollId: string; item: Record<string, unknown> };
+    // ゲームに出ていないドール（隠した・服が無い）の服・背景は、渡さない。渡すと、その人のクローゼットで「いまは つかえない ドール」になり、使えない
+    const shown = new Set(shownDolls(manifest, toCode.trim().toUpperCase().replace(/[\s-]/g, '')).map((d) => d.id));
+    const playable = (doll: ManifestDoll) => {
+      if (!shown.has(doll.id)) throw new HttpError(400, `「${doll.name}」は、ゲームに出ていないドールなので、渡せません（渡しても、その人は使えません）。ゲームに出ているドールを選んでから、渡してください`);
+    };
     if (kind === 'item') {
       const { doll, item } = this.findItem(manifest, id);
+      playable(doll);
       for (const file of [item.image.file, item.thumb, item.hide?.file, item.back?.file, item.backThumb, item.under?.file]) if (file) files[file] = await read(file);
       // セット・ゲームに出さない・限定公開の印は、持っていかない
       const rest: Record<string, unknown> = { ...item };
@@ -412,6 +418,7 @@ export class StudioApi {
       if (!bg) throw new HttpError(404, `背景「${id}」がありません`);
       const doll = owner ?? manifest.dolls.find((d) => d.id === dollId);
       if (!doll) throw new HttpError(400, '共通の背景は、どのドールの背景として渡すかを、dollId で指定してください');
+      playable(doll);
       const { width, height } = await sharp(path.join(this.store.dir, bg.file)).metadata();
       if (!width || !height) throw new HttpError(422, '背景の絵を読めませんでした');
       files[bg.file] = await read(bg.file);

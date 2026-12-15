@@ -267,3 +267,16 @@ export function parseManifest(value: unknown): Manifest {
   unique(backgrounds.map((b) => b.id), 'backgrounds');
   return { version: 1, dolls, backgrounds };
 }
+
+/**
+ * ゲームで、この人（viewer = 利用者コード。分からなければ null）に出るドール。
+ * 服が 1 点も無いドール（スタジオで作りかけ・服を全部ゲームに出さない）と、非表示にしたドールは、遊ぶ側には出さない。
+ * 出せるドールが 1 体も無くなるときは、服のあるドールを（それも無ければ全部を）そのまま出す。
+ * ここに無いドールの服・背景は、クローゼットで「いまは つかえない ドール」になる（スタジオから利用者へ渡すときも、これで確かめる）
+ */
+export function shownDolls(manifest: Manifest, viewer: string | null): ManifestDoll[] {
+  const hasItems = (d: ManifestDoll) => d.items.some((i) => visibleTo(i, viewer));
+  const playable = (d: ManifestDoll) => hasItems(d) && !d.hidden;
+  if (manifest.dolls.some(playable)) return manifest.dolls.filter(playable);
+  return manifest.dolls.some(hasItems) ? manifest.dolls.filter(hasItems) : manifest.dolls;
+}
