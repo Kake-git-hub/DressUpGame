@@ -11,9 +11,9 @@
  * 設計: docs/superpowers/specs/2026-11-27-v0.47.0-generation-width-design.md
  */
 import type { TextAi } from './ai.ts';
-import { categoryKind } from './generate.ts';
+import { categoryKind, isAccessoryCategory } from './generate.ts';
 
-export type WidthKind = 'dress' | 'tops' | 'bottoms' | 'shoes' | 'hat' | 'hair' | 'face' | 'socks' | 'other' | 'set';
+export type WidthKind = 'dress' | 'tops' | 'bottoms' | 'shoes' | 'hat' | 'hair' | 'face' | 'socks' | 'accessory' | 'other' | 'set';
 export type WidthLevel = 'tight' | 'normal' | 'wide';
 
 // くじの候補。en = AI に渡す句、ja = 記録に残す名前、frilly = 女の子向けに寄った候補（おとこのこ には出さない）
@@ -350,6 +350,8 @@ const AXES: Record<WidthKind, WidthAxis[]> = {
     axis('shape', '形', []),
     axis('taste', 'ふんいき', TASTES),
   ],
+  // アクセサリー: くじは引かない（テーマの物を、そのまま作る。v0.96.7）。測るだけ
+  accessory: [axis('colour', '色', []), axis('pattern', '柄', []), axis('decoration', '飾り', []), axis('material', '素材', []), axis('shape', '形', []), axis('taste', 'ふんいき', [])],
   other: [axis('colour', '色', COLOURS), axis('pattern', '柄', PATTERNS), axis('decoration', '飾り', SMALL_DECORATIONS), axis('material', '素材', []), axis('shape', '形', []), axis('taste', 'ふんいき', TASTES)],
   set: [
     axis('colour', '色の合わせ方', [
@@ -378,6 +380,7 @@ export function widthKind(categoryLabel: string): WidthKind {
   if (known === 'face') return 'face';
   if (known === 'hair' || known === 'backhair') return 'hair';
   if (known === 'shoes') return 'shoes';
+  if (isAccessoryCategory(categoryLabel)) return 'accessory';
   if (/ぼうし|帽子|ハット|キャップ|\bhat\b|\bcap\b/i.test(categoryLabel)) return 'hat';
   // ヘッドドレス（頭の飾り）は、ドレスではない
   if (/(?<!ヘッド)ドレス|ワンピ|(?<!head)dress/i.test(categoryLabel)) return 'dress';
@@ -394,6 +397,17 @@ const BOY_DOLL = /おとこ|男|boy/i;
 export function axesFor(kind: WidthKind, dollName: string): WidthAxis[] {
   const boy = BOY_DOLL.test(dollName);
   return AXES[kind].map((a) => ({ ...a, options: boy ? a.options.filter((option) => !option.frilly) : [...a.options] }));
+}
+
+/**
+ * くじを引く軸を、色と形（形・丈・髪型・顔のつくり）だけにする（v0.96.7）。
+ * 柄・飾り・素材・ふんいき・髪かざり のくじは、テーマに無い言葉（ほし・リボン・ハート・スポーティ…）を、そのまま品目に入れていた
+ * （作者: 「入れてないワードが明らかに紛れ込んでいる」。本物の AI で、ロボットに リボンと ほし が付いた）。
+ * 表は残す（測るのには使う。くじに戻すなら、ここを外すだけ）。必ず引く軸（ソックスの丈）は、そのまま。
+ */
+const WORD_AXES = new Set(['pattern', 'decoration', 'material', 'taste', 'ornament']);
+export function withoutWordAxes(axes: WidthAxis[]): WidthAxis[] {
+  return axes.map((a) => (WORD_AXES.has(a.id) && !a.always ? { ...a, options: [] } : a));
 }
 
 // 品目を考える AI に、ドールのことを伝える行。おとこのこ のドールには、男の子の服を（伝えないと、スカートやツインテールを考える）
@@ -459,7 +473,7 @@ export function widthLines(level: WidthLevel, hints: WidthHint[], recent: string
   }
   if (recent.length > 0) {
     lines.push(
-      'The same child recently received these. Design something clearly different from all of them (a different shape, main colour or decorations), while still following the theme:',
+      'The same child recently ordered this same theme and received these. Design something clearly different from all of them (a different shape, main colour or decorations), while still following the theme:',
       ...recent.map((description) => `- ${description}`),
     );
   }

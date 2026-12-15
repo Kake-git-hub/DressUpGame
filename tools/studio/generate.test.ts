@@ -77,6 +77,27 @@ describe('アクセサリー', () => {
   });
 });
 
+describe('アクセサリーの企画（v0.96.7）', () => {
+  it('身につける物に寄せず、テーマの物そのものを作るように頼む（1 点でも、セットでも）。アクセサリーの無い頼みは、変わらない', async () => {
+    const doll = { id: 'd', name: 'おんなのこ', categories: [{ id: 'アクセサリー', label: 'アクセサリー' }, { id: 'ドレス', label: 'ドレス' }] } as unknown as ManifestDoll;
+    const seen: { system: string; prompt: string }[] = [];
+    const text: TextAi = { json: async <T>(input: { system: string; prompt: string }) => { seen.push(input); return { name: 'せっと', items: [{ category: 'アクセサリー', name: 'どーなつ', description: 'A doughnut.', colors: [] }, { category: 'ドレス', name: 'どれす', description: 'A dress.', colors: [] }] } as T; } };
+    await planItems(text, doll, { theme: 'ドーナツ', count: 1, categories: ['アクセサリー'], style: '' });
+    await planSet(text, doll, { theme: 'ドーナツ', categories: ['アクセサリー', 'ドレス'], style: '' });
+    for (const { system, prompt } of seen) {
+      expect(prompt).toMatch(/- アクセサリー \(one single object drawn on its own/);
+      expect(prompt).toMatch(/does NOT have to be something that is worn or carried/);
+      expect(prompt).toMatch(/the item is that thing itself[^.]*never a bag/);
+      expect(prompt).toMatch(/For an accessory category, that body-part condition does not apply/);
+      expect(system).toMatch(/does not have to be wearable/);
+    }
+    seen.length = 0;
+    await planItems(text, doll, { theme: 'ドーナツ', count: 1, categories: ['ドレス'], style: '' });
+    expect(seen[0].system).not.toMatch(/accessory category/);
+    expect(seen[0].prompt).not.toMatch(/accessory category/);
+  });
+});
+
 describe('ソックスの丈', () => {
   it('企画への頼みで、ソックスには「丈を説明に書く・ハイソックスに決めつけない」と伝える（1 点でも、セットでも）', async () => {
     const doll = { id: 'd', name: 'おんなのこ', categories: [{ id: 'ソックス', label: 'ソックス' }, { id: 'ドレス', label: 'ドレス' }] } as unknown as ManifestDoll;

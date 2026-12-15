@@ -1999,8 +1999,8 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
       jobOf('j5', { set: { id: 'my:set-j5', name: 'せっと' } }, [candidate({ description: 'shoes in set', categoryId: 'くつ' }), candidate({ description: 'top in set', index: 1 })]),
       ...[4, 3, 2, 1, 0].map((n) => jobOf(`j${n}`, {}, [candidate({ description: `top ${n}` })])),
     ];
-    expect(recentDescriptions(jobs, 'd1', target)).toEqual(['top 9', 'top in set', 'top 4', 'top 3', 'top 2']);
-    expect(recentDescriptions([], 'd1', target)).toEqual([]);
+    expect(recentDescriptions(jobs, 'd1', target, 'うみ')).toEqual(['top 9', 'top in set', 'top 4', 'top 3', 'top 2']);
+    expect(recentDescriptions([], 'd1', target, 'うみ')).toEqual([]);
   });
   it('最近の服（セット）: 同じドールの、前のセットごとに「名前: できなかった品目を飛ばした 1 点め」。1 点の仕事は数えない', () => {
     const target = { kind: 'set' as const, categoryIds: ['トップス', 'くつ'] };
@@ -2010,7 +2010,45 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
       jobOf('j1', { set: { id: 's1', name: 'うみのセット' }, dollId: 'other' }, [candidate({ description: 'other doll' })]),
       jobOf('j0', { set: { id: 's0', name: 'はなのセット' } }, [candidate({ description: 'flower top' })]),
     ];
-    expect(recentDescriptions(jobs, 'd1', target)).toEqual(['ゆきのセット: snow shoes', 'はなのセット: flower top']);
+    expect(recentDescriptions(jobs, 'd1', target, 'うみ')).toEqual(['ゆきのセット: snow shoes', 'はなのセット: flower top']);
+  });
+  it('最近の服は、同じテーマのものだけ（v0.96.7）: ちがうテーマで作った服の言葉を、企画に渡さない', () => {
+    const target = { kind: 'category' as const, categoryId: 'トップス' };
+    const jobs: JobDoc[] = [
+      jobOf('j3', { theme: 'ユニコーン' }, [candidate({ description: 'unicorn top' })]),
+      jobOf('j2', { theme: ' ウミ ' }, [candidate({ description: 'other word' })]),
+      jobOf('j1', { theme: ' うみ　' }, [candidate({ description: 'sea top' })]),
+      jobOf('j0', { theme: 'うみの  おひめさま' }, [candidate({ description: 'sea princess top' })]),
+    ];
+    expect(recentDescriptions(jobs, 'd1', target, 'うみ')).toEqual(['sea top']);
+    expect(recentDescriptions(jobs, 'd1', target, 'うみの おひめさま')).toEqual(['sea princess top']);
+    expect(recentDescriptions(jobs, 'd1', target, 'ロボット')).toEqual([]);
+    const sets: JobDoc[] = [jobOf('s1', { theme: 'ゆき', set: { id: 's1', name: 'ゆきのセット' } }, [candidate({ description: 'snow top' })])];
+    expect(recentDescriptions(sets, 'd1', { kind: 'set', categoryIds: ['トップス', 'くつ'] }, 'うみ')).toEqual([]);
+  });
+  it('ちがうテーマで作ったあと: 前の服の説明は、頼みの文に入らない（v0.96.7）', async () => {
+    await userWith('u1', 3);
+    await planOnly('u1', oneTop());
+    await planOnly('u1', { ...oneTop(), theme: 'ロボット' });
+    expect(planPrompts.at(-1)).not.toMatch(/- A red|clearly different/);
+  });
+  it('くじは、色と形だけ（v0.96.7）: 柄・飾り・素材・ふんいき の言葉を、頼みの文に足さない', async () => {
+    await userWith('u1', 12);
+    measured = { topics: ['spring'] };
+    for (let n = 0; n < 12; n++) {
+      deps.random = () => (n + 0.5) / 12;
+      await planOnly('u1', { ...oneTop(), theme: `はる${n}` });
+      expect(planPrompts.at(-1)).toMatch(/Design hints/);
+      expect(planPrompts.at(-1)).not.toMatch(/^- (pattern|decoration|material|taste):/m);
+    }
+  });
+  it('アクセサリー: くじを引かない（テーマの物を、そのまま作る。v0.96.7）', async () => {
+    await userWith('u1', 2);
+    measured = { topics: ['doughnut'] };
+    const { jobId } = await planOnly('u1', { ...oneTop(), theme: 'ドーナツ', target: { kind: 'category', categoryId: 'アクセサリー' } });
+    expect(planPrompts.at(-1)).not.toMatch(/Design hints/);
+    expect(planPrompts.at(-1)).toMatch(/does NOT have to be something that is worn/);
+    expect((await store.getJob('u1', jobId))!.width).toEqual({ level: 'wide', hints: [] });
   });
   it('測れなかった（こわれた返事・失敗・時間切れ）: いままでどおりの頼みで作る。width は none。チケットは 1 枚ずつしか減らない', async () => {
     await userWith('u1', 5);
