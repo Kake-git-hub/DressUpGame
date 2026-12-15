@@ -20,7 +20,7 @@ export interface CollabInviteProps {
 }
 
 export const COLLAB_POLL_MS = 3000;
-type Phase = 'open' | 'joined' | 'gone';
+type Phase = 'open' | 'joined' | 'failed' | 'gone';
 
 export function CollabInvite({ session, code, short: given, photos, onClose, pollMs = COLLAB_POLL_MS }: CollabInviteProps) {
   const backend = session.backend;
@@ -42,9 +42,11 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
             // チケットの残りと、作りかけの印を合わせる（ここからは、いつもの「作りかけ → 届いた」）
             session.track(mine.jobId);
             void session.refresh();
+          } else if (mine?.status === 'failed' && mine.code === code) {
+            setPhase('failed');
           } else if (!mine || mine.code !== code) {
             setPhase('gone');
-          } else if (mine.short) {
+          } else if (mine.status === 'open' && mine.short) {
             setShort(mine.short);
           }
         },
@@ -105,6 +107,16 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
                 OK
               </button>
             </div>
+          ) : phase === 'failed' ? (
+            <>
+              <p className="trade-big" data-testid="collab-invite-failed">
+                コラボしゃしんを つくれなかったよ
+              </p>
+              <p className="trade-small">🎫 チケットは もどしたよ。アルバムの「コラボ」から、おなじ じょうけんで もういちど さそえるよ</p>
+              <button type="button" className="trade-btn plain" onClick={onClose} data-testid="collab-invite-ok">
+                とじる
+              </button>
+            </>
           ) : phase === 'gone' ? (
             <>
               <p className="trade-big" data-testid="collab-invite-gone">

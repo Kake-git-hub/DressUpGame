@@ -362,7 +362,8 @@ export interface WireCollabOpen {
   short?: string; // 相手に伝えるコード（数字 4 けた。v0.90.0）
 }
 // 自分のリンク: open = まだ使われていない、joined = 使われた（jobId = 自分の仕事。その結果を見るまで）。無ければ null
-export type WireCollabMine = { status: 'open'; code: string; short?: string; itemIds: string[] } | { status: 'joined'; jobId: string } | null;
+// failed = 使われたが、コラボの写真を作れなかった（v0.96.9）。同じ写真・お題で、さそい直せるように、出した写真と お題を返す（さそい直す・とりけす・期限まで）
+export type WireCollabMine = { status: 'open'; code: string; short?: string; itemIds: string[] } | { status: 'joined'; jobId: string } | { status: 'failed'; code: string; itemIds: string[]; style: WireCollabStyle } | null;
 // さそった人が決めた お題（v0.90.0）。pose = ポーズ（決めていなければ friends）、poseText = じゆうに の文、look = 絵のふんいき（そのまま なら無い）
 export interface WireCollabStyle {
   pose: GroupPoseId;

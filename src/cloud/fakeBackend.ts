@@ -16,7 +16,7 @@ import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCand
 import { addMonthsJst } from './expiry';
 import { CHAT_LOG_MAX, CHAT_MAX, MAIL_MAX, GAME_BG_HORIZON, PLAZA_BG_HORIZON, byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import { RAINBOW_COLOR } from './mainColors';
-import type { TalkStatus, CollabStatus, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
+import type { TalkStatus, CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -179,7 +179,7 @@ interface State {
   room?: { bg?: { at: number; horizon: number; color: string } }; // 自分の作った フレンドひろば（あいことばは、いつも FAKEMINE）
   plazaBig?: string; // ひろばに出した、自分のドールの大きい絵
   roomDolls?: Record<string, string>; // フレンドひろば に出した、自分のドールの絵（あいことば → data URL）
-  collab?: { code: string; itemIds: string[]; at: number; jobId?: string }; // 自分のコラボのリンク（1 本）
+  collab?: { code: string; itemIds: string[]; at: number; jobId?: string; style?: WireCollabStyle }; // 自分のコラボのリンク（1 本）。style = お題（作れなかったとき、さそい直すため）
   collabsJoined?: string[]; // 参加したコラボの印
 }
 
@@ -1479,7 +1479,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       groupStyleOf(input);
       if (!collabPick(input.itemIds)) return { status: 'pick' };
       if (!state.user.admin && state.user.tickets < 1) return { status: 'no-tickets' };
-      state.collab = { code: 'FAKEMINE', itemIds: [...input.itemIds], at: Date.now() };
+      state.collab = { code: 'FAKEMINE', itemIds: [...input.itemIds], at: Date.now(), style: { pose: input.pose ?? 'friends', ...(input.pose === 'custom' && input.poseText ? { poseText: input.poseText } : {}), ...(input.look && input.look !== 'same' ? { look: input.look } : {}) } };
       save();
       return { status: 'ok', code: 'FAKEMINE', short: '1234' };
     },
@@ -1490,12 +1490,15 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const mine = state.collab;
       if (!mine) return null;
       if (!mine.jobId) return { status: 'open', code: mine.code, short: '1234', itemIds: [...mine.itemIds] };
+      const job = state.jobs.find((j) => j.id === mine.jobId);
+      if (job?.done && !job.candidates.some((c) => c.status === 'kept')) return { status: 'failed', code: mine.code, itemIds: [...mine.itemIds], style: mine.style ?? { pose: 'friends' } };
       return state.seen.includes(mine.jobId) ? null : { status: 'joined', jobId: mine.jobId };
     },
     async collabCancel(code) {
       online();
       collabOld();
-      if (state.collab && !state.collab.jobId && state.collab.code === code) {
+      const failed = state.collab?.jobId ? state.jobs.find((j) => j.id === state.collab?.jobId) : undefined;
+      if (state.collab && state.collab.code === code && (!state.collab.jobId || (failed?.done && !failed.candidates.some((c) => c.status === 'kept')))) {
         delete state.collab;
         save();
       }

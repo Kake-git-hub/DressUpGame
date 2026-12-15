@@ -173,6 +173,31 @@ describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側�
     expect(screen.queryByTestId('album-collab-mine')).toBeNull();
   });
 
+  it('作れなかったコラボ（v0.96.9）: 札に「つくれなかったよ」の行。押すと、同じ写真（まだある分）と お題で、ポーズの札が開く → そのまま collabOpen', async () => {
+    const { backend } = album(three());
+    vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'failed', code: 'OLD', itemIds: ['my:p3', 'my:gone', 'my:p1'], style: { pose: 'custom', poseText: 'うみで ジャンプ', look: 'crayon' } });
+    const open = vi.spyOn(backend, 'collabOpen').mockResolvedValue({ status: 'ok', code: 'NEW', short: '0421' });
+    vi.spyOn(backend, 'canPhotoLook').mockResolvedValue(true);
+    fireEvent.click(await screen.findByTestId('album-collab'));
+    const row = await screen.findByTestId('album-collab-retry');
+    expect([row.querySelectorAll('.collab-photo').length, screen.getByTestId('album-collab-invite').hasAttribute('disabled'), !!screen.getByTestId('album-collab-mine-failed')]).toEqual([2, false, true]);
+    fireEvent.click(row);
+    await waitFor(() => expect(screen.getByTestId('album-collab-style-make').hasAttribute('disabled')).toBe(false));
+    expect([tile('my:p3').getAttribute('aria-pressed'), tile('my:p1').getAttribute('aria-pressed'), tile('my:p2').getAttribute('aria-pressed'), (screen.getByTestId('album-collab-pose-text') as HTMLTextAreaElement).value]).toEqual(['true', 'true', 'false', 'うみで ジャンプ']);
+    fireEvent.click(screen.getByTestId('album-collab-style-make'));
+    await screen.findByTestId('collab-invite');
+    expect(open.mock.calls).toEqual([[{ itemIds: ['my:p3', 'my:p1'], pose: 'custom', poseText: 'うみで ジャンプ', look: 'crayon' }]]);
+  });
+  it('作れなかったコラボがあるときの「さそう」も、同じ写真と お題で始まる（札に無いポーズは おまかせ）', async () => {
+    const { backend } = album(three());
+    vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'failed', code: 'OLD', itemIds: ['my:p2'], style: { pose: 'friends', look: 'crayon' } });
+    vi.spyOn(backend, 'canPhotoLook').mockResolvedValue(true);
+    await invite();
+    await waitFor(() => expect(tile('my:p2').getAttribute('aria-pressed')).toBe('true'));
+    // 札に無いポーズ（前の版の friends）は、おまかせ。画風は、そのまま引きつぐ
+    await waitFor(() => expect(screen.getAllByTestId('album-collab-pose').find((b) => b.dataset.pose === 'random')?.getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(screen.getAllByTestId('album-collab-look').find((b) => b.dataset.look === 'crayon')?.getAttribute('aria-pressed')).toBe('true'));
+  });
   it('コードを いれる: 札 → 4 けた（全角も）→ すすむ → あいての写真（大きく）と お題 → つくる（長い印で collabJoin）', async () => {
     const { backend } = album(three());
     const view = vi.spyOn(backend, 'collabView');
@@ -252,6 +277,16 @@ describe('コラボ: さそう画面', () => {
     expect(write.mock.calls.map((c) => c[0])).toEqual([text, text]);
   });
 
+  it('作れなかったら（v0.96.9）、さそう画面は「つくれなかったよ」', async () => {
+    vi.useFakeTimers();
+    const { session, backend } = world(three());
+    vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'failed', code: 'CODE1234', itemIds: ['my:p1'], style: { pose: 'friends' } });
+    render(<CollabInvite session={session} code="CODE1234" short="0420" photos={[photo('my:p1')]} onClose={() => undefined} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000);
+    });
+    expect(screen.getByTestId('collab-invite-failed').textContent).toBe('コラボしゃしんを つくれなかったよ');
+  });
   it('コードが変わったら（つまずいて、付け直された）、新しいコードを出す', async () => {
     vi.useFakeTimers();
     const { backend, session } = world([photo('my:p1')]);

@@ -137,7 +137,8 @@ export type ShareTaken = { status: 'ok'; itemId: string } | { status: Exclude<Sh
 // コラボ（v0.80.0）
 // short = 相手に伝えるコード（数字 4 けた。v0.90.0。古いサーバーでは無い）
 export type CollabOpened = { status: 'ok'; code: string; short?: string } | { status: 'pick' | 'no-tickets' | 'limit' | 'busy' };
-export type CollabMine = { status: 'open'; code: string; short?: string; itemIds: string[] } | { status: 'joined'; jobId: string } | null;
+// failed = 使われたが、写真を作れなかった（v0.96.9。同じ写真・お題で さそい直せる）
+export type CollabMine = { status: 'open'; code: string; short?: string; itemIds: string[] } | { status: 'joined'; jobId: string } | { status: 'failed'; code: string; itemIds: string[]; style: WireCollabStyle } | null;
 export interface CollabView {
   status: CollabStatus;
   code?: string; // 長い印（4 けたのコードで見たときも、参加は、これで頼む。v0.90.0）

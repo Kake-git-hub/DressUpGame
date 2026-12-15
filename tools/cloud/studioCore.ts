@@ -2085,7 +2085,7 @@ export async function collabOpen(deps: CoreDeps, uid: string, input: { itemIds: 
   return { status: 'ok', code: collab.id, short };
 }
 
-// 自分のリンク: まだ使われていない（open）か、使われて、その仕事の結果をまだ見ていない（joined）。ほかは null
+// 自分のリンク: まだ使われていない（open）か、使われて、その仕事の結果をまだ見ていない（joined）か、作れなかった（failed）。ほかは null
 export async function collabMine(deps: CoreDeps, uid: string): Promise<WireCollabMine> {
   const code = (await deps.store.getUser(uid))?.collab;
   const collab = code ? await collabRepaired(deps, code) : null;
@@ -2108,6 +2108,10 @@ export async function collabMine(deps: CoreDeps, uid: string): Promise<WireColla
   }
   if (collab.status !== 'joined' || !collab.joined) return null;
   const job = await deps.store.getJob(collab.joined.owner, collab.joined.jobId);
+  // 作れなかった: 同じ写真・お題で さそい直せるように、さそい直す（collabOpen が付け替える）・とりけす（collabCancel）・期限 まで返す（v0.96.9）
+  if (job?.done && !job.candidates.some((c) => c.status === 'kept')) {
+    return deps.now() - collab.joined.at <= COLLAB_MS ? { status: 'failed', code: collab.id, itemIds: collab.itemIds, style: collabStyle(collab) } : null;
+  }
   return job && !job.seen ? { status: 'joined', jobId: job.id } : null;
 }
 
