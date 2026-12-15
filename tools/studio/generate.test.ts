@@ -77,7 +77,7 @@ describe('アクセサリー', () => {
   });
 });
 
-describe('アクセサリーの企画（v0.96.7）', () => {
+describe('アクセサリーの企画（v0.96.8）', () => {
   it('身につける物に寄せず、テーマの物そのものを作るように頼む（1 点でも、セットでも）。アクセサリーの無い頼みは、変わらない', async () => {
     const doll = { id: 'd', name: 'おんなのこ', categories: [{ id: 'アクセサリー', label: 'アクセサリー' }, { id: 'ドレス', label: 'ドレス' }] } as unknown as ManifestDoll;
     const seen: { system: string; prompt: string }[] = [];

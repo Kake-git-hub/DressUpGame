@@ -2012,7 +2012,7 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
     ];
     expect(recentDescriptions(jobs, 'd1', target, 'うみ')).toEqual(['ゆきのセット: snow shoes', 'はなのセット: flower top']);
   });
-  it('最近の服は、同じテーマのものだけ（v0.96.7）: ちがうテーマで作った服の言葉を、企画に渡さない', () => {
+  it('最近の服は、同じテーマのものだけ（v0.96.8）: ちがうテーマで作った服の言葉を、企画に渡さない', () => {
     const target = { kind: 'category' as const, categoryId: 'トップス' };
     const jobs: JobDoc[] = [
       jobOf('j3', { theme: 'ユニコーン' }, [candidate({ description: 'unicorn top' })]),
@@ -2026,13 +2026,13 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
     const sets: JobDoc[] = [jobOf('s1', { theme: 'ゆき', set: { id: 's1', name: 'ゆきのセット' } }, [candidate({ description: 'snow top' })])];
     expect(recentDescriptions(sets, 'd1', { kind: 'set', categoryIds: ['トップス', 'くつ'] }, 'うみ')).toEqual([]);
   });
-  it('ちがうテーマで作ったあと: 前の服の説明は、頼みの文に入らない（v0.96.7）', async () => {
+  it('ちがうテーマで作ったあと: 前の服の説明は、頼みの文に入らない（v0.96.8）', async () => {
     await userWith('u1', 3);
     await planOnly('u1', oneTop());
     await planOnly('u1', { ...oneTop(), theme: 'ロボット' });
     expect(planPrompts.at(-1)).not.toMatch(/- A red|clearly different/);
   });
-  it('くじは、色と形だけ（v0.96.7）: 柄・飾り・素材・ふんいき の言葉を、頼みの文に足さない', async () => {
+  it('くじは、色と形だけ（v0.96.8）: 柄・飾り・素材・ふんいき の言葉を、頼みの文に足さない', async () => {
     await userWith('u1', 12);
     measured = { topics: ['spring'] };
     for (let n = 0; n < 12; n++) {
@@ -2042,7 +2042,7 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
       expect(planPrompts.at(-1)).not.toMatch(/^- (pattern|decoration|material|taste):/m);
     }
   });
-  it('アクセサリー: くじを引かない（テーマの物を、そのまま作る。v0.96.7）', async () => {
+  it('アクセサリー: くじを引かない（テーマの物を、そのまま作る。v0.96.8）', async () => {
     await userWith('u1', 2);
     measured = { topics: ['doughnut'] };
     const { jobId } = await planOnly('u1', { ...oneTop(), theme: 'ドーナツ', target: { kind: 'category', categoryId: 'アクセサリー' } });

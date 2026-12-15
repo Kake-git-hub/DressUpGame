@@ -149,7 +149,7 @@ const THEME_WINS =
   'The theme decides what the item is. If the theme names a specific thing, plan exactly that thing, even when it is not the usual kind of item for its category, as long as it is worn on or covers the part of the body that the category belongs to (for example a mask or face paint in a face category, a crown or animal ears in a hat category, a cape in a tops category). Do not replace it with a more ordinary item.';
 
 // アクセサリーは、単体で描く。遊ぶ人が、好きな所へ動かして付ける。
-// 「身につける物」に寄せない（v0.96.7。作者: 「アクセサリーは着るものととらわれず、テーマに忠実に再現して」）。
+// 「身につける物」に寄せない（v0.96.8。作者: 「アクセサリーは着るものととらわれず、テーマに忠実に再現して」）。
 // 前は、ドーナツ も ピアノ も でんしゃ も、その形の「バッグ」になった（本物の AI で、6 回中 6 回）
 const ACCESSORY_NOTE =
   ' (one single object drawn on its own, which the child then moves onto or next to the doll. It does NOT have to be something that is worn or carried: it is the thing that the theme names, reproduced faithfully as itself. ' +
