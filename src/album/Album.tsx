@@ -682,7 +682,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
             <div className="trade-body">
               <p className="trade-small">ともだちと、しゃしんを だしあって、1 まいの しゃしんを つくるよ</p>
               <div className="trade-row">
-                <button type="button" className="trade-btn" onClick={() => (setCollabMenu(false), void openCollab())} disabled={pickable.size < 1} data-testid="album-collab-invite">
+                <button type="button" className="trade-btn" onClick={() => (setCollabMenu(false), void openCollab())} disabled={pickable.size < 1 || collabNow?.status === 'open'} data-testid="album-collab-invite">
                   <span aria-hidden="true">💌</span> さそう
                 </button>
                 <button type="button" className="trade-btn" onClick={() => (setCollabMenu(false), enterCollab())} data-testid="album-collab-enter">
@@ -723,6 +723,11 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                         ＞
                       </span>
                     </button>
+                  ) : null}
+                  {collabNow?.status === 'open' ? (
+                    <p className="trade-small" data-testid="album-collab-waiting">
+                      まっている あいだは、あたらしく さそえないよ
+                    </p>
                   ) : collabNow?.status === 'joined' ? (
                     <p className="trade-small" data-testid="album-collab-mine-joined">
                       あいてが えらんだよ！ つくっているよ
