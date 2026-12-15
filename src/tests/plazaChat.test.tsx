@@ -283,3 +283,31 @@ describe('レビューの直し', () => {
     expect(screen.queryByTestId('plaza-mail-input')).toBeNull();
   });
 });
+
+describe('吹き出し（v0.96.1）', () => {
+  it('吹き出しは時間がたっても残る。押すと、その吹き出しだけ閉じる（札は出ない）。その子が また言うと、また出る', async () => {
+    const now = vi.spyOn(Date, 'now');
+    await open('FAKEROOM');
+    type('plaza-chat-input', 'こんにちは');
+    fireEvent.click(screen.getByTestId('plaza-chat-send'));
+    fireEvent.click(screen.getByTestId('plaza-rules-ok'));
+    await waitFor(() => expect(Number(canvas().dataset.bubbles)).toBe(2));
+    // 1 分たっても、消えない
+    const later = Date.now() + 60_000;
+    now.mockReturnValue(later);
+    await new Promise((done) => setTimeout(done, 200));
+    expect(Number(canvas().dataset.bubbles)).toBe(2);
+    now.mockRestore();
+    // 自分の吹き出しを押すと、閉じる
+    const bubbles = () => (canvas() as unknown as { plazaBubbles: () => { pid: string; x: number; y: number; mine: boolean }[] }).plazaBubbles();
+    await waitFor(() => expect(bubbles()).toHaveLength(2));
+    const mine = bubbles().find((b) => b.mine)!;
+    fireEvent.pointerDown(canvas(), { clientX: mine.x, clientY: mine.y });
+    expect(Number(canvas().dataset.bubbles)).toBe(1);
+    expect(screen.queryByTestId('plaza-card')).toBeNull();
+    // また言うと、また出る
+    type('plaza-chat-input', 'またね');
+    fireEvent.click(screen.getByTestId('plaza-chat-send'));
+    await waitFor(() => expect(Number(canvas().dataset.bubbles)).toBe(2));
+  });
+});
