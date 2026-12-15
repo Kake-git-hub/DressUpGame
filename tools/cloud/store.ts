@@ -81,6 +81,7 @@ export interface MailDoc {
   to: string;
   text: string;
   at: number;
+  hid?: true; // 相手が「うけとらない」にしていた（相手には見せない。送った側には見える）
 }
 // その ひろば での、1 人の印と おてがみ の一覧（rooms/{room}/mailbox/{uid}）。in = いま、ドールを出している（言葉を読める・送れる）
 export interface MailboxDoc {
