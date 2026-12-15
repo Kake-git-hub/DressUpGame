@@ -209,3 +209,28 @@ test('スマホの縦（360×640）でも、帯・さそう画面・札・コー
   for (const id of ['collab-join-make', 'collab-join-no']) await inside(page, id, 360, 640);
   await shot(page, 'z-phone-join-bottom');
 });
+
+test('いま だしている コラボ: コードを作って閉じる → コラボの札に 写真とコード → 押すと、さそう画面 → とりけす と「ないよ」（v0.96.4）', async ({ page }) => {
+  await toAlbum(page, { tickets: 3, collabJoinMs: 600_000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('album-collab').click();
+  await expect(page.getByTestId('album-collab-mine-none')).toHaveText('いま だしている コラボは ないよ');
+  await page.getByTestId('album-collab-invite').click();
+  await page.getByTestId('album-item').first().click();
+  await page.getByTestId('album-collab-make').click();
+  await page.getByTestId('album-collab-style-make').click();
+  await expect(page.getByTestId('collab-code')).toHaveText('1234');
+  await page.getByTestId('collab-invite-close').click();
+  await page.getByTestId('album-collab').click();
+  await expect(page.getByTestId('album-collab-mine-code')).toHaveText('1234');
+  await expect(page.getByTestId('album-collab-mine').locator('.collab-photo')).toHaveCount(1);
+  await inside(page, 'album-collab-mine', 390, 844);
+  await shot(page, 'mine-menu');
+  await page.getByTestId('album-collab-mine').click();
+  await expect(page.getByTestId('album-collab-menu')).toHaveCount(0);
+  await expect(page.getByTestId('collab-code')).toHaveText('1234');
+  await page.getByTestId('collab-revoke').click();
+  await expect(page.getByTestId('collab-invite')).toHaveCount(0);
+  await page.getByTestId('album-collab').click();
+  await expect(page.getByTestId('album-collab-mine-none')).toBeVisible();
+});

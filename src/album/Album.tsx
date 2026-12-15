@@ -11,7 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ShopArt } from '../appStudio/OrderShow';
 import { BackendError, isCollabItem, isGroupItem } from '../cloud/backend';
-import type { MyItem } from '../cloud/backend';
+import type { CollabMine, MyItem } from '../cloud/backend';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
@@ -87,6 +87,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const [canCollab, setCanCollab] = useState(false);
   const [invite, setInvite] = useState<{ code: string; short?: string; itemIds: string[] } | null>(null);
   const [collabMenu, setCollabMenu] = useState(false); // 「さそう」「コードを いれる」の札（v0.90.0）
+  // 札に出す「いま だしている コラボ」（v0.96.4）: undefined = 聞いている間・聞けなかった。null = 無い
+  const [collabNow, setCollabNow] = useState<CollabMine | undefined>(undefined);
   const [entering, setEntering] = useState<{ guest: boolean } | null>(null); // コードを入れて参加する窓
   const pickMax = picking === 'collab' ? COLLAB_MAX_EACH : GROUP_MAX;
   // まとめて消す: selecting = 消す写真を選んでいる間。marked = 選んだ写真の ID。sweeping = 確かめの札を出している
@@ -172,6 +174,19 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     if (mine?.status === 'open') setInvite({ code: mine.code, short: mine.short, itemIds: mine.itemIds });
     else setPicking('collab');
   };
+  // 札を開くたびに、いま出しているコラボを聞く（聞けなければ、何も出さない）
+  useEffect(() => {
+    if (!collabMenu) return;
+    let alive = true;
+    setCollabNow(undefined);
+    session.backend.collabMine().then(
+      (mine) => alive && setCollabNow(mine),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [session, collabMenu]);
   // コードを入れて参加する（v0.90.0）。ログインしていない人には、窓の中に「ログイン」を出す
   const enterCollab = () => {
     setError(null);
@@ -679,6 +694,46 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                   さそうには、さきに しゃしんを とってね
                 </p>
               )}
+              {collabNow !== undefined && (
+                <div className="collab-mine">
+                  <p className="collab-mine-title">いま だしている コラボ</p>
+                  {collabNow?.status === 'open' ? (
+                    <button type="button" className="collab-mine-row" onClick={() => (setCollabMenu(false), setInvite({ code: collabNow.code, short: collabNow.short, itemIds: collabNow.itemIds }))} data-testid="album-collab-mine">
+                      <span className="collab-photos">
+                        {pictures
+                          .filter((item) => collabNow.itemIds.includes(item.id))
+                          .map((item) => (
+                            <span key={item.id} className="collab-photo">
+                              <BlobImage blob={item.files[item.item.thumb]} alt="" />
+                            </span>
+                          ))}
+                      </span>
+                      <span className="collab-mine-info">
+                        {collabNow.short && (
+                          <>
+                            <span className="collab-mine-label">コード</span>
+                            <span className="collab-mine-code" data-testid="album-collab-mine-code">
+                              {collabNow.short}
+                            </span>
+                          </>
+                        )}
+                        <span className="collab-mine-label">あいてを まっているよ</span>
+                      </span>
+                      <span className="collab-mine-go" aria-hidden="true">
+                        ＞
+                      </span>
+                    </button>
+                  ) : collabNow?.status === 'joined' ? (
+                    <p className="trade-small" data-testid="album-collab-mine-joined">
+                      あいてが えらんだよ！ つくっているよ
+                    </p>
+                  ) : (
+                    <p className="trade-small" data-testid="album-collab-mine-none">
+                      いま だしている コラボは ないよ
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -801,7 +856,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                     className={`album-pane${i === 0 ? ' prev' : i === 2 ? ' next' : ''}`}
                     key={item.id}
                     // いまの絵だけ、拡大する（つまんでいる・動かしている間は、動きを付けない）
-                    // 切り替えの 1 コマは、絵の場所（前・いま・次）が入れ替わる。ここで動きを付けると、入った絵が、もう 1 回よこから入り直す（v0.96.3）
+                    // 切り替えの 1 コマは、絵の場所（前・いま・次）が入れ替わる。ここで動きを付けると、入った絵が、もう 1 回よこから入り直す（v0.96.4）
                     style={
                       instant
                         ? { transition: 'none' }
