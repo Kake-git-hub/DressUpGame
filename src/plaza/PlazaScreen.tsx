@@ -147,7 +147,6 @@ function drawHeart(g: CanvasRenderingContext2D, heart: Heart) {
 }
 
 const HINT_TEXT = 'ドールを だすと、ハートを おくれるよ';
-const CHAT_OVERLAP_MS = 3000; // 言葉を聞き直すときに、重ねる長さ（書きこみの遅れで、取りこぼさないように。同じ言葉は、id で 1 回だけ）
 const NOTE_MS = 2500;
 
 // 吹き出し（ドールの頭の上。画面の左右から はみ出さない）
@@ -223,7 +222,8 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const [out, setOut] = useState(false); // この ひろば から、出された
   const [lines, setLines] = useState<PlazaChatLine[]>([]);
   const linesRef = useRef<PlazaChatLine[]>([]);
-  const chatSinceRef = useRef(0); // さいごに受け取った言葉の時刻（はじめは、ひろばを開いた時刻）
+  const chatSinceRef = useRef(0); // 言葉を、どこまで聞いたか（サーバーが返す chatAt。はじめは、ひろばを開いた時刻）
+  const [box, setBox] = useState(false); // ドールは無いが、前の おてがみ がある（✉ から読める）
   const bubblesRef = useRef(new Map<string, Bubble>());
   const [bubbles, setBubbles] = useState(0);
   const mutedRef = useRef(new Set<string>());
@@ -249,6 +249,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         setState(view.status);
         setOwner(view.owner);
         setTalk(view.talk === true);
+        setBox(view.box === true);
         setChatOff(view.chatOff === true);
         setOut(view.out === true);
         if (chatSinceRef.current === 0) chatSinceRef.current = view.now ?? Date.now();
@@ -397,11 +398,13 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     // 言葉: 新しい分を一覧に足して、ほかの子の言葉は 吹き出しに（自分の言葉は、送ったときに もう出した）
     if (pulse.chat) {
       setChatOff(pulse.chatOff === true);
+      // 次に聞くのは、サーバーが言う所から（うけとらない相手の言葉・消された言葉を、聞くたびに読み直さない）
+      if (pulse.chatAt !== undefined) chatSinceRef.current = Math.max(chatSinceRef.current, pulse.chatAt);
       const merged = mergeLines(linesRef.current, pulse.chat.filter((line) => !mutedRef.current.has(line.pid)), CHAT_LOG_MAX);
       if (merged.fresh.length > 0) {
         linesRef.current = merged.lines;
         setLines(merged.lines);
-        chatSinceRef.current = Math.max(chatSinceRef.current, ...merged.fresh.map((line) => line.at));
+        if (pulse.chatAt === undefined) chatSinceRef.current = Math.max(chatSinceRef.current, ...merged.fresh.map((line) => line.at));
         lastHeartRef.current = Date.now();
         for (const line of merged.fresh) if (!line.mine) addBubble(bubblesRef.current, line.pid, line.text, Date.now());
         setBubbles(bubblesRef.current.size);
@@ -423,7 +426,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   playRef.current = play;
 
   // 聞くときに付ける物（言葉を読める人は、言葉も聞く）
-  const pulseArgs = () => ({ ...(room !== undefined ? { room } : {}), ...(sinceRef.current !== undefined ? { since: sinceRef.current } : {}), ...(talkOnRef.current ? { chatSince: chatSinceRef.current - CHAT_OVERLAP_MS } : {}) });
+  const pulseArgs = () => ({ ...(room !== undefined ? { room } : {}), ...(sinceRef.current !== undefined ? { since: sinceRef.current } : {}), ...(talkOnRef.current ? { chatSince: chatSinceRef.current } : {}) });
   const argsRef = useRef(pulseArgs);
   argsRef.current = pulseArgs;
   // すぐ聞く（自分が送った・読んだあと）
@@ -539,9 +542,9 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     if (room === undefined) return;
     backend.chatLog(room).then(
       (log) => {
-        const merged = mergeLines(linesRef.current, log.filter((line) => !mutedRef.current.has(line.pid)), CHAT_LOG_MAX);
-        linesRef.current = merged.lines;
-        setLines(merged.lines);
+        // サーバーの一覧に そろえる（作った子が消した言葉・出された子の言葉を、ここで落とす）
+        linesRef.current = mergeLines([], log.filter((line) => !mutedRef.current.has(line.pid)), CHAT_LOG_MAX).lines;
+        setLines(linesRef.current);
       },
       () => undefined,
     );
@@ -701,7 +704,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
               💬 おはなし {chatOff ? 'なし' : 'あり'}
             </button>
           )}
-          {talkOn && state === 'ok' && (
+          {(talkOn || (canChat && box && room !== undefined)) && state === 'ok' && (
             <button type="button" onClick={() => setMail({ start: null })} aria-label={`おてがみ ${mailCount}`} data-testid="plaza-mail-open">
               ✉{mailCount > 0 && <span className="plaza-mail-badge" data-testid="plaza-mail-count">{mailCount}</span>}
             </button>

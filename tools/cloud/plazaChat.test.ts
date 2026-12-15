@@ -161,6 +161,63 @@ describe('チャット: 聞く', () => {
     await pulse('b', clock - 1);
     expect(listed).toBe(1);
   });
+  it('返ってきた chatAt を次の chatSince にすると、新しい言葉が出るまで、chat の記録を読まない（レビュー 1）', async () => {
+    await say('a', 'いち');
+    let listed = 0;
+    const listChat = store.listChat.bind(store);
+    store.listChat = async (...args) => (listed++, listChat(...args));
+    const first = await pulse('b', clock - 60_000);
+    expect(first.chat?.map((l) => l.text)).toEqual(['いち']);
+    expect(typeof first.chatAt).toBe('number');
+    expect(listed).toBe(1);
+    later(700);
+    expect((await pulse('b', first.chatAt!)).chat).toEqual([]);
+    expect(listed).toBe(1);
+    await say('a', 'に');
+    const next = await pulse('b', first.chatAt!);
+    expect(next.chat?.map((l) => l.text)).toContain('に');
+    expect(next.chatAt!).toBeGreaterThan(first.chatAt!);
+  });
+  it('うけとらない相手の言葉だけが新しいときも、chatAt は進む（聞くたびに読み直さない。レビュー 2）', async () => {
+    await plazaMute(deps, 'b', { room, pid: await pid('a') });
+    await say('a', 'いち');
+    let listed = 0;
+    const listChat = store.listChat.bind(store);
+    store.listChat = async (...args) => (listed++, listChat(...args));
+    const first = await pulse('b', clock - 60_000);
+    expect(first.chat).toEqual([]);
+    await pulse('b', first.chatAt!);
+    expect(listed).toBe(1);
+  });
+  it('書きこみが遅れて届いた言葉（時刻が、聞いた印より前）も、次の言葉と一緒に届く。印は、戻らない', async () => {
+    await say('a', 'いち');
+    const first = await pulse('b', clock - 60_000);
+    // a の言葉が、前の時刻のまま、あとから書きこまれた
+    await store.addChat({ room: (await store.getRoom(room))!.id, uid: 'a', text: 'おくれた', at: first.chatAt! - 500 });
+    await say('owner', 'つぎ');
+    const next = await pulse('b', first.chatAt!);
+    expect(next.chat?.map((l) => l.text)).toEqual(expect.arrayContaining(['おくれた', 'つぎ']));
+    const at = (await store.getRoom(room))!.chatAt!;
+    clock -= 10_000; // 時計が戻っても
+    await store.changeMailbox((await store.getRoom(room))!.id, 'b', (box) => (box ? { ...box, sayAt: 0 } : null));
+    expect((await chatSend(deps, 'b', named, { room, text: 'もどった' })).status).toBe('ok');
+    expect((await store.getRoom(room))!.chatAt!).toBeGreaterThan(at);
+  });
+});
+
+describe('ドールを下げた子・出された子の おてがみ', () => {
+  it('mailbox が残っていれば、plazaView に box の印が付く（✉ を開ける。レビュー 4）。入ったことの無い子には、付かない', async () => {
+    await write('a', 'b', 'やあ');
+    expect((await plazaView(deps, 'b', room)).box).toBeUndefined(); // ドールがある間は talk
+    await plazaLeave(deps, 'b', room);
+    const view = await plazaView(deps, 'b', room);
+    expect(view.talk).toBeUndefined();
+    expect(view.box).toBe(true);
+    expect((await mailList(deps, 'b', room)).threads).toHaveLength(1);
+    expect((await plazaView(deps, 'stranger', room)).box).toBeUndefined();
+    await roomOut(deps, 'owner', await pid('a'));
+    expect((await plazaView(deps, 'a', room)).box).toBe(true);
+  });
 });
 
 describe('ドールへのハート', () => {
@@ -262,6 +319,14 @@ describe('おてがみ', () => {
 });
 
 describe('うけとらない', () => {
+  it('ほかの ひろば の mailbox を探せなくても、いまの ひろば では効く（レビュー 6）', async () => {
+    store.listMailboxesOf = async () => {
+      throw new Error('索引が まだ無い');
+    };
+    await plazaMute(deps, 'b', { room, pid: await pid('a') }).catch(() => undefined);
+    await say('a', 'いち');
+    expect(await texts('b')).toEqual([]);
+  });
   it('その子のチャットが、自分には出ない。その子の おてがみ は届かない（送った側には、送れたように見える）', async () => {
     await plazaMute(deps, 'b', { room, pid: await pid('a') });
     const t0 = clock;

@@ -599,6 +599,7 @@ export interface WirePlazaView {
   // v0.96.0: now = サーバーの時刻。talk = 呼んだ人は、言葉を読める・送れる。chatOff = 作った人が おはなし を切った。out = 呼んだ人は、この ひろば から出された
   now?: number;
   talk?: true;
+  box?: true; // ドールは無いが、前の おてがみ がある（読む・しらせる だけ できる）
   chatOff?: true;
   out?: true;
 }
@@ -609,6 +610,7 @@ export interface WirePlazaPulse {
   // v0.96.0（chatSince を付けて聞いた、言葉を読める人にだけ）: chat = 新しい言葉。mail = 読んでいない おてがみ の数
   chat?: WireChatLine[];
   mail?: number;
+  chatAt?: number; // 次に聞くときの chatSince（言葉の記録が、ここまで進んだ）
   chatOff?: true;
 }
 // ひろばの言葉（v0.96.0）。断りかた: guest = ログインが要る ／ nodoll = ドールを出していない ／ off = おはなし が切ってある ／ limit = 1 日の上限 ／ fast = 続けて送りすぎ ／ same = 同じ言葉の くり返し

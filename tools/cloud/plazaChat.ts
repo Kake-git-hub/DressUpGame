@@ -30,6 +30,7 @@ export const CHAT_DAYS = 3;
 export const MAIL_DAYS = 30;
 export const REPORT_DAYS = 90;
 export const PULSE_CHAT_MAX = 40; // 1 回の「聞く」で返す数
+export const CHAT_OVERLAP_MS = 3000; // 聞くときに、重ねて読む長さ
 const MAIL_READ_MAX = 50;
 const THREADS_MAX = 30;
 const OLD_DOLLS_MAX = 300; // 古い記録（印の無いドール）を探すときに読む数
@@ -128,7 +129,8 @@ export async function chatSend(deps: CoreDeps, uid: string, caller: Caller, inpu
   });
   if (pace) return { status: pace };
   await deps.store.addChat({ room: room.id, uid, text, at: now });
-  await deps.store.updateRoom(room.id, (r) => ({ ...r, chatAt: now })).catch(() => undefined);
+  // 聞く印（chatAt）は、いつも前より大きく（同時に送っても・時計が戻っても、戻らない。聞く側は、これが進んだときだけ、記録を読む）
+  await deps.store.updateRoom(room.id, (r) => ({ ...r, chatAt: Math.max((r.chatAt ?? 0) + 1, now) })).catch(() => undefined);
   return { status: 'ok' };
 }
 
@@ -145,14 +147,17 @@ export async function chatLog(deps: CoreDeps, uid: string, typed: string): Promi
 }
 
 // 聞く（plazaPulse から。chatSince を付けて聞いたときだけ）: 読める人にだけ、新しい言葉と、読んでいない おてがみ の数
-export async function talkPulse(deps: CoreDeps, uid: string, room: RoomDoc, chatSince: number): Promise<Pick<WirePlazaPulse, 'chat' | 'mail' | 'chatOff'>> {
+export async function talkPulse(deps: CoreDeps, uid: string, room: RoomDoc, chatSince: number): Promise<Pick<WirePlazaPulse, 'chat' | 'mail' | 'chatOff' | 'chatAt'>> {
   if (isOut(room, uid)) return {};
   const box = await deps.store.getMailbox(room.id, uid);
   if (!box?.in) return {};
   const mail = Object.values(box.unread ?? {}).reduce((sum, n) => sum + n, 0);
-  if (room.chatOff) return { chat: [], mail, chatOff: true };
-  const docs = (room.chatAt ?? 0) > chatSince ? await deps.store.listChat(room.id, chatSince, PULSE_CHAT_MAX) : [];
-  return { chat: heard(box, docs).map((doc) => lineOf(room, uid, doc)), mail };
+  if (room.chatOff) return { chat: [], mail, chatOff: true, chatAt: room.chatAt ?? 0 };
+  // chatAt = 次に聞くときの chatSince（うけとらない相手の言葉だけ・消された言葉だけのときも、進む）。
+  // 読むときは、少し前から（書きこみの遅れで、取りこぼさないように。端末は、同じ id を 1 回だけ出す）
+  const chatAt = room.chatAt ?? 0;
+  const docs = chatAt > chatSince ? await deps.store.listChat(room.id, chatSince - CHAT_OVERLAP_MS, PULSE_CHAT_MAX) : [];
+  return { chat: heard(box, docs).map((doc) => lineOf(room, uid, doc)), mail, chatAt };
 }
 
 // 作った子: 1 件を消す
@@ -232,9 +237,10 @@ export async function plazaMute(deps: CoreDeps, uid: string, input: { room: stri
   const other = await uidOfPid(deps, room, input.pid);
   if (other === null || other === uid) return;
   const muted = await deps.store.changeUserMuted(uid, (now) => [...now.filter((id) => id !== other), other].slice(-MUTE_MAX));
-  // 写しを、その人の mailbox（いまの ひろば と、ほかの ひろば）へ
+  // 写しを、その人の mailbox へ。まず、いまの ひろば（ほかの ひろば を探せなくても、ここでは効くように）
+  await deps.store.changeMailbox(room.id, uid, (now) => (now ? { ...now, muted } : null));
   const boxes = await deps.store.listMailboxesOf(uid, 50);
-  for (const box of boxes) await deps.store.changeMailbox(box.room, uid, (now) => (now ? { ...now, muted } : null));
+  for (const box of boxes) if (box.room !== room.id) await deps.store.changeMailbox(box.room, uid, (now) => (now ? { ...now, muted } : null));
 }
 
 export async function plazaReport(deps: CoreDeps, uid: string, input: { room: string; chat?: string; mail?: string }): Promise<{ status: 'ok' | 'limit' | 'refused' }> {

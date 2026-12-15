@@ -1302,7 +1302,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const chat = talk.chat.filter((l) => l.place === place && l.at > since2 && !talk.muted.has(l.pid)).map(({ id, pid, text, at: when, mine }) => ({ id, pid, text, at: when, mine }));
       const mail = [...talk.unread].filter(([key]) => key.startsWith(`${place}/`)).reduce((sum, [, n]) => sum + n, 0);
       const off = place === FAKE_MY_ROOM && talk.chatOff;
-      return { now: Math.max(at, talk.at), hearts, chat: off ? [] : chat, mail, ...(off ? { chatOff: true } : {}) };
+      const chatAt = talk.chat.filter((l) => l.place === place).reduce((max, l) => Math.max(max, l.at), 0);
+      return { now: Math.max(at, talk.at), hearts, chat: off ? [] : chat, mail, chatAt, ...(off ? { chatOff: true } : {}) };
     },
     async canChat() {
       online();

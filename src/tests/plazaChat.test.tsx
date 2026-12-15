@@ -243,3 +243,43 @@ describe('作った子', () => {
     expect(out).toHaveBeenCalledWith('p-other');
   });
 });
+
+describe('レビューの直し', () => {
+  it('聞くときの chatSince は、サーバーが返した chatAt（重ねる分を、端末では引かない）', async () => {
+    const { backend } = await open('FAKEROOM');
+    const real = backend.plazaPulse.bind(backend);
+    const asked: (number | undefined)[] = [];
+    vi.spyOn(backend, 'plazaPulse').mockImplementation(async (input) => {
+      asked.push(input.chatSince);
+      return { ...(await real(input)), chat: [], chatAt: 5_000_000_000_000 };
+    });
+    await waitFor(() => expect(asked.length).toBeGreaterThanOrEqual(2), { timeout: 8000 });
+    await waitFor(() => expect(asked.at(-1)).toBe(5_000_000_000_000), { timeout: 8000 });
+  }, 20_000);
+  it('一覧を開き直すと、サーバーの一覧に そろえる（作った子が消した言葉は、ほかの子の画面からも消える）', async () => {
+    const { backend } = await open('FAKEROOM');
+    type('plaza-chat-input', 'こんにちは');
+    fireEvent.click(screen.getByTestId('plaza-chat-send'));
+    fireEvent.click(screen.getByTestId('plaza-rules-ok'));
+    await waitFor(() => expect(Number(canvas().dataset.lines)).toBe(2));
+    vi.spyOn(backend, 'chatLog').mockResolvedValue([]);
+    fireEvent.click(screen.getByTestId('plaza-chat-log-open'));
+    await waitFor(() => expect(Number(canvas().dataset.lines)).toBe(0));
+    expect(lineTexts()).toEqual([]);
+  });
+  it('ドールは無いが、前の おてがみ がある子には、✉ が出る（読めるが、書く欄は出ない）', async () => {
+    const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 0, planMs: 0 });
+    await backend.account.prepare();
+    await backend.account.loginWithPopup('link');
+    const view = backend.plazaView.bind(backend);
+    vi.spyOn(backend, 'plazaView').mockImplementation(async (room) => ({ ...(await view(room)), box: true }));
+    vi.spyOn(backend, 'mailList').mockResolvedValue([{ pid: 'fake-0', last: { text: 'やあ', at: 1, mine: false }, unread: 1, here: true }]);
+    vi.spyOn(backend, 'mailRead').mockResolvedValue({ lines: [{ text: 'やあ', at: 1, mine: false }], here: true });
+    render(<PlazaScreen backend={backend} room="FAKEROOM" onClose={() => undefined} loadImage={loadImage} loadBackdrop={loadImage} />);
+    await waitFor(() => expect(canvas().dataset.ready).toBe('1'));
+    fireEvent.click(await screen.findByTestId('plaza-mail-open'));
+    fireEvent.click(await screen.findByTestId('plaza-mail-row'));
+    await screen.findByTestId('plaza-mail-line');
+    expect(screen.queryByTestId('plaza-mail-input')).toBeNull();
+  });
+});

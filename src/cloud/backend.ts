@@ -373,6 +373,7 @@ export interface PlazaPulse {
   chat?: PlazaChatLine[];
   mail?: number;
   chatOff?: boolean;
+  chatAt?: number; // 次に聞くときの chatSince
 }
 export interface PlazaChatLine {
   id: string;
@@ -406,6 +407,7 @@ export interface PlazaView {
   // v0.96.0: now = サーバーの時刻。talk = 言葉を読める・送れる。chatOff = おはなし が切ってある。out = この ひろば から出された
   now?: number;
   talk?: boolean;
+  box?: boolean; // ドールは無いが、前の おてがみ がある（読む・しらせる だけ）
   chatOff?: boolean;
   out?: boolean;
 }

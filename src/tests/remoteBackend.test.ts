@@ -367,8 +367,8 @@ describe('本物の裏側', () => {
   it('ひろばの言葉（v0.96.0）: 版 33 以上のサーバーに送る。古いサーバーには、heartTo・chatSince を付けない', async () => {
     const calls: Record<string, unknown>[] = [];
     const answers: Record<string, unknown> = {
-      plazaView: { dolls: [{ picture: 'data:image/webp;base64,AAAA', mine: true, key: 'k-me', pid: 'p-me', hearts: 3 }], now: 123, talk: true, chatOff: true },
-      plazaPulse: { now: 5000, hearts: [{ key: 'k-a', at: 4000, n: 2 }], chat: [{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500 }, { id: 5 }, { id: 'c2', pid: 'p-me', text: 'うん', at: 4600, mine: true }], mail: 2 },
+      plazaView: { dolls: [{ picture: 'data:image/webp;base64,AAAA', mine: true, key: 'k-me', pid: 'p-me', hearts: 3 }], now: 123, talk: true, box: true, chatOff: true },
+      plazaPulse: { now: 5000, hearts: [{ key: 'k-a', at: 4000, n: 2 }], chat: [{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500 }, { id: 5 }, { id: 'c2', pid: 'p-me', text: 'うん', at: 4600, mine: true }], mail: 2, chatAt: 4600 },
       chatSend: { status: 'word' },
       chatLog: { lines: [{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500 }] },
       mailSend: { status: 'nonsense' },
@@ -386,8 +386,8 @@ describe('本物の裏側', () => {
       });
     const backend = make(33);
     expect(await backend.canChat()).toBe(true);
-    expect(await backend.plazaView('ROOM2345')).toMatchObject({ dolls: [{ pid: 'p-me', hearts: 3 }], now: 123, talk: true, chatOff: true });
-    expect(await backend.plazaPulse({ room: 'ROOM2345', heartTo: 'k-a', chatSince: 100 })).toEqual({ now: 5000, hearts: [{ key: 'k-a', at: 4000, n: 2 }], chat: [{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500, mine: false }, { id: 'c2', pid: 'p-me', text: 'うん', at: 4600, mine: true }], mail: 2 });
+    expect(await backend.plazaView('ROOM2345')).toMatchObject({ dolls: [{ pid: 'p-me', hearts: 3 }], now: 123, talk: true, box: true, chatOff: true });
+    expect(await backend.plazaPulse({ room: 'ROOM2345', heartTo: 'k-a', chatSince: 100 })).toEqual({ now: 5000, hearts: [{ key: 'k-a', at: 4000, n: 2 }], chat: [{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500, mine: false }, { id: 'c2', pid: 'p-me', text: 'うん', at: 4600, mine: true }], mail: 2, chatAt: 4600 });
     expect(calls.at(-1)).toEqual({ op: 'plazaPulse', room: 'ROOM2345', heartTo: 'k-a', chatSince: 100 });
     expect(await backend.chatSend('ROOM2345', 'x')).toBe('word');
     expect(calls.at(-1)).toEqual({ op: 'chatSend', room: 'ROOM2345', text: 'x' });
