@@ -75,6 +75,27 @@ test('名前を変えると、一覧と、ゲームのメニューの名前も�
   await expect(page.locator('.palette-section img[alt="なみの ふく"]')).toBeVisible();
 });
 
+test('長い名前は、一覧で切らずに全部出る（v0.96.7。折り返す）', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openHome(page);
+  await makeItems(page, ['うみ']);
+  await openCloset(page);
+  const label = items(page).first().locator('.closet-name');
+  const short = (await label.boundingBox())!.height;
+  await items(page).first().click();
+  const long = 'きらきらおほしさまのながいながいドレス';
+  await page.getByTestId('closet-name').fill(long);
+  await page.getByTestId('closet-name').press('Enter');
+  await page.getByTestId('closet-item-done').click();
+  await expect(label).toHaveText(long);
+  // 折り返して、枠の中に全部 入っている（はみ出して切れていない）
+  const box = await label.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, overflow: getComputedStyle(el).textOverflow }));
+  expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+  expect(box.scrollHeight).toBeLessThanOrEqual(box.clientHeight);
+  expect(box.overflow).not.toBe('ellipsis');
+  expect((await label.boundingBox())!.height).toBeGreaterThan(short * 1.5);
+});
+
 test('色をためす（v0.83.0）: 動かすと、その場の絵の色が変わる。保存しない（一覧・着せた服は、もとの色）。「もどす」で戻る', async ({ page }) => {
   await openHome(page);
   await makeItems(page, ['うみ']);
