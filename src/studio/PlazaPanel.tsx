@@ -2,10 +2,11 @@
  * PC スタジオの「ひろば」（v0.89.0）: 利用者が ひろばに出したドールの一覧。困った投稿は「消す」（その利用者は、ひろばに出せなくなる）。
  * 止めた利用者は、「もどす」で、また出せるようにする
  * v0.92.0: みんなのひろば の背景を、スタジオの背景から置く。フレンドひろば の一覧・のぞく・消す
+ * v0.96.0: つうほう の一覧（済み・相手を消す）、「のぞく」に その ひろば の チャット
  */
 import { useState } from 'react';
 import { api } from './api';
-import type { CloudPlazaPost, CloudPlazaStage, CloudRoom, CloudRoomLook, CloudUser } from './api';
+import type { CloudPlazaPost, CloudPlazaStage, CloudReport, CloudRoom, CloudRoomLook, CloudUser } from './api';
 
 const when = (at: number) => new Date(at).toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -24,6 +25,9 @@ export function PlazaPanel({ users, backgrounds = [], onChanged }: { users: Clou
   const [rooms, setRooms] = useState<CloudRoom[] | null>(null);
   const [moreRooms, setMoreRooms] = useState(false);
   const [looking, setLooking] = useState<{ code: string; look: CloudRoomLook } | null>(null);
+  // つうほう（v0.96.0）
+  const [reports, setReports] = useState<CloudReport[] | null>(null);
+  const [moreReports, setMoreReports] = useState(false);
   const [posts, setPosts] = useState<CloudPlazaPost[] | null>(null);
   const [more, setMore] = useState(false); // まだ古い投稿がある
   const [loading, setLoading] = useState(false);
@@ -128,6 +132,34 @@ export function PlazaPanel({ users, backgrounds = [], onChanged }: { users: Clou
       await api.cloudRoomRemove(room.code);
       setRooms((list) => list?.filter((r) => r.code !== room.code) ?? null);
       setLooking((now) => (now?.code === room.code ? null : now));
+      await onChanged();
+    });
+  };
+  const loadReports = () =>
+    work('reports', '読めませんでした', async () => {
+      const page = await api.cloudReports();
+      setReports(page.reports);
+      setMoreReports(page.more === true);
+    });
+  const loadMoreReports = () =>
+    work('reports', '読めませんでした', async () => {
+      const last = reports?.at(-1);
+      if (!last) return;
+      const page = await api.cloudReports(last.at);
+      setReports((list) => [...(list ?? []), ...page.reports.filter((r) => !list?.some((x) => x.id === r.id))]);
+      setMoreReports(page.more === true);
+    });
+  const doneReport = (id: string) =>
+    work(id, '済みに できませんでした', async () => {
+      await api.cloudReportDone(id);
+      setReports((list) => list?.filter((r) => r.id !== id) ?? null);
+    });
+  // つうほう の相手を、ひろばから消す（投稿の「消す」と同じ。つうほう は、「済み」まで残す）
+  const removeReported = async (report: CloudReport) => {
+    if (!window.confirm(`${report.aboutCode} を、ひろばから消します。この人は、「もどす」まで、ひろばに出せなくなります（チャット・おてがみ も消えます）。よいですか？`)) return;
+    await work(`remove:${report.id}`, '消せませんでした', async () => {
+      await api.cloudPlazaRemove(report.aboutCode);
+      setPosts((list) => list?.filter((p) => p.userCode !== report.aboutCode) ?? null);
       await onChanged();
     });
   };
@@ -260,12 +292,67 @@ export function PlazaPanel({ users, backgrounds = [], onChanged }: { users: Clou
                   ))}
                 </div>
               )}
+              {looking?.code === room.code &&
+                (looking.look.chat?.length ? (
+                  <ul data-testid="plaza-admin-room-chat">
+                    {looking.look.chat.map((line, i) => (
+                      <li key={i} data-testid="plaza-admin-room-chat-line">
+                        {when(line.at)} <code>{line.userCode}</code> {line.text}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="hint" data-testid="plaza-admin-room-chat-none">
+                    チャットは、ありません。
+                  </p>
+                ))}
             </li>
           ))}
         </ul>
       )}
       {rooms && moreRooms && (
         <button disabled={busy !== null} onClick={() => void loadMoreRooms()} data-testid="plaza-admin-rooms-more">
+          もっと見る
+        </button>
+      )}
+      <h3>つうほう</h3>
+      <p className="hint">フレンドひろば の チャット・おてがみ で、利用者が「しらせる」を押したものです（90 日で消えます）。読んだら「済み」。困った相手は「消す」（その人は、ひろばに出せなくなります）。</p>
+      <button disabled={busy !== null} onClick={() => void loadReports()} data-testid="plaza-admin-reports-open">
+        {busy === 'reports' ? '読んでいます…' : reports ? '読み直す' : 'つうほう を見る'}
+      </button>
+      {reports && reports.length === 0 && (
+        <p className="hint" data-testid="plaza-admin-reports-empty">
+          つうほう は、ありません。
+        </p>
+      )}
+      {reports && reports.length > 0 && (
+        <ul>
+          {reports.map((report) => (
+            <li key={report.id} data-testid="plaza-admin-report">
+              {when(report.at)}・ひろば <code>{report.room}</code>・{report.kind === 'chat' ? 'チャット' : 'おてがみ'}・知らせた人 <code>{report.byCode}</code> {mailOf(report.byCode) ?? ''}・相手 <code>{report.aboutCode}</code> {mailOf(report.aboutCode) ?? ''}{' '}
+              <button disabled={busy !== null} onClick={() => void doneReport(report.id)} data-testid="plaza-admin-report-done">
+                {busy === report.id ? '…' : '済み'}
+              </button>{' '}
+              <button disabled={busy !== null} onClick={() => void removeReported(report)} data-testid="plaza-admin-report-remove">
+                {busy === `remove:${report.id}` ? '消しています…' : '相手を消す'}
+              </button>
+              {report.lines.length === 0 ? (
+                <p className="hint">言葉の写しは、ありません。</p>
+              ) : (
+                <ul>
+                  {report.lines.map((line, i) => (
+                    <li key={i}>
+                      {when(line.at)} <code>{line.fromCode}</code> {line.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {reports && moreReports && (
+        <button disabled={busy !== null} onClick={() => void loadMoreReports()} data-testid="plaza-admin-reports-more">
           もっと見る
         </button>
       )}

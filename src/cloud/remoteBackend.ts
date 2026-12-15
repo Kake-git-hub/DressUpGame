@@ -6,8 +6,8 @@
  *   - 生成を進めるのは、サーバーの列。アプリは「進める」を呼ばない（閉じていても、最後まで進む）
  *   - 絵は base64 で届くので、保存用の Blob に直す
  */
-import { BIG_API, HEART_API, PLAZA_API, ROOM_API } from './wire';
-import type { WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
+import { BIG_API, CHAT_API, HEART_API, PLAZA_API, ROOM_API } from './wire';
+import type { TalkStatus, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
 import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
@@ -210,6 +210,14 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
   const roomReady = async () => {
     if (!(await backend.canRoom())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
   };
+  // ひろばの言葉（v0.96.0）
+  const chatReady = async () => {
+    if (!(await atLeast(CHAT_API))) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+  };
+  const TALK: TalkStatus[] = ['ok', 'guest', 'nodoll', 'off', 'limit', 'fast', 'same', 'word', 'refused', 'gone', 'wait', 'away'];
+  const talkStatus = (answer: WireTalk | undefined): TalkStatus => (answer && TALK.includes(answer.status) ? answer.status : 'refused');
+  const chatLines = (lines: WireChatLine[] | undefined) =>
+    (Array.isArray(lines) ? lines : []).filter((l) => typeof l?.id === 'string' && typeof l.pid === 'string' && typeof l.text === 'string' && typeof l.at === 'number').map((l) => ({ id: l.id, pid: l.pid, text: l.text, at: l.at, mine: l.mine === true }));
   const plazaReady = async (room?: string) => {
     if (!(await (room === undefined ? backend.canPlaza() : backend.canRoom()))) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
   };
@@ -439,7 +447,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       await plazaReady(room);
       const answer = await transport.call<WirePlazaView>({ op: 'plazaView', ...(room !== undefined ? { room } : {}) });
       const stage = answer.stage && typeof answer.stage.at === 'number' && typeof answer.stage.horizon === 'number' ? { at: answer.stage.at, horizon: answer.stage.horizon } : null;
-      return { status: answer.status ?? 'ok', owner: answer.owner === true, stage, dolls: (answer.dolls ?? []).map((doll) => ({ picture: doll.picture, mine: doll.mine === true, ...(typeof doll.key === 'string' && doll.key ? { key: doll.key } : {}), ...(doll.big === true ? { big: true as const } : {}) })) };
+      return { status: answer.status ?? 'ok', owner: answer.owner === true, stage, dolls: (answer.dolls ?? []).map((doll) => ({ picture: doll.picture, mine: doll.mine === true, ...(typeof doll.key === 'string' && doll.key ? { key: doll.key } : {}), ...(doll.big === true ? { big: true as const } : {}), ...(typeof doll.pid === 'string' && doll.pid ? { pid: doll.pid } : {}), ...(typeof doll.hearts === 'number' && doll.hearts > 0 ? { hearts: doll.hearts } : {}) })), ...(typeof answer.now === 'number' ? { now: answer.now } : {}), ...(answer.talk === true ? { talk: true } : {}), ...(answer.box === true ? { box: true } : {}), ...(answer.chatOff === true ? { chatOff: true } : {}), ...(answer.out === true ? { out: true } : {}) };
     },
     async plazaBig(key, room) {
       if (!(await atLeast(BIG_API))) return null;
@@ -449,9 +457,54 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     canHeart: () => atLeast(HEART_API),
     async plazaPulse(input) {
       if (!(await backend.canHeart())) return { now: Date.now(), hearts: [] };
-      const answer = await transport.call<WirePlazaPulse>({ op: 'plazaPulse', ...(input.room !== undefined ? { room: input.room } : {}), ...(input.heart ? { heart: true } : {}), ...(input.since !== undefined ? { since: input.since } : {}) });
-      const hearts = (Array.isArray(answer.hearts) ? answer.hearts : []).filter((h) => typeof h?.key === 'string' && typeof h?.at === 'number').map((h) => ({ key: h.key, at: h.at }));
-      return { now: typeof answer.now === 'number' ? answer.now : Date.now(), hearts };
+      const talk = await atLeast(CHAT_API);
+      const answer = await transport.call<WirePlazaPulse>({ op: 'plazaPulse', ...(input.room !== undefined ? { room: input.room } : {}), ...(input.heart ? { heart: true } : {}), ...(input.since !== undefined ? { since: input.since } : {}), ...(talk && input.heartTo !== undefined ? { heartTo: input.heartTo } : {}), ...(talk && input.room !== undefined && input.chatSince !== undefined ? { chatSince: input.chatSince } : {}) });
+      const hearts = (Array.isArray(answer.hearts) ? answer.hearts : []).filter((h) => typeof h?.key === 'string' && typeof h?.at === 'number').map((h) => ({ key: h.key, at: h.at, ...(typeof h.n === 'number' ? { n: h.n } : {}) }));
+      return { now: typeof answer.now === 'number' ? answer.now : Date.now(), hearts, ...(Array.isArray(answer.chat) ? { chat: chatLines(answer.chat) } : {}), ...(typeof answer.mail === 'number' ? { mail: answer.mail } : {}), ...(answer.chatOff === true ? { chatOff: true } : {}), ...(typeof answer.chatAt === 'number' ? { chatAt: answer.chatAt } : {}) };
+    },
+    canChat: () => atLeast(CHAT_API),
+    async chatSend(room, text) {
+      await chatReady();
+      return talkStatus(await transport.call<WireTalk>({ op: 'chatSend', room, text }));
+    },
+    async chatLog(room) {
+      await chatReady();
+      return chatLines((await transport.call<{ lines?: WireChatLine[] }>({ op: 'chatLog', room })).lines);
+    },
+    async chatRemove(room, id) {
+      await chatReady();
+      await transport.call({ op: 'chatRemove', room, id });
+    },
+    async mailSend(room, to, text) {
+      await chatReady();
+      return talkStatus(await transport.call<WireTalk>({ op: 'mailSend', room, to, text }));
+    },
+    async mailList(room) {
+      await chatReady();
+      const threads = (await transport.call<{ threads?: WireMailThread[] }>({ op: 'mailList', room })).threads;
+      return (Array.isArray(threads) ? threads : []).filter((t) => typeof t?.pid === 'string' && typeof t.last?.text === 'string').map((t) => ({ pid: t.pid, last: { text: t.last.text, at: Number(t.last.at) || 0, mine: t.last.mine === true }, unread: Number(t.unread) || 0, here: t.here === true }));
+    },
+    async mailRead(room, withPid) {
+      await chatReady();
+      const answer = await transport.call<{ lines?: WireMailLine[]; here?: boolean }>({ op: 'mailRead', room, with: withPid });
+      return { lines: (Array.isArray(answer.lines) ? answer.lines : []).filter((l) => typeof l?.text === 'string').map((l) => ({ text: l.text, at: Number(l.at) || 0, mine: l.mine === true })), here: answer.here === true };
+    },
+    async plazaMute(room, pid) {
+      await chatReady();
+      await transport.call({ op: 'plazaMute', room, pid });
+    },
+    async plazaReport(room, what) {
+      await chatReady();
+      const status = (await transport.call<{ status?: string }>({ op: 'plazaReport', room, ...what })).status;
+      return status === 'ok' || status === 'limit' ? status : 'refused';
+    },
+    async roomChat(on) {
+      await chatReady();
+      await transport.call({ op: 'roomChat', on });
+    },
+    async roomOut(pid) {
+      await chatReady();
+      await transport.call({ op: 'roomOut', pid });
     },
     async plazaStage(room, at) {
       // 古いサーバーは、背景を知らない

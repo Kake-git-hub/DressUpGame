@@ -6,6 +6,7 @@
  * 絵を作る中身は、PC のスタジオと同じもの（tools/studio/generate.ts と、品目ごとの処理）を使う。
  */
 import { plazaSweep, roomSweep, setRoomBackground } from './plaza.ts';
+import { chatSweep } from './plazaChat.ts';
 import sharp from 'sharp';
 import type { Manifest, ManifestDoll, ManifestItem } from '../../src/content/manifest.ts';
 import { isBackHairCategory } from '../../src/pipeline/hairSplit.ts';
@@ -1353,6 +1354,8 @@ export async function sweep(deps: CoreDeps): Promise<number> {
   // ひろばの古い投稿も、ここで消す（失敗しても、仕事の手当ては済んでいる）
   await plazaSweep(deps).catch(() => undefined);
   await roomSweep(deps).catch(() => undefined);
+  // 失敗は、記録に残す（索引が無いと、ここだけ ずっと失敗して、言葉が消えないままになる）
+  await chatSweep(deps).catch((error: unknown) => console.error('chatSweep に失敗', error));
   return open.length;
 }
 

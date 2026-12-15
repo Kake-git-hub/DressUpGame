@@ -36,6 +36,7 @@ export interface UserDoc {
   room?: string; // この利用者が作った フレンドひろば（rooms/{あいことば}。1 つだけ。v0.92.0）
   plazaRooms?: string[]; // ドールを出している フレンドひろば（消すときに、たどる）
   plazaBlocked?: boolean; // ひろばに出せない（作者が、投稿を消した。v0.89.0）
+  plazaMuted?: string[]; // 言葉を うけとらない 相手の uid（v0.96.0。100 人まで）
   albumExtra?: number; // アルバムの枚数をふやした回数（1 回 = ALBUM_STEP 枚。無ければ 0）
 }
 // ひろば（plaza/{uid}。1 人 1 体。v0.89.0）。絵は、置き場の plaza/{uid}/front。rand = 選ぶときのくじの数（0 以上 1 未満）
@@ -47,7 +48,9 @@ export interface PlazaDoc {
   rand: number;
   heartAt?: number; // 最後に ハートを出した時刻（v0.94.0）
   big?: 'webp' | 'png'; // 大きい絵の形式（v0.95.0。あるときだけ）
-  key?: string; // 大きい絵を取るときの印（ハートの key と同じ。大きい絵があるときだけ）
+  key?: string; // ハートの あて先・大きい絵を取るときの印（v0.96.0 から、いつも書く。古い記録には、大きい絵があるときだけ）
+  hearts?: number; // もらったハートの数（v0.96.0）
+  pid?: string; // フレンドひろば での、その人の印（出し直しても変わらない。v0.96.0）
 }
 // フレンドひろば（rooms/{あいことば}。v0.92.0）。ドールは rooms/{id}/dolls/{uid}（PlazaDoc と同じ形）。lastAt = 最後に だれかが出した時刻。bg = 背景（絵は、置き場の rooms/{id}/background）
 export interface RoomDoc {
@@ -56,6 +59,53 @@ export interface RoomDoc {
   createdAt: number;
   lastAt: number;
   bg?: { at: number; horizon: number };
+  chatOff?: true; // 作った人が、おはなし を切った（v0.96.0）
+  out?: string[]; // 作った人が、ひろばから出した uid（50 人まで）
+  chatAt?: number; // さいごのチャットの時刻（新しい言葉が無ければ、chat を読まない）
+}
+// ── ひろばの言葉（v0.96.0。フレンドひろば だけ）。room = あいことば ──
+// チャット（rooms/{room}/chat/{id}）
+export interface ChatDoc {
+  id: string;
+  room: string;
+  uid: string;
+  text: string;
+  at: number;
+}
+// おてがみ（rooms/{room}/mail/{id}）。pair = 2 人の uid を並べ替えて「|」でつないだ物
+export interface MailDoc {
+  id: string;
+  room: string;
+  pair: string;
+  from: string;
+  to: string;
+  text: string;
+  at: number;
+  hid?: true; // 相手が「うけとらない」にしていた（相手には見せない。送った側には見える）
+}
+// その ひろば での、1 人の印と おてがみ の一覧（rooms/{room}/mailbox/{uid}）。in = いま、ドールを出している（言葉を読める・送れる）
+export interface MailboxDoc {
+  room: string;
+  uid: string;
+  pid: string;
+  in: boolean;
+  at: number; // さいごに動いた時刻（掃除）
+  muted?: string[]; // 利用者の plazaMuted の写し
+  unread?: Record<string, number>; // 相手の uid → 読んでいない数
+  last?: Record<string, { text: string; at: number; mine: boolean }>; // 相手の uid → さいごの 1 通
+  ahead?: Record<string, number>; // 相手の uid → 返事の前に送った数（-1 = もう数えない）
+  sayAt?: number; // さいごに送った時刻（連投）
+  same?: { text: string; n: number }; // 続けて送った、同じ言葉
+}
+// 通報（reports/{id}）。lines = そのときの言葉の写し
+export interface ReportDoc {
+  id: string;
+  at: number;
+  by: string;
+  about: string;
+  room: string;
+  kind: 'chat' | 'mail';
+  lines: { from: string; text: string; at: number }[];
 }
 // 支払い（purchases/{Checkout Session の ID}）。expiresAt = 買ったチケットの期限
 export interface PurchaseDoc {
@@ -344,7 +394,8 @@ export interface CloudStore {
   // rand >= from の投稿を、rand の小さい順に max 件
   pickPlaza(from: number, max: number, room?: string): Promise<PlazaDoc[]>;
   // ハートを出す（v0.94.0）: 自分のドールがあり、前のハートから gap ミリ秒たっていれば、heartAt = at にする。書いたら true
-  heartPlaza(uid: string, at: number, gap: number, room?: string): Promise<boolean>;
+  // count = もらった数（hearts）も 1 ふやす（v0.96.0。ほかの子が贈ったとき）
+  heartPlaza(uid: string, at: number, gap: number, room?: string, count?: boolean): Promise<boolean>;
   // heartAt > since のドールを、古い順に max 件
   listPlazaHearts(since: number, max: number, room?: string): Promise<PlazaDoc[]>;
   // key の付いた投稿（大きい絵のある投稿。v0.95.0）。無ければ null
@@ -357,7 +408,7 @@ export interface CloudStore {
   getRoom(id: string): Promise<RoomDoc | null>;
   // 読んで直す（null を返したら、書かない）。無ければ CloudError('refused')
   updateRoom(id: string, change: (room: RoomDoc) => RoomDoc | null): Promise<void>;
-  // ひろばと、その下のドールの記録を消す（無くても、失敗しない）
+  // ひろばと、その下のドール・チャット・おてがみ・mailbox の記録を消す（無くても、失敗しない）
   deleteRoom(id: string): Promise<void>;
   // 新しい順に max 件（before があれば、createdAt < before から）
   listRooms(max: number, before?: number): Promise<RoomDoc[]>;
@@ -377,6 +428,36 @@ export interface CloudStore {
   listPlazaBefore(before: number, max: number): Promise<PlazaDoc[]>;
   // ひろばに出せない印を、付け外しする。利用者がいなければ CloudError('refused')
   setPlazaBlocked(uid: string, blocked: boolean): Promise<void>;
+  // ── ひろばの言葉（v0.96.0）──
+  addChat(doc: Omit<ChatDoc, 'id'>): Promise<string>;
+  // at > since の、新しい max 件を、古い順で
+  listChat(room: string, since: number, max: number): Promise<ChatDoc[]>;
+  getChat(room: string, id: string): Promise<ChatDoc | null>;
+  deleteChat(room: string, id: string): Promise<void>;
+  deleteChatBy(room: string, uid: string): Promise<void>;
+  // 全部の ひろば から: at < before の分（古い順）・その人の分
+  listChatBefore(before: number, max: number): Promise<ChatDoc[]>;
+  listChatOf(uid: string, max: number): Promise<ChatDoc[]>;
+  addMail(doc: Omit<MailDoc, 'id'>): Promise<string>;
+  // その 2 人の、新しい max 件を、古い順で
+  listMail(room: string, pair: string, max: number): Promise<MailDoc[]>;
+  deleteMailPair(room: string, pair: string): Promise<void>;
+  deleteMail(room: string, id: string): Promise<void>;
+  listMailBefore(before: number, max: number): Promise<MailDoc[]>;
+  getMailbox(room: string, uid: string): Promise<MailboxDoc | null>;
+  // 読んで書くまで ひと続き。null を返したら、書かない。返り値は、そのあとの記録
+  changeMailbox(room: string, uid: string, change: (box: MailboxDoc | null) => MailboxDoc | null): Promise<MailboxDoc | null>;
+  findMailboxByPid(room: string, pid: string): Promise<MailboxDoc | null>;
+  listMailboxesOf(uid: string, max: number): Promise<MailboxDoc[]>;
+  listMailboxesIdleBefore(before: number, max: number): Promise<MailboxDoc[]>;
+  deleteMailbox(room: string, uid: string): Promise<void>;
+  // 利用者の「うけとらない」を、ひと続きで変える。返り値は、変えたあとの並び（利用者がいなければ、空）
+  changeUserMuted(uid: string, change: (now: string[]) => string[]): Promise<string[]>;
+  addReport(doc: Omit<ReportDoc, 'id'>): Promise<string>;
+  // 新しい順に max 件（before があれば、at < before から）
+  listReports(max: number, before?: number): Promise<ReportDoc[]>;
+  deleteReport(id: string): Promise<void>;
+  listReportsBefore(before: number, max: number): Promise<ReportDoc[]>;
   // 1 回使ったと数える（kind = 何の数か）。その日（day）の上限（perDay）に達していたら CloudError('limit')（数は増えない）
   countUse(kind: string, uid: string, day: string, perDay: number): Promise<void>;
 

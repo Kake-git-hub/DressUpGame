@@ -57,6 +57,13 @@ const num = (value: unknown): number => {
 const kindOfItem = (item: ItemDoc): AdminItemKind => (item.item.category === BACKGROUND_CATEGORY ? 'background' : item.item.category === POSE_CATEGORY ? 'photo' : 'clothes');
 const IMAGE_TYPES: Record<string, string> = { webp: 'image/webp', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' };
 
+export const ADMIN_REPORT_PAGE = 30;
+// uid → 利用者コード（同じ人は、1 回だけ読む）
+async function codesOf(deps: CoreDeps, uids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(uids)];
+  const users = await Promise.all(unique.map((uid) => deps.store.getUser(uid)));
+  return new Map(unique.flatMap((uid, i) => (users[i] ? [[uid, users[i].userCode] as [string, string]] : [])));
+}
 async function uidOfCode(deps: CoreDeps, userCode: unknown): Promise<string> {
   const uid = await deps.store.findUidByCode(str(userCode, 40).trim().toUpperCase().replace(/[\s-]/g, ''));
   if (!uid) throw refused('この利用者コードの利用者は、いません');
@@ -190,8 +197,20 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
       const look = await roomLook(deps, str(d.code, 40));
       if (!look) throw refused('この あいことば の ひろば は、ありません');
       const users = await Promise.all(look.dolls.map((doll) => deps.store.getUser(doll.uid)));
-      return { ...(look.background ? { background: look.background } : {}), dolls: look.dolls.map(({ createdAt, picture }, i) => ({ userCode: users[i]?.userCode ?? '?', createdAt, picture })) };
+      const codes = await codesOf(deps, look.chat.map((line) => line.uid));
+      return { ...(look.background ? { background: look.background } : {}), dolls: look.dolls.map(({ createdAt, picture }, i) => ({ userCode: users[i]?.userCode ?? '?', createdAt, picture })), chat: look.chat.map(({ uid, text, at }) => ({ userCode: codes.get(uid) ?? '?', text, at })) };
     }
+    // つうほう（v0.96.0）: 新しい順に ADMIN_REPORT_PAGE 件。lines = そのときの言葉の写し。before = 前の回の、最後の通報の時刻
+    case 'reports': {
+      const docs = await deps.store.listReports(ADMIN_REPORT_PAGE + 1, d.before === undefined ? undefined : num(d.before));
+      const page = docs.slice(0, ADMIN_REPORT_PAGE);
+      const codes = await codesOf(deps, page.flatMap((r) => [r.by, r.about, ...r.lines.map((l) => l.from)]));
+      const code = (uid: string) => codes.get(uid) ?? '?';
+      return { reports: page.map((r) => ({ id: r.id, at: r.at, room: r.room, kind: r.kind, byCode: code(r.by), aboutCode: code(r.about), lines: r.lines.map((l) => ({ fromCode: code(l.from), text: l.text, at: l.at })) })), more: docs.length > ADMIN_REPORT_PAGE };
+    }
+    case 'reportDone':
+      await deps.store.deleteReport(str(d.id, 100));
+      return { ok: true };
     case 'roomRemove':
       // ひろばを消して、作った人を、ひろばに出せなく（作れなく）する
       if (!(await roomRemove(deps, str(d.code, 40)))) throw refused('この あいことば の ひろば は、ありません');

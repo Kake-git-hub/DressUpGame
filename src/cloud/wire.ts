@@ -40,8 +40,14 @@ import type { SetRef, StudioUser } from './backend';
 //   29 = コラボのコード（collabOpen・collabMine の返事に short = 数字 4 けた。collabView は、4 けたでも見られ、長い印・お題（style）を返し、large: true で もとの絵を返す。v0.90.0）
 //   30 = フレンドひろば（op: 'roomOpen'・'roomMine'・'roomClose'・'roomBackground'・'plazaStage'。plazaPost・plazaLeave・plazaView に room。背景の仕事に plaza の印。v0.92.0）
 //   31 = ひろばのハート（op: 'plazaPulse'。押すと、自分のドールからハートが出て、同じ ひろば を見ている人にも出る。plazaView のドールに key。v0.94.0）
+//   33 = ひろばの言葉（op: 'chatSend'・'chatLog'・'chatRemove'・'mailSend'・'mailList'・'mailRead'・'plazaMute'・'plazaReport'・'roomChat'・'roomOut'。plazaPulse に heartTo・chatSince、plazaView のドールに pid・hearts。フレンドひろば だけ。v0.96.0）
 //   32 = ひろばの大きい絵（op: 'plazaBig'。plazaPost に big、plazaView のドールに big の印。ドールを押したときだけ、大きい絵を 1 枚取る。v0.95.0）
-export const SERVER_API = 32;
+export const SERVER_API = 33;
+// ひろばの言葉（チャット・おてがみ・ドールへのハート）が使える版
+export const CHAT_API = 33;
+export const CHAT_MAX = 60; // チャット 1 件の字数
+export const MAIL_MAX = 100; // おてがみ 1 通の字数
+export const CHAT_LOG_MAX = 50; // 一覧に出す数
 // ひろばのハート（v0.94.0）に要るサーバーの版
 export const HEART_API = 31;
 // ひろばの大きい絵（op: 'plazaBig'）が使える版
@@ -575,6 +581,8 @@ export interface WirePlazaDoll {
   key?: string;
   big?: true; // 大きい絵がある（op: 'plazaBig' に key を渡して取る）
   mine?: true;
+  pid?: string; // フレンドひろば での、その人の印（おてがみ の あて先。出し直しても変わらない。v0.96.0）
+  hearts?: number; // もらったハートの数（v0.96.0）
 }
 // 自分の絵があれば、先頭
 // status（フレンドひろば だけ）: gone = その あいことば の ひろば は無い ／ limit = 無い あいことば を、打ちすぎた。
@@ -588,11 +596,48 @@ export interface WirePlazaView {
   dolls: WirePlazaDoll[];
   owner?: true;
   stage?: WireStage;
+  // v0.96.0: now = サーバーの時刻。talk = 呼んだ人は、言葉を読める・送れる。chatOff = 作った人が おはなし を切った。out = 呼んだ人は、この ひろば から出された
+  now?: number;
+  talk?: true;
+  box?: true; // ドールは無いが、前の おてがみ がある（読む・しらせる だけ できる）
+  chatOff?: true;
+  out?: true;
 }
 // ひろばのハート（v0.94.0）: now = サーバーの時刻。hearts = さいきん ハートを出したドール（key = plazaView の key。at = 出した時刻）
 export interface WirePlazaPulse {
   now: number;
-  hearts: { key: string; at: number }[];
+  hearts: { key: string; at: number; n?: number }[]; // n = そのドールが もらった数（v0.96.0）
+  // v0.96.0（chatSince を付けて聞いた、言葉を読める人にだけ）: chat = 新しい言葉。mail = 読んでいない おてがみ の数
+  chat?: WireChatLine[];
+  mail?: number;
+  chatAt?: number; // 次に聞くときの chatSince（言葉の記録が、ここまで進んだ）
+  chatOff?: true;
+}
+// ひろばの言葉（v0.96.0）。断りかた: guest = ログインが要る ／ nodoll = ドールを出していない ／ off = おはなし が切ってある ／ limit = 1 日の上限 ／ fast = 続けて送りすぎ ／ same = 同じ言葉の くり返し
+// word = 送れない言葉 ／ refused = 出された・形がおかしい ／ gone = ひろば が無い ／ wait = 返事を待つ（おてがみ）／ away = 相手が いない（おてがみ）
+export type TalkStatus = 'ok' | 'guest' | 'nodoll' | 'off' | 'limit' | 'fast' | 'same' | 'word' | 'refused' | 'gone' | 'wait' | 'away';
+export interface WireTalk {
+  status: TalkStatus;
+}
+// pid = 言った人の印（plazaView のドールの pid）
+export interface WireChatLine {
+  id: string;
+  pid: string;
+  text: string;
+  at: number;
+  mine?: true;
+}
+// おてがみ の相手 1 人。here = いま、その ひろば にドールを出している（送れる）
+export interface WireMailThread {
+  pid: string;
+  last: { text: string; at: number; mine: boolean };
+  unread: number;
+  here: boolean;
+}
+export interface WireMailLine {
+  text: string;
+  at: number;
+  mine: boolean;
 }
 // 背景の絵（data URL。無ければ、付かない）
 export interface WirePlazaStage {

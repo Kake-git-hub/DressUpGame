@@ -523,6 +523,19 @@ export class StudioApi {
         if (typeof b.code !== 'string' || !b.code.trim()) throw new HttpError(400, 'code を指定してください');
         return json(await this.cloud({ op: 'roomRemove', code: b.code.trim() }));
       }
+      // つうほう（v0.96.0）: 一覧（続きは before）・済み（一覧から消す）
+      case 'GET /api/cloud/reports': {
+        const text = req.query.get('before');
+        if (text === null) return json(await this.cloud({ op: 'reports' }));
+        const before = text.trim() === '' ? NaN : Number(text);
+        if (!Number.isFinite(before)) throw new HttpError(400, 'before は、数で指定してください');
+        return json(await this.cloud({ op: 'reports', before }));
+      }
+      case 'POST /api/cloud/reports/done': {
+        const b = this.body<{ id: string }>(req);
+        if (typeof b.id !== 'string' || !b.id.trim()) throw new HttpError(400, 'id を指定してください');
+        return json(await this.cloud({ op: 'reportDone', id: b.id.trim() }));
+      }
       // みんなのひろば の背景（v0.92.0）: いまの背景を読む／スタジオの背景から置く（id = null で外す）
       case 'GET /api/cloud/plaza/stage':
         return json(await this.cloud({ op: 'plazaStage' }));

@@ -13,6 +13,7 @@ import { adminStats } from './analytics.ts';
 import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
 import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
+import { chatLog, chatRemove, chatSend, mailList, mailRead, mailSend, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
 import { plazaBig, plazaLeave, plazaPost, plazaPulse, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
 
 
@@ -303,7 +304,32 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     case 'plazaBig':
       return await plazaBig(deps, { key: str(d.key, 40), ...(d.room === undefined ? {} : { room: str(d.room, 40) }) });
     case 'plazaPulse':
-      return await plazaPulse(deps, uid, { ...(d.room === undefined ? {} : { room: str(d.room, 40) }), heart: d.heart === true, ...(typeof d.since === 'number' ? { since: d.since } : {}) });
+      return await plazaPulse(deps, uid, { ...(d.room === undefined ? {} : { room: str(d.room, 40) }), heart: d.heart === true, ...(typeof d.since === 'number' ? { since: d.since } : {}), ...(typeof d.heartTo === 'string' ? { heartTo: str(d.heartTo, 40) } : {}), ...(typeof d.chatSince === 'number' ? { chatSince: d.chatSince } : {}) });
+    // ひろばの言葉（v0.96.0。フレンドひろば だけ）。長すぎる言葉は、中で断る（refused）
+    case 'chatSend':
+      return await chatSend(deps, uid, caller, { room: str(d.room, 40), text: str(d.text, 2000) });
+    case 'chatLog':
+      return await chatLog(deps, uid, str(d.room, 40));
+    case 'chatRemove':
+      await chatRemove(deps, uid, { room: str(d.room, 40), id: str(d.id, 100) });
+      return { ok: true };
+    case 'mailSend':
+      return await mailSend(deps, uid, caller, { room: str(d.room, 40), to: str(d.to, 40), text: str(d.text, 2000) });
+    case 'mailList':
+      return await mailList(deps, uid, str(d.room, 40));
+    case 'mailRead':
+      return await mailRead(deps, uid, { room: str(d.room, 40), with: str(d.with, 40) });
+    case 'plazaMute':
+      await plazaMute(deps, uid, { room: str(d.room, 40), pid: str(d.pid, 40) });
+      return { ok: true };
+    case 'plazaReport':
+      return await plazaReport(deps, uid, { room: str(d.room, 40), ...(typeof d.chat === 'string' ? { chat: str(d.chat, 100) } : {}), ...(typeof d.mail === 'string' ? { mail: str(d.mail, 40) } : {}) });
+    case 'roomChat':
+      await roomChat(deps, uid, d.on === true);
+      return { ok: true };
+    case 'roomOut':
+      await roomOut(deps, uid, str(d.pid, 40));
+      return { ok: true };
     // フレンドひろば（あいことばで入る ひろば。1 人 1 つ作れる。v0.92.0）。room = あいことば
     case 'plazaStage':
       return await plazaStage(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
