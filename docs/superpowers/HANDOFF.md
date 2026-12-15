@@ -1,4 +1,4 @@
-# 引き継ぎ（2026-12-14 時点、v0.95.2）
+# 引き継ぎ（2026-12-15 時点、v0.96.0）
 
 **0 章が、いまの状態。** 1 章から下は、v0.28.0（2026-11-20）までの記録で、0 章と食い違う所は 0 章が正しい。
 
@@ -9,7 +9,25 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-BH. v0.95.2: 公開で 0 バイトのファイルが配られて、真っ白に（2026-12-14。いちばん新しい）
+## 0-BI. v0.96.0: じぶんの ひろば の チャット・ドールへのハート・おてがみ（2026-12-15。いちばん新しい）
+
+- **作者の頼み**: 個人で作る ひろば に、(1) オープンチャット、(2) ドールを押して、そのドールにハート、(3) ドールを押して、持ち主に DM。送れる言葉は、作者が「どちらも自由に打てる」を選んだ（こちらの勧めは、決まった言葉だけ）。設計書 `docs/superpowers/specs/2026-12-15-plaza-chat-design.md`、計画 `docs/superpowers/plans/2026-12-15-plaza-chat.md`。作業ブランチ `claude/project-thread-4ss4zz`。**まだ main に入れていない**。画像生成 0 枚。
+- **サーバー（`tools/cloud/plazaChat.ts`・`plazaWords.ts`。`SERVER_API` = 33、`CHAT_API` = 33）**:
+  - 読む・送るのは、その ひろば にドールを出している利用者だけ（`mailbox` の `in`）。相手は `pid`（`room.id:uid:room.createdAt` の sha256 の頭 16 字。ひろば ごとに同じ、uid には戻せない）で指す。
+  - 新しい op: `chatSend`・`chatLog`・`chatRemove`・`mailSend`・`mailList`・`mailRead`・`plazaMute`・`plazaReport`・`roomChat`（作った子の 入り切り）・`roomOut`（作った子が、だれかを出す）。`plazaPulse` に `chatSince`（新しいチャット）と `heartTo`（そのドールへハート）。`plazaView` のドールに `pid`・`hearts`。
+  - 上限（`plazaChat.ts` の頭の定数）: チャット 60 字・2 秒に 1 回・1 日 300 回、おてがみ 100 字・1 日 100 通・返事まで 3 通、同じ文は 2 回つづけてまで、ハートは 相手ごとに 0.7 秒・1 日 1000 回、通報 1 日 20 回。残す日数は、チャット 3 日・おてがみ 30 日・通報 90 日（`chatSweep`。いつもの掃除と一緒）。
+  - 言葉の点検（`plazaWords.ts` の `badText`）: NG ワード（短い言葉は 1 語として、長い言葉は 中に含むか）と、連絡先（URL・@ID・メール・6 けた以上の数字）。そろえ方 = NFKC・小文字・カタカナ→ひらがな・記号ぬき・くり返しを詰める。**NG ワードの表は、こちらで入れた はじめの版**（作者が足す・外す）。
+  - 記録の場所: `rooms/{あいことば}/chat`・`mail`・`mailbox/{uid}`、`reports`。索引は `firestore.indexes.json`（おてがみ の相手ごと、コレクション グループの `at`・`uid`）。ひろば を消すと、全部消える。`plazaRemove`（作者の「消す」）は、その人の言葉も消す。
+  - 作者の口（`adminApi.ts`）: `reports`（30 件ずつ）・`reportDone`、`roomLook` に `chat`（100 件）。
+- **画面（`src/plaza/`）**: `DollCard.tsx`（ドールを押した札）・`TalkInput.tsx`（打つ欄と、きまり の札）・`ChatLog.tsx`（一覧）・`MailBox.tsx`（おてがみ）・`talk.ts`（吹き出しの時間・言葉の知らせ）。`PlazaScreen.tsx` が束ねる（吹き出しは canvas に描く）。古いサーバー（`canChat` が false）では、ドールを押すと、いままでどおり大きい絵。**みんなの ひろば** は、札の ハートと大きい絵だけ。
+- **PC のスタジオ**: 「ひろば」に「つうほう」（済み・相手を消す = `cloudPlazaRemove`）、「のぞく」に チャットの記録。中継は `tools/studio/api.ts` の `/api/cloud/reports`・`/api/cloud/reports/done`。
+- **計画から変えたこと**: 吹き出しと知らせの小さい部品は `talk.ts` 1 つに、打つ欄は チャットと おてがみ で同じ `TalkInput` に。ハートの数は `hearts[].n` で返す。うけとらない・しらせる・おてがみ を読む は、ドールを下げたあとでも できる（前の おてがみ を読めるように）。うけとらない相手からの おてがみ は、送った側には「送れた」と見える（`MailDoc.hid`）。
+- **作者に決めてほしいこと（設計書 7 章。公開の前まで）**: (1) 規約・保護者むけの説明に、チャットと おてがみ のことを足すか。(2) 作者が おてがみ を全部読めるようにするか（いまは、通報された分の写しだけ）。(3) NG ワードの表の中身。
+- **テスト**: `tools/cloud/plazaWords.test.ts`・`chatStore.test.ts`・`plazaChat.test.ts`、`src/tests/plazaTalk.test.ts`・`plazaChat.test.tsx`・`fakeBackend.test.ts`・`remoteBackend.test.ts`・`studioCloudPlaza.test.tsx`、E2E `e2e/plazaChat.spec.ts`（にせの裏側で、チャット・ハート・おてがみ・ドール無し・スマホの縦）。
+- **確かめていないこと**: 実機、本物のサーバー（載せ直しのあと、2 台で）。Firestore の索引は、エミュレーターでも本番でも、まだ動かしていない（載せ直しのあと、索引ができるまで数分は、チャットの掃除・作者の「消す」の言葉の片づけが失敗しうる）。E2E は、にせの裏側の 1 台ぶん（2 人ぶんの画面では、していない）。
+- **費用**: ひろばを開いている間の `plazaPulse` 1 回が、Firestore の読み 1 回 → フレンドひろば では 3 回（ハート・ひろば の記録・自分の mailbox）に増える。新しいチャットがあるときだけ、もう 1 回。
+
+## 0-BH. v0.95.2: 公開で 0 バイトのファイルが配られて、真っ白に（2026-12-14）
 
 - **作者の知らせ**: 「このマージ後に、アプリを開き直したら真っ白で何も表示されません」「ホームに追加したアプリもそのままで直せない？ まだ開き直しただけじゃ直りません」
 - **起きたこと**: v0.95.1（`d2ecb4a`）の Pages の公開（2026-12-13 23:21 UTC）で、`dist` の 57 個のうち **16 個が 0 バイト**で配られた（`assets/main-….js`・`index-….js`・`sw.js` など。`content-length: 0`）。ビルドも公開も「成功」。手元で同じコミットを作ると、名前は同じで、中身は正しい。**わけは、分かっていない**（コードではない）。同じ実行を `gh api -X POST …/actions/runs/{id}/rerun` でやり直すと、全部 正しく配られた（2026-12-14 03:21 UTC）。空の本体では、何も描かれない（本体だけ正しく、遅れて読む部品が空だと、React の 306 番）。
