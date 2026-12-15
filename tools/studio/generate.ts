@@ -148,9 +148,20 @@ const FACE_NOTE = ' (normally the face only: eyes, eyebrows, nose, mouth, blush.
 const THEME_WINS =
   'The theme decides what the item is. If the theme names a specific thing, plan exactly that thing, even when it is not the usual kind of item for its category, as long as it is worn on or covers the part of the body that the category belongs to (for example a mask or face paint in a face category, a crown or animal ears in a hat category, a cape in a tops category). Do not replace it with a more ordinary item.';
 
-// アクセサリーは、単体で描く。遊ぶ人が、好きな所へ動かして付ける
+// アクセサリーは、単体で描く。遊ぶ人が、好きな所へ動かして付ける。
+// 「身につける物」に寄せない（v0.96.8。作者: 「アクセサリーは着るものととらわれず、テーマに忠実に再現して」）。
+// 前は、ドーナツ も ピアノ も でんしゃ も、その形の「バッグ」になった（本物の AI で、6 回中 6 回）
 const ACCESSORY_NOTE =
-  ' (one single object drawn on its own, which the child then moves onto the doll: for example a bag, a necklace, glasses, a wand, wings, a ribbon, a held toy or tool. Describe only the object itself, seen from the front; do not describe how or where it is worn or carried.)';
+  ' (one single object drawn on its own, which the child then moves onto or next to the doll. It does NOT have to be something that is worn or carried: it is the thing that the theme names, reproduced faithfully as itself. ' +
+  'If the theme names a thing, for example a doughnut, a piano, a train, a robot, a cat or a tree, the item is that thing itself, drawn the way it really looks, and never a bag, pouch, jewellery, glasses, hat or toy version that is merely shaped like it or decorated with it, unless the theme itself asks for that (for example "a doughnut bag"). ' +
+  'If the theme names something that is worn or carried, for example a necklace, glasses, a bag or a wand, plan exactly that. ' +
+  'Only if the theme is a mood, a place, a season or a kind of character rather than a thing, choose one object that clearly belongs to that theme. ' +
+  'Describe only the object itself, seen flat from the front (or flat from the side, for something whose shape shows better that way, such as a train, a car or a four-legged animal); do not describe how or where it is worn or carried, and do not add decorations, patterns or motifs that the theme does not name.)';
+// 企画のはじめの文（system）は「身につける 1 点」と言うので、アクセサリーのカテゴリがあるときは、その例外を足す
+const ACCESSORY_SYSTEM = 'The only exception is an accessory category: its item is one free-standing object that is drawn on its own, and it does not have to be wearable. ';
+// THEME_WINS の「その部位に身につける物なら」は、アクセサリーには当てはめない
+const ACCESSORY_WINS =
+  'For an accessory category, that body-part condition does not apply: the item is whatever the theme names, as the thing itself.';
 
 // ソックスの丈は、説明に必ず書かせる（書かないと、描く AI が決める）。テーマもヒントも丈を言っていないとき、毎回ハイソックスにしない
 const SOCKS_LABEL = /くつした|靴下|ソックス|socks?\b/i;
@@ -183,6 +194,7 @@ export async function planItems(
     system:
       'You plan clothing and accessory items for a paper-doll dress-up game played by young children in Japan. ' +
       'Each item is later drawn by an image model on a fixed mannequin and cut out automatically, so every item must be a single wearable piece that is clearly separable from the body. ' +
+      (categories.some((c) => isAccessoryCategory(c.label)) ? ACCESSORY_SYSTEM : '') +
       'Reply with JSON only.',
     prompt: withExtra([
       `Theme: ${input.theme}`,
@@ -209,6 +221,7 @@ export async function planItems(
       NO_NAMES,
       'If the theme itself names a character or a work, design an original item that only borrows the general mood and colours.',
       THEME_WINS,
+      ...(categories.some((c) => isAccessoryCategory(c.label)) ? [ACCESSORY_WINS] : []),
       '',
       'For each item give:',
       '- category: one of the allowed ids. Spread the items across categories so that complete outfits can be made, unless the theme asks for something specific.',
@@ -260,6 +273,7 @@ export async function planSet(
     system:
       'You plan one coordinated outfit set for a paper-doll dress-up game played by young children in Japan. ' +
       'Each item is later drawn separately by an image model on a fixed mannequin and cut out automatically, so every item must be a single wearable piece that is clearly separable from the body. ' +
+      (categories.some((c) => isAccessoryCategory(c.label)) ? ACCESSORY_SYSTEM : '') +
       'Reply with JSON only.',
     prompt: withExtra([
       `Theme: ${input.theme}`,
@@ -290,6 +304,7 @@ export async function planSet(
       NO_NAMES,
       'If the theme itself names a character or a work, design an original set that only borrows the general mood and colours.',
       THEME_WINS,
+      ...(categories.some((c) => isAccessoryCategory(c.label)) ? [ACCESSORY_WINS] : []),
       '',
       'Give:',
       '- name: a short, friendly Japanese name for the whole set in hiragana/katakana only (no kanji), at most 12 characters.',
@@ -491,7 +506,7 @@ export function accessoryPrompt(item: PlannedItem, categoryLabel: string, style:
     'The child will later drag this object onto a doll and move, resize and rotate it, so:',
     '- Draw only the object itself. No person, no doll, no mannequin, no body parts (no hand holding it, no neck or head wearing it), no hanger, no stand and no other objects.',
     '- Draw it large and centred: it fills about two thirds of the image, with a clear margin on every side, fully visible and not cut off.',
-    '- Show it straight from the front in a flat view, upright, as it would look when worn or held by someone facing the viewer: no three-quarter view, no perspective and no tilt. If it is something worn on the back (wings, a backpack, a cape), still draw the whole object on its own, seen flat, not on a body.',
+    '- Show it straight from the front in a flat view, upright, as it would look to someone standing in front of it (for a vehicle or an animal whose front view would hide its shape, a flat side view is fine): no three-quarter view, no perspective and no tilt. If it is something worn on the back (wings, a backpack, a cape), still draw the whole object on its own, seen flat, not on a body.',
     '- Draw it as one connected piece where possible (for a pair, such as earrings, put the two close together side by side).',
     `- The background stays the same flat ${colorName(background)} everywhere, also in gaps and holes of the object, with no shadow, glow, gradient, floor, text or frame.`,
     `- The object must not contain ${colorName(background)} or colours close to it.`,
@@ -891,12 +906,12 @@ export async function generateCandidate(ctx: GenerateContext, candidate: Candida
           system: 'You are a strict quality inspector for a children\'s dress-up game. Reply with JSON only.',
           prompt: [
             accessory
-              ? 'The image shows one object (an accessory for a doll) that an image model drew on its own and that was then cut out automatically. The child will place it on the doll, so do not judge its position or size.'
+              ? 'The image shows one object (a free-standing prop for a doll; it does not have to be something that is worn) that an image model drew on its own and that was then cut out automatically. The child will place it on the doll, so do not judge its position or size.'
               : 'The image shows a doll wearing one item that an image model drew and that was then cut out automatically.',
             `The item should be: ${item.description} (type: ${label}).`,
             'Look at the picture carefully and set ok to false if any of these is true:',
             '- the item does not match the description;',
-            accessory ? '- a person, a doll, a hand or another body part is drawn with it, or it is drawn tilted or in a three-quarter view instead of straight from the front;' : '',
+            accessory ? '- a person, a doll, a hand or another body part is drawn with it, or it is drawn tilted or in a three-quarter perspective view instead of a flat view (a flat front view and a flat side view are both fine);' : '',
             accessory ? '' : '- it is misplaced: shifted sideways or up/down from the body part it belongs to, so that it does not sit naturally on the doll (for hair and hats: not centred on the head, or the bald head sticks out on one side);',
             ...(frame === 'feet' || frame === 'hands' || isFaceCategory(label) || kind === 'hair' || accessory ? [] : [FRONT_VIEW_CHECK]),
             accessory ? '' : '- its size is unnatural for this doll: clearly too large or too small for the body part that wears it (for example a tiara or hat much wider than the head);',

@@ -17,7 +17,8 @@ describe('カテゴリの種類', () => {
     expect(widthKind('ぼうし')).toBe('hat');
     expect(widthKind('ヘアスタイル')).toBe('hair');
     expect(widthKind('かお')).toBe('face');
-    for (const label of ['アクセサリー', 'てぶくろ', 'インナー', 'つばさ']) expect(widthKind(label)).toBe('other');
+    for (const label of ['てぶくろ', 'インナー', 'つばさ']) expect(widthKind(label)).toBe('other');
+    for (const label of ['アクセサリー', 'こもの']) expect(widthKind(label)).toBe('accessory');
     for (const label of ['ソックス', 'くつした', '靴下', 'socks']) expect(widthKind(label)).toBe('socks');
   });
 });
