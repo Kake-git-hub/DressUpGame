@@ -432,6 +432,48 @@ describe('服の追加', () => {
     fail = Response.json({ error: '合い鍵が違います' }, { status: 401 });
     expect(String((await get('/api/cloud/stats')).body)).toContain('合い鍵が違います');
   });
+  it('give: ゲームに出ていないドールの服・背景は、渡さない（クローゼットで「いまは つかえない ドール」になるので）。共通の背景は、出ているドールを選べば渡せる', async () => {
+    // 出ているドール（服が 1 点ある）と、隠したドール
+    const generated = await fakeImage.generate({ prompt: '', images: [(await call('GET', `/api/silhouette?doll=${dollId}`)).body as Buffer] });
+    const { png } = await ok<{ png: string }>('POST', `/api/process?doll=${dollId}`, generated);
+    await ok('POST', '/api/items', { dollId, category: 'トップス', name: 'シャツ', png });
+    const hiddenId = (await ok<{ doll: { id: string } }>('POST', '/api/dolls?name=かくし', await dollPng())).doll.id;
+    const hiddenItem = await ok<{ id: string }>('POST', '/api/items', { dollId: hiddenId, category: 'トップス', name: 'かくしのシャツ', png });
+    await ok('PATCH', '/api/dolls', { id: hiddenId, hidden: true });
+    const bgData = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#3080ff' } }).webp().toBuffer();
+    const own = await api.store.addBackground(hiddenId, { name: 'かくしのへや', data: bgData });
+    const shared = await api.store.addBackground(null, { name: 'みんなのまち', data: bgData });
+    const sent: { op: string; dollId?: string }[] = [];
+    const giveFetch = (async (_url: string, init: RequestInit) => {
+      sent.push(JSON.parse(String(init.body)) as { op: string; dollId?: string });
+      return Response.json({ id: 'my:pc-1', name: 'x', already: false });
+    }) as unknown as typeof fetch;
+    const giver = new StudioApi({ contentDir: path.join(dir, 'content'), ai: { text: null, image: null }, budget, cloud: { url: 'https://cloud.test/studioAdmin', key: 'k'.repeat(24), fetch: giveFetch } });
+    const give = async (body: unknown) => {
+      const r = await giver.handle({ method: 'POST', path: '/api/cloud/give', query: new URLSearchParams(), host: 'localhost:5173', body: Buffer.from(JSON.stringify(body)) });
+      return { status: r.status, error: (JSON.parse(String(r.body)) as { error?: string }).error ?? '' };
+    };
+    type Content = { backgrounds: { id: string }[]; dolls: { id: string; items: { id: string }[]; backgrounds: { id: string }[] }[] };
+    // 隠したドールの服・そのドールの背景・隠したドールを選んだ共通の背景: 断る。サーバーへは送らず、素材も消さない
+    for (const body of [
+      { kind: 'item', id: hiddenItem.id, toCode: 'EFGH6789' },
+      { kind: 'background', id: own.id, toCode: 'EFGH6789' },
+      { kind: 'background', id: shared.id, toCode: 'EFGH6789', dollId: hiddenId },
+    ]) {
+      const refused = await give(body);
+      expect(refused.status).toBe(400);
+      expect(refused.error).toContain('ゲームに出ていない');
+    }
+    expect(sent).toEqual([]);
+    const kept = await ok<Content>('GET', '/api/content');
+    const hiddenDoll = kept.dolls.find((d) => d.id === hiddenId)!;
+    expect(hiddenDoll.items.some((i) => i.id === hiddenItem.id)).toBe(true);
+    expect(hiddenDoll.backgrounds.some((b) => b.id === own.id)).toBe(true);
+    expect(kept.backgrounds.some((b) => b.id === shared.id)).toBe(true);
+    // 共通の背景は、出ているドールを選べば、そのドールの背景として渡る
+    expect((await give({ kind: 'background', id: shared.id, toCode: 'EFGH6789', dollId })).status).toBe(200);
+    expect(sent).toMatchObject([{ op: 'give', dollId }]);
+  }, 30_000);
   it('利用者の服を、スタジオにコピーする: 服は絵をそのまま写して一覧に入る（2 回めは増えない）。背景は背景に。写真は断る', async () => {
     // 利用者の服のもと: スタジオで 1 点作って、その絵を「サーバーにある服」として返す
     const generated = await fakeImage.generate({ prompt: '', images: [(await call('GET', `/api/silhouette?doll=${dollId}`)).body as Buffer] });

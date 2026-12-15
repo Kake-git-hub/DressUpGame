@@ -135,9 +135,24 @@ describe('PC のスタジオからの呼び出し', () => {
     expect(await store.getItem('u1', 'my:1')).not.toBeNull();
   });
 
+  it('give: ゲームに出ていないドール（隠した・一覧に無い）の服・背景は、断る（クローゼットで「いまは つかえない ドール」になるので）', async () => {
+    const image = { file: 'a.webp', canvasW: 10, canvasH: 10, box: { x: 0, y: 0, w: 10, h: 10 } };
+    const shirt = { id: 'x', name: 'シャツ', category: 'トップス', image, thumb: 'a.png' };
+    const doll = (id: string, hidden?: true) => ({ id, name: id, image, categories: [], items: [shirt], backgrounds: [], ...(hidden ? { hidden } : {}) });
+    deps.content = { manifest: async () => ({ version: 1, dolls: [doll('アニメ', true), doll('おんなのこ')], backgrounds: [] }) } as unknown as CoreDeps['content'];
+    const files = { 'a.webp': Buffer.from('大').toString('base64'), 'a.png': Buffer.from('小').toString('base64') };
+    const give = (dollId: string, category = 'トップス') => handleAdmin(deps, { op: 'give', userCode: 'BBBB2222', dollId, item: { ...shirt, category }, files });
+    await expect(give('アニメ')).rejects.toThrow('ゲームに出ていない');
+    await expect(give('アニメ', BACKGROUND_CATEGORY)).rejects.toThrow('ゲームに出ていない');
+    await expect(give('いない')).rejects.toThrow('ゲームに出ていない');
+    expect(await store.listItems('u2')).toHaveLength(0);
+    expect(await give('おんなのこ', BACKGROUND_CATEGORY)).toMatchObject({ name: 'シャツ', already: false });
+    expect((await store.listItems('u2')).map((item) => item.dollId)).toEqual(['おんなのこ']);
+  });
   it('give: スタジオの服 1 点を、利用者の持ち物にする（絵をそのまま置く。同じ絵は、2 回渡しても増えない）', async () => {
     const image = { file: 'dolls/a/items/x.webp', canvasW: 10, canvasH: 10, box: { x: 1, y: 2, w: 3, h: 4 } };
     const data = { op: 'give', userCode: 'bbbb2222', dollId: 'アニメ', item: { id: 'アニメ/トップス/シャツ', name: 'シャツ', category: 'トップス', image, thumb: 'dolls/a/items/x-thumb.png', layer: 7, set: 's', hidden: true, onlyFor: ['AAAA1111'] }, files: { 'dolls/a/items/x.webp': Buffer.from('大').toString('base64'), 'dolls/a/items/x-thumb.png': Buffer.from('小').toString('base64') } };
+    deps.content = { manifest: async () => ({ version: 1, dolls: [{ id: 'アニメ', name: 'アニメ', image, categories: [], items: [], backgrounds: [] }], backgrounds: [] }) } as unknown as CoreDeps['content'];
     const first = (await handleAdmin(deps, data)) as { id: string; name: string; already: boolean };
     expect(first).toMatchObject({ name: 'シャツ', already: false });
     expect(first.id).toMatch(/^my:pc-[0-9a-f]{20}$/);

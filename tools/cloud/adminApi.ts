@@ -9,6 +9,7 @@
 import { plazaList, plazaRemove, publicStage, roomList, roomLook, roomRemove, setPlazaStagePicture } from './plaza.ts';
 import { createHash } from 'node:crypto';
 import type { ManifestImage, ManifestItem } from '../../src/content/manifest.ts';
+import { shownDolls } from '../../src/content/manifest.ts';
 import type { WireStatsAccount } from '../../src/cloud/wire.ts';
 import { BACKGROUND_CATEGORY, POSE_CATEGORY } from '../../src/cloud/wire.ts';
 import { collectStats } from './analytics.ts';
@@ -243,6 +244,9 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
       // 服の ID は、絵の中身から決める（同じ絵を、同じ人にもう一度渡しても、増えない）
       const to = await receiver(deps, d.userCode);
       const dollId = str(d.dollId, 200);
+      // ゲームに出ていないドール（隠した・一覧に無い）の服・背景は、受け取らない。その人のクローゼットで「いまは つかえない ドール」になり、使えない
+      const receiverCode = (await deps.store.getUser(to))?.userCode ?? null;
+      if (!shownDolls(await deps.content.manifest(), receiverCode).some((doll) => doll.id === dollId)) throw refused('ゲームに出ていないドールの服・背景は、渡せません。ゲームに出ているドールを選んでください');
       const src = (typeof d.item === 'object' && d.item !== null ? d.item : {}) as Record<string, unknown>;
       const given = (typeof d.files === 'object' && d.files !== null ? d.files : {}) as Record<string, unknown>;
       const picked: ManifestItem = {
