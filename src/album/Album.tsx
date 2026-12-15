@@ -20,6 +20,7 @@ import { postToInstagram, postToX, stampPicture } from '../services/postPicture'
 import type { PostResult } from '../services/postPicture';
 import { canSharePicture, downloadPicture, savePicture, toPng } from '../services/savePicture';
 import { ALBUM_MAX, ALBUM_STEP, COLLAB_MAX_EACH, GROUP_MAX, GROUP_MIN } from '../cloud/wire';
+import type { WireCollabStyle } from '../cloud/wire';
 import { AdultGate } from '../appStudio/AdultGate';
 import { clampZoom, NO_ZOOM, ZOOM_TAP, zoomAt } from './zoom';
 import type { Zoom } from './zoom';
@@ -90,6 +91,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   // 札に出す「いま だしている コラボ」（v0.96.4）: undefined = 聞いている間・聞けなかった。null = 無い
   const [collabNow, setCollabNow] = useState<CollabMine | undefined>(undefined);
   const [entering, setEntering] = useState<{ guest: boolean } | null>(null); // コードを入れて参加する窓
+  // さそい直し（v0.96.9）: 作れなかったコラボの お題（あれば、コラボの写真選びを、その お題で始める）
+  const [retryStyle, setRetryStyle] = useState<WireCollabStyle | undefined>(undefined);
   const pickMax = picking === 'collab' ? COLLAB_MAX_EACH : GROUP_MAX;
   // まとめて消す: selecting = 消す写真を選んでいる間。marked = 選んだ写真の ID。sweeping = 確かめの札を出している
   const [selecting, setSelecting] = useState(false);
@@ -166,12 +169,21 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const stopPicking = () => {
     setPicking(null);
     setPicked([]);
+    setRetryStyle(undefined);
+  };
+  // 作れなかったコラボを、同じ写真・お題で さそい直す（写真は、まだアルバムにある分だけ選んでおく。変えてもよい）
+  const retryCollab = (failed: Extract<CollabMine, { status: 'failed' }>) => {
+    setError(null);
+    setPicked(failed.itemIds.filter((id) => pickable.has(id)).slice(0, COLLAB_MAX_EACH));
+    setRetryStyle(failed.style);
+    setPicking('collab');
   };
   // コラボの入り口: まだ使われていない自分のリンクがあれば、そのさそう画面（送り直し・とりけし）。無ければ、写真を選ぶ
   const openCollab = async () => {
     setError(null);
     const mine = await session.backend.collabMine().catch(() => null);
     if (mine?.status === 'open') setInvite({ code: mine.code, short: mine.short, itemIds: mine.itemIds });
+    else if (mine?.status === 'failed') retryCollab(mine);
     else setPicking('collab');
   };
   // 札を開くたびに、いま出しているコラボを聞く（聞けなければ、何も出さない）
@@ -662,6 +674,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
           askAdult={askAdult}
           onLogin={onLogin}
           onCancel={stopPicking}
+          initial={retryStyle}
           onOpened={(code, short, itemIds) => {
             stopPicking();
             setInvite({ code, short, itemIds });
@@ -723,10 +736,33 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                         ＞
                       </span>
                     </button>
+                  ) : collabNow?.status === 'failed' ? (
+                    <button type="button" className="collab-mine-row" onClick={() => (setCollabMenu(false), retryCollab(collabNow))} data-testid="album-collab-retry">
+                      <span className="collab-photos">
+                        {pictures
+                          .filter((item) => collabNow.itemIds.includes(item.id))
+                          .map((item) => (
+                            <span key={item.id} className="collab-photo">
+                              <BlobImage blob={item.files[item.item.thumb]} alt="" />
+                            </span>
+                          ))}
+                      </span>
+                      <span className="collab-mine-info">
+                        <span className="collab-mine-label">つくれなかったよ</span>
+                        <span className="collab-mine-label">おなじ じょうけんで もういちど</span>
+                      </span>
+                      <span className="collab-mine-go" aria-hidden="true">
+                        ＞
+                      </span>
+                    </button>
                   ) : null}
                   {collabNow?.status === 'open' ? (
                     <p className="trade-small" data-testid="album-collab-waiting">
                       まっている あいだは、あたらしく さそえないよ
+                    </p>
+                  ) : collabNow?.status === 'failed' ? (
+                    <p className="trade-small" data-testid="album-collab-mine-failed">
+                      コラボしゃしんを つくれなかったよ（🎫 は もどしたよ）。おすと、おなじ しゃしんと ポーズで さそいなおせるよ
                     </p>
                   ) : collabNow?.status === 'joined' ? (
                     <p className="trade-small" data-testid="album-collab-mine-joined">

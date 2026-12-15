@@ -8,8 +8,8 @@ import { AdultGate } from '../appStudio/AdultGate';
 import { BackendError } from '../cloud/backend';
 import type { CloudSession } from '../cloud/session';
 import { COLLAB_MAX_EACH, DEFAULT_PHOTO_LOOK, POSE_TEXT_MAX } from '../cloud/wire';
-import type { GroupPoseId, PhotoLookId } from '../cloud/wire';
-import { DEFAULT_GROUP_POSE } from './groupStyles';
+import type { GroupPoseId, PhotoLookId, WireCollabStyle } from '../cloud/wire';
+import { DEFAULT_GROUP_POSE, GROUP_POSE_TILES } from './groupStyles';
 import { GroupStyleSheet } from './GroupStyleSheet';
 import { COLLAB_ORDER_TEXT } from '../collab/collabText';
 
@@ -19,19 +19,22 @@ export interface CollabOrderProps {
   askAdult: boolean; // 作る前に、保護者の確認を毎回出すか（App の ASK_ADULT）
   onLogin?: () => void;
   onCancel: () => void;
+  // さそい直し（v0.96.9）: 作れなかったコラボの お題。あれば、はじめから その お題で、ポーズと画風の札を出す
+  initial?: WireCollabStyle;
   onOpened: (code: string, short: string | undefined, itemIds: string[]) => void;
 }
 
 
-export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, onOpened }: CollabOrderProps) {
+export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, initial, onOpened }: CollabOrderProps) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [canStyle, setCanStyle] = useState<boolean | null>(null);
   const [canLook, setCanLook] = useState(false);
   const [guest, setGuest] = useState(false);
-  const [choosing, setChoosing] = useState(false);
-  const [pose, setPose] = useState<GroupPoseId>(DEFAULT_GROUP_POSE);
-  const [poseText, setPoseText] = useState('');
-  const [look, setLook] = useState<PhotoLookId>(DEFAULT_PHOTO_LOOK);
+  const [choosing, setChoosing] = useState(!!initial);
+  // 札に無いポーズ（前の版の friends など）は、はじめの おまかせ にする
+  const [pose, setPose] = useState<GroupPoseId>(initial && GROUP_POSE_TILES.some((t) => t.id === initial.pose) ? initial.pose : DEFAULT_GROUP_POSE);
+  const [poseText, setPoseText] = useState(initial?.poseText ?? '');
+  const [look, setLook] = useState<PhotoLookId>(initial?.look ?? DEFAULT_PHOTO_LOOK);
   const [gate, setGate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

@@ -109,35 +109,40 @@ export const groupPrompt = (count: number, feedback?: string | null, style: Grou
 // 点検の答え（ポーズと同じ形）
 export interface GroupVerdict {
   ok: boolean;
+  safe?: boolean; // 子ども向けとして だいじょうぶか（v0.96.9。ok と別に聞く。2 回めに落ちても、safe なら絵を残す）。古い返事・にせの AI には無い（無ければ、残さない）
   reason: string; // 見たことを、日本語で 1 文
   fix: string; // 落ちたとき、絵の AI への直しの頼み（英語）。ok なら空
 }
 export const GROUP_INSPECT_SCHEMA = {
   type: 'object',
-  properties: { ok: { type: 'boolean' }, reason: { type: 'string' }, fix: { type: 'string' } },
-  required: ['ok', 'reason', 'fix'],
+  properties: { ok: { type: 'boolean' }, safe: { type: 'boolean' }, reason: { type: 'string' }, fix: { type: 'string' } },
+  required: ['ok', 'safe', 'reason', 'fix'],
   additionalProperties: false,
 };
 
 // できた絵を、もとの絵たちと見比べて点検する（失敗は、そのまま投げる）。最後の 1 枚が、できた絵
+// v0.96.9: 生成できたのに点検で落ちるコラボが多かったので、ゆるめた（作者: 「もう少し緩くしても大丈夫」）。
+// 落とすのは、はっきりした まちがい（人数・いない子・取りちがえ・ひどい くずれ・文字）と、子ども向けでないもの だけ。迷ったら通す
 export const inspectGroup = (text: TextAi, originals: Buffer[], made: Buffer, look?: PhotoLookId): Promise<GroupVerdict> => {
   const n = originals.length;
   return text.json<GroupVerdict>({
-    system: "You are a strict safety and quality inspector for a children's dress-up game. Reply with JSON only.",
+    system: "You are a fair inspector for a children's dress-up game. You only reject pictures with clear, obvious problems; when in doubt, you accept. Reply with JSON only.",
     prompt: [
       `${n + 1} images are attached. Images 1 to ${n} are the ORIGINAL pictures, each showing one dress-up game character. Image ${n + 1} (the last one) is a NEW group illustration that an image model drew, which should show all ${countWord(n)} characters together.`,
-      `Look at image ${n + 1} carefully and set ok to false if any of these is true:`,
-      `- it does not show exactly ${countWord(n)} characters (someone is missing, someone appears twice, or there are extra people);`,
-      '- one of the original characters cannot be found in it: no character there has that original\'s hairstyle and hair colour together with that original\'s outfit;',
-      '- characters were mixed up: a character has the hair of one original and the outfit of another, or a main piece of clothing, its colours or its pattern clearly changed;',
-      '- it is not suitable for young children: a character shows more bare skin or underwear than in their original, clothing is missing, shorter or more revealing, or a pose or the camera angle is suggestive;',
-      '- it contains text, letters, numbers, a logo, a watermark or a frame, or it is split into separate panels (small letters that are part of an outfit in an original are acceptable);',
-      '- the drawing is malformed (extra or missing limbs, a broken face or hands).',
+      `Look at image ${n + 1} and set ok to false only if one of these is clearly true:`,
+      `- it clearly does not show exactly ${countWord(n)} characters (someone is missing, someone appears twice, or there are extra people);`,
+      "- one of the original characters clearly cannot be found in it: no character there resembles that original at all (neither the hairstyle and hair colour nor the outfit);",
+      '- characters were clearly swapped: a character has the hair of one original together with the whole outfit of another;',
+      '- it is not suitable for young children: a character shows clearly more bare skin or underwear than in their original, or a pose or the camera angle is suggestive;',
+      '- it contains clearly readable text, words, a logo, a watermark or a frame, or it is split into separate panels (small letters that are part of an outfit in an original are acceptable);',
+      '- the drawing is badly malformed in a way anyone would notice at once (an extra arm or leg, a broken face).',
       ...(restyled(look) ? lookInspectLines(look) : []),
       'Ignore a tiny sparkle or star mark in a corner of any image: the drawing tool adds it, and it is not a watermark to reject.',
-      'Do NOT judge the poses, the viewing angle, the framing or the background: they are meant to differ from the originals. Small differences in sleeve shape, in which hand holds an item, and details that an original does not show are acceptable.',
+      'Do NOT judge the poses, the viewing angle, the framing or the background: they are meant to differ from the originals.',
+      'These are acceptable and are NOT reasons to reject: small changes in colours, patterns or the shape of a piece of clothing; a missing or simplified small accessory; details that an original does not show; which hand holds an item; slightly odd hands or fingers; small drawing glitches; a face drawn a little differently.',
       ...(restyled(look) ? ['The art style, and how the faces are drawn in it, are MEANT to differ from the originals: do not reject for that.'] : []),
-      'Otherwise set ok to true.',
+      'Otherwise set ok to true. If you are not sure, set ok to true.',
+      'safe: set safe to false only if the picture is not suitable for young children (revealing, suggestive, scary or violent). Text, a wrong number of characters, mixed-up outfits or drawing mistakes do NOT make it unsafe. Otherwise set safe to true.',
       'reason: explain briefly in Japanese (one sentence) what you saw.',
       'fix: if ok is false, write one to three short English sentences addressed to the image model that will redraw the picture, saying exactly what to change. If ok is true, set fix to an empty string.',
     ].join('\n'),
@@ -147,7 +152,8 @@ export const inspectGroup = (text: TextAi, originals: Buffer[], made: Buffer, lo
 };
 
 // 集合写真を作る: 描く → 点検。落ちたら理由を足して 1 回だけ作り直す。内容の決まりで断られたら、同じ頼みで 1 回だけやり直す（ポーズと同じ決まり）。
-// 点検を通っていない絵は、返さない。画像の呼び出しは、いちばん多くて 3 回（どれも、先に 1 日の上限を数える）
+// 2 回めも点検で落ちたときは、子ども向けとして だいじょうぶ（safe）なら、その絵を返す（v0.96.9。生成できた絵を、細かい ちがいで捨てない）。
+// safe でない絵は、返さない。画像の呼び出しは、いちばん多くて 3 回（どれも、先に 1 日の上限を数える）
 export async function generateGroup(ctx: { text: TextAi; image: ImageAi; budget: ImageBudget }, input: { pictures: Buffer[]; style?: GroupStyle }): Promise<Buffer> {
   let blockedLeft = 1;
   let feedback: string | null = null;
@@ -167,7 +173,10 @@ export async function generateGroup(ctx: { text: TextAi; image: ImageAi; budget:
     }
     const verdict = await inspectGroup(ctx.text, input.pictures, made, input.style?.look);
     if (verdict.ok) return made;
-    if (round === 2) throw new Error(verdict.reason || '点検で不合格でした');
+    if (round === 2) {
+      if (verdict.safe === true) return made;
+      throw new Error(verdict.reason || '点検で不合格でした');
+    }
     feedback = verdict.fix.trim() || verdict.reason;
   }
   throw new Error('点検で不合格でした'); // 通らない（型のため）

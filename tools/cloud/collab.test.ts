@@ -394,6 +394,27 @@ describe('はいる（collabJoin）', () => {
     await ackJob(deps, 'A', job.id);
     expect(await collabMine(deps, 'A')).toBeNull();
   });
+  it('じぶんの: 作れなかったら failed（出した写真と お題。見ても消えない）→ さそい直すと open。期限が過ぎたら null（v0.96.9）', async () => {
+    const { code, mine } = await joined();
+    const job = (await aJob('A'))!;
+    failImages = true;
+    await runJob(deps, 'A', job.id);
+    await runJob(deps, 'A', job.id);
+    await ackJob(deps, 'A', job.id);
+    expect((await store.getJob('A', job.id))!.done).toBe(true);
+    expect(await collabMine(deps, 'A')).toEqual({ status: 'failed', code, itemIds: mine, style: { pose: 'friends' } });
+    clock += COLLAB_DAYS * 86_400_000 + 1;
+    expect(await collabMine(deps, 'A')).toBeNull();
+    clock -= COLLAB_DAYS * 86_400_000 + 1;
+    // とりけすと、出てこない
+    await collabCancel(deps, 'A', code);
+    expect(await collabMine(deps, 'A')).toBeNull();
+    // さそい直すと、新しいリンク
+    await store.setUserCollab('A', code);
+    failImages = false;
+    const again = await collabOpen(deps, 'A', { itemIds: mine });
+    expect([again.status, (await collabMine(deps, 'A'))?.status, (await store.getCollab(code))?.status]).toEqual(['ok', 'open', 'joined']);
+  });
   it('A が、匿名からアカウントへ移っていても、移った先から引いて、移った先の仕事になる（じぶんの・とりけす も、移った先で効く）', async () => {
     const mine = await ready('anon', 1, 1);
     const theirs = await ready('B', 1, 0);

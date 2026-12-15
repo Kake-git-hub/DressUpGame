@@ -51,7 +51,7 @@ let clock: number;
 let ids: number;
 let rand: number;
 // 偽の AI のつまみ
-let verdicts: { ok: boolean; reason?: string; fix?: string }[]; // 点検の答え（先頭から 1 つずつ使う。空なら ok）
+let verdicts: { ok: boolean; safe?: boolean; reason?: string; fix?: string }[]; // 点検の答え（先頭から 1 つずつ使う。空なら ok）
 let failText: boolean;
 let blockImages: number; // この回数だけ、内容の決まりで断られる
 let failImages: boolean;
@@ -77,7 +77,7 @@ const fakeText: TextAi = {
     textInputs.push(input);
     if (failText) throw new AiError('Claude API のエラー（500）: boom');
     const v = verdicts.shift() ?? { ok: true };
-    return { ok: v.ok, reason: v.reason ?? '', fix: v.fix ?? '' } as T;
+    return { ok: v.ok, ...(v.safe !== undefined ? { safe: v.safe } : {}), reason: v.reason ?? '', fix: v.fix ?? '' } as T;
   },
 };
 
@@ -269,6 +269,21 @@ describe('集合写真を作る（runJob）', () => {
     if (calls.text !== undefined) expect(textCalls).toBe(calls.text);
   };
   it('2 回とも点検で落ちたら、できなかった（払い戻し）', () => failsWith(() => { verdicts = [{ ok: false, reason: '1 人足りない' }, { ok: false, reason: '1 人足りない' }]; }, { image: 2 }));
+  it('2 回とも点検で落ちても、子ども向けとして だいじょうぶ（safe）なら、2 枚めの絵を残す（v0.96.9）', async () => {
+    const ids = await ready('u1', 2, 1);
+    verdicts = [{ ok: false, safe: true, reason: '服の色が少しちがう', fix: 'Fix the colour.' }, { ok: false, safe: true, reason: '服の色が少しちがう' }];
+    const { jobId } = await startJob(deps, 'u1', group(ids));
+    expect(await runJob(deps, 'u1', jobId)).toBe('done');
+    expect([(await store.getJob('u1', jobId))!.candidates[0].status, imageCalls, refunds().length]).toEqual(['kept', 2, 0]);
+  });
+  it('2 回めが safe でなければ、できなかった（1 回めが safe でも）', () => failsWith(() => { verdicts = [{ ok: false, safe: true, reason: 'x' }, { ok: false, safe: false, reason: '肌が出すぎ' }]; }, { image: 2 }));
+  it('点検の頼みは、迷ったら通す・safe も聞く', async () => {
+    const ids = await ready('u1', 2, 1);
+    const { jobId } = await startJob(deps, 'u1', group(ids));
+    await runJob(deps, 'u1', jobId);
+    const inspect = textInputs[0] as { prompt: string; system: string };
+    expect([inspect.prompt.includes('If you are not sure, set ok to true.'), inspect.prompt.includes('safe: set safe to false only if'), inspect.system.includes('when in doubt, you accept')]).toEqual([true, true, true]);
+  });
   it('内容の決まりで 2 回断られたら、できなかった（点検は呼ばない）', () => failsWith(() => { blockImages = 2; }, { image: 2, text: 0 }));
   it('その日の上限に達していたら、絵を作らない', () => failsWith(() => { deps.limits.perDay = 0; }, { image: 0 }));
   it('頼んだあとに、選んだ写真が消されていたら、できなかった（AI を呼ばない・払い戻し）', () => failsWith(async (ids) => { await deleteItem(deps, 'u1', ids[1]); }, { image: 0, text: 0 }));
