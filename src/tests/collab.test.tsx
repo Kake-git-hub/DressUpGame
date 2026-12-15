@@ -133,7 +133,13 @@ describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側�
     const { backend } = album(three());
     const mine = vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'open', code: 'CODE1234', short: '0420', itemIds: ['my:p3'] });
     const cancel = vi.spyOn(backend, 'collabCancel').mockResolvedValue(undefined);
-    await invite();
+    // まっている間は、「さそう」は押せない（v0.96.6）。出しているコラボの行から、さそう画面へ
+    fireEvent.click(await screen.findByTestId('album-collab'));
+    const row = await screen.findByTestId('album-collab-mine');
+    expect([screen.getByTestId('album-collab-invite').hasAttribute('disabled'), screen.getByTestId('album-collab-waiting').textContent]).toEqual([true, 'まっている あいだは、あたらしく さそえないよ']);
+    fireEvent.click(screen.getByTestId('album-collab-invite'));
+    expect([screen.queryByTestId('collab-invite'), screen.queryByTestId('album-collab-bar')]).toEqual([null, null]);
+    fireEvent.click(row);
     await screen.findByTestId('collab-invite');
     expect([screen.queryByTestId('album-collab-bar'), screen.getByTestId('collab-invite').querySelectorAll('.collab-photo').length, screen.getByTestId('collab-code').textContent]).toEqual([null, 1, '0420']);
     mine.mockResolvedValue(null);
