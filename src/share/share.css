@@ -203,3 +203,65 @@ a.share-link-btn {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* コラボの札の「いま だしている コラボ」（v0.96.3） */
+.collab-mine {
+  width: 100%;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 2px dashed #e6dcf7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.collab-mine-title {
+  margin: 0;
+  font-weight: bold;
+  color: #5b3a9c;
+}
+.collab-mine-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: #fff;
+  border: 2px solid #d9c8f5;
+  border-radius: 16px;
+  cursor: pointer;
+}
+.collab-mine-row .collab-photos {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.collab-mine-row .collab-photo {
+  width: 56px;
+  border-width: 2px;
+  border-radius: 10px;
+}
+.collab-mine-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.collab-mine-label {
+  font-size: 12px;
+  color: #7a6a99;
+}
+.collab-mine-code {
+  font-size: 28px;
+  font-weight: bold;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.12em;
+  line-height: 1.1;
+  color: #5b3a9c;
+}
+.collab-mine-go {
+  color: #5b3a9c;
+  font-weight: bold;
+}

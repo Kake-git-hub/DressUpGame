@@ -144,6 +144,29 @@ describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側�
     await screen.findByTestId('album-collab-bar');
   });
 
+  it('札に「いま だしている コラボ」: 出していれば 写真とコード（押すと、さそう画面）。無ければ「ないよ」。あいてが選んだあとは「つくっているよ」', async () => {
+    const { backend } = album(three());
+    const mine = vi.spyOn(backend, 'collabMine').mockResolvedValue(null);
+    fireEvent.click(await screen.findByTestId('album-collab'));
+    expect((await screen.findByTestId('album-collab-mine-none')).textContent).toBe('いま だしている コラボは ないよ');
+    expect(screen.queryByTestId('album-collab-mine')).toBeNull();
+    fireEvent.click(screen.getByTestId('album-collab-menu-close'));
+
+    mine.mockResolvedValue({ status: 'open', code: 'CODE1234', short: '0420', itemIds: ['my:p3', 'my:p1'] });
+    fireEvent.click(screen.getByTestId('album-collab'));
+    const row = await screen.findByTestId('album-collab-mine');
+    expect([row.querySelectorAll('.collab-photo').length, screen.getByTestId('album-collab-mine-code').textContent, screen.queryByTestId('album-collab-mine-none')]).toEqual([2, '0420', null]);
+    fireEvent.click(row);
+    await screen.findByTestId('collab-invite');
+    expect([screen.queryByTestId('album-collab-menu'), screen.getByTestId('collab-code').textContent]).toEqual([null, '0420']);
+    fireEvent.click(screen.getByTestId('collab-invite-close'));
+
+    mine.mockResolvedValue({ status: 'joined', jobId: 'j1' });
+    fireEvent.click(screen.getByTestId('album-collab'));
+    expect((await screen.findByTestId('album-collab-mine-joined')).textContent).toBe('あいてが えらんだよ！ つくっているよ');
+    expect(screen.queryByTestId('album-collab-mine')).toBeNull();
+  });
+
   it('コードを いれる: 札 → 4 けた（全角も）→ すすむ → あいての写真（大きく）と お題 → つくる（長い印で collabJoin）', async () => {
     const { backend } = album(three());
     const view = vi.spyOn(backend, 'collabView');
