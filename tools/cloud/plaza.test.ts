@@ -75,7 +75,7 @@ describe('ひろば: 投稿', () => {
   it('投稿すると、絵と記録が残る（WebP・PNG）', async () => {
     lot = 0.25;
     expect(await plazaPost(deps, 'u1', named, { dollId: 'doll-a', picture: WEBP })).toEqual({ status: 'ok' });
-    expect(await store.getPlaza('u1')).toEqual({ uid: 'u1', dollId: 'doll-a', type: 'webp', createdAt: clock, rand: 0.25 });
+    expect(await store.getPlaza('u1')).toEqual({ uid: 'u1', dollId: 'doll-a', type: 'webp', createdAt: clock, rand: 0.25, key: expect.any(String) });
     expect((await files.get(plazaPath('u1')))?.equals(webpBytes())).toBe(true);
     expect(await plazaPost(deps, 'u2', named, { dollId: 'doll-b', picture: PNG })).toEqual({ status: 'ok' });
     expect((await store.getPlaza('u2'))?.type).toBe('png');
@@ -287,7 +287,7 @@ describe('ひろば: 見る', () => {
   });
 
   it('ひろばが空なら dolls は []', async () => {
-    expect(await plazaView(deps, 'visitor')).toEqual({ dolls: [] });
+    expect(await plazaView(deps, 'visitor')).toEqual({ dolls: [], now: clock });
   });
 
   it('絵のファイルが無い記録は飛ばす', async () => {
@@ -299,7 +299,7 @@ describe('ひろば: 見る', () => {
 
 describe('ひろば: 受け口', () => {
   it('plazaView は、だれでも呼べる', async () => {
-    expect(await handleCall(deps, 'u1', { op: 'plazaView' })).toEqual({ dolls: [] });
+    expect(await handleCall(deps, 'u1', { op: 'plazaView' })).toEqual({ dolls: [], now: clock });
   });
   it('plazaPost は、匿名なら guest', async () => {
     expect(await handleCall(deps, 'u1', { op: 'plazaPost', dollId: 'doll', picture: WEBP }, guest)).toEqual({ status: 'guest' });

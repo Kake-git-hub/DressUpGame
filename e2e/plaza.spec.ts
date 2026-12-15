@@ -161,7 +161,7 @@ test('札は ✕ で閉じられ、アルバムの写真にもどる', async ({ 
 const otherSpots = (page: Page) =>
   canvas(page).evaluate((el) => (el as HTMLCanvasElement & { plazaSpots: () => { x: number; y: number; mine: boolean }[] }).plazaSpots().filter((d) => !d.mine));
 
-test('ほかの子のドールを押すと、その絵が大きく出る。押すと閉じる（ハートは出ない）', async ({ page }) => {
+test('ほかの子のドールを押すと札が出て、「おおきく みる」で その絵が大きく出る。押すと閉じる（ハートは出ない）', async ({ page }) => {
   await openHome(page);
   await openPublic(page);
   await plazaReady(page);
@@ -169,8 +169,11 @@ test('ほかの子のドールを押すと、その絵が大きく出る。押�
   await expect(async () => {
     const [spot] = await otherSpots(page);
     await canvas(page).click({ position: { x: spot.x, y: spot.y }, timeout: 2000 });
-    await expect(page.getByTestId('plaza-zoom')).toBeVisible({ timeout: 500 });
+    await expect(page.getByTestId('plaza-card-zoom')).toBeVisible({ timeout: 500 });
   }).toPass({ timeout: 30_000 });
+  // v0.96.0: ドールを押すと札。「おおきく みる」で、大きい絵
+  await page.getByTestId('plaza-card-zoom').click();
+  await expect(page.getByTestId('plaza-zoom')).toBeVisible();
   await expect(page.getByTestId('plaza-hint')).toHaveCount(0);
   const picture = (await page.getByTestId('plaza-zoom').locator('img').boundingBox())!;
   expect(picture.height).toBeGreaterThan(500); // 画面いっぱいに近い大きさ
@@ -187,8 +190,11 @@ test('ほかの子のドールを押すと、大きい絵は、あとから く�
   await expect(async () => {
     const [spot] = await otherSpots(page);
     await canvas(page).click({ position: { x: spot.x, y: spot.y }, timeout: 2000 });
-    await expect(page.getByTestId('plaza-zoom')).toBeVisible({ timeout: 500 });
+    await expect(page.getByTestId('plaza-card-zoom')).toBeVisible({ timeout: 500 });
   }).toPass({ timeout: 30_000 });
+  // v0.96.0: ドールを押すと札。「おおきく みる」で、大きい絵
+  await page.getByTestId('plaza-card-zoom').click();
+  await expect(page.getByTestId('plaza-zoom')).toBeVisible();
   const img = page.getByTestId('plaza-zoom').locator('img');
   await expect(img).toHaveAttribute('data-big', '1');
   expect(await img.evaluate((el) => (el as HTMLImageElement).naturalHeight)).toBeGreaterThan(384);
@@ -204,8 +210,12 @@ test.describe('指で押す', () => {
     await expect(async () => {
       const [spot] = await otherSpots(page);
       await page.touchscreen.tap(box.x + spot.x, box.y + spot.y);
-      await expect(page.getByTestId('plaza-zoom')).toBeVisible({ timeout: 500 });
+      await expect(page.getByTestId('plaza-card-zoom')).toBeVisible({ timeout: 500 });
     }).toPass({ timeout: 30_000 });
+    // 札は、指を離したあとの「クリック」では閉じない
+    await page.waitForTimeout(500);
+    await page.getByTestId('plaza-card-zoom').tap();
+    await expect(page.getByTestId('plaza-zoom')).toBeVisible();
     await page.waitForTimeout(800);
     await expect(page.getByTestId('plaza-zoom')).toBeVisible();
     await page.touchscreen.tap(box.x + 30, box.y + 400);

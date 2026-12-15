@@ -261,6 +261,58 @@ describe('偽物の裏側（開発とテスト用）', () => {
     expect((await backend.plazaPulse({ heart: true, since: pulse.now + 1 })).hearts).toEqual([]);
   });
 
+  it('ひろばの言葉（v0.96.0）: チャット・おてがみ・ドールへのハート。にせの 1 体めが返事をする', async () => {
+    const backend = make();
+    expect(await backend.canChat()).toBe(true);
+    expect(await backend.chatSend('FAKEROOM', 'あ')).toBe('guest');
+    await backend.account.loginWithPopup('link');
+    expect(await backend.chatSend('FAKEROOM', 'あ')).toBe('nodoll');
+    await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,MINE', room: 'FAKEROOM' });
+    const view = await backend.plazaView('FAKEROOM');
+    expect(view.talk).toBe(true);
+    expect(view.dolls.map((d) => d.pid)).toEqual(['fake-me', 'fake-0', 'fake-1']);
+    const t0 = view.now!;
+    expect(await backend.chatSend('FAKEROOM', ' こんにちは ')).toBe('ok');
+    expect(await backend.chatSend('FAKEROOM', 'ばか')).toBe('word');
+    expect(await backend.chatSend('FAKEROOM', 'あ'.repeat(61))).toBe('refused');
+    expect(await backend.chatSend('NOSUCHRM', 'あ')).toBe('gone');
+    const pulse = await backend.plazaPulse({ room: 'FAKEROOM', chatSince: t0 });
+    expect(pulse.chat?.map((l) => [l.pid, l.text, l.mine])).toEqual([['fake-me', 'こんにちは', true], ['fake-0', 'こんにちは！', false]]);
+    expect((await backend.plazaPulse({ room: 'FAKEROOM', chatSince: pulse.chat![1].at })).chat).toEqual([]);
+    expect((await backend.plazaPulse({ room: 'FAKEROOM' })).chat).toBeUndefined();
+    expect((await backend.chatLog('FAKEROOM')).length).toBe(2);
+    // おてがみ
+    expect(await backend.mailSend('FAKEROOM', 'nobody', 'あ')).toBe('away');
+    expect(await backend.mailSend('FAKEROOM', 'fake-0', 'あそぼう')).toBe('ok');
+    expect((await backend.plazaPulse({ room: 'FAKEROOM', chatSince: 0 })).mail).toBe(1);
+    expect(await backend.mailList('FAKEROOM')).toEqual([{ pid: 'fake-0', last: { text: 'おてがみ ありがとう！', at: expect.any(Number), mine: false }, unread: 1, here: true }]);
+    expect((await backend.mailRead('FAKEROOM', 'fake-0')).lines.map((l) => [l.text, l.mine])).toEqual([['あそぼう', true], ['おてがみ ありがとう！', false]]);
+    expect((await backend.plazaPulse({ room: 'FAKEROOM', chatSince: 0 })).mail).toBe(0);
+    // うけとらない
+    await backend.plazaMute('FAKEROOM', 'fake-0');
+    expect((await backend.chatLog('FAKEROOM')).map((l) => l.pid)).toEqual(['fake-me']);
+    expect(await backend.plazaReport('FAKEROOM', { mail: 'fake-0' })).toBe('ok');
+    // ドールへのハート
+    const got = await backend.plazaPulse({ room: 'FAKEROOM', heartTo: 'fake-1', since: 0 });
+    expect(got.hearts).toContainEqual({ key: 'fake-1', at: expect.any(Number), n: 1 });
+    expect((await backend.plazaView('FAKEROOM')).dolls.find((d) => d.key === 'fake-1')?.hearts).toBe(1);
+  });
+
+  it('ひろばの言葉: 古いサーバーでは、使えない。作った子は、おはなし を切れる', async () => {
+    const backend = make();
+    expect(await backend.roomOpen()).toEqual({ status: 'guest' });
+    await backend.account.loginWithPopup('link');
+    await backend.roomOpen();
+    await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,MINE', room: 'FAKEMINE' });
+    await backend.roomChat(false);
+    expect(await backend.chatSend('FAKEMINE', 'あ')).toBe('off');
+    expect((await backend.plazaView('FAKEMINE')).chatOff).toBe(true);
+    expect((await backend.plazaPulse({ room: 'FAKEMINE', chatSince: 0 })).chatOff).toBe(true);
+    await backend.roomChat(true);
+    expect(await backend.chatSend('FAKEMINE', 'あ')).toBe('ok');
+    expect(await make({ oldServer: true }).canChat()).toBe(false);
+  });
+
   it('フレンドひろば: 作る（ログインが要る）・入る・出す・背景・とじる。FAKEROOM は、いつもある。ほかは gone', async () => {
     const backend = make({ tickets: 3 });
     expect(await backend.canRoom()).toBe(true);
@@ -270,9 +322,9 @@ describe('偽物の裏側（開発とテスト用）', () => {
     expect(await backend.roomOpen()).toEqual({ status: 'ok', code: 'FAKEMINE' });
     expect(await backend.roomMine()).toEqual({ code: 'FAKEMINE', background: false });
     // 自分の ひろば: はじめは、だれもいない。出すと、自分だけ
-    expect(await backend.plazaView('fakemine')).toEqual({ status: 'ok', owner: true, stage: null, dolls: [] });
+    expect(await backend.plazaView('fakemine')).toEqual({ status: 'ok', owner: true, stage: null, dolls: [], now: expect.any(Number) });
     expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,MINE', room: 'FAKEMINE' })).toBe('ok');
-    expect((await backend.plazaView('FAKEMINE')).dolls).toEqual([{ picture: 'data:image/png;base64,MINE', mine: true, key: 'fake-mine' }]);
+    expect((await backend.plazaView('FAKEMINE')).dolls).toEqual([{ picture: 'data:image/png;base64,MINE', mine: true, key: 'fake-mine', pid: 'fake-me' }]);
     expect((await backend.plazaView()).dolls.some((d) => d.mine)).toBe(false); // みんなのひろば とは、別
     // ともだちの ひろば
     const friend = await backend.plazaView('FAKEROOM');

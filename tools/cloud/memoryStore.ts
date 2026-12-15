@@ -2,7 +2,7 @@
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
 import { ADOPTED_MAX, CloudError } from './store.ts';
-import type { PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
+import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -35,6 +35,11 @@ export class MemoryStore implements CloudStore {
   readonly rooms = new Map<string, RoomDoc>();
   readonly roomDolls = new Map<string, Map<string, PlazaDoc>>();
   plazaStage: { at: number; horizon: number } | null = null;
+  readonly chats = new Map<string, ChatDoc>();
+  readonly mails = new Map<string, MailDoc>();
+  readonly mailboxes = new Map<string, MailboxDoc>(); // `${room}/${uid}`
+  readonly reports = new Map<string, ReportDoc>();
+  private talkIds = 0;
   private dollsOf(room?: string): Map<string, PlazaDoc> {
     if (room === undefined) return this.plaza;
     let dolls = this.roomDolls.get(room);
@@ -418,11 +423,103 @@ export class MemoryStore implements CloudStore {
   async deletePlaza(uid: string, room?: string): Promise<void> {
     this.dollsOf(room).delete(uid);
   }
-  async heartPlaza(uid: string, at: number, gap: number, room?: string): Promise<boolean> {
+  async heartPlaza(uid: string, at: number, gap: number, room?: string, count?: boolean): Promise<boolean> {
     const doc = this.dollsOf(room).get(uid);
     if (!doc || (doc.heartAt ?? 0) + gap > at) return false;
     doc.heartAt = at;
+    if (count) doc.hearts = (doc.hearts ?? 0) + 1;
     return true;
+  }
+  // ── ひろばの言葉（v0.96.0）──
+  private talkId(): string {
+    return `t${String(++this.talkIds).padStart(6, '0')}`;
+  }
+  async addChat(doc: Omit<ChatDoc, 'id'>): Promise<string> {
+    const id = this.talkId();
+    this.chats.set(id, clone({ ...doc, id }));
+    return id;
+  }
+  async listChat(room: string, since: number, max: number): Promise<ChatDoc[]> {
+    return [...this.chats.values()].filter((c) => c.room === room && c.at > since).sort((a, b) => a.at - b.at).slice(-max).map(clone);
+  }
+  async getChat(room: string, id: string): Promise<ChatDoc | null> {
+    const doc = this.chats.get(id);
+    return doc && doc.room === room ? clone(doc) : null;
+  }
+  async deleteChat(room: string, id: string): Promise<void> {
+    if (this.chats.get(id)?.room === room) this.chats.delete(id);
+  }
+  async deleteChatBy(room: string, uid: string): Promise<void> {
+    for (const [key, doc] of this.chats) if (doc.room === room && doc.uid === uid) this.chats.delete(key);
+  }
+  async listChatBefore(before: number, max: number): Promise<ChatDoc[]> {
+    return [...this.chats.values()].filter((c) => c.at < before).sort((a, b) => a.at - b.at).slice(0, max).map(clone);
+  }
+  async listChatOf(uid: string, max: number): Promise<ChatDoc[]> {
+    return [...this.chats.values()].filter((c) => c.uid === uid).slice(0, max).map(clone);
+  }
+  async addMail(doc: Omit<MailDoc, 'id'>): Promise<string> {
+    const id = this.talkId();
+    this.mails.set(id, clone({ ...doc, id }));
+    return id;
+  }
+  async listMail(room: string, pair: string, max: number): Promise<MailDoc[]> {
+    return [...this.mails.values()].filter((m) => m.room === room && m.pair === pair).sort((a, b) => a.at - b.at).slice(-max).map(clone);
+  }
+  async deleteMailPair(room: string, pair: string): Promise<void> {
+    for (const [key, doc] of this.mails) if (doc.room === room && doc.pair === pair) this.mails.delete(key);
+  }
+  async deleteMail(room: string, id: string): Promise<void> {
+    if (this.mails.get(id)?.room === room) this.mails.delete(id);
+  }
+  async listMailBefore(before: number, max: number): Promise<MailDoc[]> {
+    return [...this.mails.values()].filter((m) => m.at < before).sort((a, b) => a.at - b.at).slice(0, max).map(clone);
+  }
+  async getMailbox(room: string, uid: string): Promise<MailboxDoc | null> {
+    const box = this.mailboxes.get(`${room}/${uid}`);
+    return box ? clone(box) : null;
+  }
+  async changeMailbox(room: string, uid: string, change: (box: MailboxDoc | null) => MailboxDoc | null): Promise<MailboxDoc | null> {
+    const key = `${room}/${uid}`;
+    const now = this.mailboxes.get(key);
+    const next = change(now ? clone(now) : null);
+    if (next) this.mailboxes.set(key, clone(next));
+    return next ? clone(next) : now ? clone(now) : null;
+  }
+  async findMailboxByPid(room: string, pid: string): Promise<MailboxDoc | null> {
+    const box = [...this.mailboxes.values()].find((b) => b.room === room && b.pid === pid);
+    return box ? clone(box) : null;
+  }
+  async listMailboxesOf(uid: string, max: number): Promise<MailboxDoc[]> {
+    return [...this.mailboxes.values()].filter((b) => b.uid === uid).slice(0, max).map(clone);
+  }
+  async listMailboxesIdleBefore(before: number, max: number): Promise<MailboxDoc[]> {
+    return [...this.mailboxes.values()].filter((b) => b.at < before).sort((a, b) => a.at - b.at).slice(0, max).map(clone);
+  }
+  async deleteMailbox(room: string, uid: string): Promise<void> {
+    this.mailboxes.delete(`${room}/${uid}`);
+  }
+  async changeUserMuted(uid: string, change: (now: string[]) => string[]): Promise<string[]> {
+    const user = this.users.get(uid);
+    if (!user) return [];
+    const next = change([...(user.plazaMuted ?? [])]);
+    if (next.length === 0) delete user.plazaMuted;
+    else user.plazaMuted = [...next];
+    return next;
+  }
+  async addReport(doc: Omit<ReportDoc, 'id'>): Promise<string> {
+    const id = this.talkId();
+    this.reports.set(id, clone({ ...doc, id }));
+    return id;
+  }
+  async listReports(max: number, before?: number): Promise<ReportDoc[]> {
+    return [...this.reports.values()].filter((r) => before === undefined || r.at < before).sort((a, b) => b.at - a.at).slice(0, max).map(clone);
+  }
+  async deleteReport(id: string): Promise<void> {
+    this.reports.delete(id);
+  }
+  async listReportsBefore(before: number, max: number): Promise<ReportDoc[]> {
+    return [...this.reports.values()].filter((r) => r.at < before).sort((a, b) => a.at - b.at).slice(0, max).map(clone);
   }
   async listPlazaHearts(since: number, max: number, room?: string): Promise<PlazaDoc[]> {
     return [...this.dollsOf(room).values()].filter((d) => (d.heartAt ?? 0) > since).sort((a, b) => (a.heartAt ?? 0) - (b.heartAt ?? 0)).slice(0, max).map(clone);
@@ -452,6 +549,9 @@ export class MemoryStore implements CloudStore {
   async deleteRoom(id: string): Promise<void> {
     this.rooms.delete(id);
     this.roomDolls.delete(id);
+    for (const [key, doc] of this.chats) if (doc.room === id) this.chats.delete(key);
+    for (const [key, doc] of this.mails) if (doc.room === id) this.mails.delete(key);
+    for (const [key, doc] of this.mailboxes) if (doc.room === id) this.mailboxes.delete(key);
   }
   async listRooms(max: number, before?: number): Promise<RoomDoc[]> {
     return [...this.rooms.values()].filter((r) => before === undefined || r.createdAt < before).sort((a, b) => b.createdAt - a.createdAt).slice(0, max).map(clone);

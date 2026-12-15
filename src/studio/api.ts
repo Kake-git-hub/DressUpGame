@@ -46,6 +46,18 @@ export interface CloudRoom {
 export interface CloudRoomLook {
   background?: string;
   dolls: { userCode: string; createdAt: number; picture: string }[];
+  // その ひろば の チャット（v0.96.0。古い順。古いサーバーは、返さない）
+  chat?: { userCode: string; text: string; at: number }[];
+}
+// つうほう（v0.96.0）。room = あいことば、lines = そのときの言葉の写し
+export interface CloudReport {
+  id: string;
+  at: number;
+  room: string;
+  kind: 'chat' | 'mail';
+  byCode: string;
+  aboutCode: string;
+  lines: { fromCode: string; text: string; at: number }[];
 }
 // みんなのひろば の背景（無ければ、空）
 export interface CloudPlazaStage {
@@ -233,6 +245,9 @@ export const api = {
   cloudRooms: (before?: number) => get<{ rooms: CloudRoom[]; more?: boolean }>(before === undefined ? '/cloud/rooms' : `/cloud/rooms?${q({ before: String(before) })}`),
   cloudRoomLook: (code: string) => get<CloudRoomLook>(`/cloud/rooms/look?${q({ code })}`),
   cloudRoomRemove: (code: string) => send<{ ok: true }>('POST', '/cloud/rooms/remove', { code }),
+  // つうほう（v0.96.0）: 一覧（1 回に 30 件。続きは before に、最後の at）・済み（一覧から消す）
+  cloudReports: (before?: number) => get<{ reports: CloudReport[]; more?: boolean }>(before === undefined ? '/cloud/reports' : `/cloud/reports?${q({ before: String(before) })}`),
+  cloudReportDone: (id: string) => send<{ ok: true }>('POST', '/cloud/reports/done', { id }),
   // みんなのひろば の背景: いまの絵／スタジオの背景から置く（id = null で外す。plaza = ひろば用に作った絵）
   cloudPlazaStage: () => get<CloudPlazaStage>('/cloud/plaza/stage'),
   cloudPlazaStageSet: (id: string | null, plaza: boolean) => send<{ ok: true }>('POST', '/cloud/plaza/stage', id === null ? { id } : { id, plaza }),

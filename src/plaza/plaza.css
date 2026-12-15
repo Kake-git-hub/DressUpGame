@@ -325,3 +325,335 @@
   inset: 0;
   z-index: 1200;
 }
+
+/* ── ひろばの言葉（v0.96.0）: ドールの札・チャットの欄と一覧・おてがみ ── */
+/* ドールを押したときの札。外を押すと閉じる */
+.plaza-card-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+.plaza-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 168px;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+.plaza-card-hearts {
+  margin: 0;
+  color: #ff4f93;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+}
+.plaza-card button,
+.plaza-chat-menu button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffe9f2;
+  color: #d6336c;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.plaza-card button.plaza-card-plain,
+button.plaza-card-plain {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #7a4a6a;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+}
+/* 下の チャットの欄 */
+.plaza-chat-bar {
+  position: absolute;
+  left: max(10px, env(safe-area-inset-left, 0px));
+  right: max(10px, env(safe-area-inset-right, 0px));
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plaza-chat-open {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  font-size: 22px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+.plaza-talk-input {
+  position: relative;
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+.plaza-talk-input input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 16px;
+  border: 2px solid #ffc9de;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #5a3a4a;
+  font: inherit;
+  /* 16px より小さいと、iPhone が画面を拡大する */
+  font-size: 16px;
+}
+.plaza-talk-input button {
+  flex: none;
+  height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff69b4 0%, #9370db 100%);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+}
+.plaza-talk-input button:disabled {
+  opacity: 0.5;
+}
+.plaza-talk-error {
+  position: absolute;
+  left: 0;
+  bottom: 56px;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #c92a2a;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+.plaza-chat-hint {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #7a4a6a;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+.plaza-chat-foot {
+  position: absolute;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 86%;
+}
+/* チャットの欄がある間は、下の知らせを 欄の上へ */
+.plaza-screen[data-chat='1'] ~ .plaza-note {
+  bottom: calc(max(10px, env(safe-area-inset-bottom, 0px)) + 60px);
+}
+.plaza-talk-note {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(10px, env(safe-area-inset-bottom, 0px)) + 60px);
+  z-index: 1060;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 86%;
+  padding: 7px 14px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #7a4a6a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+/* 一覧・おてがみ: 画面の下から出る札 */
+.plaza-chat-log {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(70%, 520px);
+  padding: 56px max(14px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+  border-radius: 24px 24px 0 0;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.25);
+}
+.plaza-chat-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 80px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.plaza-chat-empty {
+  margin: 16px 0;
+  color: #9a7a8a;
+  font-size: 15px;
+  text-align: center;
+}
+.plaza-chat-line {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.plaza-chat-mine {
+  flex-direction: row-reverse;
+}
+.plaza-chat-face {
+  flex: none;
+  width: 36px;
+  height: 44px;
+  object-fit: contain;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.plaza-chat-noface {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+}
+.plaza-chat-text {
+  max-width: 72%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: #fff0f6;
+  color: #5a3a4a;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.plaza-chat-mine .plaza-chat-text {
+  background: #efe7ff;
+}
+.plaza-chat-more {
+  flex: none;
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #b89aa8;
+  font-size: 18px;
+}
+.plaza-chat-menu {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+.plaza-mail-head .plaza-chat-menu {
+  top: 100%;
+  bottom: auto;
+}
+.plaza-mail-title {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  margin: 0;
+  color: #7a4a6a;
+  font-size: 18px;
+  font-weight: 700;
+}
+.plaza-mail-head {
+  position: absolute;
+  top: 6px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.plaza-mail-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 16px;
+  background: #fff0f6;
+  color: #5a3a4a;
+  font: inherit;
+  font-size: 16px;
+  text-align: left;
+}
+.plaza-mail-last {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plaza-mail-badge {
+  display: inline-block;
+  min-width: 22px;
+  margin-left: 4px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #ff4f93;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+.plaza-chat-log > .plaza-talk-input {
+  flex: none;
+}
+.plaza-rules-title {
+  margin: 0;
+  color: #7a4a6a;
+  font-size: 20px;
+  font-weight: 700;
+}
+.plaza-rules-list {
+  margin: 0;
+  padding-left: 22px;
+  color: #5a3a4a;
+  font-size: 16px;
+  line-height: 1.7;
+}
+/* チャットの一覧は、欄の上に出す（一覧を見ながら書ける） */
+.plaza-chat-log.plaza-chat-above {
+  left: max(10px, env(safe-area-inset-left, 0px));
+  right: max(10px, env(safe-area-inset-right, 0px));
+  bottom: calc(max(10px, env(safe-area-inset-bottom, 0px)) + 58px);
+  max-height: min(60%, 460px);
+  padding: 52px 14px 12px;
+  border-radius: 24px;
+}

@@ -4,7 +4,7 @@
  * アプリは、裏側をこの形としてだけ知る。本物は Firebase（段階 E3）、テストと開発は端末の中だけで動く偽物（fakeBackend.ts）。
  * チケットの残り・生成・保存は、どれも裏側が決める（アプリの側では増減しない）。
  */
-import type { PlazaPostStatus, RoomOpenStatus } from './wire';
+import type { PlazaPostStatus, RoomOpenStatus, TalkStatus } from './wire';
 import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
@@ -271,7 +271,21 @@ export interface StudioBackend {
   // ハート（v0.94.0）が使えるサーバーか（HEART_API 以上）
   canHeart(): Promise<boolean>;
   // heart = 自分のドールからハートを出す。since = 前の返事の now あたり（これより新しいハートを返す）。使えないサーバーなら、空
-  plazaPulse(input: { room?: string; heart?: boolean; since?: number }): Promise<PlazaPulse>;
+  // v0.96.0: heartTo = そのドール（key）にハートを贈る。chatSince = フレンドひろば の言葉も聞く（これより新しい言葉）
+  plazaPulse(input: { room?: string; heart?: boolean; heartTo?: string; since?: number; chatSince?: number }): Promise<PlazaPulse>;
+  // ---- ひろばの言葉（v0.96.0。フレンドひろば の チャット・おてがみ。ドールを出している子だけ）。サーバーが CHAT_API 未満なら、canChat が false（呼ぶと BackendError('old-server')）----
+  canChat(): Promise<boolean>;
+  chatSend(room: string, text: string): Promise<TalkStatus>;
+  chatLog(room: string): Promise<PlazaChatLine[]>;
+  chatRemove(room: string, id: string): Promise<void>; // 作った子だけ
+  // to・withPid・pid = plazaView のドールの pid
+  mailSend(room: string, to: string, text: string): Promise<TalkStatus>;
+  mailList(room: string): Promise<PlazaMailThread[]>;
+  mailRead(room: string, withPid: string): Promise<{ lines: PlazaMailLine[]; here: boolean }>;
+  plazaMute(room: string, pid: string): Promise<void>;
+  plazaReport(room: string, what: { chat: string } | { mail: string }): Promise<'ok' | 'limit' | 'refused'>;
+  roomChat(on: boolean): Promise<void>; // 作った子: おはなし の入り切り
+  roomOut(pid: string): Promise<void>; // 作った子: ひろばから出す
   // 背景の絵（data URL。無ければ null）。at = plazaView の stage.at（同じ絵は、取り直さない）
   plazaStage(room: string | undefined, at: number): Promise<string | null>;
 
@@ -348,11 +362,36 @@ export interface PlazaDoll {
   mine: boolean;
   key?: string;
   big?: true; // 大きい絵がある（plazaBig で取る）
+  pid?: string; // フレンドひろば での、その人の印（おてがみ の あて先。v0.96.0）
+  hearts?: number; // もらったハートの数（v0.96.0）
 }
 // ひろばのハート: now = サーバーの時刻。hearts = さいきん ハートを出したドール
+// v0.96.0: hearts の n = そのドールが もらった数。chat = 新しい言葉（言葉を読める人が、chatSince を付けて聞いたときだけ）。mail = 読んでいない おてがみ の数
 export interface PlazaPulse {
   now: number;
-  hearts: { key: string; at: number }[];
+  hearts: { key: string; at: number; n?: number }[];
+  chat?: PlazaChatLine[];
+  mail?: number;
+  chatOff?: boolean;
+  chatAt?: number; // 次に聞くときの chatSince
+}
+export interface PlazaChatLine {
+  id: string;
+  pid: string;
+  text: string;
+  at: number;
+  mine: boolean;
+}
+export interface PlazaMailThread {
+  pid: string;
+  last: { text: string; at: number; mine: boolean };
+  unread: number;
+  here: boolean; // いま、その ひろば にドールを出している（送れる）
+}
+export interface PlazaMailLine {
+  text: string;
+  at: number;
+  mine: boolean;
 }
 // ひろばの中身。status: gone = その あいことば の ひろば は無い ／ limit = 無い あいことば を、打ちすぎた。
 // owner = 自分が作った ひろば。stage = 背景（at = 変えた時刻。horizon = 絵の高さに対する、地平線の位置）
@@ -365,5 +404,11 @@ export interface PlazaView {
   dolls: PlazaDoll[];
   owner: boolean;
   stage: PlazaStage | null;
+  // v0.96.0: now = サーバーの時刻。talk = 言葉を読める・送れる。chatOff = おはなし が切ってある。out = この ひろば から出された
+  now?: number;
+  talk?: boolean;
+  box?: boolean; // ドールは無いが、前の おてがみ がある（読む・しらせる だけ）
+  chatOff?: boolean;
+  out?: boolean;
 }
-export type { PlazaPostStatus, RoomOpenStatus } from './wire';
+export type { PlazaPostStatus, RoomOpenStatus, TalkStatus } from './wire';

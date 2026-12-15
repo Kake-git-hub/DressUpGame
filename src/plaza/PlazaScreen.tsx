@@ -3,11 +3,20 @@
  * v0.92.0: 背景の絵（裏側から取る）と、フレンドひろば（あいことばで入る。作った子には、送る・はいけい・とじる）
  * 自分のドールは、足もとに輪。自分が出ているときだけ、上のメニューに「ドールを けす」（ひろばから下げる）
  * v0.94.0: ほかの子のドールを押すと、その絵を大きく見る。それ以外の所を押すと、自分のドールからハートが出て、同じ ひろば を見ている人にも出る（数秒おきに聞く）
+ * v0.96.0: ドールを押すと、札（もらったハートの数・ハートを贈る・おてがみ・おおきく みる）。フレンドひろば では、下に チャットの欄（言葉は、ドールの上の吹き出しと、一覧）と、上に おてがみ。
+ *          言葉を読める・送れるのは、ドールを出している子だけ。サーバーが古ければ、どれも出さない（ドールを押すと、いままでどおり大きい絵）
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { BackendError } from '../cloud/backend';
-import type { StudioBackend } from '../cloud/backend';
+import type { PlazaChatLine, PlazaPulse, StudioBackend } from '../cloud/backend';
+import { CHAT_LOG_MAX, CHAT_MAX } from '../cloud/wire';
+import { ChatLog } from './ChatLog';
+import { DollCard } from './DollCard';
+import { MailBox } from './MailBox';
+import { TalkInput } from './TalkInput';
+import { addBubble, bubbleLines, mergeLines, trimBubbles } from './talk';
+import type { Bubble } from './talk';
 import { fitsPlaza } from './sprite';
 import { showCode } from './plazaLink';
 import { backdropBox, screenHorizon } from './stage';
@@ -54,6 +63,8 @@ interface Doll {
   key?: string; // ハートの あて先
   big?: true; // 大きい絵がある（押したときに取る）
   src: string; // 絵（大きく見るとき）
+  pid?: string; // フレンドひろば での、その人の印（言葉の主・おてがみ の あて先）
+  hearts: number; // もらったハートの数
 }
 
 // 背景の絵（ドールの絵より大きい。上限は、端末を止めない大きさ）
@@ -136,6 +147,37 @@ function drawHeart(g: CanvasRenderingContext2D, heart: Heart) {
 }
 
 const HINT_TEXT = 'ドールを だすと、ハートを おくれるよ';
+const NOTE_MS = 2500;
+
+// 吹き出し（ドールの頭の上。画面の左右から はみ出さない）
+function drawBubble(g: CanvasRenderingContext2D, text: string, x: number, top: number, w: number) {
+  const lines = bubbleLines(text);
+  const size = 15;
+  g.save();
+  g.font = `700 ${size}px sans-serif`;
+  const width = Math.max(...lines.map((line) => g.measureText(line).width)) + 20;
+  const height = lines.length * size * 1.3 + 12;
+  const left = Math.min(Math.max(x - width / 2, 6), Math.max(6, w - width - 6));
+  const y = Math.max(6, top - height - 12);
+  g.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  g.strokeStyle = RING;
+  g.lineWidth = 2;
+  g.beginPath();
+  g.roundRect(left, y, width, height, 12);
+  g.fill();
+  g.stroke();
+  // しっぽ
+  g.beginPath();
+  g.moveTo(x - 6, y + height - 1);
+  g.lineTo(x, y + height + 8);
+  g.lineTo(x + 6, y + height - 1);
+  g.closePath();
+  g.fill();
+  g.fillStyle = '#5a3a4a';
+  g.textBaseline = 'top';
+  lines.forEach((line, i) => g.fillText(line, left + 10, y + 7 + i * size * 1.3));
+  g.restore();
+}
 
 export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = loadPicture, loadBackdrop = loadStage, onShare, onBackground, onCloseRoom, onGone }: PlazaScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -173,6 +215,29 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const closeZoom = () => {
     if (zoomPressRef.current) setZoom(null);
   };
+  // ひろばの言葉（v0.96.0）
+  const [canChat, setCanChat] = useState(false); // サーバーが、言葉に対応している
+  const [talk, setTalk] = useState(false); // 言葉を読める・送れる（フレンドひろば で、自分のドールがある）
+  const [chatOff, setChatOff] = useState(false); // 作った子が、おはなし を切った
+  const [out, setOut] = useState(false); // この ひろば から、出された
+  const [lines, setLines] = useState<PlazaChatLine[]>([]);
+  const linesRef = useRef<PlazaChatLine[]>([]);
+  const chatSinceRef = useRef(0); // 言葉を、どこまで聞いたか（サーバーが返す chatAt。はじめは、ひろばを開いた時刻）
+  const [box, setBox] = useState(false); // ドールは無いが、前の おてがみ がある（✉ から読める）
+  const bubblesRef = useRef(new Map<string, Bubble>());
+  const [bubbles, setBubbles] = useState(0);
+  const mutedRef = useRef(new Set<string>());
+  const [mailCount, setMailCount] = useState(0);
+  const [mailTick, setMailTick] = useState(0);
+  const [card, setCard] = useState<{ doll: Doll; x: number; top: number } | null>(null);
+  const [logOpen, setLogOpen] = useState(false);
+  const [mail, setMail] = useState<{ start: string | null } | null>(null);
+  const [outAsk, setOutAsk] = useState<Doll | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const gaveRef = useRef(0);
+  const talkOn = canChat && talk && room !== undefined;
+  const talkOnRef = useRef(talkOn);
+  talkOnRef.current = talkOn;
 
   // ひろばのドールと背景を読む（開いたとき・refresh が変わったとき）。読めない絵の 1 体は、飛ばす
   useEffect(() => {
@@ -183,11 +248,16 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         if (!alive) return;
         setState(view.status);
         setOwner(view.owner);
+        setTalk(view.talk === true);
+        setBox(view.box === true);
+        setChatOff(view.chatOff === true);
+        setOut(view.out === true);
+        if (chatSinceRef.current === 0) chatSinceRef.current = view.now ?? Date.now();
         if (view.status === 'gone') goneRef.current?.();
         const loaded = await Promise.all(
           view.dolls.map(async (doll): Promise<Doll | null> => {
             try {
-              return { picture: await loadImage(doll.picture), walker: newWalker(Math.random), mine: doll.mine, ...(doll.key ? { key: doll.key } : {}), ...(doll.big ? { big: true as const } : {}), src: doll.picture };
+              return { picture: await loadImage(doll.picture), walker: newWalker(Math.random), mine: doll.mine, ...(doll.key ? { key: doll.key } : {}), ...(doll.big ? { big: true as const } : {}), src: doll.picture, ...(doll.pid ? { pid: doll.pid } : {}), hearts: doll.hearts ?? 0 };
             } catch {
               return null;
             }
@@ -196,6 +266,8 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         if (!alive) return;
         const dolls = loaded.filter((d): d is Doll => d !== null);
         dollsRef.current = dolls;
+        // 読み直したら、札は閉じる（押したドールが、もう いないかもしれない）
+        setCard(null);
         setCount(dolls.length);
         setMine(dolls.some((d) => d.mine));
         // 背景の絵（読めなければ、空と地面のまま。知らせは出さない）
@@ -254,6 +326,17 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       const horizon = backdrop ? screenHorizon(backdrop.picture.width, backdrop.picture.height, w, h, backdrop.horizon) : HORIZON;
       const walkers = dolls.map((d) => d.walker);
       for (const i of drawOrder(walkers)) drawDoll(g, dolls[i], w, h, now / 1000, horizon);
+      // 吹き出し: その言葉を言った子のドールの上
+      if (bubblesRef.current.size > 0) {
+        const left = trimBubbles(bubblesRef.current, Date.now());
+        setBubbles((n) => (n === left ? n : left));
+        for (const doll of dolls) {
+          const bubble = doll.pid ? bubblesRef.current.get(doll.pid) : undefined;
+          if (!bubble) continue;
+          const p = placeWalker(doll.walker, w, h, now / 1000, horizon);
+          drawBubble(g, bubble.text, p.x, p.y - p.h, w);
+        }
+      }
       // ハート: ドールの頭の上から出して、いちばん手前に描く
       viewRef.current = { w, h, horizon, time: now / 1000 };
       stepHearts(
@@ -285,15 +368,55 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     };
   }, [backend]);
 
+  // 言葉が使えるサーバーか
+  useEffect(() => {
+    let alive = true;
+    backend.canChat().then(
+      (can) => alive && setCanChat(can),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [backend]);
+
   const burst = (doll: Doll) => {
     burstsRef.current.push(newBurst(doll));
     lastHeartRef.current = Date.now();
     setHearts((n) => n + 1);
   };
   // 返事のハートを、そのドールから出す（自分の分は、押したときに もう出した）
-  const play = (pulse: { now: number; hearts: { key: string; at: number }[] }) => {
+  const play = (pulse: PlazaPulse) => {
     sinceRef.current = pulse.now - HEART_OVERLAP_MS;
     const mineKey = dollsRef.current.find((d) => d.mine)?.key;
+    // もらった数
+    for (const heart of pulse.hearts) {
+      if (heart.n === undefined) continue;
+      const doll = dollsRef.current.find((d) => d.key === heart.key);
+      if (doll) doll.hearts = heart.n;
+    }
+    // 言葉: 新しい分を一覧に足して、ほかの子の言葉は 吹き出しに（自分の言葉は、送ったときに もう出した）
+    if (pulse.chat) {
+      setChatOff(pulse.chatOff === true);
+      // 次に聞くのは、サーバーが言う所から（うけとらない相手の言葉・消された言葉を、聞くたびに読み直さない）
+      if (pulse.chatAt !== undefined) chatSinceRef.current = Math.max(chatSinceRef.current, pulse.chatAt);
+      const merged = mergeLines(linesRef.current, pulse.chat.filter((line) => !mutedRef.current.has(line.pid)), CHAT_LOG_MAX);
+      if (merged.fresh.length > 0) {
+        linesRef.current = merged.lines;
+        setLines(merged.lines);
+        if (pulse.chatAt === undefined) chatSinceRef.current = Math.max(chatSinceRef.current, ...merged.fresh.map((line) => line.at));
+        lastHeartRef.current = Date.now();
+        for (const line of merged.fresh) if (!line.mine) addBubble(bubblesRef.current, line.pid, line.text, Date.now());
+        setBubbles(bubblesRef.current.size);
+      }
+    }
+    if (pulse.mail !== undefined) {
+      const count = pulse.mail;
+      setMailCount((now) => {
+        if (count > now) setMailTick((n) => n + 1);
+        return count;
+      });
+    }
     for (const key of freshHearts(pulse.hearts, seenRef.current, mineKey)) {
       const doll = dollsRef.current.find((d) => d.key === key);
       if (doll) burst(doll);
@@ -301,6 +424,19 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   };
   const playRef = useRef(play);
   playRef.current = play;
+
+  // 聞くときに付ける物（言葉を読める人は、言葉も聞く）
+  const pulseArgs = () => ({ ...(room !== undefined ? { room } : {}), ...(sinceRef.current !== undefined ? { since: sinceRef.current } : {}), ...(talkOnRef.current ? { chatSince: chatSinceRef.current } : {}) });
+  const argsRef = useRef(pulseArgs);
+  argsRef.current = pulseArgs;
+  // すぐ聞く（自分が送った・読んだあと）
+  const pulseNow = () => {
+    lastHeartRef.current = Date.now();
+    backend.plazaPulse(pulseArgs()).then(
+      (pulse) => playRef.current(pulse),
+      () => undefined,
+    );
+  };
 
   // ほかの子のハートを、数秒おきに聞く（だれも押さない間は、ゆっくり。画面を見ていない間は、聞かない）
   useEffect(() => {
@@ -310,7 +446,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     const ask = async () => {
       if (!document.hidden) {
         try {
-          const pulse = await backend.plazaPulse({ ...(room !== undefined ? { room } : {}), ...(sinceRef.current !== undefined ? { since: sinceRef.current } : {}) });
+          const pulse = await backend.plazaPulse(argsRef.current());
           if (alive) playRef.current(pulse);
         } catch {
           // 聞けなくても、次にまた聞く
@@ -348,26 +484,151 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     };
   }, []);
 
+  // ほかの子のドールの絵を、大きく見る
+  const openZoom = (hit: Doll) => {
+    zoomPressRef.current = false;
+    const key = hit.big ? hit.key : undefined;
+    zoomKeyRef.current = key ?? null;
+    const known = key ? bigRef.current.get(key) : undefined;
+    setZoom(known ? { src: known, big: true } : { src: hit.src, big: false });
+    if (key && !known) {
+      backend.plazaBig(key, room).then(
+        (picture) => {
+          if (!picture) return;
+          bigRef.current.set(key, picture);
+          if (zoomKeyRef.current === key) setZoom((now) => (now ? { src: picture, big: true } : now));
+        },
+        () => undefined,
+      );
+    }
+  };
+  // 札の「ハート」: そのドールに贈る。サーバーの返事で、そのドールからハートが出る（続けて押した分は、手元だけ）
+  const give = (doll: Doll) => {
+    if (!dollsRef.current.some((d) => d.mine)) {
+      setCard(null);
+      setHint(true);
+      return;
+    }
+    if (!doll.key) return;
+    const now = Date.now();
+    if (now - gaveRef.current < HEART_SEND_GAP_MS) {
+      burst(doll);
+      return;
+    }
+    gaveRef.current = now;
+    lastHeartRef.current = now;
+    backend.plazaPulse({ ...pulseArgs(), heartTo: doll.key }).then(
+      (pulse) => playRef.current(pulse),
+      () => undefined,
+    );
+  };
+  // チャットを送る: 送れたら、自分のドールの上に すぐ吹き出しを出して、聞き直す
+  const say = async (text: string) => {
+    if (room === undefined) return 'refused' as const;
+    const status = await backend.chatSend(room, text);
+    if (status === 'ok') {
+      const me = dollsRef.current.find((d) => d.mine);
+      if (me?.pid) {
+        addBubble(bubblesRef.current, me.pid, text, Date.now());
+        setBubbles(bubblesRef.current.size);
+      }
+      pulseNow();
+    }
+    return status;
+  };
+  // 一覧を開く: さいきんの言葉を読む
+  const openLog = () => {
+    setLogOpen(true);
+    if (room === undefined) return;
+    backend.chatLog(room).then(
+      (log) => {
+        // サーバーの一覧に そろえる（作った子が消した言葉・出された子の言葉を、ここで落とす）
+        linesRef.current = mergeLines([], log.filter((line) => !mutedRef.current.has(line.pid)), CHAT_LOG_MAX).lines;
+        setLines(linesRef.current);
+      },
+      () => undefined,
+    );
+  };
+  const dropLines = (keep: (line: PlazaChatLine) => boolean) => {
+    linesRef.current = linesRef.current.filter(keep);
+    setLines(linesRef.current);
+  };
+  // うけとらない: その子の言葉を、手元からも消す
+  const mute = (pid: string) => {
+    if (room === undefined) return;
+    mutedRef.current.add(pid);
+    bubblesRef.current.delete(pid);
+    dropLines((line) => line.pid !== pid);
+    setCard(null);
+    backend.plazaMute(room, pid).then(
+      () => setNote('この子の ことばは、もう とどかないよ'),
+      () => setNote(FAIL_TEXT),
+    );
+  };
+  // つうほう: チャットの 1 件か、その子との おてがみ
+  const report = (what: { chat: string } | { mail: string }) => {
+    if (room === undefined) return;
+    setCard(null);
+    backend.plazaReport(room, what).then(
+      (status) => setNote(status === 'ok' ? 'つうほう したよ。おしえてくれて ありがとう' : status === 'limit' ? 'きょうは ここまで。また あした' : 'つうほう できる ことばが ないよ'),
+      () => setNote(FAIL_TEXT),
+    );
+  };
+  // 札の「つうほう」: その子の さいごのチャット。無ければ、その子との おてがみ
+  const reportDoll = (pid: string) => {
+    const last = [...linesRef.current].reverse().find((line) => line.pid === pid);
+    report(last ? { chat: last.id } : { mail: pid });
+  };
+  // 作った子: チャットの 1 件を消す・ひろばから出す・おはなし の入り切り
+  const removeLine = (line: PlazaChatLine) => {
+    if (room === undefined) return;
+    dropLines((l) => l.id !== line.id);
+    backend.chatRemove(room, line.id).catch(() => setNote(FAIL_TEXT));
+  };
+  const putOut = async (doll: Doll) => {
+    setOutAsk(null);
+    if (!doll.pid) return;
+    const pid = doll.pid;
+    try {
+      await backend.roomOut(pid);
+      dollsRef.current = dollsRef.current.filter((d) => d !== doll);
+      setCount(dollsRef.current.length);
+      bubblesRef.current.delete(pid);
+      dropLines((line) => line.pid !== pid);
+    } catch {
+      setNote(FAIL_TEXT);
+    }
+  };
+  const toggleChat = async () => {
+    const next = !chatOff;
+    try {
+      await backend.roomChat(!next);
+      setChatOff(next);
+    } catch {
+      setNote(FAIL_TEXT);
+    }
+  };
+  useEffect(() => {
+    if (note === null) return;
+    const timer = window.setTimeout(() => setNote(null), NOTE_MS);
+    return () => window.clearTimeout(timer);
+  }, [note]);
+  // 言った子の絵（一覧・おてがみ で出す）
+  const faces = useMemo(() => new Map(dollsRef.current.flatMap((d) => (d.pid ? [[d.pid, d.src] as [string, string]] : []))), [count, logOpen, mail]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // 画面を押す: ほかの子のドールなら、その絵を大きく見る。それ以外は、自分のドールから、すぐハートを出す（サーバーへは、間をあけて知らせる）
   const tap = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const hit = dollAt(event.clientX - box.left, event.clientY - box.top);
+    // v0.96.0: ドールを押すと、札（サーバーが古ければ、いままでどおり: ほかの子のドールは、すぐ大きい絵）
+    if (hit && canChat) {
+      const { w, h, horizon, time } = viewRef.current;
+      const p = placeWalker(hit.walker, w, h, time, horizon);
+      setCard({ doll: hit, x: p.x, top: p.y - p.h });
+      return;
+    }
     if (hit && !hit.mine) {
-      zoomPressRef.current = false;
-      const key = hit.big ? hit.key : undefined;
-      zoomKeyRef.current = key ?? null;
-      const known = key ? bigRef.current.get(key) : undefined;
-      setZoom(known ? { src: known, big: true } : { src: hit.src, big: false });
-      if (key && !known) {
-        backend.plazaBig(key, room).then(
-          (picture) => {
-            if (!picture) return;
-            bigRef.current.set(key, picture);
-            if (zoomKeyRef.current === key) setZoom((now) => (now ? { src: picture, big: true } : now));
-          },
-          () => undefined,
-        );
-      }
+      openZoom(hit);
       return;
     }
     if (!canHeart) return;
@@ -400,6 +661,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       dollsRef.current = dollsRef.current.filter((d) => !d.mine);
       setCount(dollsRef.current.length);
       setMine(false);
+      setTalk(false);
     } catch {
       setError(FAIL_TEXT);
     } finally {
@@ -407,9 +669,12 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     }
   };
 
+  // 下の チャットの場所を出すか（フレンドひろば で、サーバーが対応していて、出されていない）
+  const chatArea = room !== undefined && canChat && state === 'ok' && ready && !out;
+
   return (
-    <div className="plaza-screen" data-testid="plaza-screen">
-      <canvas ref={canvasRef} className="plaza-canvas" data-testid="plaza-canvas" data-ready={ready ? '1' : '0'} data-dolls={count} data-mine={mine ? '1' : '0'} data-stage={staged === null ? '0' : '1'} data-horizon={staged ?? HORIZON} data-hearts={hearts} onPointerDown={tap} />
+    <div className="plaza-screen" data-testid="plaza-screen" data-chat={chatArea ? '1' : '0'}>
+      <canvas ref={canvasRef} className="plaza-canvas" data-testid="plaza-canvas" data-ready={ready ? '1' : '0'} data-dolls={count} data-mine={mine ? '1' : '0'} data-stage={staged === null ? '0' : '1'} data-horizon={staged ?? HORIZON} data-hearts={hearts} data-bubbles={bubbles} data-lines={lines.length} onPointerDown={tap} />
       <CloseX onClick={onClose} testId="plaza-close" home />
       {((room !== undefined && state === 'ok') || mine) && (
         <div className="plaza-room-bar" data-testid="plaza-bar">
@@ -432,6 +697,16 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
           {mine && (
             <button type="button" onClick={leave} disabled={leaving} data-testid="plaza-leave">
               🧸 ドールを けす
+            </button>
+          )}
+          {room !== undefined && state === 'ok' && owner && canChat && (
+            <button type="button" onClick={() => void toggleChat()} aria-pressed={!chatOff} data-testid="plaza-chat-toggle">
+              💬 おはなし {chatOff ? 'なし' : 'あり'}
+            </button>
+          )}
+          {(talkOn || (canChat && box && room !== undefined)) && state === 'ok' && (
+            <button type="button" onClick={() => setMail({ start: null })} aria-label={`おてがみ ${mailCount}`} data-testid="plaza-mail-open">
+              ✉{mailCount > 0 && <span className="plaza-mail-badge" data-testid="plaza-mail-count">{mailCount}</span>}
             </button>
           )}
         </div>
@@ -468,6 +743,74 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         <p className="plaza-hint" data-testid="plaza-hint">
           {HINT_TEXT}
         </p>
+      )}
+      {chatArea && talk && !chatOff && (
+        <div className="plaza-chat-bar" data-testid="plaza-chat-bar">
+          <button type="button" className="plaza-chat-open" onClick={openLog} aria-label="おはなしの いちらん" data-testid="plaza-chat-log-open">
+            💬
+          </button>
+          <TalkInput max={CHAT_MAX} placeholder="ここに かく…" send={say} testId="plaza-chat" />
+        </div>
+      )}
+      {chatArea && talk && chatOff && (
+        <p className="plaza-chat-hint plaza-chat-foot" data-testid="plaza-chat-off">
+          いまは おはなし できないよ
+        </p>
+      )}
+      {chatArea && !talk && (
+        <p className="plaza-chat-hint plaza-chat-foot" data-testid="plaza-chat-hint">
+          ドールを だすと、おはなし できるよ
+        </p>
+      )}
+      {card && (
+        <DollCard
+          x={card.x}
+          top={card.top}
+          width={viewRef.current.w}
+          height={viewRef.current.h}
+          hearts={card.doll.hearts}
+          mine={card.doll.mine}
+          onHeart={canHeart && card.doll.key ? () => give(card.doll) : undefined}
+          onMail={talkOn && !chatOff && card.doll.pid ? () => (setMail({ start: card.doll.pid! }), setCard(null)) : undefined}
+          onZoom={() => (openZoom(card.doll), setCard(null))}
+          onMute={talkOn && card.doll.pid ? () => mute(card.doll.pid!) : undefined}
+          onReport={talkOn && card.doll.pid ? () => reportDoll(card.doll.pid!) : undefined}
+          onOut={owner && canChat && room !== undefined && card.doll.pid ? () => (setOutAsk(card.doll), setCard(null)) : undefined}
+          onClose={() => setCard(null)}
+        />
+      )}
+      {logOpen && room !== undefined && <ChatLog lines={lines} faces={faces} owner={owner} onReport={(line) => report({ chat: line.id })} onMute={(line) => mute(line.pid)} onRemove={removeLine} onClose={() => setLogOpen(false)} />}
+      {mail && room !== undefined && (
+        <MailBox
+          backend={backend}
+          room={room}
+          faces={faces}
+          start={mail.start}
+          tick={mailTick}
+          canSend={talkOn && !chatOff}
+          onRead={pulseNow}
+          onMute={(pid) => (mute(pid), setMail(null))}
+          onReport={(pid) => report({ mail: pid })}
+          onClose={() => setMail(null)}
+        />
+      )}
+      {outAsk && (
+        <div className="plaza-sheet-overlay plaza-over" data-testid="plaza-out-sheet">
+          <div className="plaza-sheet">
+            <p className="plaza-close-text">この子を ひろばから だす？<br />もう、この ひろばには はいれなくなるよ</p>
+            <button type="button" className="plaza-sheet-button" onClick={() => void putOut(outAsk)} data-testid="plaza-out-yes">
+              だす
+            </button>
+            <button type="button" className="plaza-sheet-plain" onClick={() => setOutAsk(null)} data-testid="plaza-out-no">
+              やめる
+            </button>
+          </div>
+        </div>
+      )}
+      {note && (
+        <button type="button" className="plaza-talk-note" onClick={() => setNote(null)} data-testid="plaza-talk-note">
+          {note}
+        </button>
       )}
     </div>
   );

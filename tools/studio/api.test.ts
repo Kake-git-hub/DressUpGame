@@ -486,9 +486,10 @@ describe('服の追加', () => {
       sent.push(body);
       if (fail) return Response.json({ error: 'この利用者コードの利用者は、いません' }, { status: 400 });
       if (body.op === 'plaza') return Response.json({ posts: [{ userCode: 'ABCD2345', dollId: 'd', createdAt: 5, picture: 'data:image/webp;base64,AAAA' }] });
-      if (body.op === 'plazaRemove' || body.op === 'plazaUnblock' || body.op === 'roomRemove' || body.op === 'plazaStageSet') return Response.json({ ok: true });
+      if (body.op === 'plazaRemove' || body.op === 'plazaUnblock' || body.op === 'roomRemove' || body.op === 'plazaStageSet' || body.op === 'reportDone') return Response.json({ ok: true });
       if (body.op === 'rooms') return Response.json({ rooms: [{ code: 'ABCD2345', userCode: 'EFGH6789', createdAt: 1, lastAt: 2, background: true }], more: false });
       if (body.op === 'roomLook') return Response.json({ dolls: [] });
+      if (body.op === 'reports') return Response.json({ reports: [], more: false });
       if (body.op === 'plazaStage') return Response.json({ stage: { at: 3, horizon: 0.5 }, picture: 'data:image/webp;base64,AAAA' });
       return Response.json(body.op === 'move' ? { id: body.id, name: 'シャツ', toCode: 'EFGH6789' } : { id: 'my:pc-1', name: body.item!.name, already: false });
     }) as unknown as typeof fetch;
@@ -567,6 +568,16 @@ describe('服の追加', () => {
     expect((await post('/api/cloud/rooms/remove', { code: 'ABCD2345' })).status).toBe(200);
     expect(sent.at(-1)).toEqual({ op: 'roomRemove', code: 'ABCD2345' });
     expect((await post('/api/cloud/rooms/remove', {})).status).toBe(400);
+    // つうほう（v0.96.0）: 一覧（続きは before）・済み
+    const reports = await get('/api/cloud/reports');
+    expect([reports.status, JSON.parse(String(reports.body))]).toEqual([200, { reports: [], more: false }]);
+    expect(sent.at(-1)).toEqual({ op: 'reports' });
+    expect((await get('/api/cloud/reports', { before: '88' })).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'reports', before: 88 });
+    expect((await get('/api/cloud/reports', { before: 'x' })).status).toBe(400);
+    expect((await post('/api/cloud/reports/done', { id: 'r1' })).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'reportDone', id: 'r1' });
+    for (const bad of [{}, { id: '' }, { id: 5 }]) expect((await post('/api/cloud/reports/done', bad)).status).toBe(400);
     const stage = await get('/api/cloud/plaza/stage');
     expect([stage.status, JSON.parse(String(stage.body))]).toEqual([200, { stage: { at: 3, horizon: 0.5 }, picture: 'data:image/webp;base64,AAAA' }]);
     expect(sent.at(-1)).toEqual({ op: 'plazaStage' });

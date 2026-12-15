@@ -18,9 +18,9 @@
  * アプリからは直接読めない（firestore.rules で全部断る）。ここは、管理者の権限で読み書きする。
  */
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
-import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
+import type { DocumentReference, Firestore, Query, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
-import type { PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -531,14 +531,136 @@ export class FirestoreStore implements CloudStore {
     const snap = await this.plazaDoc(uid, room).get();
     return snap.exists ? (snap.data() as PlazaDoc) : null;
   }
-  async heartPlaza(uid: string, at: number, gap: number, room?: string): Promise<boolean> {
+  async heartPlaza(uid: string, at: number, gap: number, room?: string, count?: boolean): Promise<boolean> {
     const ref = this.plazaDoc(uid, room);
     return this.db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists || ((snap.data() as PlazaDoc).heartAt ?? 0) + gap > at) return false;
-      tx.update(ref, { heartAt: at });
+      tx.update(ref, count ? { heartAt: at, hearts: FieldValue.increment(1) } : { heartAt: at });
       return true;
     });
+  }
+  // ── ひろばの言葉（v0.96.0）: rooms/{room}/chat・mail・mailbox/{uid}、reports ──
+  private chatAll(room: string) {
+    return this.roomDoc(room).collection('chat');
+  }
+  private mailAll(room: string) {
+    return this.roomDoc(room).collection('mail');
+  }
+  private mailbox(room: string, uid: string): DocumentReference {
+    return this.roomDoc(room).collection('mailbox').doc(docId(uid));
+  }
+  private async wipe(query: Query): Promise<void> {
+    for (;;) {
+      const snap = await query.limit(200).get();
+      if (snap.empty) break;
+      const batch = this.db.batch();
+      for (const doc of snap.docs) batch.delete(doc.ref);
+      await batch.commit();
+    }
+  }
+  async addChat(doc: Omit<ChatDoc, 'id'>): Promise<string> {
+    const ref = this.chatAll(doc.room).doc();
+    await ref.set({ ...doc, id: ref.id });
+    return ref.id;
+  }
+  async listChat(room: string, since: number, max: number): Promise<ChatDoc[]> {
+    const snap = await this.chatAll(room).where('at', '>', since).orderBy('at', 'desc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as ChatDoc).reverse();
+  }
+  async getChat(room: string, id: string): Promise<ChatDoc | null> {
+    const snap = await this.chatAll(room).doc(docId(id)).get();
+    return snap.exists ? (snap.data() as ChatDoc) : null;
+  }
+  async deleteChat(room: string, id: string): Promise<void> {
+    await this.chatAll(room).doc(docId(id)).delete();
+  }
+  async deleteChatBy(room: string, uid: string): Promise<void> {
+    await this.wipe(this.chatAll(room).where('uid', '==', uid));
+  }
+  async listChatBefore(before: number, max: number): Promise<ChatDoc[]> {
+    const snap = await this.db.collectionGroup('chat').where('at', '<', before).orderBy('at', 'asc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as ChatDoc);
+  }
+  async listChatOf(uid: string, max: number): Promise<ChatDoc[]> {
+    const snap = await this.db.collectionGroup('chat').where('uid', '==', uid).limit(max).get();
+    return snap.docs.map((doc) => doc.data() as ChatDoc);
+  }
+  async addMail(doc: Omit<MailDoc, 'id'>): Promise<string> {
+    const ref = this.mailAll(doc.room).doc();
+    await ref.set({ ...doc, id: ref.id });
+    return ref.id;
+  }
+  async listMail(room: string, pair: string, max: number): Promise<MailDoc[]> {
+    const snap = await this.mailAll(room).where('pair', '==', pair).orderBy('at', 'desc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as MailDoc).reverse();
+  }
+  async deleteMailPair(room: string, pair: string): Promise<void> {
+    await this.wipe(this.mailAll(room).where('pair', '==', pair));
+  }
+  async deleteMail(room: string, id: string): Promise<void> {
+    await this.mailAll(room).doc(docId(id)).delete();
+  }
+  async listMailBefore(before: number, max: number): Promise<MailDoc[]> {
+    const snap = await this.db.collectionGroup('mail').where('at', '<', before).orderBy('at', 'asc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as MailDoc);
+  }
+  async getMailbox(room: string, uid: string): Promise<MailboxDoc | null> {
+    const snap = await this.mailbox(room, uid).get();
+    return snap.exists ? (snap.data() as MailboxDoc) : null;
+  }
+  async changeMailbox(room: string, uid: string, change: (box: MailboxDoc | null) => MailboxDoc | null): Promise<MailboxDoc | null> {
+    const ref = this.mailbox(room, uid);
+    return this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const now = snap.exists ? (snap.data() as MailboxDoc) : null;
+      const next = change(now);
+      if (next) tx.set(ref, next);
+      return next ?? now;
+    });
+  }
+  async findMailboxByPid(room: string, pid: string): Promise<MailboxDoc | null> {
+    const snap = await this.roomDoc(room).collection('mailbox').where('pid', '==', pid).limit(1).get();
+    return snap.empty ? null : (snap.docs[0].data() as MailboxDoc);
+  }
+  async listMailboxesOf(uid: string, max: number): Promise<MailboxDoc[]> {
+    const snap = await this.db.collectionGroup('mailbox').where('uid', '==', uid).limit(max).get();
+    return snap.docs.map((doc) => doc.data() as MailboxDoc);
+  }
+  async listMailboxesIdleBefore(before: number, max: number): Promise<MailboxDoc[]> {
+    const snap = await this.db.collectionGroup('mailbox').where('at', '<', before).orderBy('at', 'asc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as MailboxDoc);
+  }
+  async deleteMailbox(room: string, uid: string): Promise<void> {
+    await this.mailbox(room, uid).delete();
+  }
+  async changeUserMuted(uid: string, change: (now: string[]) => string[]): Promise<string[]> {
+    return this.db.runTransaction(async (tx) => {
+      const ref = this.user(uid);
+      const snap = await tx.get(ref);
+      if (!snap.exists) return [];
+      const stored = (snap.data() as { plazaMuted?: unknown }).plazaMuted;
+      const next = change(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []);
+      tx.update(ref, { plazaMuted: next.length > 0 ? next : FieldValue.delete() });
+      return next;
+    });
+  }
+  async addReport(doc: Omit<ReportDoc, 'id'>): Promise<string> {
+    const ref = this.db.collection('reports').doc();
+    await ref.set({ ...doc, id: ref.id });
+    return ref.id;
+  }
+  async listReports(max: number, before?: number): Promise<ReportDoc[]> {
+    const all = this.db.collection('reports');
+    const snap = await (before === undefined ? all : all.where('at', '<', before)).orderBy('at', 'desc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as ReportDoc);
+  }
+  async deleteReport(id: string): Promise<void> {
+    await this.db.collection('reports').doc(docId(id)).delete();
+  }
+  async listReportsBefore(before: number, max: number): Promise<ReportDoc[]> {
+    const snap = await this.db.collection('reports').where('at', '<', before).orderBy('at', 'asc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as ReportDoc);
   }
   async listPlazaHearts(since: number, max: number, room?: string): Promise<PlazaDoc[]> {
     const snap = await this.plazaAll(room).where('heartAt', '>', since).orderBy('heartAt', 'asc').limit(max).get();
@@ -576,14 +698,11 @@ export class FirestoreStore implements CloudStore {
     });
   }
   async deleteRoom(id: string): Promise<void> {
-    // 下のドールの記録を、少しずつ消してから、ひろばを消す
-    for (;;) {
-      const snap = await this.plazaAll(id).limit(200).get();
-      if (snap.empty) break;
-      const batch = this.db.batch();
-      for (const doc of snap.docs) batch.delete(doc.ref);
-      await batch.commit();
-    }
+    // 下のドール・言葉の記録を、少しずつ消してから、ひろばを消す
+    await this.wipe(this.plazaAll(id));
+    await this.wipe(this.chatAll(id));
+    await this.wipe(this.mailAll(id));
+    await this.wipe(this.roomDoc(id).collection('mailbox'));
     await this.roomDoc(id).delete();
   }
   async listRooms(max: number, before?: number): Promise<RoomDoc[]> {
