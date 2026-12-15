@@ -364,6 +364,55 @@ describe('本物の裏側', () => {
     expect(calls.slice(-2)).toEqual([{ op: 'plazaPulse', room: 'ROOM2345', heart: true, since: 1000 }, { op: 'plazaPulse' }]);
   });
 
+  it('ひろばの言葉（v0.96.0）: 版 33 以上のサーバーに送る。古いサーバーには、heartTo・chatSince を付けない', async () => {
+    const calls: Record<string, unknown>[] = [];
+    const answers: Record<string, unknown> = {
+      plazaView: { dolls: [{ picture: 'data:image/webp;base64,AAAA', mine: true, key: 'k-me', pid: 'p-me', hearts: 3 }], now: 123, talk: true, chatOff: true },
+      plazaPulse: { now: 5000, hearts: [{ key: 'k-a', at: 4000, n: 2 }], chat: [{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500 }, { id: 5 }, { id: 'c2', pid: 'p-me', text: 'うん', at: 4600, mine: true }], mail: 2 },
+      chatSend: { status: 'word' },
+      chatLog: { lines: [{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500 }] },
+      mailSend: { status: 'nonsense' },
+      mailList: { threads: [{ pid: 'p-a', last: { text: 'て', at: 9, mine: false }, unread: 1, here: true }, { pid: 3 }] },
+      mailRead: { lines: [{ text: 'て', at: 9, mine: false }], here: true },
+      plazaReport: { status: 'limit' },
+    };
+    const make = (api: number) =>
+      createRemoteBackend({
+        ...fakeServer(api).transport,
+        call: async <T,>(data: Record<string, unknown>) => {
+          calls.push(data);
+          return (data.op === 'signIn' ? { api, user: { userCode: 'ABCD2345', tickets: 0, admin: false } } : (answers[String(data.op)] ?? { ok: true })) as T;
+        },
+      });
+    const backend = make(33);
+    expect(await backend.canChat()).toBe(true);
+    expect(await backend.plazaView('ROOM2345')).toMatchObject({ dolls: [{ pid: 'p-me', hearts: 3 }], now: 123, talk: true, chatOff: true });
+    expect(await backend.plazaPulse({ room: 'ROOM2345', heartTo: 'k-a', chatSince: 100 })).toEqual({ now: 5000, hearts: [{ key: 'k-a', at: 4000, n: 2 }], chat: [{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500, mine: false }, { id: 'c2', pid: 'p-me', text: 'うん', at: 4600, mine: true }], mail: 2 });
+    expect(calls.at(-1)).toEqual({ op: 'plazaPulse', room: 'ROOM2345', heartTo: 'k-a', chatSince: 100 });
+    expect(await backend.chatSend('ROOM2345', 'x')).toBe('word');
+    expect(calls.at(-1)).toEqual({ op: 'chatSend', room: 'ROOM2345', text: 'x' });
+    expect(await backend.chatLog('ROOM2345')).toEqual([{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500, mine: false }]);
+    expect(await backend.mailSend('ROOM2345', 'p-a', 'x')).toBe('refused');
+    expect(calls.at(-1)).toEqual({ op: 'mailSend', room: 'ROOM2345', to: 'p-a', text: 'x' });
+    expect(await backend.mailList('ROOM2345')).toEqual([{ pid: 'p-a', last: { text: 'て', at: 9, mine: false }, unread: 1, here: true }]);
+    expect(await backend.mailRead('ROOM2345', 'p-a')).toEqual({ lines: [{ text: 'て', at: 9, mine: false }], here: true });
+    expect(calls.at(-1)).toEqual({ op: 'mailRead', room: 'ROOM2345', with: 'p-a' });
+    expect(await backend.plazaReport('ROOM2345', { chat: 'c1' })).toBe('limit');
+    expect(calls.at(-1)).toEqual({ op: 'plazaReport', room: 'ROOM2345', chat: 'c1' });
+    await backend.plazaMute('ROOM2345', 'p-a');
+    await backend.chatRemove('ROOM2345', 'c1');
+    await backend.roomChat(false);
+    await backend.roomOut('p-a');
+    expect(calls.slice(-4)).toEqual([{ op: 'plazaMute', room: 'ROOM2345', pid: 'p-a' }, { op: 'chatRemove', room: 'ROOM2345', id: 'c1' }, { op: 'roomChat', on: false }, { op: 'roomOut', pid: 'p-a' }]);
+    // 版 32 のサーバー
+    const old = make(32);
+    expect(await old.canChat()).toBe(false);
+    await old.plazaPulse({ room: 'ROOM2345', heartTo: 'k-a', chatSince: 100, since: 5 });
+    expect(calls.at(-1)).toEqual({ op: 'plazaPulse', room: 'ROOM2345', since: 5 });
+    await expect(old.chatSend('ROOM2345', 'x')).rejects.toMatchObject({ code: 'old-server' });
+    await expect(old.mailList('ROOM2345')).rejects.toMatchObject({ code: 'old-server' });
+  });
+
   it('大きい絵（v0.95.0）: 版 32 以上のサーバーから取る。plazaPost に big を付け、plazaView の big の印を受け取る', async () => {
     const calls: Record<string, unknown>[] = [];
     const answers: Record<string, unknown> = {

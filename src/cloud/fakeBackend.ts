@@ -14,9 +14,9 @@ import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
-import { GAME_BG_HORIZON, PLAZA_BG_HORIZON, byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
+import { CHAT_LOG_MAX, CHAT_MAX, MAIL_MAX, GAME_BG_HORIZON, PLAZA_BG_HORIZON, byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import { RAINBOW_COLOR } from './mainColors';
-import type { CollabStatus, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
+import type { TalkStatus, CollabStatus, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -185,6 +185,7 @@ interface State {
 
 // ひろばの、にせの ほかの子（色ちがいの、かんたんな人形の絵）
 export const FAKE_MY_HEART = 'fake-mine';
+export const FAKE_MY_PID = 'fake-me';
 const FAKE_PLAZA_COLORS = ['#ff8fb8', '#7fb8ff', '#ffd166'];
 // scale = 絵の大きさの倍率（大きい絵は 3 倍）
 const fakePlazaDoll = (color: string, scale = 1) =>
@@ -599,7 +600,34 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   };
   const roomExists = (code: string) => code === FAKE_FRIEND_ROOM || (code === FAKE_MY_ROOM && !!state.room);
   // ハート（にせ）: 自分が出すと、少しあとに、にせの 1 体めが返してくれる
-  const fakeHearts: { key: string; at: number; place: string }[] = [];
+  const fakeHearts: { key: string; at: number; place: string; n?: number }[] = [];
+  // ひろばの言葉（にせ。v0.96.0）: 覚えるのは、この裏側が生きている間だけ。FAKEROOM では、にせの 1 体め（pid fake-0）が返事をする
+  const talk = {
+    chat: [] as { id: string; pid: string; text: string; at: number; mine: boolean; place: string }[],
+    mail: new Map<string, { text: string; at: number; mine: boolean }[]>(), // `${place}/${pid}`
+    unread: new Map<string, number>(),
+    muted: new Set<string>(),
+    out: new Set<string>(), // `${place}/${pid}`
+    hearts: new Map<string, number>(), // `${place}/${key}`
+    chatOff: false, // 自分の ひろば（FAKEMINE）
+    ids: 0,
+    at: 0,
+  };
+  // 時刻は、呼ぶたびに必ず進める（同じミリ秒でも、順番が決まるように）
+  const talkNow = () => (talk.at = Math.max(Date.now(), talk.at + 1));
+  const fakePids = (place: string) => (place === FAKE_FRIEND_ROOM ? ['fake-0', 'fake-1'] : []).filter((pid) => !talk.out.has(`${place}/${pid}`));
+  const talkGate = async (room: string, text: string, max: number): Promise<TalkStatus | { place: string; text: string }> => {
+    if (options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+    if ((await account.prepare()).kind === 'guest') return 'guest';
+    const place = fakeRoomCode(room);
+    if (!roomExists(place)) return 'gone';
+    if (!state.roomDolls?.[place]) return 'nodoll';
+    if (place === FAKE_MY_ROOM && talk.chatOff) return 'off';
+    const tidy = text.replace(/\s+/g, ' ').trim();
+    if (tidy === '' || [...tidy].length > max) return 'refused';
+    if (tidy.includes('ばか')) return 'word';
+    return { place, text: tidy };
+  };
   const plazaOld = () => {
     if (options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
   };
@@ -1218,7 +1246,15 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async plazaView(room) {
       online();
       plazaOld();
-      const fakes = (colors: string[]) => colors.map((color, i) => ({ picture: fakePlazaDoll(color), mine: false, key: `fake-${i}`, ...(options.oldServer ? {} : { big: true as const }) }));
+      const place = room === undefined ? '' : fakeRoomCode(room);
+      const heartsOf = (key: string) => {
+        const n = talk.hearts.get(`${place}/${key}`);
+        return n ? { hearts: n } : {};
+      };
+      const fakes = (colors: string[]) =>
+        colors
+          .map((color, i) => ({ picture: fakePlazaDoll(color), mine: false, key: `fake-${i}`, ...(options.oldServer ? {} : { big: true as const }), ...(room !== undefined && !options.oldServer ? { pid: `fake-${i}` } : {}), ...heartsOf(`fake-${i}`) }))
+          .filter((doll) => !talk.out.has(`${place}/${doll.key}`));
       if (room === undefined) {
         const others = fakes(FAKE_PLAZA_COLORS);
         return { status: 'ok', owner: false, stage: null, dolls: state.plaza ? [{ picture: state.plaza, mine: true, key: FAKE_MY_HEART, ...(state.plazaBig ? { big: true as const } : {}) }, ...others] : others };
@@ -1228,7 +1264,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const mine = state.roomDolls?.[code];
       const others = code === FAKE_FRIEND_ROOM ? fakes(FAKE_PLAZA_COLORS.slice(0, 2)) : [];
       const bg = code === FAKE_MY_ROOM ? state.room?.bg : { at: 1, horizon: PLAZA_BG_HORIZON };
-      return { status: 'ok', owner: code === FAKE_MY_ROOM, stage: bg ? { at: bg.at, horizon: bg.horizon } : null, dolls: mine ? [{ picture: mine, mine: true, key: FAKE_MY_HEART }, ...others] : others };
+      return { status: 'ok', owner: code === FAKE_MY_ROOM, stage: bg ? { at: bg.at, horizon: bg.horizon } : null, dolls: mine ? [{ picture: mine, mine: true, key: FAKE_MY_HEART, ...(options.oldServer ? {} : { pid: FAKE_MY_PID }) }, ...others] : others, now: talkNow(), ...(mine && !options.oldServer ? { talk: true } : {}), ...(code === FAKE_MY_ROOM && talk.chatOff ? { chatOff: true } : {}) };
     },
     // にせの子は、いつも大きい絵がある（3 倍の大きさ）。自分のは、みんなの ひろば に出した分だけ
     async plazaBig(key, room) {
@@ -1248,13 +1284,105 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       if (options.oldServer) return { now: at, hearts: [] };
       const place = input.room === undefined ? '' : fakeRoomCode(input.room);
       const out = place === '' ? !!state.plaza : !!state.roomDolls?.[place];
+      // ドールに贈る（自分のドールには贈れない）
+      if (input.heartTo !== undefined && out && input.heartTo !== FAKE_MY_HEART) {
+        const n = (talk.hearts.get(`${place}/${input.heartTo}`) ?? 0) + 1;
+        talk.hearts.set(`${place}/${input.heartTo}`, n);
+        fakeHearts.push({ key: input.heartTo, at, place, n });
+      }
       if (input.heart && out) {
         fakeHearts.push({ key: FAKE_MY_HEART, at, place });
         // にせの子がいる ひろば では、1 体めが、少しあとに返す
         if (place === '' || place === FAKE_FRIEND_ROOM) fakeHearts.push({ key: 'fake-0', at: at + 1, place });
       }
       const since = input.since ?? at - 4000;
-      return { now: at, hearts: fakeHearts.filter((h) => h.place === place && h.at > since).map(({ key, at: when }) => ({ key, at: when })) };
+      const hearts = fakeHearts.filter((h) => h.place === place && h.at > since).map(({ key, at: when, n }) => ({ key, at: when, ...(n !== undefined ? { n } : {}) }));
+      if (input.chatSince === undefined || place === '' || !out) return { now: at, hearts };
+      const since2 = input.chatSince;
+      const chat = talk.chat.filter((l) => l.place === place && l.at > since2 && !talk.muted.has(l.pid)).map(({ id, pid, text, at: when, mine }) => ({ id, pid, text, at: when, mine }));
+      const mail = [...talk.unread].filter(([key]) => key.startsWith(`${place}/`)).reduce((sum, [, n]) => sum + n, 0);
+      const off = place === FAKE_MY_ROOM && talk.chatOff;
+      return { now: Math.max(at, talk.at), hearts, chat: off ? [] : chat, mail, ...(off ? { chatOff: true } : {}) };
+    },
+    async canChat() {
+      online();
+      return !options.oldServer;
+    },
+    async chatSend(room, text) {
+      online();
+      const ok = await talkGate(room, text, CHAT_MAX);
+      if (typeof ok === 'string') return ok;
+      talk.chat.push({ id: `c${++talk.ids}`, pid: FAKE_MY_PID, text: ok.text, at: talkNow(), mine: true, place: ok.place });
+      // にせの 1 体めが、返事をする
+      if (fakePids(ok.place).includes('fake-0')) talk.chat.push({ id: `c${++talk.ids}`, pid: 'fake-0', text: 'こんにちは！', at: talkNow(), mine: false, place: ok.place });
+      return 'ok';
+    },
+    async chatLog(room) {
+      online();
+      plazaOld();
+      const place = fakeRoomCode(room);
+      if (!state.roomDolls?.[place]) return [];
+      return talk.chat.filter((l) => l.place === place && !talk.muted.has(l.pid)).slice(-CHAT_LOG_MAX).map(({ id, pid, text, at, mine }) => ({ id, pid, text, at, mine }));
+    },
+    async chatRemove(room, id) {
+      online();
+      plazaOld();
+      if (fakeRoomCode(room) !== FAKE_MY_ROOM) return;
+      const i = talk.chat.findIndex((l) => l.id === id);
+      if (i >= 0) talk.chat.splice(i, 1);
+    },
+    async mailSend(room, to, text) {
+      online();
+      const ok = await talkGate(room, text, MAIL_MAX);
+      if (typeof ok === 'string') return ok;
+      if (to === FAKE_MY_PID) return 'refused';
+      if (!fakePids(ok.place).includes(to)) return 'away';
+      const key = `${ok.place}/${to}`;
+      const lines = talk.mail.get(key) ?? [];
+      lines.push({ text: ok.text, at: talkNow(), mine: true });
+      // にせの子が、返事をする（うけとらない にした子の返事は、届かない）
+      if (!talk.muted.has(to)) {
+        lines.push({ text: 'おてがみ ありがとう！', at: talkNow(), mine: false });
+        talk.unread.set(key, (talk.unread.get(key) ?? 0) + 1);
+      }
+      talk.mail.set(key, lines);
+      return 'ok';
+    },
+    async mailList(room) {
+      online();
+      plazaOld();
+      const place = fakeRoomCode(room);
+      return [...talk.mail]
+        .filter(([key]) => key.startsWith(`${place}/`))
+        .map(([key, lines]) => ({ pid: key.slice(place.length + 1), last: lines[lines.length - 1], unread: talk.unread.get(key) ?? 0, here: fakePids(place).includes(key.slice(place.length + 1)) }))
+        .sort((a, b) => b.last.at - a.last.at);
+    },
+    async mailRead(room, withPid) {
+      online();
+      plazaOld();
+      const place = fakeRoomCode(room);
+      talk.unread.delete(`${place}/${withPid}`);
+      return { lines: (talk.mail.get(`${place}/${withPid}`) ?? []).map((l) => ({ ...l })), here: fakePids(place).includes(withPid) };
+    },
+    async plazaMute(_room, pid) {
+      online();
+      plazaOld();
+      talk.muted.add(pid);
+    },
+    async plazaReport() {
+      online();
+      plazaOld();
+      return 'ok';
+    },
+    async roomChat(on) {
+      online();
+      plazaOld();
+      talk.chatOff = !on;
+    },
+    async roomOut(pid) {
+      online();
+      plazaOld();
+      talk.out.add(`${FAKE_MY_ROOM}/${pid}`);
     },
     async plazaStage(room) {
       online();
