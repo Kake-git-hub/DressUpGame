@@ -1,6 +1,6 @@
 // ひろばの言葉（v0.96.0）の、計算だけの部品
 import { describe, expect, it } from 'vitest';
-import { BUBBLE_LINE, BUBBLE_MS, addBubble, bubbleLines, cardSpot, markRules, mergeLines, rulesSeen, talkText, trimBubbles } from '../plaza/talk';
+import { BUBBLE_LINE, addBubble, bubbleAt, bubbleBox, bubbleLines, cardSpot, markRules, mergeLines, rulesSeen, talkText, trimBubbles } from '../plaza/talk';
 import type { Bubble } from '../plaza/talk';
 
 const line = (id: string, at: number) => ({ id, pid: 'p', text: id, at, mine: false });
@@ -14,14 +14,35 @@ describe('talkText', () => {
 });
 
 describe('吹き出し', () => {
-  it('1 人に 1 つ。6 秒で消える', () => {
+  it('1 人に 1 つ（新しい言葉で置きかわる）。時間がたっても消えない（v0.96.1）', () => {
     const bubbles = new Map<string, Bubble>();
     addBubble(bubbles, 'a', 'いち', 1000);
     addBubble(bubbles, 'a', 'に', 2000);
     addBubble(bubbles, 'b', 'さん', 2000);
     expect(bubbles.get('a')?.text).toBe('に');
-    expect(trimBubbles(bubbles, 2000 + BUBBLE_MS - 1)).toBe(2);
-    expect(trimBubbles(bubbles, 2000 + BUBBLE_MS)).toBe(0);
+    expect(trimBubbles(bubbles, new Set(['a', 'b']))).toBe(2);
+  });
+  it('ひろばに いなくなった子の吹き出しは、外す', () => {
+    const bubbles = new Map<string, Bubble>();
+    addBubble(bubbles, 'a', 'いち', 1000);
+    addBubble(bubbles, 'b', 'に', 1000);
+    expect(trimBubbles(bubbles, new Set(['b']))).toBe(1);
+    expect([...bubbles.keys()]).toEqual(['b']);
+  });
+  it('吹き出しの場所: 頭の上。画面の左右・上から はみ出さない', () => {
+    expect(bubbleBox(100, 1, 200, 300, 800)).toEqual({ left: 140, top: 300 - (1 * 15 * 1.3 + 12) - 12, width: 120, height: 1 * 15 * 1.3 + 12 });
+    expect(bubbleBox(100, 1, 10, 300, 800).left).toBe(6);
+    expect(bubbleBox(100, 1, 795, 300, 800).left).toBe(800 - 120 - 6);
+    expect(bubbleBox(100, 2, 200, 5, 800).top).toBe(6);
+  });
+  it('押した所の吹き出し（重なれば、あとに描いた 手前の方）。外れたら null', () => {
+    const boxes = new Map([
+      ['a', { left: 0, top: 0, width: 100, height: 40 }],
+      ['b', { left: 50, top: 10, width: 100, height: 40 }],
+    ]);
+    expect(bubbleAt(boxes, 10, 10)).toBe('a');
+    expect(bubbleAt(boxes, 60, 20)).toBe('b');
+    expect(bubbleAt(boxes, 300, 300)).toBeNull();
   });
   it('長い言葉は 2 行。入りきらない分は …', () => {
     expect(bubbleLines('みじかい')).toEqual(['みじかい']);

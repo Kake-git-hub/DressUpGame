@@ -15,8 +15,8 @@ import { ChatLog } from './ChatLog';
 import { DollCard } from './DollCard';
 import { MailBox } from './MailBox';
 import { TalkInput } from './TalkInput';
-import { addBubble, bubbleLines, mergeLines, trimBubbles } from './talk';
-import type { Bubble } from './talk';
+import { BUBBLE_FONT, addBubble, bubbleAt, bubbleBox, bubbleLines, mergeLines, trimBubbles } from './talk';
+import type { Bubble, BubbleBox } from './talk';
 import { fitsPlaza } from './sprite';
 import { showCode } from './plazaLink';
 import { backdropBox, screenHorizon } from './stage';
@@ -149,16 +149,15 @@ function drawHeart(g: CanvasRenderingContext2D, heart: Heart) {
 const HINT_TEXT = 'ドールを だすと、ハートを おくれるよ';
 const NOTE_MS = 2500;
 
-// 吹き出し（ドールの頭の上。画面の左右から はみ出さない）
-function drawBubble(g: CanvasRenderingContext2D, text: string, x: number, top: number, w: number) {
+// 吹き出し（ドールの頭の上。画面の左右から はみ出さない）。右上に、閉じる印の ×。描いた箱を返す（押した所を調べるため）
+const BUBBLE_X = 14; // × の分の幅
+function drawBubble(g: CanvasRenderingContext2D, text: string, x: number, top: number, w: number): BubbleBox {
   const lines = bubbleLines(text);
-  const size = 15;
+  const size = BUBBLE_FONT;
   g.save();
   g.font = `700 ${size}px sans-serif`;
-  const width = Math.max(...lines.map((line) => g.measureText(line).width)) + 20;
-  const height = lines.length * size * 1.3 + 12;
-  const left = Math.min(Math.max(x - width / 2, 6), Math.max(6, w - width - 6));
-  const y = Math.max(6, top - height - 12);
+  const box = bubbleBox(Math.max(...lines.map((line) => g.measureText(line).width)) + BUBBLE_X, lines.length, x, top, w);
+  const { left, top: y, width, height } = box;
   g.fillStyle = 'rgba(255, 255, 255, 0.96)';
   g.strokeStyle = RING;
   g.lineWidth = 2;
@@ -176,7 +175,12 @@ function drawBubble(g: CanvasRenderingContext2D, text: string, x: number, top: n
   g.fillStyle = '#5a3a4a';
   g.textBaseline = 'top';
   lines.forEach((line, i) => g.fillText(line, left + 10, y + 7 + i * size * 1.3));
+  // 閉じる印
+  g.fillStyle = '#b08a9a';
+  g.font = `700 11px sans-serif`;
+  g.fillText('×', left + width - 15, y + 5);
   g.restore();
+  return box;
 }
 
 export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = loadPicture, loadBackdrop = loadStage, onShare, onBackground, onCloseRoom, onGone }: PlazaScreenProps) {
@@ -225,6 +229,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const chatSinceRef = useRef(0); // 言葉を、どこまで聞いたか（サーバーが返す chatAt。はじめは、ひろばを開いた時刻）
   const [box, setBox] = useState(false); // ドールは無いが、前の おてがみ がある（✉ から読める）
   const bubblesRef = useRef(new Map<string, Bubble>());
+  const bubbleBoxesRef = useRef(new Map<string, BubbleBox>()); // いま描いている吹き出しの箱（押すと閉じる）
   const [bubbles, setBubbles] = useState(0);
   const mutedRef = useRef(new Set<string>());
   const [mailCount, setMailCount] = useState(0);
@@ -327,14 +332,16 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       const walkers = dolls.map((d) => d.walker);
       for (const i of drawOrder(walkers)) drawDoll(g, dolls[i], w, h, now / 1000, horizon);
       // 吹き出し: その言葉を言った子のドールの上
+      // v0.96.1: 時間では消えない（押すと閉じる）。ひろばに いなくなった子の分だけ外す
+      bubbleBoxesRef.current.clear();
       if (bubblesRef.current.size > 0) {
-        const left = trimBubbles(bubblesRef.current, Date.now());
+        const left = trimBubbles(bubblesRef.current, new Set(dolls.flatMap((d) => (d.pid ? [d.pid] : []))));
         setBubbles((n) => (n === left ? n : left));
         for (const doll of dolls) {
           const bubble = doll.pid ? bubblesRef.current.get(doll.pid) : undefined;
           if (!bubble) continue;
           const p = placeWalker(doll.walker, w, h, now / 1000, horizon);
-          drawBubble(g, bubble.text, p.x, p.y - p.h, w);
+          bubbleBoxesRef.current.set(doll.pid!, drawBubble(g, bubble.text, p.x, p.y - p.h, w));
         }
       }
       // ハート: ドールの頭の上から出して、いちばん手前に描く
@@ -475,6 +482,9 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   useEffect(() => {
     const canvas = canvasRef.current as (HTMLCanvasElement & { plazaSpots?: () => { x: number; y: number; mine: boolean }[] }) | null;
     if (!canvas) return;
+    // 吹き出しの まん中
+    (canvas as HTMLCanvasElement & { plazaBubbles?: () => { pid: string; x: number; y: number; mine: boolean }[] }).plazaBubbles = () =>
+      [...bubbleBoxesRef.current].map(([pid, b]) => ({ pid, x: b.left + b.width / 2, y: b.top + b.height / 2, mine: dollsRef.current.some((d) => d.mine && d.pid === pid) }));
     canvas.plazaSpots = () => {
       const { w, h, horizon, time } = viewRef.current;
       return dollsRef.current.map((d) => {
@@ -619,6 +629,14 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   // 画面を押す: ほかの子のドールなら、その絵を大きく見る。それ以外は、自分のドールから、すぐハートを出す（サーバーへは、間をあけて知らせる）
   const tap = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
+    // v0.96.1: 吹き出しを押すと、その吹き出しを閉じる（その子が次に言うと、また出る）
+    const said = bubbleAt(bubbleBoxesRef.current, event.clientX - box.left, event.clientY - box.top);
+    if (said !== null) {
+      bubblesRef.current.delete(said);
+      bubbleBoxesRef.current.delete(said);
+      setBubbles(bubblesRef.current.size);
+      return;
+    }
     const hit = dollAt(event.clientX - box.left, event.clientY - box.top);
     // v0.96.0: ドールを押すと、札（サーバーが古ければ、いままでどおり: ほかの子のドールは、すぐ大きい絵）
     if (hit && canChat) {

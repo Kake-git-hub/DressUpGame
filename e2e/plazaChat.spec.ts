@@ -46,6 +46,15 @@ test('チャット: はじめに きまりの札。送ると、自分と にせ�
   await expect(canvas(page)).toHaveAttribute('data-lines', '2', { timeout: 10_000 });
   await expect(canvas(page)).toHaveAttribute('data-bubbles', '2');
   await page.screenshot({ path: 'test-results/plaza-chat-bubbles.png' });
+  // v0.96.1: 吹き出しは、時間がたっても残る（前は 6 秒で消えた）。押すと、その吹き出しだけ閉じる
+  await page.waitForTimeout(7000);
+  await expect(canvas(page)).toHaveAttribute('data-bubbles', '2');
+  type Said = { pid: string; x: number; y: number; mine: boolean };
+  const said = await canvas(page).evaluate((el) => (el as HTMLCanvasElement & { plazaBubbles: () => Said[] }).plazaBubbles());
+  const mineBubble = said.find((b) => b.mine)!;
+  await canvas(page).click({ position: { x: mineBubble.x, y: mineBubble.y } });
+  await expect(canvas(page)).toHaveAttribute('data-bubbles', '1');
+  await expect(page.getByTestId('plaza-card')).toHaveCount(0);
   await page.getByTestId('plaza-chat-log-open').click();
   await expect(page.getByTestId('plaza-chat-line')).toHaveCount(2);
   await expect(page.getByTestId('plaza-chat-line').first()).toContainText('こんにちは');

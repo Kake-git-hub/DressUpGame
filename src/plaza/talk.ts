@@ -1,5 +1,5 @@
 /**
- * ひろばの言葉（v0.96.0）の、計算だけの部品: 断りの文・吹き出しの寿命・札の置き場所・言葉の一覧の足し方
+ * ひろばの言葉（v0.96.0）の、計算だけの部品: 断りの文・吹き出しの場所と押した所・札の置き場所・言葉の一覧の足し方
  */
 import type { PlazaChatLine, TalkStatus } from '../cloud/backend';
 
@@ -19,19 +19,37 @@ const TALK_TEXT: Record<Exclude<TalkStatus, 'ok'>, string> = {
 };
 export const talkText = (status: TalkStatus): string | null => (status === 'ok' ? null : TALK_TEXT[status]);
 
-// 吹き出し: 1 人に 1 つ（新しい言葉で、置きかわる）。BUBBLE_MS たつと消える
-export const BUBBLE_MS = 6000;
+// 吹き出し: 1 人に 1 つ（新しい言葉で、置きかわる）。v0.96.1: 時間では消えない（押すと閉じる。その子が次に言うと、また出る）
 export interface Bubble {
   text: string;
-  until: number;
+  at: number;
 }
 export function addBubble(bubbles: Map<string, Bubble>, pid: string, text: string, now: number): void {
-  bubbles.set(pid, { text, until: now + BUBBLE_MS });
+  bubbles.set(pid, { text, at: now });
 }
-// 消えた吹き出しを外して、残りの数を返す
-export function trimBubbles(bubbles: Map<string, Bubble>, now: number): number {
-  for (const [pid, bubble] of bubbles) if (bubble.until <= now) bubbles.delete(pid);
+// ひろばに いなくなった子の吹き出しを外して、残りの数を返す
+export function trimBubbles(bubbles: Map<string, Bubble>, here: Set<string>): number {
+  for (const pid of bubbles.keys()) if (!here.has(pid)) bubbles.delete(pid);
   return bubbles.size;
+}
+// 吹き出しの箱（字の幅 textWidth・行数 lines。ドールの頭 x, top の上。画面の幅 w の中に収める）
+export const BUBBLE_FONT = 15;
+export interface BubbleBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+export function bubbleBox(textWidth: number, lines: number, x: number, top: number, w: number): BubbleBox {
+  const width = textWidth + 20;
+  const height = lines * BUBBLE_FONT * 1.3 + 12;
+  return { left: Math.min(Math.max(x - width / 2, 6), Math.max(6, w - width - 6)), top: Math.max(6, top - height - 12), width, height };
+}
+// 押した所にある吹き出しの持ち主（重なれば、あとに描いた 手前の方）。無ければ null
+export function bubbleAt(boxes: Map<string, BubbleBox>, x: number, y: number): string | null {
+  let found: string | null = null;
+  for (const [pid, b] of boxes) if (x >= b.left && x <= b.left + b.width && y >= b.top && y <= b.top + b.height) found = pid;
+  return found;
 }
 // 吹き出しの字（長い言葉は、2 行に分ける。1 行 BUBBLE_LINE 字まで。入りきらない分は「…」）
 export const BUBBLE_LINE = 16;
