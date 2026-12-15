@@ -198,4 +198,81 @@ describe('PlazaPanel（PC スタジオの「ひろば」）', () => {
     fireEvent.click(screen.getByTestId('plaza-admin-stage-set'));
     expect((await screen.findByTestId('plaza-admin-error')).textContent).toContain('大きすぎます');
   });
+  // ── v0.96.0: つうほう と、のぞく の おはなし ──
+  const reports = [
+    { id: 'r1', at: Date.UTC(2026, 11, 14, 3, 0), room: 'ABCD2345', kind: 'chat' as const, byCode: 'AAAA1111', aboutCode: 'BBBB2222', lines: [{ fromCode: 'BBBB2222', text: 'いやな ことば', at: Date.UTC(2026, 11, 14, 2, 59) }] },
+    { id: 'r2', at: Date.UTC(2026, 11, 13, 3, 0), room: 'WXYZ6789', kind: 'mail' as const, byCode: 'BBBB2222', aboutCode: 'AAAA1111', lines: [] },
+  ];
+  const openReports = async (onChanged = vi.fn()) => {
+    const list = vi.spyOn(api, 'cloudReports').mockResolvedValue({ reports, more: false });
+    render(<PlazaPanel users={users} onChanged={onChanged} />);
+    expect(list).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('plaza-admin-reports-open'));
+    await screen.findAllByTestId('plaza-admin-report');
+    return { list, onChanged };
+  };
+
+  it('つうほう の一覧に、知らせた人・相手（メール）・ひろば・種類・そのときの言葉が出る', async () => {
+    await openReports();
+    const rows = screen.getAllByTestId('plaza-admin-report');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('AAAA1111');
+    expect(rows[0].textContent).toContain('BBBB2222');
+    expect(rows[0].textContent).toContain('a@example.com');
+    expect(rows[0].textContent).toContain('ABCD2345');
+    expect(rows[0].textContent).toContain('チャット');
+    expect(rows[0].textContent).toContain('いやな ことば');
+    expect(rows[1].textContent).toContain('おてがみ');
+  });
+
+  it('つうほう を「済み」にすると、一覧から消える', async () => {
+    await openReports();
+    const done = vi.spyOn(api, 'cloudReportDone').mockResolvedValue({ ok: true });
+    fireEvent.click(screen.getAllByTestId('plaza-admin-report-done')[0]);
+    await waitFor(() => expect(screen.getAllByTestId('plaza-admin-report')).toHaveLength(1));
+    expect(done).toHaveBeenCalledWith('r1');
+  });
+
+  it('つうほう の相手を「消す」は確かめてから呼ぶ（その人は、ひろばに出せなくなる）。つうほう は残る', async () => {
+    const { onChanged } = await openReports();
+    const remove = vi.spyOn(api, 'cloudPlazaRemove').mockResolvedValue({ ok: true });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(screen.getAllByTestId('plaza-admin-report-remove')[0]);
+    expect(remove).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getAllByTestId('plaza-admin-report-remove')[0]);
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    expect(remove).toHaveBeenCalledWith('BBBB2222');
+    expect(confirm.mock.calls[1][0]).toContain('BBBB2222');
+    expect(screen.getAllByTestId('plaza-admin-report')).toHaveLength(2);
+  });
+
+  it('つうほう が読めなければ、理由を出す。無ければ、そう書く。続きは「もっと見る」', async () => {
+    const list = vi.spyOn(api, 'cloudReports').mockRejectedValueOnce(new Error('つながりません'));
+    render(<PlazaPanel users={users} onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('plaza-admin-reports-open'));
+    expect((await screen.findByTestId('plaza-admin-error')).textContent).toContain('つながりません');
+    list.mockResolvedValueOnce({ reports: [], more: false });
+    fireEvent.click(screen.getByTestId('plaza-admin-reports-open'));
+    expect((await screen.findByTestId('plaza-admin-reports-empty')).textContent).toContain('ありません');
+    list.mockResolvedValueOnce({ reports: [reports[0]], more: true }).mockResolvedValueOnce({ reports: [reports[1]], more: false });
+    fireEvent.click(screen.getByTestId('plaza-admin-reports-open'));
+    fireEvent.click(await screen.findByTestId('plaza-admin-reports-more'));
+    await waitFor(() => expect(screen.getAllByTestId('plaza-admin-report')).toHaveLength(2));
+    expect(list).toHaveBeenLastCalledWith(reports[0].at);
+    expect(screen.queryByTestId('plaza-admin-reports-more')).toBeNull();
+  });
+
+  it('「のぞく」で、その ひろば の おはなし（だれが・なんと・いつ）が出る。無ければ、そう書く', async () => {
+    await openRooms();
+    const look = vi.spyOn(api, 'cloudRoomLook').mockResolvedValue({ dolls: [], chat: [{ userCode: 'AAAA1111', text: 'こんにちは', at: Date.UTC(2026, 11, 14, 3, 0) }] });
+    fireEvent.click(screen.getAllByTestId('plaza-admin-room-look')[0]);
+    const lines = await screen.findAllByTestId('plaza-admin-room-chat-line');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].textContent).toContain('AAAA1111');
+    expect(lines[0].textContent).toContain('こんにちは');
+    look.mockResolvedValue({ dolls: [] }); // 古いサーバーは、chat を返さない
+    fireEvent.click(screen.getAllByTestId('plaza-admin-room-look')[1]);
+    expect((await screen.findByTestId('plaza-admin-room-chat-none')).textContent).toContain('ありません');
+  });
 });
