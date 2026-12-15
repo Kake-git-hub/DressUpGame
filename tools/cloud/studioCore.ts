@@ -20,7 +20,7 @@ import { encodeItemImages } from '../content/manifestEdit.ts';
 import type { AiClients, ImageAi, TextAi } from '../studio/ai.ts';
 import type { DollAssets } from '../studio/dollAssets.ts';
 import { describeItem, generateBackground, generateCandidate, MAX_COMMENT, planBackgrounds, planItems, planSet, withComment } from '../studio/generate.ts';
-import { axesFor, drawAlways, dollLines, drawHints, levelOf, measureTheme, MEASURE_TIMEOUT_MS, widthKind, widthLines, withoutWordAxes } from '../studio/themeWidth.ts';
+import { axesFor, drawAlways, dollLines, drawHints, levelOf, measureTheme, MEASURE_TIMEOUT_MS, widthKind, widthLines } from '../studio/themeWidth.ts';
 import type { BackgroundCandidate, Candidate, PlannedItem } from '../studio/generate.ts';
 import { isFaceCategory } from '../studio/processFace.ts';
 import { CloudError } from './store.ts';
@@ -210,7 +210,7 @@ export function recentDescriptions(jobs: JobDoc[], dollId: string, target: Targe
 
 /**
  * テーマの細かさに合わせて、企画に足す行を決める（themeWidth.ts）。
- * 細かいテーマは、そのとおりに。大きなテーマは、くじのヒント（色と形だけ）と「同じテーマで最近作った服とは違うものに」で、毎回ちがうデザインに。
+ * 細かいテーマは、そのとおりに。大きなテーマは、くじのヒントと「同じテーマで最近作った服とは違うものに」で、毎回ちがうデザインに。
  * 測れなかったら、何も足さない（いままでどおりに企画する）。ここでは、決して失敗しない。
  */
 async function planWidth(deps: CoreDeps, text: TextAi, uid: string, doll: ManifestDoll, theme: string, target: Target, wanted: string[], colourFixed = false): Promise<{ extra: string[]; width: NonNullable<JobDoc['width']> }> {
@@ -231,8 +231,7 @@ async function planWidth(deps: CoreDeps, text: TextAi, uid: string, doll: Manife
     const level = levelOf(measure.fixed, measure.topics);
     // セットの表には、必ず引く軸は無い（品目ごとなので）。品目の分を、あとから足す
     // メインカラーを選んでいたら、色のくじは引かない
-    // くじは、色と形だけ（柄・飾り・素材・ふんいき は、テーマに無い言葉を足すので、引かない。withoutWordAxes）
-    const hints = [...drawHints(level, colourFixed ? [...measure.fixed, 'colour'] : measure.fixed, withoutWordAxes(axes), random), ...(target.kind === 'set' ? always(measure.fixed) : [])];
+    const hints = [...drawHints(level, colourFixed ? [...measure.fixed, 'colour'] : measure.fixed, axes, random), ...(target.kind === 'set' ? always(measure.fixed) : [])];
     // 最近の服を読めなくても、作れる
     const recent = level === 'tight' ? [] : recentDescriptions(await deps.store.listJobs(uid).catch(() => []), doll.id, target, theme);
     return { extra: [...widthLines(level, hints, recent), ...dollLines(doll.name)], width: { level, hints: hints.map((h) => h.ja) } };

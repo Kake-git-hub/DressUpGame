@@ -2032,16 +2032,6 @@ describe('テーマの細かさで、幅を変える（v0.47.0）', () => {
     await planOnly('u1', { ...oneTop(), theme: 'ロボット' });
     expect(planPrompts.at(-1)).not.toMatch(/- A red|clearly different/);
   });
-  it('くじは、色と形だけ（v0.96.8）: 柄・飾り・素材・ふんいき の言葉を、頼みの文に足さない', async () => {
-    await userWith('u1', 12);
-    measured = { topics: ['spring'] };
-    for (let n = 0; n < 12; n++) {
-      deps.random = () => (n + 0.5) / 12;
-      await planOnly('u1', { ...oneTop(), theme: `はる${n}` });
-      expect(planPrompts.at(-1)).toMatch(/Design hints/);
-      expect(planPrompts.at(-1)).not.toMatch(/^- (pattern|decoration|material|taste):/m);
-    }
-  });
   it('アクセサリー: くじを引かない（テーマの物を、そのまま作る。v0.96.8）', async () => {
     await userWith('u1', 2);
     measured = { topics: ['doughnut'] };

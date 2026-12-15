@@ -399,17 +399,6 @@ export function axesFor(kind: WidthKind, dollName: string): WidthAxis[] {
   return AXES[kind].map((a) => ({ ...a, options: boy ? a.options.filter((option) => !option.frilly) : [...a.options] }));
 }
 
-/**
- * くじを引く軸を、色と形（形・丈・髪型・顔のつくり）だけにする（v0.96.8）。
- * 柄・飾り・素材・ふんいき・髪かざり のくじは、テーマに無い言葉（ほし・リボン・ハート・スポーティ…）を、そのまま品目に入れていた
- * （作者: 「入れてないワードが明らかに紛れ込んでいる」。本物の AI で、ロボットに リボンと ほし が付いた）。
- * 表は残す（測るのには使う。くじに戻すなら、ここを外すだけ）。必ず引く軸（ソックスの丈）は、そのまま。
- */
-const WORD_AXES = new Set(['pattern', 'decoration', 'material', 'taste', 'ornament']);
-export function withoutWordAxes(axes: WidthAxis[]): WidthAxis[] {
-  return axes.map((a) => (WORD_AXES.has(a.id) && !a.always ? { ...a, options: [] } : a));
-}
-
 // 品目を考える AI に、ドールのことを伝える行。おとこのこ のドールには、男の子の服を（伝えないと、スカートやツインテールを考える）
 export function dollLines(dollName: string): string[] {
   if (!BOY_DOLL.test(dollName)) return [];
