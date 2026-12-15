@@ -490,3 +490,47 @@ test('写真の画風: 画風を知らないサーバーでは、タイルを出
   await makeAndOk(page);
   expect((await fakeState(page))!.jobs.at(-1)!.pose!.look).toBeUndefined();
 });
+
+// v0.96.3: すべって入った絵が、切り替えのしゅんかんに、もう 1 回よこから入り直していた（2 度出て見える）
+test('アルバム: なぞって次の絵へ進むとき、絵は 1 回だけすべって入る（入り直さない）', async ({ page }) => {
+  await toPose(page, { tickets: 3 });
+  await choose(page, 'random');
+  await makeAndOk(page);
+  await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });
+  await page.getByTestId('reveal-close').click();
+  await makePose(page, 'random');
+  await page.getByTestId('reveal-album').click();
+  await expect(page.getByTestId('album-item')).toHaveCount(2);
+  await page.getByTestId('album-item').first().click();
+  await expect(page.getByTestId('album-count')).toHaveText('1 / 2');
+  const picture = page.getByTestId('album-big-image');
+  const box = (await picture.boundingBox())!;
+  const y = box.y + box.height / 2;
+  // 次の絵（右どなり）の、窓からのずれを、1 コマずつ記録する
+  await page.evaluate(() => {
+    const win = document.querySelector('[data-testid="album-big-image"]')!;
+    const pane = document.querySelector('.album-pane.next')!;
+    const log: number[] = [];
+    (window as unknown as { __slideLog: number[] }).__slideLog = log;
+    const tick = () => {
+      log.push(Math.round(pane.getBoundingClientRect().left - win.getBoundingClientRect().left));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.mouse.move(box.x + box.width * 0.7, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, y, { steps: 3 });
+  await page.mouse.move(box.x + box.width * 0.3, y, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.getByTestId('album-count')).toHaveText('2 / 2');
+  await page.waitForTimeout(600);
+  const log = await page.evaluate(() => (window as unknown as { __slideLog: number[] }).__slideLog);
+  expect(log[log.length - 1]).toBe(0); // 最後は、窓にぴったり
+  // 近づく一方（いちど入った絵が、また はなれない）
+  let nearest = Infinity;
+  for (const left of log) {
+    expect(Math.abs(left), `ずれの記録: ${log.join(',')}`).toBeLessThanOrEqual(nearest + 2);
+    nearest = Math.min(nearest, Math.abs(left));
+  }
+});
