@@ -210,7 +210,7 @@ test('スマホの縦（360×640）でも、帯・さそう画面・札・コー
   await shot(page, 'z-phone-join-bottom');
 });
 
-test('いま だしている コラボ: コードを作って閉じる → コラボの札に 写真とコード → 押すと、さそう画面 → とりけす と「ないよ」（v0.96.3）', async ({ page }) => {
+test('いま だしている コラボ: コードを作って閉じる → コラボの札に 写真とコード → 押すと、さそう画面 → とりけす と「ないよ」（v0.96.4）', async ({ page }) => {
   await toAlbum(page, { tickets: 3, collabJoinMs: 600_000 });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId('album-collab').click();

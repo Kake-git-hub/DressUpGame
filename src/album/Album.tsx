@@ -87,7 +87,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const [canCollab, setCanCollab] = useState(false);
   const [invite, setInvite] = useState<{ code: string; short?: string; itemIds: string[] } | null>(null);
   const [collabMenu, setCollabMenu] = useState(false); // 「さそう」「コードを いれる」の札（v0.90.0）
-  // 札に出す「いま だしている コラボ」（v0.96.3）: undefined = 聞いている間・聞けなかった。null = 無い
+  // 札に出す「いま だしている コラボ」（v0.96.4）: undefined = 聞いている間・聞けなかった。null = 無い
   const [collabNow, setCollabNow] = useState<CollabMine | undefined>(undefined);
   const [entering, setEntering] = useState<{ guest: boolean } | null>(null); // コードを入れて参加する窓
   const pickMax = picking === 'collab' ? COLLAB_MAX_EACH : GROUP_MAX;
@@ -856,7 +856,14 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                     className={`album-pane${i === 0 ? ' prev' : i === 2 ? ' next' : ''}`}
                     key={item.id}
                     // いまの絵だけ、拡大する（つまんでいる・動かしている間は、動きを付けない）
-                    style={i === 1 && zoom.scale > 1 ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`, transition: gesturing ? 'none' : undefined } : undefined}
+                    // 切り替えの 1 コマは、絵の場所（前・いま・次）が入れ替わる。ここで動きを付けると、入った絵が、もう 1 回よこから入り直す（v0.96.4）
+                    style={
+                      instant
+                        ? { transition: 'none' }
+                        : i === 1 && zoom.scale > 1
+                          ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`, transition: gesturing ? 'none' : undefined }
+                          : undefined
+                    }
                   >
                     <BlobImage blob={item.files[item.item.image.file]} alt="" />
                   </div>
