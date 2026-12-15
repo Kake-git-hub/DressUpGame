@@ -801,7 +801,14 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                     className={`album-pane${i === 0 ? ' prev' : i === 2 ? ' next' : ''}`}
                     key={item.id}
                     // いまの絵だけ、拡大する（つまんでいる・動かしている間は、動きを付けない）
-                    style={i === 1 && zoom.scale > 1 ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`, transition: gesturing ? 'none' : undefined } : undefined}
+                    // 切り替えの 1 コマは、絵の場所（前・いま・次）が入れ替わる。ここで動きを付けると、入った絵が、もう 1 回よこから入り直す（v0.96.3）
+                    style={
+                      instant
+                        ? { transition: 'none' }
+                        : i === 1 && zoom.scale > 1
+                          ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})`, transition: gesturing ? 'none' : undefined }
+                          : undefined
+                    }
                   >
                     <BlobImage blob={item.files[item.item.image.file]} alt="" />
                   </div>
