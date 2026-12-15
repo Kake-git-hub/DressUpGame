@@ -311,3 +311,29 @@ describe('吹き出し（v0.96.1）', () => {
     await waitFor(() => expect(Number(canvas().dataset.bubbles)).toBe(2));
   });
 });
+
+describe('吹き出しを、開き直しても出す（v0.96.5）', () => {
+  it('ひろばを閉じて また開くと、さいごの言葉の吹き出しが出る。閉じた吹き出しは、開き直しても出ない', async () => {
+    const { backend } = await open('FAKEROOM');
+    type('plaza-chat-input', 'こんにちは');
+    fireEvent.click(screen.getByTestId('plaza-chat-send'));
+    fireEvent.click(screen.getByTestId('plaza-rules-ok'));
+    await waitFor(() => expect(Number(canvas().dataset.lines)).toBe(2));
+    // 閉じて、開き直す
+    cleanup();
+    const props = { backend, room: 'FAKEROOM', onClose: () => undefined, loadImage, loadBackdrop: loadImage };
+    render(<PlazaScreen {...props} />);
+    await waitFor(() => expect(Number(canvas().dataset.bubbles)).toBe(2));
+    // 自分の吹き出しを閉じて、また開き直すと、それは出ない
+    const bubbles = () => (canvas() as unknown as { plazaBubbles: () => { pid: string; x: number; y: number; mine: boolean }[] }).plazaBubbles();
+    await waitFor(() => expect(bubbles()).toHaveLength(2));
+    const mine = bubbles().find((b) => b.mine)!;
+    fireEvent.pointerDown(canvas(), { clientX: mine.x, clientY: mine.y });
+    expect(Number(canvas().dataset.bubbles)).toBe(1);
+    cleanup();
+    render(<PlazaScreen {...props} />);
+    await waitFor(() => expect(Number(canvas().dataset.bubbles)).toBe(1));
+    await new Promise((done) => setTimeout(done, 300));
+    expect(Number(canvas().dataset.bubbles)).toBe(1);
+  });
+});

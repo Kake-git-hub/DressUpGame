@@ -133,7 +133,7 @@ describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側�
     const { backend } = album(three());
     const mine = vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'open', code: 'CODE1234', short: '0420', itemIds: ['my:p3'] });
     const cancel = vi.spyOn(backend, 'collabCancel').mockResolvedValue(undefined);
-    // まっている間は、「さそう」は押せない（v0.96.5）。出しているコラボの行から、さそう画面へ
+    // まっている間は、「さそう」は押せない（v0.96.6）。出しているコラボの行から、さそう画面へ
     fireEvent.click(await screen.findByTestId('album-collab'));
     const row = await screen.findByTestId('album-collab-mine');
     expect([screen.getByTestId('album-collab-invite').hasAttribute('disabled'), screen.getByTestId('album-collab-waiting').textContent]).toEqual([true, 'まっている あいだは、あたらしく さそえないよ']);

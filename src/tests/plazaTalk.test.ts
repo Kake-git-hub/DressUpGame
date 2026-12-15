@@ -1,6 +1,6 @@
 // ひろばの言葉（v0.96.0）の、計算だけの部品
 import { describe, expect, it } from 'vitest';
-import { BUBBLE_LINE, addBubble, bubbleAt, bubbleBox, bubbleLines, cardSpot, markRules, mergeLines, rulesSeen, talkText, trimBubbles } from '../plaza/talk';
+import { BUBBLE_LINE, addBubble, bubbleAt, closedBubbles, lastSaid, markClosed, bubbleBox, bubbleLines, cardSpot, markRules, mergeLines, rulesSeen, talkText, trimBubbles } from '../plaza/talk';
 import type { Bubble } from '../plaza/talk';
 
 const line = (id: string, at: number) => ({ id, pid: 'p', text: id, at, mine: false });
@@ -87,5 +87,31 @@ describe('きまりの札', () => {
     expect(rulesSeen(localStorage)).toBe(false);
     markRules(localStorage);
     expect(rulesSeen(localStorage)).toBe(true);
+  });
+});
+
+describe('吹き出しを、開き直しても出す（v0.96.5）', () => {
+  const line = (id: string, pid: string, at: number, text = id) => ({ id, pid, text, at, mine: false });
+  it('1 人ごとに、さいごの言葉。閉じた言葉は出さない（その前の言葉にも戻らない）', () => {
+    const said = lastSaid([line('1', 'a', 1), line('2', 'a', 2), line('3', 'b', 3), line('4', 'c', 4)], new Set(['4']));
+    expect([...said].map(([pid, l]) => `${pid}:${l.id}`)).toEqual(['a:2', 'b:3']);
+  });
+  it('閉じた吹き出しを、端末が覚える（新しい 200 件まで。読めない端末でも こわれない）', () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    expect(closedBubbles(storage).size).toBe(0);
+    markClosed(storage, 'x');
+    markClosed(storage, 'x');
+    expect([...closedBubbles(storage)]).toEqual(['x']);
+    for (let i = 0; i < 250; i++) markClosed(storage, `n${i}`);
+    const kept = closedBubbles(storage);
+    expect(kept.size).toBe(200);
+    expect(kept.has('n249')).toBe(true);
+    expect(kept.has('x')).toBe(false);
+    const broken = { getItem: () => { throw new Error('x'); }, setItem: () => { throw new Error('x'); } };
+    expect(closedBubbles(broken).size).toBe(0);
+    expect(() => markClosed(broken, 'y')).not.toThrow();
+    store.set('dressup_plaza_closed', '{こわれ');
+    expect(closedBubbles(storage).size).toBe(0);
   });
 });

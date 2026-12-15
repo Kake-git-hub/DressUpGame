@@ -87,7 +87,7 @@ test('さそう: つくったコードは、とじても のこる（もう一�
   await page.getByTestId('album-collab-style-make').click();
   await expect(page.getByTestId('collab-invite')).toBeVisible();
   await page.getByTestId('collab-invite-close').click();
-  // まっている間は、「さそう」は押せない（v0.96.5）。出しているコラボの行から開く
+  // まっている間は、「さそう」は押せない（v0.96.6）。出しているコラボの行から開く
   await page.getByTestId('album-collab').click();
   await expect(page.getByTestId('album-collab-invite')).toBeDisabled();
   await expect(page.getByTestId('album-collab-waiting')).toHaveText('まっている あいだは、あたらしく さそえないよ');

@@ -23,9 +23,39 @@ export const talkText = (status: TalkStatus): string | null => (status === 'ok' 
 export interface Bubble {
   text: string;
   at: number;
+  id?: string; // その言葉の id（閉じたことを、端末が覚えるため。送った すぐあとは、まだ無い）
 }
-export function addBubble(bubbles: Map<string, Bubble>, pid: string, text: string, now: number): void {
-  bubbles.set(pid, { text, at: now });
+export function addBubble(bubbles: Map<string, Bubble>, pid: string, text: string, now: number, id?: string): void {
+  bubbles.set(pid, { text, at: now, ...(id !== undefined ? { id } : {}) });
+}
+// v0.96.5: ひろばを開き直したときの吹き出し = 1 人ごとの、さいごの言葉。閉じた言葉なら、その人の吹き出しは出さない（前の言葉にも戻らない）
+export function lastSaid(lines: PlazaChatLine[], closed: Set<string>): Map<string, PlazaChatLine> {
+  const last = new Map<string, PlazaChatLine>();
+  for (const line of lines) {
+    const now = last.get(line.pid);
+    if (!now || line.at >= now.at) last.set(line.pid, line);
+  }
+  for (const [pid, line] of last) if (closed.has(line.id)) last.delete(pid);
+  return last;
+}
+// 閉じた吹き出し（言葉の id）を、端末が覚える。新しい CLOSED_MAX 件まで
+const CLOSED_KEY = 'dressup_plaza_closed';
+export const CLOSED_MAX = 200;
+export function closedBubbles(storage: Pick<Storage, 'getItem'>): Set<string> {
+  try {
+    const list: unknown = JSON.parse(storage.getItem(CLOSED_KEY) ?? '[]');
+    return new Set(Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+export function markClosed(storage: Pick<Storage, 'getItem' | 'setItem'>, id: string): void {
+  try {
+    const list = [...closedBubbles(storage)].filter((x) => x !== id);
+    storage.setItem(CLOSED_KEY, JSON.stringify([...list, id].slice(-CLOSED_MAX)));
+  } catch {
+    // 覚えられない端末では、開き直すと また出る
+  }
 }
 // ひろばに いなくなった子の吹き出しを外して、残りの数を返す
 export function trimBubbles(bubbles: Map<string, Bubble>, here: Set<string>): number {
