@@ -648,3 +648,12 @@ button.plaza-card-plain {
   font-size: 16px;
   line-height: 1.7;
 }
+/* チャットの一覧は、欄の上に出す（一覧を見ながら書ける） */
+.plaza-chat-log.plaza-chat-above {
+  left: max(10px, env(safe-area-inset-left, 0px));
+  right: max(10px, env(safe-area-inset-right, 0px));
+  bottom: calc(max(10px, env(safe-area-inset-bottom, 0px)) + 58px);
+  max-height: min(60%, 460px);
+  padding: 52px 14px 12px;
+  border-radius: 24px;
+}

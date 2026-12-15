@@ -24,7 +24,7 @@ export function ChatLog({ lines, faces, owner, onReport, onMute, onRemove, onClo
     endRef.current?.scrollIntoView?.({ block: 'end' });
   }, [lines.length]);
   return (
-    <div className="plaza-chat-log" data-testid="plaza-chat-log">
+    <div className="plaza-chat-log plaza-chat-above" data-testid="plaza-chat-log">
       <CloseX onClick={onClose} testId="plaza-chat-log-close" />
       <div className="plaza-chat-lines">
         {lines.length === 0 && <p className="plaza-chat-empty">まだ だれも はなしていないよ</p>}
