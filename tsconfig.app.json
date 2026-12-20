@@ -24,5 +24,7 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Service Worker は Worker の型で確かめる（tsconfig.sw.json）
+  "exclude": ["src/sw.ts"]
 }

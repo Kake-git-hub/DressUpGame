@@ -1,0 +1,70 @@
+// Service Worker（src/sw.ts）の中身。テストできるよう、Worker の全体（self）を引数で受け取る。
+// Worker では Firebase の部品を使わない（届いた知らせは data.badge を読むだけ）。
+// memo-note（usefulapp）の src/notify/swHandlers.ts を下敷きにしたもの（開発用の記録は持ち込まない）
+
+/** 通知の題名（固定）。本文なし。だれから・何が、は載せない */
+export const NOTICE_TITLE = 'あたらしい おしらせが あるよ';
+
+/** 通知を押して開く先 */
+const OPEN_URL = '/DressUpGame/';
+
+/** このファイルが使う Worker の機能だけ */
+export type WorkerScope = {
+  registration: {
+    showNotification(title: string, options?: NotificationOptions): Promise<void>;
+    getNotifications?(): Promise<readonly { close(): void }[]>;
+  };
+  navigator: { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+  clients: {
+    matchAll(options?: { type?: 'window'; includeUncontrolled?: boolean }): Promise<readonly object[]>;
+    openWindow(url: string): Promise<unknown>;
+  };
+};
+
+type PushData = { json(): unknown } | null | undefined;
+
+/** 届いた知らせに、まだ見ていないものがあるか。badge が 1 以上の整数なら true。無い・読めない・数でないときは false */
+export function badgeFromPush(data: PushData): boolean {
+  try {
+    const badge = (data?.json() as { data?: { badge?: unknown } } | null)?.data?.badge;
+    const n = Number(badge);
+    return Number.isInteger(n) && n > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 知らせを受けたとき: まだ見ていないものがあれば、固定の題名・本文なし・無音の通知を 1 件（tag で置き換え）出し、
+ * アイコンに数の 1 を付ける。無ければ何も出さず、印を消し、出たままの通知も閉じる。
+ * どれかが失敗しても、ほかはやる（投げない）
+ */
+export async function handlePush(scope: WorkerScope, data: PushData): Promise<void> {
+  const badge = badgeFromPush(data);
+  const nav = scope.navigator;
+  if (!badge) {
+    // 全部見た、の知らせなら、出したままの通知も閉じる。残っていると、押して開くまで知らせが残る
+    try {
+      for (const n of (await scope.registration.getNotifications?.()) ?? []) n.close();
+    } catch {
+      // 閉じられなくても、印は消す
+    }
+  }
+  const jobs: Promise<unknown>[] = [];
+  if (badge) {
+    jobs.push(scope.registration.showNotification(NOTICE_TITLE, { silent: true, tag: 'n' }));
+    if (typeof nav.setAppBadge === 'function') jobs.push(nav.setAppBadge(1));
+  } else if (typeof nav.clearAppBadge === 'function') {
+    jobs.push(nav.clearAppBadge());
+  }
+  await Promise.allSettled(jobs);
+}
+
+/** 通知を押したとき: 閉じて、開いている画面があれば前に出し、無ければアプリを開く */
+export async function handleNotificationClick(scope: WorkerScope, notification: { close(): void }): Promise<void> {
+  notification.close();
+  const windows = await scope.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const existing = windows.find((w): w is { focus(): Promise<unknown> } => typeof (w as { focus?: unknown }).focus === 'function');
+  if (existing) await existing.focus();
+  else await scope.clients.openWindow(OPEN_URL);
+}
