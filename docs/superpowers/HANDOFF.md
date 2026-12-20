@@ -11,19 +11,19 @@
 
 ## 0-BS. v0.97.0: ホーム画面のアイコンのバッジ（新着の知らせ）（2026-12-20。いちばん新しい）
 
-- **作者の頼み**: 「着せ替えゲームアプリのバッジ通知を、usefulapp の仕組みを取り入れて実装して」。usefulapp は memo-note のリポジトリ。設計 `docs/superpowers/specs/2026-12-19-badge-push-design.md`、計画 `docs/superpowers/plans/2026-12-20-badge-push.md`。
+- **作者の頼み**: 「着せ替えゲームアプリのバッジ通知を、usefulapp の仕組みを取り入れて実装して」。usefulapp は、memo-note の Firebase プロジェクトの名前（`usefulapp-55e54`）。設計 `docs/superpowers/specs/2026-12-19-badge-push-design.md`、計画 `docs/superpowers/plans/2026-12-20-badge-push.md`。
 - **決めたこと（4 つ）**:
   1. 知らせるのは 4 種類すべて: おてがみ・ハート・コラボ・服や写真ができた。
   2. 仕組みは usefulapp と同じ: 自前の Service Worker（injectManifest）＋ FCM。
   3. 別の端末で入った フレンドひろば は、この端末の一覧に自動で足す（`notices.rooms`）。
-  4. 通知を出すのは、バッジが まだ出ていないときだけ（`pushIfQuiet`）。
-- **そのほかの判断**: さがしもの（`job.hunt`）の仕事は、数えない・送らない。ハートは、ひろばを見たときと `plazaPulse` のときに「見た」にする（`heartsSeen`）。iPhone の Safari の案内は文だけ（「ホームがめんに おいてから、ひらいてね」）で、`InstallHintView` へのリンクは あとまわし。
+  4. 印（pushed）が無く、まだ見ていない ものが あるときだけ送る（`pushIfQuiet`）。
+- **そのほかの判断**: さがしもの（`job.hunt`）の仕事は、数えない・送らない。ハートは、ひろばを見たときと `plazaPulse` のときに「見た」にする（`heartsSeen`）。iPhone の Safari の案内は文だけ（「ホームがめんに おいてから、ひらいてね」）で、`InstallHintView` へのリンクは あとまわし。できた仕事は、アプリが ack できる仕事だけ数える（`unseenJob` を `openJobs` と分け合う。前の版の仕事 = v なし は数えない。数えると印が ずっと残る）。`notices` が印（pushed）を外すのは、印が立っているときだけ（つなぐ・戻る たびに 利用者の記録を書かない）。ひろばを開いて はじめて読めた・おてがみ を読んだ・コラボの「あいてが選んだ」を見た ときも、その場で知らせを聞き直す（ひろばを開いたまま アプリを離れても、バッジが残らないように）。
 - **したこと**: サーバーの `noticesOf`・`pushIfQuiet`・op（`pushOn`・`pushOff`・`pushState`・`notices`）、`functions/src/push.ts`（FCM）、`src/sw.ts`（injectManifest）、`src/notify/`（バッジ・宛先）、アカウントの窓の「🔔 おしらせを うけとる」。**サーバー API は 34**（`NOTICE_API = 34`）。バッジは数の 1。
 - **作者にしてもらうこと**:
-  - Firebase コンソール（Cloud Messaging → ウェブプッシュ証明書）の VAPID 公開鍵を、`src/cloud/firebaseConfig.ts` の `vapidKey` に入れる（空のあいだは、オンにしても「この たんまつでは つかえないよ」）。
-  - サーバー（functions）の載せ直し。
-  - Cloud Messaging API が有効か、確かめる。
-- **確かめていないこと**: 本物の FCM での配信、iPhone の実機でのバッジ。
+  - Firebase コンソールで、プロジェクト `dressup-game-89f6e` の Cloud Messaging → ウェブプッシュ証明書 の VAPID 公開鍵を、`src/cloud/firebaseConfig.ts` の `vapidKey` に入れる（空のあいだは、オンにしても「この たんまつでは つかえないよ」）。
+  - サーバー（functions）の載せ直し（`dressup-game-89f6e`）。
+  - `dressup-game-89f6e` で Cloud Messaging API が有効か、確かめる。
+- **確かめていないこと**: 本物の FCM での配信、iPhone の実機でのバッジ。古い Service Worker（generateSW の版）が入っている端末が、新しい `src/sw.ts` に替わる道（幕 → 入れ替え → 読み込み直し、`content-manifest`・`content-files` の置き場が残る）は、開発中に Playwright で 1 回だけ手で確かめた（自動のテストは無い。実機では見ていない）。
 
 ## 0-BR. v0.96.9: コラボの点検をゆるめた／作れなかったコラボを、同じ じょうけんで さそい直す（2026-12-15）
 
