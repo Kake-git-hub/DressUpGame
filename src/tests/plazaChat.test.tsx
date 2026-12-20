@@ -43,10 +43,11 @@ async function open(room: string | undefined, { post = true, old = false }: { po
   if (room === 'FAKEMINE') await backend.roomOpen();
   if (post) expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,MINE', ...(room ? { room } : {}) })).toBe('ok');
   if (old) vi.spyOn(backend, 'canChat').mockResolvedValue(false);
-  const props = { backend, room, onClose: () => undefined, loadImage, loadBackdrop: loadImage };
+  const onSeen = vi.fn();
+  const props = { backend, room, onClose: () => undefined, loadImage, loadBackdrop: loadImage, onSeen };
   const utils = render(<PlazaScreen {...props} />);
   await waitFor(() => expect(canvas().dataset.ready).toBe('1'));
-  return { backend, again: (refresh: number) => utils.rerender(<PlazaScreen {...props} refresh={refresh} />) };
+  return { backend, onSeen, again: (refresh: number) => utils.rerender(<PlazaScreen {...props} refresh={refresh} />) };
 }
 // ドールを押して、札を出す（ドールが重なって ちがう子の札が出たら、閉じて やり直す）。want = 札に あるはずの部品
 async function press(mine: boolean, want: string) {
@@ -208,6 +209,36 @@ describe('おてがみ', () => {
     fireEvent.click(screen.getByTestId('plaza-mail-row'));
     await waitFor(() => expect(screen.getAllByTestId('plaza-mail-line')).toHaveLength(2));
     await waitFor(() => expect(screen.queryByTestId('plaza-mail-count')).toBeNull());
+  });
+});
+
+describe('見た の知らせ（v0.97.0。ひろばを開いたまま アプリを離れても、バッジが残らないように）', () => {
+  it('ひろばを はじめて読めたら 1 回（ハートを見た）。読み直しでは呼ばない', async () => {
+    const { onSeen, again } = await open('FAKEROOM');
+    await waitFor(() => expect(onSeen).toHaveBeenCalledTimes(1));
+    again(1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(onSeen).toHaveBeenCalledTimes(1);
+  });
+  it('読めなかったら呼ばない', async () => {
+    const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 0, planMs: 0 });
+    vi.spyOn(backend, 'plazaView').mockRejectedValue(new Error('x'));
+    const onSeen = vi.fn();
+    render(<PlazaScreen backend={backend} onClose={() => undefined} loadImage={loadImage} loadBackdrop={loadImage} onSeen={onSeen} />);
+    await waitFor(() => expect(canvas().dataset.ready).toBe('1'));
+    expect(onSeen).not.toHaveBeenCalled();
+  });
+  it('おてがみ を読んだら（mailRead が答えたら）、また呼ぶ', async () => {
+    const { backend, onSeen } = await open('FAKEROOM');
+    await waitFor(() => expect(onSeen).toHaveBeenCalledTimes(1));
+    expect(await backend.mailSend('FAKEROOM', 'fake-0', 'やあ')).toBe('ok');
+    await waitFor(() => expect(screen.getByTestId('plaza-mail-count').textContent).toBe('1'), { timeout: 4000 });
+    fireEvent.click(screen.getByTestId('plaza-mail-open'));
+    await waitFor(() => expect(screen.getByTestId('plaza-mail-row').dataset.unread).toBe('1'));
+    expect(onSeen).toHaveBeenCalledTimes(1); // 一覧（mailList）だけでは、見たことにならない
+    fireEvent.click(screen.getByTestId('plaza-mail-row'));
+    await waitFor(() => expect(screen.getAllByTestId('plaza-mail-line')).toHaveLength(2));
+    await waitFor(() => expect(onSeen).toHaveBeenCalledTimes(2));
   });
 });
 

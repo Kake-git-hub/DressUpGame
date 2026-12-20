@@ -566,7 +566,7 @@ function App() {
 
   const cloud = useSessionState(session);
   // 新着の知らせ（v0.97.0）: まだ見ていない もの を聞き、アイコンのバッジを合わせる。
-  // noticeNudge = 見た の操作（ひろば・アルバムを閉じた・届いた演出を閉じた）のあとに 1 足して、聞き直してもらう
+  // noticeNudge = 見た の操作（ひろば・アルバムを閉じた・届いた演出を閉じた・ひろばを読めた・おてがみ を読んだ・コラボの「あいてが選んだ」を見た）のあとに 1 足して、聞き直してもらう
   const [noticeNudge, setNoticeNudge] = useState(0);
   const nudgeNotices = useCallback(() => setNoticeNudge((n) => n + 1), []);
   const notices = useNotices(session, noticeNudge);
@@ -1276,6 +1276,7 @@ function App() {
               setAccountOpen(true);
             }}
             onPlaza={openPlazaSheet}
+            onSeen={nudgeNotices}
           />
         ) : (
           <div className="studio-loading">よみこみちゅう…</div>
@@ -1306,6 +1307,7 @@ function App() {
           <PlazaRoot
             backend={session.backend}
             start={plazaStart}
+            onSeen={nudgeNotices}
             onClose={() => setPlazaOpen(false)}
             onLogin={() => {
               setPlazaOpen(false);

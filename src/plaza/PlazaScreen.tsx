@@ -46,6 +46,8 @@ export interface PlazaScreenProps {
   onBackground?: () => void;
   onCloseRoom?: () => void;
   onGone?: () => void; // その ひろば が、もう無かった
+  // 見た の操作のあと（知らせを聞き直してもらう。v0.97.0）: 開いて はじめて読めた（ハートを見た）・おてがみ を読んだ
+  onSeen?: () => void;
 }
 
 const loadPicture = (src: string) =>
@@ -183,7 +185,10 @@ function drawBubble(g: CanvasRenderingContext2D, text: string, x: number, top: n
   return box;
 }
 
-export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = loadPicture, loadBackdrop = loadStage, onShare, onBackground, onCloseRoom, onGone }: PlazaScreenProps) {
+export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = loadPicture, loadBackdrop = loadStage, onShare, onBackground, onCloseRoom, onGone, onSeen }: PlazaScreenProps) {
+  const onSeenRef = useRef(onSeen);
+  onSeenRef.current = onSeen;
+  const viewedRef = useRef(false); // 開いてから、ひろばを読めたか（見た の知らせは、はじめの 1 回だけ）
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dollsRef = useRef<Doll[]>([]);
   // 背景の絵と、絵の高さに対する 地平線の位置
@@ -271,6 +276,11 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       try {
         const view = await backend.plazaView(room);
         if (!alive) return;
+        // サーバーは、読んだときに自分のドールのハートを見たことにする。開いて はじめの 1 回だけ、知らせを聞き直してもらう
+        if (!viewedRef.current) {
+          viewedRef.current = true;
+          onSeenRef.current?.();
+        }
         setState(view.status);
         setOwner(view.owner);
         setTalk(view.talk === true);
@@ -835,7 +845,10 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
           start={mail.start}
           tick={mailTick}
           canSend={talkOn && !chatOff}
-          onRead={pulseNow}
+          onRead={() => {
+            pulseNow();
+            onSeenRef.current?.();
+          }}
           onMute={(pid) => (mute(pid), setMail(null))}
           onReport={(pid) => report({ mail: pid })}
           onClose={() => setMail(null)}

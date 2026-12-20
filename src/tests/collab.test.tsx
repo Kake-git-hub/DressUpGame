@@ -42,9 +42,9 @@ function world(items: MyItem[], fake: Parameters<typeof createFakeBackend>[0] = 
   const session = createSession({ backend, library, onLibraryChanged: () => undefined });
   return { library, backend, session };
 }
-function album(items: MyItem[], fake: Parameters<typeof createFakeBackend>[0] = {}) {
+function album(items: MyItem[], fake: Parameters<typeof createFakeBackend>[0] = {}, onSeen?: () => void) {
   const w = world(items, fake);
-  const view = render(<Album session={w.session} library={w.library} onClose={() => undefined} onLibraryChanged={() => undefined} canShare={false} />);
+  const view = render(<Album session={w.session} library={w.library} onClose={() => undefined} onLibraryChanged={() => undefined} canShare={false} onSeen={onSeen} />);
   return { ...w, ...view };
 }
 // アルバムの「コラボ」→ 札の「さそう」
@@ -223,6 +223,35 @@ describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側�
     expect(joined.mock.calls).toEqual([['FAKECOLLAB', ['my:p3']]]);
     fireEvent.click(screen.getByTestId('collab-join-close-ok'));
     expect(screen.queryByTestId('collab-join')).toBeNull();
+  });
+});
+
+describe('コラボ: 見た の知らせ（v0.97.0）', () => {
+  it('札で collabMine が joined を返したら onSeen（open・無し では呼ばない）', async () => {
+    const onSeen = vi.fn();
+    const { backend } = album(three(), {}, onSeen);
+    const mine = vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'open', code: 'CODE1234', short: '0420', itemIds: ['my:p3'] });
+    fireEvent.click(await screen.findByTestId('album-collab'));
+    await screen.findByTestId('album-collab-mine');
+    fireEvent.click(screen.getByTestId('album-collab-menu-close'));
+    expect(onSeen).not.toHaveBeenCalled();
+    mine.mockResolvedValue({ status: 'joined', jobId: 'j1' });
+    fireEvent.click(screen.getByTestId('album-collab'));
+    await screen.findByTestId('album-collab-mine-joined');
+    expect(onSeen).toHaveBeenCalledTimes(1);
+  });
+  it('さそう画面で、あいてが選んだ（joined）と分かったら onSeen', async () => {
+    vi.useFakeTimers();
+    const { backend, session } = world([photo('my:p1')]);
+    await session.connect();
+    const mine = vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'open', code: 'CODE1234', itemIds: ['my:p1'] });
+    const onSeen = vi.fn();
+    render(<CollabInvite session={session} code="CODE1234" short="0420" photos={[photo('my:p1')]} onClose={() => undefined} onSeen={onSeen} />);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(onSeen).not.toHaveBeenCalled();
+    mine.mockResolvedValue({ status: 'joined', jobId: 'j9' });
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(onSeen).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -28,6 +28,7 @@ export interface PlazaRootProps {
   onJob?: (jobId: string) => void; // 作り始めた仕事（できあがりを見張ってもらう）
   loadImage?: (src: string) => Promise<PlazaPicture>;
   loadBackdrop?: (src: string) => Promise<PlazaPicture>;
+  onSeen?: () => void; // 見た の操作のあと（知らせを聞き直してもらう。v0.97.0）
 }
 
 
@@ -37,7 +38,7 @@ const NOTE_LONG_MS = 8000;
 const CODE_NOTE = 'あいことば: ';
 const MAKING_TEXT = 'つくっているよ。できたら、ひろばの はいけいに なるよ';
 
-export default function PlazaRoot({ backend, start, onClose, onLogin, backgrounds, maker, onJob, loadImage, loadBackdrop }: PlazaRootProps) {
+export default function PlazaRoot({ backend, start, onClose, onLogin, backgrounds, maker, onJob, loadImage, loadBackdrop, onSeen }: PlazaRootProps) {
   const [at, setAt] = useState<PlazaStart>(start);
   const [rooms, setRooms] = useState(() => readRooms(localStorage));
   const [refresh, setRefresh] = useState(0);
@@ -138,6 +139,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
         onShare={room ? () => void share(room) : undefined}
         onBackground={room ? () => setSheet('bg') : undefined}
         onCloseRoom={room ? () => setSheet('close') : undefined}
+        onSeen={onSeen}
       />
       {note && (
         // 押しても消える

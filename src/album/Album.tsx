@@ -51,6 +51,7 @@ export interface AlbumProps {
   onOrdered?: () => void; // 集合写真のチケットを切ったあとの OK（無ければ、選ぶのを終えて、アルバムに残る。v0.78.0 から、App は渡さない）
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）
   onPlaza?: (item: MyItem) => void; // 「ひろばに だす」（v0.94.0。見ている写真のドールを、ひろばへ。無ければ、ボタンを出さない）
+  onSeen?: () => void; // 見た の操作のあと（collabMine が joined を返した = あいてが選んだ を見た。知らせを聞き直してもらう。v0.97.0）
 }
 
 // 裏側の文（日本語）だけ、そのまま出す。ブラウザなどの文は、見せない
@@ -72,7 +73,10 @@ const POST_HINT: Record<'x' | 'instagram', Record<PostResult, string>> = {
   instagram: { shared: 'URL を コピーしたよ。ストーリーズの リンクや キャプションに はりつけてね', cancelled: '', opened: 'しゃしんを ダウンロードして、URL を コピーしたよ。Instagram で、しゃしんを えらんで、はりつけてね' },
 };
 
-export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onLogin, onOrdered, art, onPlaza }: AlbumProps) {
+export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onLogin, onOrdered, art, onPlaza, onSeen }: AlbumProps) {
+  const seenRef = useRef(onSeen);
+  seenRef.current = onSeen;
+
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [items, setItems] = useState<MyItem[] | null>(null);
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set()); // この回の一覧で NEW を付ける絵
@@ -182,6 +186,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const openCollab = async () => {
     setError(null);
     const mine = await session.backend.collabMine().catch(() => null);
+    // joined なら、サーバーが「あいてが選んだ」を見たことにしている
+    if (mine?.status === 'joined') seenRef.current?.();
     if (mine?.status === 'open') setInvite({ code: mine.code, short: mine.short, itemIds: mine.itemIds });
     else if (mine?.status === 'failed') retryCollab(mine);
     else setPicking('collab');
@@ -192,7 +198,10 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
     let alive = true;
     setCollabNow(undefined);
     session.backend.collabMine().then(
-      (mine) => alive && setCollabNow(mine),
+      (mine) => {
+        if (mine?.status === 'joined') seenRef.current?.(); // サーバーが「あいてが選んだ」を見たことにしている
+        if (alive) setCollabNow(mine);
+      },
       () => undefined,
     );
     return () => {
@@ -780,7 +789,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
         </div>
       )}
       {entering && <CollabJoin code={null} session={session} library={library} onClose={() => setEntering(null)} onLogin={entering.guest ? onLogin : undefined} />}
-      {invite && <CollabInvite session={session} code={invite.code} short={invite.short} photos={pictures.filter((item) => invite.itemIds.includes(item.id))} onClose={() => setInvite(null)} />}
+      {invite && <CollabInvite session={session} code={invite.code} short={invite.short} photos={pictures.filter((item) => invite.itemIds.includes(item.id))} onClose={() => setInvite(null)} onSeen={onSeen} />}
       {picking === 'group' && <GroupOrder session={session} picked={chosen} askAdult={askAdult} onLogin={onLogin} onCancel={stopPicking} onDone={() => { stopPicking(); onOrdered?.(); }} art={art} />}
 
       {/* まとめて消す の帯と、確かめの札 */}

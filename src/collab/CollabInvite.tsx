@@ -3,7 +3,7 @@
  * あいてが、アルバムの「コラボ」→「コードを いれる」にコードを入れて、自分の写真を選ぶと、チケットを 1 枚使って、コラボの写真ができる（2 人のアルバムに届く）。
  * 開いている間は、ときどきサーバーに聞いて、あいてが選んだら「つくっているよ」に変える。閉じていても、できた写真は届く
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MyItem } from '../cloud/backend';
 import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
@@ -17,13 +17,16 @@ export interface CollabInviteProps {
   photos: MyItem[]; // さそいに出した、自分の写真
   onClose: () => void;
   pollMs?: number;
+  onSeen?: () => void; // あいてが選んだ を見た（collabMine が joined を返した。知らせを聞き直してもらう。v0.97.0）
 }
 
 export const COLLAB_POLL_MS = 3000;
 type Phase = 'open' | 'joined' | 'failed' | 'gone';
 
-export function CollabInvite({ session, code, short: given, photos, onClose, pollMs = COLLAB_POLL_MS }: CollabInviteProps) {
+export function CollabInvite({ session, code, short: given, photos, onClose, pollMs = COLLAB_POLL_MS, onSeen }: CollabInviteProps) {
   const backend = session.backend;
+  const seenRef = useRef(onSeen);
+  seenRef.current = onSeen;
   const [phase, setPhase] = useState<Phase>('open');
   const [short, setShort] = useState(given); // サーバーが付け直したら、新しいコードに替える
   const [note, setNote] = useState<string | null>(null);
@@ -39,6 +42,7 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
           if (!alive) return;
           if (mine?.status === 'joined') {
             setPhase('joined');
+            seenRef.current?.();
             // チケットの残りと、作りかけの印を合わせる（ここからは、いつもの「作りかけ → 届いた」）
             session.track(mine.jobId);
             void session.refresh();

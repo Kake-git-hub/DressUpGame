@@ -576,7 +576,8 @@ describe('「🔔 おしらせを うけとる」', () => {
     const { backend } = setup({ pushOn: async () => Promise.reject(new BackendError('offline', 'x')) });
     await waitFor(() => expect(backend.pushState).toHaveBeenCalled());
     fireEvent.click(pushSwitch());
-    await waitFor(() => expect(pushMessage()).toBe('いまは、ログインの準備ができません（インターネットを確かめてください）'));
+    // ログインの文（大人向け）ではなく、ホームの「つながらない」と同じ文
+    await waitFor(() => expect(pushMessage()).toBe('サーバーに つながらないよ。すこし まってから、ためしてね'));
     expect(pushSwitch().checked).toBe(false);
     expect(localStorage.getItem('dressup_push_on')).toBeNull();
   });

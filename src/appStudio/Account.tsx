@@ -45,6 +45,7 @@ const PUSH_TEXT = {
   denied: 'たんまつの せっていで、つうちを オンに してね',
   iphone: 'ホームがめんに おいてから、ひらいてね',
   unsupported: 'この たんまつでは つかえないよ',
+  failed: 'サーバーに つながらないよ。すこし まってから、ためしてね', // サーバーに書けなかった（ホームの「つながらない」と同じ文）
 };
 const pushText = (result: EnableResult): string => (result === 'unsupported' ? (devicePlatform() === 'iphone-browser' ? PUSH_TEXT.iphone : PUSH_TEXT.unsupported) : PUSH_TEXT[result]);
 
@@ -128,7 +129,7 @@ export function Account({ session, library, reload = () => window.location.reloa
         // サーバーに書けなかった: オフのまま、つながらないときの文
         if (!mounted.current) return;
         setPushOn(false);
-        setPushMessage(TEXT.unavailable);
+        setPushMessage(PUSH_TEXT.failed);
         setPushBusy(false);
       },
     );
