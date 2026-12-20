@@ -35,6 +35,8 @@ function lazyFirebase(): StudioTransport {
   return {
     call: async (data) => (await load()).call(data),
     auth: async () => (await load()).auth(),
+    // 読み込んだ運び役に口が無ければ null（firebase/messaging は、運び役の中でだけ読み込む）
+    pushToken: async (registration, vapidKey) => (await load()).pushToken?.(registration, vapidKey) ?? null,
   };
 }
 
