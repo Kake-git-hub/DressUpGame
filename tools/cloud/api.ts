@@ -14,6 +14,7 @@ import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
 import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 import { chatLog, chatRemove, chatSend, mailList, mailRead, mailSend, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
+import { noticesCall, pushOff, pushOn, pushState } from './notices.ts';
 import { plazaBig, plazaLeave, plazaPost, plazaPulse, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
 
 
@@ -330,6 +331,17 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     case 'roomOut':
       await roomOut(deps, uid, str(d.pid, 40));
       return { ok: true };
+    // 新着の知らせ（v0.97.0）。宛先も op を通す
+    case 'pushOn':
+      await pushOn(deps, uid, { deviceId: str(d.deviceId, 64), token: str(d.token, 4096) });
+      return { ok: true };
+    case 'pushOff':
+      await pushOff(deps, uid, str(d.deviceId, 64));
+      return { ok: true };
+    case 'pushState':
+      return await pushState(deps, uid, str(d.deviceId, 64));
+    case 'notices':
+      return await noticesCall(deps, uid);
     // フレンドひろば（あいことばで入る ひろば。1 人 1 つ作れる。v0.92.0）。room = あいことば
     case 'plazaStage':
       return await plazaStage(deps, uid, d.room === undefined ? undefined : str(d.room, 40));

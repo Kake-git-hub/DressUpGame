@@ -42,7 +42,18 @@ import type { SetRef, StudioUser } from './backend';
 //   31 = ひろばのハート（op: 'plazaPulse'。押すと、自分のドールからハートが出て、同じ ひろば を見ている人にも出る。plazaView のドールに key。v0.94.0）
 //   33 = ひろばの言葉（op: 'chatSend'・'chatLog'・'chatRemove'・'mailSend'・'mailList'・'mailRead'・'plazaMute'・'plazaReport'・'roomChat'・'roomOut'。plazaPulse に heartTo・chatSince、plazaView のドールに pid・hearts。フレンドひろば だけ。v0.96.0）
 //   32 = ひろばの大きい絵（op: 'plazaBig'。plazaPost に big、plazaView のドールに big の印。ドールを押したときだけ、大きい絵を 1 枚取る。v0.95.0）
-export const SERVER_API = 33;
+//   34 = 新着の知らせ（op: 'pushOn'・'pushOff'・'pushState'・'notices'。v0.97.0）
+export const SERVER_API = 34;
+// 新着の知らせ（op: 'pushOn'・'pushOff'・'pushState'・'notices'）が使える版
+export const NOTICE_API = 34;
+// まだ見ていない もの（rooms = 知らせのある フレンドひろば の あいことば）
+export interface WireNotices {
+  mail: boolean;
+  hearts: boolean;
+  collab: boolean;
+  arrivals: boolean;
+  rooms: string[];
+}
 // ひろばの言葉（チャット・おてがみ・ドールへのハート）が使える版
 export const CHAT_API = 33;
 export const CHAT_MAX = 60; // チャット 1 件の字数
