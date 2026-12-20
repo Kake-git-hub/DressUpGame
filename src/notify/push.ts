@@ -147,3 +147,25 @@ export async function refreshPush(backend: StudioBackend): Promise<void> {
     // 取り直せなくても、アプリの動きは止めない
   }
 }
+
+/** この端末で知らせをオンにした印（'1'）。オンにしたら書き、オフ・ログアウトで消す。起動のときに、つないで宛先を取り直すため */
+export const PUSH_ON_KEY = 'dressup_push_on'
+
+/** この端末で知らせをオンにしてあるか（印を読む。読めなければ false） */
+export function pushOnHere(): boolean {
+  try {
+    return localStorage.getItem(PUSH_ON_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** オンにした印を書く・消す。保存できなくても投げない */
+export function markPushOn(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(PUSH_ON_KEY, '1')
+    else localStorage.removeItem(PUSH_ON_KEY)
+  } catch {
+    // 覚えられなくても、この場の動きは続ける
+  }
+}

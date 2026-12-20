@@ -8,7 +8,9 @@
 import { makePhotoSprite } from './plaza/sprite';
 import { clearPlaza, readPlazaCode, showCode } from './plaza/plazaLink';
 import type { PlazaStart } from './plaza';
-import { forgetRoom, readRooms } from './plaza/rooms';
+import { forgetRoom, mergeRooms, readRooms } from './plaza/rooms';
+import { useNotices } from './notify/useNotices';
+import { pushOnHere, refreshPush } from './notify/push';
 import { Component, Suspense, lazy, useCallback, useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { AvatarCanvas, DressUpMenu, ItemAdjustPanel, DragPreviewLayer, EquipFlash } from './components';
@@ -139,6 +141,8 @@ const sessionAtStart = (): boolean => {
   if (bootsAtStart(STUDIO_MODE)) return true;
   // じぶんのセットの、まだ送れていない変更があれば、用意して送る
   if (pendingMySets() > 0) return true;
+  // 新着の知らせをオンにした端末は、つないで、バッジを合わせる（v0.97.0）
+  if (pushOnHere()) return true;
   try {
     return hasReturn(window.sessionStorage);
   } catch {
@@ -546,10 +550,11 @@ function App() {
   }, [session, accountOpen]);
   // 前に「つくる」「クローゼット」を使った端末では、素材が読めたあと、裏でつなぐ（服を合わせ、作りかけの仕事を見る）。
   // ゲームの起動は待たせない。つながらなくても、何も出さない
+  // 新着の知らせをオンにした端末も、つなぐ（バッジを合わせ、宛先を取り直すため。v0.97.0）
   useEffect(() => {
     if (!session || loadState !== 'ready') return;
     void import('./cloud/boot').then((boot) => {
-      if (boot.usedBefore()) void session.connect();
+      if (boot.usedBefore() || pushOnHere()) void session.connect();
     });
   }, [session, loadState]);
 
@@ -560,10 +565,30 @@ function App() {
   );
 
   const cloud = useSessionState(session);
+  // 新着の知らせ（v0.97.0）: まだ見ていない もの を聞き、アイコンのバッジを合わせる。
+  // noticeNudge = 見た の操作（ひろば・アルバムを閉じた・届いた演出を閉じた）のあとに 1 足して、聞き直してもらう
+  const [noticeNudge, setNoticeNudge] = useState(0);
+  const nudgeNotices = useCallback(() => setNoticeNudge((n) => n + 1), []);
+  const notices = useNotices(session, noticeNudge);
   // ホームの「クローゼット」の ●: 新しい服がある・作っている途中
   const dots = cloud ? homeDots(cloud.newItemIds, cloud.jobs, poseIds) : { closet: false, album: false };
   const closetDot = dots.closet;
-  const albumDot = dots.album;
+  // アルバムの ● には、コラボ（あいてが選んだ）も入れる。ひろばの ● は、おてがみ か ハート
+  const albumDot = dots.album || notices?.collab === true;
+  const plazaDot = notices?.mail === true || notices?.hearts === true;
+  // 別の端末で入った フレンドひろば を、端末の一覧に足す
+  const noticeRooms = notices?.rooms.join(',') ?? '';
+  useEffect(() => {
+    if (noticeRooms) setPlazaRooms(mergeRooms(localStorage, noticeRooms.split(',')));
+  }, [noticeRooms]);
+  // 知らせがオンの端末: つながったら 1 回、宛先を取り直す（ときどき入れ替わる・端末の設定で許可が外された）
+  const pushRefreshed = useRef(false);
+  const cloudReady = cloud?.status === 'ready';
+  useEffect(() => {
+    if (!session || !cloudReady || pushRefreshed.current || !pushOnHere()) return;
+    pushRefreshed.current = true;
+    void refreshPush(session.backend);
+  }, [session, cloudReady]);
 
   // 配信された素材の一覧を読み込む
   useEffect(() => {
@@ -1094,7 +1119,8 @@ function App() {
   // 届いた背景（そのドールの、自分の背景。1 枚）
   const arrivedBackground = (dollId: string, itemIds: string[]) => (itemIds.length === 1 ? gameBackgrounds.find((bg) => bg.id === itemIds[0] && bg.dollId === dollId) : undefined);
   const closeReveal = () => {
-    if (revealJob && session) void session.ack(revealJob.id);
+    // 見た の印がサーバーに付いてから、知らせを聞き直す
+    if (revealJob && session) void session.ack(revealJob.id).then(nudgeNotices);
   };
   const revealLayer = revealJob && session && (
     <Suspense fallback={null}>
@@ -1258,6 +1284,13 @@ function App() {
     </StudioBoundary>
   );
 
+  // ひろば・アルバムを閉じたら、知らせを聞き直す（中で、おてがみ・ハート・コラボを見たかもしれない）
+  const wasOpen = useRef({ plaza: plazaOpen, album: albumOpen });
+  useEffect(() => {
+    const before = wasOpen.current;
+    wasOpen.current = { plaza: plazaOpen, album: albumOpen };
+    if ((before.plaza && !plazaOpen) || (before.album && !albumOpen)) nudgeNotices();
+  }, [plazaOpen, albumOpen, nudgeNotices]);
   // ひろば（ホームから開く。「ひろばに だす」のあとも、ホームの上に重ねる）。背景は、裏側から取る（v0.92.0）
   // ひろばを開いている間は、仕事（ひろば用の背景）を、こまめに聞く（「つくる」・クローゼットと同じ）
   useEffect(() => {
@@ -1569,6 +1602,7 @@ function App() {
               closetDot={closetDot}
               onAlbum={STUDIO_MODE ? () => setAlbumOpen(true) : undefined}
               albumDot={albumDot}
+              plazaDot={plazaDot}
               onPlaza={
                 STUDIO_MODE
                   ? () => {

@@ -5,6 +5,9 @@
  * ログイン中は、Google のアカウントの名前とメールアドレス（どのアカウントか分かるように。v0.88.3）と「ログアウト」。準備（口・client_id・端末が空か）は、欄が出たときに済ませておく。
  * ログインの結果の仕上げ（もう使われているときの合わせる・入ったあとの読み込み直し）は、account.ts の settleLogin に任せる。
  * 文は、設計書 7.1・7.2・7.4・8.8 のとおり（大人向け）。メールアドレスは、きろく・console には出さない（画面にだけ出す）。
+ *
+ * 「🔔 おしらせを うけとる」（v0.97.0）: ゲストにも、ログイン中にも出す（ログインの欄とは分ける）。押したその場で、許可の確認を出す（iPhone は、押してから間をおくと出せない）。
+ * ログアウトするときは、オンなら、先にこの端末の宛先を消す（消せなくても、ログアウトは進む）。
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { browserSettleDeps, deviceEmpty, forgetAccount, intentFor, LOGIN_MESSAGES, settleLogin } from '../cloud/account';
@@ -13,6 +16,8 @@ import type { StudioUser } from '../cloud/backend';
 import type { LoginIntent } from '../cloud/googleRedirect';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
+import { devicePlatform, disablePush, enablePush, isPushEnabled, markPushOn, pushOnHere } from '../notify/push';
+import type { EnableResult } from '../notify/push';
 
 interface Props {
   session: CloudSession;
@@ -31,7 +36,17 @@ const TEXT = {
   logoutNo: 'やめる',
   logoutFailed: 'ログアウトできませんでした。少し待ってから、もう一度ためしてください',
   logoutOffline: 'ログアウトできませんでした。インターネットを確かめて、もう一度ためしてください',
+  push: '🔔 おしらせを うけとる',
 };
+
+// オンにした結果の文（unsupported は、iPhone の Safari と、ほかで分ける）
+const PUSH_TEXT = {
+  enabled: 'おしらせを うけとるよ',
+  denied: 'たんまつの せっていで、つうちを オンに してね',
+  iphone: 'ホームがめんに おいてから、ひらいてね',
+  unsupported: 'この たんまつでは つかえないよ',
+};
+const pushText = (result: EnableResult): string => (result === 'unsupported' ? (devicePlatform() === 'iphone-browser' ? PUSH_TEXT.iphone : PUSH_TEXT.unsupported) : PUSH_TEXT[result]);
 
 const safeStorage = (pick: () => Storage): Storage | null => {
   try {
@@ -49,6 +64,9 @@ export function Account({ session, library, reload = () => window.location.reloa
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [pushOn, setPushOn] = useState(false); // この端末で知らせを受けているか（サーバーに宛先があるか）
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState<string | null>(null);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -66,6 +84,55 @@ export function Account({ session, library, reload = () => window.location.reloa
       mounted.current = false;
     };
   }, [account]);
+
+  // 開いたとき: この端末で知らせを受けているか（聞けなければ、オフのまま）
+  useEffect(() => {
+    let alive = true;
+    isPushEnabled(session.backend).then(
+      (on) => {
+        if (alive) setPushOn(on);
+      },
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, [session]);
+
+  // 押したその場で enablePush を呼ぶ（許可の確認は、タップの直後でないと出せない端末がある）。待つのは、そのあと
+  const togglePush = () => {
+    if (pushBusy) return;
+    if (pushOn) {
+      setPushBusy(true);
+      setPushMessage(null);
+      void disablePush(session.backend).then(() => {
+        markPushOn(false);
+        if (!mounted.current) return;
+        setPushOn(false);
+        setPushBusy(false);
+      });
+      return;
+    }
+    const started = enablePush(session.backend);
+    setPushBusy(true);
+    setPushMessage(null);
+    void started.then(
+      (result) => {
+        if (result === 'enabled') markPushOn(true);
+        if (!mounted.current) return;
+        setPushOn(result === 'enabled');
+        setPushMessage(pushText(result));
+        setPushBusy(false);
+      },
+      () => {
+        // サーバーに書けなかった: オフのまま、つながらないときの文
+        if (!mounted.current) return;
+        setPushOn(false);
+        setPushMessage(TEXT.unavailable);
+        setPushBusy(false);
+      },
+    );
+  };
 
   // 端末が空か。欄を出している間に変わることがある（チケットが届いた・注文した）ので、つなぎ役が知らせるたびに、聞き直す。
   // 聞き直している間は、ボタンを押せない（古い「空」のまま「入る」と、届いたチケットや服を置き去りにする）
@@ -159,6 +226,11 @@ export function Account({ session, library, reload = () => window.location.reloa
       }
       return;
     }
+    // オンなら、先にこの端末の宛先を消す（宛先を消すには、ログインが要る）。消せなくても、ログアウトは進む
+    if (pushOn || pushOnHere()) {
+      await disablePush(session.backend).catch(() => undefined);
+      markPushOn(false);
+    }
     try {
       await account.logout();
     } catch {
@@ -183,61 +255,75 @@ export function Account({ session, library, reload = () => window.location.reloa
   const note = unavailable ? TEXT.unavailable : message;
 
   return (
-    <div className="studio-account" data-testid="account-section">
-      {info?.kind === 'google' ? (
-        <>
-          <div className="studio-row studio-account-row">
-            <span className="studio-account-who">
-              <span className="studio-account-label">ログイン中の Google アカウント</span>
-              <span className="studio-account-email" data-testid="account-email">
-                {info.name.trim() ? `${info.name.trim()} でログイン中` : 'ログイン中'}
-              </span>
-              {info.email.trim() && (
-                <span className="studio-account-address" data-testid="account-address">
-                  {info.email.trim()}
+    <>
+      <div className="studio-account" data-testid="account-section">
+        {info?.kind === 'google' ? (
+          <>
+            <div className="studio-row studio-account-row">
+              <span className="studio-account-who">
+                <span className="studio-account-label">ログイン中の Google アカウント</span>
+                <span className="studio-account-email" data-testid="account-email">
+                  {info.name.trim() ? `${info.name.trim()} でログイン中` : 'ログイン中'}
                 </span>
+                {info.email.trim() && (
+                  <span className="studio-account-address" data-testid="account-address">
+                    {info.email.trim()}
+                  </span>
+                )}
+              </span>
+              {!confirming && (
+                <button type="button" onClick={() => setConfirming(true)} disabled={busy} data-testid="account-logout">
+                  {TEXT.logout}
+                </button>
               )}
-            </span>
-            {!confirming && (
-              <button type="button" onClick={() => setConfirming(true)} disabled={busy} data-testid="account-logout">
-                {TEXT.logout}
-              </button>
-            )}
-          </div>
-          {confirming && (
-            <div className="studio-account-confirm" data-testid="account-logout-confirm">
-              <p>{TEXT.logoutConfirm}</p>
-              <div className="studio-row">
-                <button type="button" onClick={() => void logout()} disabled={busy} data-testid="account-logout-yes">
-                  {TEXT.logoutYes}
-                </button>
-                <button type="button" onClick={() => setConfirming(false)} disabled={busy} data-testid="account-logout-no">
-                  {TEXT.logoutNo}
-                </button>
-              </div>
             </div>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="studio-account-buttons">
-            <button type="button" onClick={loginWithRedirect} disabled={!ready || busy} data-testid="account-login-redirect">
-              {TEXT.redirect}
-            </button>
-          </div>
-          {!ready && !unavailable && <p className="studio-hint">{TEXT.preparing}</p>}
-        </>
-      )}
-      {busy && info?.kind !== 'google' && (
-        <p className="studio-hint" data-testid="account-busy">
-          {TEXT.busy}
-        </p>
-      )}
-      {note && (
-        <p className="studio-account-message" role="status" data-testid="account-message">
-          {note}
-        </p>
-      )}
-    </div>
+            {confirming && (
+              <div className="studio-account-confirm" data-testid="account-logout-confirm">
+                <p>{TEXT.logoutConfirm}</p>
+                <div className="studio-row">
+                  <button type="button" onClick={() => void logout()} disabled={busy} data-testid="account-logout-yes">
+                    {TEXT.logoutYes}
+                  </button>
+                  <button type="button" onClick={() => setConfirming(false)} disabled={busy} data-testid="account-logout-no">
+                    {TEXT.logoutNo}
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="studio-account-buttons">
+              <button type="button" onClick={loginWithRedirect} disabled={!ready || busy} data-testid="account-login-redirect">
+                {TEXT.redirect}
+              </button>
+            </div>
+            {!ready && !unavailable && <p className="studio-hint">{TEXT.preparing}</p>}
+          </>
+        )}
+        {busy && info?.kind !== 'google' && (
+          <p className="studio-hint" data-testid="account-busy">
+            {TEXT.busy}
+          </p>
+        )}
+        {note && (
+          <p className="studio-account-message" role="status" data-testid="account-message">
+            {note}
+          </p>
+        )}
+      </div>
+      {/* 新着の知らせ（ログインの欄とは分ける。ゲストにも出す） */}
+      <div className="studio-account studio-account-push" data-testid="account-push-section">
+        <label className="studio-row">
+          <input type="checkbox" checked={pushOn} onChange={togglePush} disabled={pushBusy} data-testid="account-push" />
+          <span data-testid="account-push-label">{TEXT.push}</span>
+        </label>
+        {pushMessage && (
+          <p className="studio-hint" role="status" data-testid="account-push-message">
+            {pushMessage}
+          </p>
+        )}
+      </div>
+    </>
   );
 }

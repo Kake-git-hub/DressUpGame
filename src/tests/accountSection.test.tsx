@@ -39,6 +39,9 @@ interface Setup {
   noUser?: boolean; // つなぎ役が、まだ利用者を知らない（つながっていない）
   signInFails?: boolean; // backend.signIn() が投げる（通信が無い）
   logoutSwapsUserTo?: string; // logout() の中で、つなぎ役のいまの利用者が、別の利用者（空の利用者）に替わる（偽物の裏側と同じ）
+  pushState?: boolean; // この端末が、もう知らせを受けているか（既定 false）
+  pushOn?: () => Promise<'enabled' | 'unsupported'>; // 既定 enabled
+  pushOff?: () => Promise<void>;
 }
 
 function setup(options: Setup = {}) {
@@ -73,6 +76,9 @@ function setup(options: Setup = {}) {
     openJobs: async () => Array.from({ length: options.jobs ?? 0 }, (_, i) => ({ id: `j${i}` })),
     offerHandoff: vi.fn(options.offer ?? (async () => 'word-1')),
     adopt: vi.fn(options.adopt ?? (async (): Promise<AdoptAnswer> => ({ status: 'done', tickets: 3, items: 1 }))),
+    pushState: vi.fn(async () => options.pushState ?? false),
+    pushOn: vi.fn(options.pushOn ?? (async () => 'enabled' as const)),
+    pushOff: vi.fn(options.pushOff ?? (async () => undefined)),
   };
   const session = {
     backend,
@@ -480,6 +486,150 @@ describe('「アカウント」の欄', () => {
     fireEvent.click(redirectButton());
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(sessionStorage.getItem(NOTICE_KEY)).toBe(LOGIN_MESSAGES.switched);
+  });
+});
+
+describe('「🔔 おしらせを うけとる」', () => {
+  // 通知が使える端末のふり（userAgent を替えると iPhone）
+  function pushDevice(permission: NotificationPermission = 'granted', userAgent = 'Mozilla/5.0 (Linux; Android 15)') {
+    const registration = { pushManager: { getSubscription: vi.fn(async () => null) }, getNotifications: vi.fn(async () => []) };
+    const nav = {
+      userAgent,
+      setAppBadge: vi.fn(async () => {}),
+      clearAppBadge: vi.fn(async () => {}),
+      serviceWorker: { getRegistration: vi.fn(async () => registration), ready: Promise.resolve(registration) },
+    };
+    const requestPermission = vi.fn(async () => permission);
+    vi.stubGlobal('navigator', nav);
+    vi.stubGlobal('PushManager', function PushManager() {});
+    vi.stubGlobal('Notification', { permission, requestPermission });
+    return { nav, requestPermission };
+  }
+  const pushSwitch = () => screen.getByTestId('account-push') as HTMLInputElement;
+  const pushMessage = () => screen.getByTestId('account-push-message').textContent;
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('ゲストにもスイッチがある（文「🔔 おしらせを うけとる」）。開いたとき pushState で、いまの状態', async () => {
+    pushDevice();
+    const { backend } = setup({ pushState: true });
+    await waitFor(() => expect(pushSwitch().checked).toBe(true));
+    expect(screen.getByTestId('account-push-label').textContent).toBe('🔔 おしらせを うけとる');
+    expect(backend.pushState).toHaveBeenCalledTimes(1);
+  });
+
+  it('押すと、その場で（待たずに）Notification.requestPermission を、何よりも先に呼ぶ。許可・enabled →「おしらせを うけとるよ」・オン・dressup_push_on', async () => {
+    const { requestPermission } = pushDevice('granted');
+    const { backend } = setup();
+    await waitFor(() => expect(backend.pushState).toHaveBeenCalled());
+    fireEvent.click(pushSwitch());
+    expect(requestPermission).toHaveBeenCalledTimes(1); // クリックが返った時点で、もう呼ばれている
+    expect(backend.pushOn).not.toHaveBeenCalled();
+    await waitFor(() => expect(pushMessage()).toBe('おしらせを うけとるよ'));
+    expect(backend.pushOn).toHaveBeenCalledTimes(1);
+    expect(requestPermission.mock.invocationCallOrder[0]).toBeLessThan(backend.pushOn.mock.invocationCallOrder[0]);
+    expect(pushSwitch().checked).toBe(true);
+    expect(localStorage.getItem('dressup_push_on')).toBe('1');
+  });
+
+  it('断られた →「たんまつの せっていで、つうちを オンに してね」。オフのまま', async () => {
+    pushDevice('denied');
+    const { backend } = setup();
+    await waitFor(() => expect(backend.pushState).toHaveBeenCalled());
+    fireEvent.click(pushSwitch());
+    await waitFor(() => expect(pushMessage()).toBe('たんまつの せっていで、つうちを オンに してね'));
+    expect(backend.pushOn).not.toHaveBeenCalled();
+    expect(pushSwitch().checked).toBe(false);
+    expect(localStorage.getItem('dressup_push_on')).toBeNull();
+  });
+
+  it('受けられない（unsupported）: iPhone の Safari では「ホームがめんに おいてから、ひらいてね」', async () => {
+    pushDevice('granted', IPHONE);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const { backend } = setup({ pushOn: async () => 'unsupported' });
+    await waitFor(() => expect(backend.pushState).toHaveBeenCalled());
+    fireEvent.click(pushSwitch());
+    await waitFor(() => expect(pushMessage()).toBe('ホームがめんに おいてから、ひらいてね'));
+    expect(pushSwitch().checked).toBe(false);
+    expect(localStorage.getItem('dressup_push_on')).toBeNull();
+  });
+
+  it('受けられない（unsupported）: ほかの端末では「この たんまつでは つかえないよ」', async () => {
+    pushDevice('granted');
+    const { backend } = setup({ pushOn: async () => 'unsupported' });
+    await waitFor(() => expect(backend.pushState).toHaveBeenCalled());
+    fireEvent.click(pushSwitch());
+    await waitFor(() => expect(pushMessage()).toBe('この たんまつでは つかえないよ'));
+    expect(pushSwitch().checked).toBe(false);
+  });
+
+  it('通知の仕組みが無い端末（Notification が無い）も「この たんまつでは つかえないよ」', async () => {
+    vi.stubGlobal('navigator', { userAgent: 'x' });
+    const { backend } = setup();
+    await waitFor(() => expect(backend.pushState).toHaveBeenCalled());
+    fireEvent.click(pushSwitch());
+    await waitFor(() => expect(pushMessage()).toBe('この たんまつでは つかえないよ'));
+  });
+
+  it('サーバーが失敗したら（pushOn が投げる）、オフのまま、つながらないときの文', async () => {
+    pushDevice('granted');
+    const { backend } = setup({ pushOn: async () => Promise.reject(new BackendError('offline', 'x')) });
+    await waitFor(() => expect(backend.pushState).toHaveBeenCalled());
+    fireEvent.click(pushSwitch());
+    await waitFor(() => expect(pushMessage()).toBe('いまは、ログインの準備ができません（インターネットを確かめてください）'));
+    expect(pushSwitch().checked).toBe(false);
+    expect(localStorage.getItem('dressup_push_on')).toBeNull();
+  });
+
+  it('オンのとき押すと、オフ: pushOff・dressup_push_on を消す', async () => {
+    pushDevice('granted');
+    localStorage.setItem('dressup_push_on', '1');
+    const { backend } = setup({ pushState: true });
+    await waitFor(() => expect(pushSwitch().checked).toBe(true));
+    fireEvent.click(pushSwitch());
+    await waitFor(() => expect(pushSwitch().checked).toBe(false));
+    expect(backend.pushOff).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem('dressup_push_on')).toBeNull();
+  });
+
+  const logoutNow = async () => {
+    await waitFor(() => expect(screen.getByTestId('account-logout')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('account-logout'));
+    fireEvent.click(screen.getByTestId('account-logout-yes'));
+  };
+
+  it('オンでログアウト: pushOff を account.logout より先に呼ぶ。dressup_push_on を消す', async () => {
+    pushDevice('granted');
+    localStorage.setItem('dressup_push_on', '1');
+    const { account, backend } = setup({ info: GOOGLE, pushState: true });
+    await waitFor(() => expect(pushSwitch().checked).toBe(true));
+    await logoutNow();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(backend.pushOff).toHaveBeenCalledTimes(1);
+    expect(backend.pushOff.mock.invocationCallOrder[0]).toBeLessThan(account.logout.mock.invocationCallOrder[0]);
+    expect(localStorage.getItem('dressup_push_on')).toBeNull();
+  });
+
+  it('pushOff が失敗しても、ログアウトは進む', async () => {
+    pushDevice('granted');
+    localStorage.setItem('dressup_push_on', '1');
+    const { account, backend } = setup({ info: GOOGLE, pushState: true, pushOff: async () => Promise.reject(new BackendError('offline', 'x')) });
+    await waitFor(() => expect(pushSwitch().checked).toBe(true));
+    await logoutNow();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(backend.pushOff).toHaveBeenCalledTimes(1);
+    expect(account.logout).toHaveBeenCalledTimes(1);
+    expect(await ids()).toEqual(['b1', 'c1']);
+  });
+
+  it('オフでログアウト: pushOff は呼ばない', async () => {
+    pushDevice('granted');
+    const { account, backend } = setup({ info: GOOGLE });
+    await waitFor(() => expect(backend.pushState).toHaveBeenCalled());
+    await logoutNow();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(account.logout).toHaveBeenCalledTimes(1);
+    expect(backend.pushOff).not.toHaveBeenCalled();
   });
 });
 

@@ -23,6 +23,7 @@ export interface HomeScreenProps {
   onAlbum?: () => void; // 無ければ、「アルバム」を出さない
   albumDot?: boolean; // 新しいポーズの絵がある・作っている途中
   onPlaza?: () => void; // 無ければ、「ひろば」を出さない（みんなのドールが歩き回る場所。v0.89.0）
+  plazaDot?: boolean; // おてがみ・ハートが、まだ見ていない（新着の知らせ。v0.97.0）
   onTickets?: () => void; // 無ければ、「チケット」を出さない（チケットの残り・買う・利用者コード）
   onAccount?: () => void; // 無ければ、アカウントのボタンを出さない（ログイン・ログアウトは、このボタンの中だけ）
   accountName?: string | null; // ログインしている人の名前（null = ログインしていない）
@@ -48,7 +49,7 @@ const Label = ({ children }: { children: string }) => (
 
 type CopyState = 'copying' | 'copied' | 'failed';
 
-export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onAlbum, albumDot = false, onPlaza, onTickets, onAccount, accountName = null, onGuideReset, blocked = null, canPlay = true, onRetry }: HomeScreenProps) {
+export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onAlbum, albumDot = false, onPlaza, plazaDot = false, onTickets, onAccount, accountName = null, onGuideReset, blocked = null, canPlay = true, onRetry }: HomeScreenProps) {
   const off = blocked !== null; // サーバーを使うボタンは、押せない
   const [guideAgain, setGuideAgain] = useState(false);
   const url = useMemo(() => shareUrl(window.location.origin, import.meta.env.BASE_URL), []);
@@ -107,6 +108,7 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
         {onPlaza && (
           <button className="home-share-button home-plaza-button" onClick={onPlaza} disabled={off} data-testid="home-plaza">
             ⛲ ひろば
+            {plazaDot && <span className="home-dot" data-testid="home-plaza-dot" aria-label="あたらしい おしらせが あるよ" />}
           </button>
         )}
         {onTickets && (

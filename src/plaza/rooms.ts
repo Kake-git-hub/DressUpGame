@@ -36,3 +36,13 @@ export function forgetRoom(storage: Pick<Storage, 'getItem' | 'setItem'>, typed:
   const code = tidyCode(typed);
   write(storage, readRooms(storage).filter((c) => c !== code));
 }
+
+// 別の端末で入った ひろば（新着の知らせの rooms。v0.97.0）を、端末の一覧の後ろに足す（ある分・形のちがう分は足さない。ROOMS_MAX 個まで）。
+// 返り値は、足したあとの一覧。足す分が無ければ、書かない
+export function mergeRooms(storage: Pick<Storage, 'getItem' | 'setItem'>, codes: string[]): string[] {
+  const mine = readRooms(storage);
+  const fresh = codes.map((typed) => tidyCode(typed)).filter((code): code is string => code !== null && !mine.includes(code));
+  const merged = [...new Set([...mine, ...fresh])].slice(0, ROOMS_MAX);
+  if (merged.length !== mine.length) write(storage, merged);
+  return merged;
+}

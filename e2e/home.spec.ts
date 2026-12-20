@@ -322,3 +322,32 @@ test('サーバーにつながらないとき: 知らせが出て、サーバー
   await page.getByTestId('home-play').click();
   await gameReady(page);
 });
+
+// ── 新着の知らせ（v0.97.0）──
+test('おしらせ（fake）が あると、ひろばに ● が出る。アルバムには コラボの ●。アイコンに 1。別の端末の ひろば は、端末の一覧に入る', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('dressup_cloud_used', '1');
+    localStorage.setItem('dressup_fake_options', JSON.stringify({ notices: { mail: true, hearts: false, collab: true, arrivals: false, rooms: ['ABCD2345'] } }));
+    // バッジの口を、テストの側で見張る（アプリには何も足さない）
+    const badges: unknown[] = [];
+    Object.defineProperty(navigator, 'setAppBadge', { configurable: true, value: (n?: number) => (badges.push(n), Promise.resolve()) });
+    Object.defineProperty(navigator, 'clearAppBadge', { configurable: true, value: () => (badges.push('clear'), Promise.resolve()) });
+    Object.defineProperty(window, 'e2eBadges', { value: badges });
+  });
+  await page.goto(FAKE_APP);
+  const dot = page.getByTestId('home-plaza-dot');
+  await expect(dot).toBeVisible({ timeout: 30_000 });
+  await expect(dot).toHaveAttribute('aria-label', 'あたらしい おしらせが あるよ');
+  await expect(page.getByTestId('home-album-dot')).toBeVisible();
+  await expect(page.getByTestId('home-closet-dot')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { e2eBadges: unknown[] }).e2eBadges)).toContain(1);
+  expect(await page.evaluate(() => localStorage.getItem('dressup_plaza_rooms'))).toBe('["ABCD2345"]');
+});
+
+test('おしらせが 無ければ、ひろばに ● は出ない', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('dressup_cloud_used', '1'));
+  await page.goto(FAKE_APP);
+  await expect(page.getByTestId('home-plaza')).toBeEnabled({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId('home-plaza-dot')).toHaveCount(0);
+});

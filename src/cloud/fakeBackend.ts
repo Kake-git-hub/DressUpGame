@@ -26,6 +26,7 @@ export interface FakeOptions {
   admin?: boolean;
   offline?: boolean; // つながっていないときの動き
   oldServer?: boolean; // サーバーが古い版のときの動き
+  notices?: WireNotices; // はじめの「まだ見ていない」（新着の知らせ。E2E で、ホームの ● を確かめる）
   loginFail?: string; // ログインを、この auth/… の語で失敗させる（方法 2 では、access_denied が Google の「キャンセル」のまね）
   googleTaken?: boolean; // 「結び付ける」を、いつも「もう使われている」にする
   noAdopt?: boolean; // 合わせる（offerHandoff）が、サーバーが古い版のときの動き（old-server）
@@ -774,7 +775,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     return purchase.tickets;
   };
 
-  let noticeNow: WireNotices = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
+  let noticeNow: WireNotices = options.notices ? { ...options.notices, rooms: [...options.notices.rooms] } : { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
   const pushDevices = new Set<string>();
   const backend: FakeBackend = {
     account,
