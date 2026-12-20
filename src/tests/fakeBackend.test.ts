@@ -955,3 +955,23 @@ describe('端末の保存を手で書き換えたとき', () => {
     expect((await make().signIn()).tickets).toBe(3);
   });
 });
+
+describe('偽物の裏側: 知らせ', () => {
+  const EMPTY = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
+  const registration = {} as ServiceWorkerRegistration;
+  it('notices は既定で全部 false。setNotices で差し替えられる', async () => {
+    const backend = make();
+    expect(await backend.notices()).toEqual(EMPTY);
+    backend.setNotices({ ...EMPTY, mail: true, rooms: ['abc'] });
+    expect(await backend.notices()).toEqual({ ...EMPTY, mail: true, rooms: ['abc'] });
+  });
+  it('pushOn は enabled。pushState・pushOff が、端末ごとの印を持つ', async () => {
+    const backend = make();
+    expect(await backend.pushState('a')).toBe(false);
+    expect(await backend.pushOn('a', registration)).toBe('enabled');
+    expect(await backend.pushState('a')).toBe(true);
+    expect(await backend.pushState('b')).toBe(false);
+    await backend.pushOff('a');
+    expect(await backend.pushState('a')).toBe(false);
+  });
+});

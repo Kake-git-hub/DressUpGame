@@ -6,8 +6,9 @@
  *   - 生成を進めるのは、サーバーの列。アプリは「進める」を呼ばない（閉じていても、最後まで進む）
  *   - 絵は base64 で届くので、保存用の Blob に直す
  */
-import { BIG_API, CHAT_API, HEART_API, PLAZA_API, ROOM_API } from './wire';
-import type { TalkStatus, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
+import { BIG_API, CHAT_API, HEART_API, NOTICE_API, PLAZA_API, ROOM_API } from './wire';
+import { vapidKey } from './firebaseConfig';
+import type { TalkStatus, WireNotices, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
 import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
@@ -22,6 +23,8 @@ export interface StudioTransport {
   call<T>(data: Record<string, unknown>): Promise<T>;
   // ログインの口（Firebase の読み込みと匿名のログインが済んでから返る）。失敗は BackendError
   auth(): Promise<AuthPort>;
+  // この端末の知らせの宛先（token）を取る。使えない端末は null。本物は firebase/messaging を、ここで初めて読み込む
+  pushToken?(registration: ServiceWorkerRegistration, vapidKey: string): Promise<string | null>;
 }
 
 export interface RemoteOptions {
@@ -618,6 +621,32 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       // 古いサーバーは、adminStats を知らない
       if (!(await atLeast(STATS_API))) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       return (await transport.call<{ stats: WireStats }>({ op: 'adminStats' })).stats;
+    },
+    async notices(): Promise<WireNotices> {
+      const none: WireNotices = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
+      try {
+        if (!(await atLeast(NOTICE_API))) return none;
+        const a = (await transport.call<Partial<Record<keyof WireNotices, unknown>> | null>({ op: 'notices' })) ?? {};
+        return { mail: a.mail === true, hearts: a.hearts === true, collab: a.collab === true, arrivals: a.arrivals === true, rooms: Array.isArray(a.rooms) ? a.rooms.filter((r): r is string => typeof r === 'string') : [] };
+      } catch {
+        return none;
+      }
+    },
+    async pushOn(deviceId, registration) {
+      if (!vapidKey || !transport.pushToken) return 'unsupported';
+      if (!(await atLeast(NOTICE_API))) return 'unsupported';
+      const token = await transport.pushToken(registration, vapidKey);
+      if (token === null) return 'unsupported';
+      await transport.call({ op: 'pushOn', deviceId, token });
+      return 'enabled';
+    },
+    async pushOff(deviceId) {
+      if (!(await atLeast(NOTICE_API))) return;
+      await transport.call({ op: 'pushOff', deviceId });
+    },
+    async pushState(deviceId) {
+      if (!(await atLeast(NOTICE_API))) return false;
+      return (await transport.call<{ on?: unknown }>({ op: 'pushState', deviceId })).on === true;
     },
   };
   return backend;

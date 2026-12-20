@@ -9,6 +9,15 @@ import { createRemoteBackend, REASK_MS } from '../cloud/remoteBackend';
 import type { StudioTransport } from '../cloud/remoteBackend';
 import type { WireFiles, WireItem, WireJob } from '../cloud/wire';
 
+// 知らせの宛先の公開鍵（vapidKey）は、テストごとに差し替える
+const vapid = vi.hoisted(() => ({ key: 'VAPID-PUBLIC' }));
+vi.mock('../cloud/firebaseConfig', async (original) => ({
+  ...(await original<typeof import('../cloud/firebaseConfig')>()),
+  get vapidKey() {
+    return vapid.key;
+  },
+}));
+
 const PNG = btoa('png-bytes');
 const WEBP = btoa('webp-bytes');
 const top = { dollId: 'doll', theme: 'うみ', styleId: 'anime', target: { kind: 'category' as const, categoryId: 'トップス' } };
@@ -941,5 +950,98 @@ describe('本物の裏側', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('知らせ（notices・pushOn・pushOff・pushState）', () => {
+  const EMPTY = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
+  const registration = { scope: 'reg' } as unknown as ServiceWorkerRegistration;
+  // api: サーバーの版。answers: op ごとの答え（投げたいときは Error）。token: pushToken の答え
+  function setup(api: number, answers: Record<string, unknown> = {}, token: string | null = 'tok-1', withToken = true) {
+    const calls: Record<string, unknown>[] = [];
+    const pushToken = vi.fn<(r: ServiceWorkerRegistration, k: string) => Promise<string | null>>(async () => token);
+    const transport: StudioTransport = {
+      auth: async () => {
+        throw new Error('auth は使わない');
+      },
+      async call<T>(data: Record<string, unknown>): Promise<T> {
+        calls.push(data);
+        if (data.op === 'signIn') return { user: { userCode: 'ABCD2345', tickets: 1, free: 1, lots: [], admin: false, albumMax: 20 }, api } as T;
+        const answer = answers[String(data.op)];
+        if (answer instanceof Error) throw answer;
+        return answer as T;
+      },
+      ...(withToken ? { pushToken } : {}),
+    };
+    const ops = () => calls.filter((c) => c.op !== 'signIn').map((c) => c.op);
+    return { backend: createRemoteBackend(transport, { account: noAccount }), calls, ops, pushToken };
+  }
+  beforeEach(() => {
+    vapid.key = 'VAPID-PUBLIC';
+  });
+
+  it('api 33 のサーバー: notices は全部 false・rooms 空（op を呼ばない）', async () => {
+    const s = setup(33);
+    expect(await s.backend.notices()).toEqual(EMPTY);
+    expect(s.ops()).toEqual([]);
+  });
+  it('api 33 のサーバー: pushOn は unsupported（宛先も取らず、op も呼ばない）。pushOff・pushState も op を呼ばない', async () => {
+    const s = setup(33);
+    expect(await s.backend.pushOn('dev', registration)).toBe('unsupported');
+    expect(s.pushToken).not.toHaveBeenCalled();
+    await s.backend.pushOff('dev');
+    expect(await s.backend.pushState('dev')).toBe(false);
+    expect(s.ops()).toEqual([]);
+  });
+  it('api 34: notices は op の答えをそのまま返す', async () => {
+    const answer = { mail: true, hearts: false, collab: true, arrivals: false, rooms: ['abc', 'def'] };
+    const s = setup(34, { notices: answer });
+    expect(await s.backend.notices()).toEqual(answer);
+    expect(s.ops()).toEqual(['notices']);
+  });
+  it('notices の答えが壊れていても整える: 真偽は true だけ、rooms は文字列だけ', async () => {
+    const s = setup(34, { notices: { mail: 1, hearts: 'true', collab: true, rooms: ['a', 3, null, 'b', {}] } });
+    expect(await s.backend.notices()).toEqual({ mail: false, hearts: false, collab: true, arrivals: false, rooms: ['a', 'b'] });
+    const odd = setup(34, { notices: { rooms: 'abc' } });
+    expect(await odd.backend.notices()).toEqual(EMPTY);
+    const none = setup(34, { notices: null });
+    expect(await none.backend.notices()).toEqual(EMPTY);
+  });
+  it('notices の呼び出しが失敗したら、全部 false（投げない）', async () => {
+    const s = setup(34, { notices: new BackendError('offline', 'x') });
+    expect(await s.backend.notices()).toEqual(EMPTY);
+  });
+  it('pushOn: 宛先が取れたら、op pushOn に deviceId と token を送って enabled', async () => {
+    const s = setup(34, { pushOn: { ok: true } });
+    expect(await s.backend.pushOn('dev-1', registration)).toBe('enabled');
+    expect(s.pushToken).toHaveBeenCalledWith(registration, 'VAPID-PUBLIC');
+    expect(s.calls.find((c) => c.op === 'pushOn')).toEqual({ op: 'pushOn', deviceId: 'dev-1', token: 'tok-1' });
+  });
+  it('pushOn: vapidKey が空なら unsupported（宛先を取らず、op も呼ばない）', async () => {
+    vapid.key = '';
+    const s = setup(34, { pushOn: { ok: true } });
+    expect(await s.backend.pushOn('dev-1', registration)).toBe('unsupported');
+    expect(s.pushToken).not.toHaveBeenCalled();
+    expect(s.ops()).toEqual([]);
+  });
+  it('pushOn: 宛先が null（使えない端末）・運び役に口が無いときは unsupported で、op を呼ばない', async () => {
+    const nul = setup(34, { pushOn: { ok: true } }, null);
+    expect(await nul.backend.pushOn('dev-1', registration)).toBe('unsupported');
+    expect(nul.ops()).toEqual([]);
+    const none = setup(34, { pushOn: { ok: true } }, 'tok', false);
+    expect(await none.backend.pushOn('dev-1', registration)).toBe('unsupported');
+    expect(none.ops()).toEqual([]);
+  });
+  it('pushOn: サーバーの失敗は、そのまま投げる', async () => {
+    const s = setup(34, { pushOn: new BackendError('unknown', 'だめ') });
+    await expect(s.backend.pushOn('dev-1', registration)).rejects.toThrow('だめ');
+  });
+  it('pushOff は op pushOff、pushState は答えの on を返す', async () => {
+    const s = setup(34, { pushOff: { ok: true }, pushState: { on: true } });
+    await s.backend.pushOff('dev-1');
+    expect(await s.backend.pushState('dev-1')).toBe(true);
+    expect(s.calls.filter((c) => c.op !== 'signIn')).toEqual([{ op: 'pushOff', deviceId: 'dev-1' }, { op: 'pushState', deviceId: 'dev-1' }]);
+    const off = setup(34, { pushState: { on: 'yes' } });
+    expect(await off.backend.pushState('dev-1')).toBe(false);
   });
 });

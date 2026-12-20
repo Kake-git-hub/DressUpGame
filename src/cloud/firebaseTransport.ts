@@ -208,6 +208,12 @@ export function createFirebaseTransport(options: FirebaseTransportOptions = {}):
         throw toBackendError(error);
       }
     },
+    // 知らせの宛先。firebase/messaging は、オンにするとき・オンのときだけ読み込む（はじめの読み込みに入れない）
+    async pushToken(registration: ServiceWorkerRegistration, vapidKey: string): Promise<string | null> {
+      const { getMessaging, getToken, isSupported } = await import('firebase/messaging');
+      if (!(await isSupported())) return null;
+      return getToken(getMessaging(app), { vapidKey, serviceWorkerRegistration: registration });
+    },
     // ログインの口。匿名のログインが済んでから渡す（currentUser があるように）
     async auth(): Promise<AuthPort> {
       try {

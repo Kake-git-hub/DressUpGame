@@ -4,7 +4,7 @@
  * アプリは、裏側をこの形としてだけ知る。本物は Firebase（段階 E3）、テストと開発は端末の中だけで動く偽物（fakeBackend.ts）。
  * チケットの残り・生成・保存は、どれも裏側が決める（アプリの側では増減しない）。
  */
-import type { PlazaPostStatus, RoomOpenStatus, TalkStatus } from './wire';
+import type { PlazaPostStatus, RoomOpenStatus, TalkStatus, WireNotices } from './wire';
 import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
@@ -330,6 +330,14 @@ export interface StudioBackend {
   giveTickets(userCode: string, count: number): Promise<GiftAnswer>;
   // 管理者だけ（Google でログインした端末）: ぶんせき。サーバーが古ければ BackendError('old-server')
   adminStats(): Promise<WireStats>;
+  // まだ見ていない もの（v0.97.0）。古いサーバー・失敗は「全部 false・rooms 空」（投げない）
+  notices(): Promise<WireNotices>;
+  // この端末で知らせを受ける。宛先（token）が取れない・公開鍵が無い・古いサーバーは 'unsupported'（op は呼ばない）
+  pushOn(deviceId: string, registration: ServiceWorkerRegistration): Promise<'enabled' | 'unsupported'>;
+  // この端末の宛先を消す。古いサーバーでは何もしない
+  pushOff(deviceId: string): Promise<void>;
+  // この端末が知らせを受ける宛先を持っているか。古いサーバーは false
+  pushState(deviceId: string): Promise<boolean>;
 }
 
 // 配った結果: 相手の利用者コード（アカウントへ移った人なら、移った先）と、配ったあとの枚数

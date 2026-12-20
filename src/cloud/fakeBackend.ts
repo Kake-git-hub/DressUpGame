@@ -16,7 +16,7 @@ import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCand
 import { addMonthsJst } from './expiry';
 import { CHAT_LOG_MAX, CHAT_MAX, MAIL_MAX, GAME_BG_HORIZON, PLAZA_BG_HORIZON, byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import { RAINBOW_COLOR } from './mainColors';
-import type { TalkStatus, CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
+import type { TalkStatus, WireNotices, CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -159,6 +159,8 @@ export interface FakeBackend extends StudioBackend {
   readonly payResult: 'paid' | 'cancel' | 'slow';
   // にせの支払いページが、支払いの結果を決める（paid = 払った、cancel = やめた）。すでに決まっていれば、何もしない
   fakePay(session: string, result: 'paid' | 'cancel'): void;
+  // まだ見ていない もの を、テストから差し替える
+  setNotices(notices: WireNotices): void;
 }
 
 // dueAt: 作成中の品目が、できあがる時刻
@@ -772,8 +774,26 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     return purchase.tickets;
   };
 
+  let noticeNow: WireNotices = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
+  const pushDevices = new Set<string>();
   const backend: FakeBackend = {
     account,
+    setNotices(notices) {
+      noticeNow = { ...notices, rooms: [...notices.rooms] };
+    },
+    async notices() {
+      return { ...noticeNow, rooms: [...noticeNow.rooms] };
+    },
+    async pushOn(deviceId) {
+      pushDevices.add(deviceId);
+      return 'enabled';
+    },
+    async pushOff(deviceId) {
+      pushDevices.delete(deviceId);
+    },
+    async pushState(deviceId) {
+      return pushDevices.has(deviceId);
+    },
     payResult: options.payResult ?? 'paid',
     async signIn() {
       online();
