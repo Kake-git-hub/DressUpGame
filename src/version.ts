@@ -1,2 +1,2 @@
 // アプリの版（ゲームとスタジオの両方に出す）。README.md の版数と一緒に上げる
-export const APP_VERSION = '0.96.9';
+export const APP_VERSION = '0.97.0';
