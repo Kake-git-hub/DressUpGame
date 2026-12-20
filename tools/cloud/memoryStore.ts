@@ -2,7 +2,7 @@
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
 import { ADOPTED_MAX, CloudError } from './store.ts';
-import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
+import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, PushTargetDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -47,6 +47,7 @@ export class MemoryStore implements CloudStore {
     return dolls;
   }
   readonly purchases = new Map<string, PurchaseDoc>();
+  readonly pushTargets = new Map<string, Map<string, PushTargetDoc>>(); // uid → deviceId
 
   async getUser(uid: string): Promise<UserDoc | null> {
     const user = this.users.get(uid);
@@ -235,6 +236,27 @@ export class MemoryStore implements CloudStore {
     const user = this.mustUser(uid);
     if (change.movedTo !== undefined && user.movedTo !== change.movedTo) user.movedTo = change.movedTo;
     if (change.named && user.named !== true) user.named = true;
+  }
+  async putPushTarget(uid: string, target: PushTargetDoc): Promise<void> {
+    let devices = this.pushTargets.get(uid);
+    if (!devices) this.pushTargets.set(uid, (devices = new Map()));
+    devices.set(target.deviceId, clone(target));
+  }
+  async deletePushTarget(uid: string, deviceId: string): Promise<void> {
+    this.pushTargets.get(uid)?.delete(deviceId);
+  }
+  async listPushTargets(uid: string): Promise<PushTargetDoc[]> {
+    return [...(this.pushTargets.get(uid)?.values() ?? [])].map(clone);
+  }
+  async setUserPushed(uid: string, pushed: boolean): Promise<void> {
+    const user = this.users.get(uid);
+    if (!user) return;
+    if (pushed) user.pushed = true;
+    else delete user.pushed;
+  }
+  async seeHearts(uid: string, room?: string): Promise<void> {
+    const doc = this.dollsOf(room).get(uid);
+    if (doc && doc.heartsSeen !== (doc.hearts ?? 0)) doc.heartsSeen = doc.hearts ?? 0;
   }
   async addAdopted(uid: string, from: string): Promise<void> {
     const user = this.mustUser(uid);

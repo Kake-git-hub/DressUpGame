@@ -38,6 +38,13 @@ export interface UserDoc {
   plazaBlocked?: boolean; // ひろばに出せない（作者が、投稿を消した。v0.89.0）
   plazaMuted?: string[]; // 言葉を うけとらない 相手の uid（v0.96.0。100 人まで）
   albumExtra?: number; // アルバムの枚数をふやした回数（1 回 = ALBUM_STEP 枚。無ければ 0）
+  pushed?: true; // 知らせを「送った」印（まだ見ていない間は、もう送らない。見終わったら外す）
+}
+// 知らせの宛先（pushTargets/{uid}/devices/{deviceId}。端末ごとに 1 つ）
+export interface PushTargetDoc {
+  deviceId: string;
+  token: string;
+  createdAt: number;
 }
 // ひろば（plaza/{uid}。1 人 1 体。v0.89.0）。絵は、置き場の plaza/{uid}/front。rand = 選ぶときのくじの数（0 以上 1 未満）
 export interface PlazaDoc {
@@ -51,6 +58,7 @@ export interface PlazaDoc {
   key?: string; // ハートの あて先・大きい絵を取るときの印（v0.96.0 から、いつも書く。古い記録には、大きい絵があるときだけ）
   hearts?: number; // もらったハートの数（v0.96.0）
   pid?: string; // フレンドひろば での、その人の印（出し直しても変わらない。v0.96.0）
+  heartsSeen?: number; // 見たハートの数（無ければ hearts と同じ = 見た、とみなす）
 }
 // フレンドひろば（rooms/{あいことば}。v0.92.0）。ドールは rooms/{id}/dolls/{uid}（PlazaDoc と同じ形）。lastAt = 最後に だれかが出した時刻。bg = 背景（絵は、置き場の rooms/{id}/background）
 export interface RoomDoc {
@@ -257,6 +265,7 @@ export interface CollabDoc {
   status: 'open' | 'joined' | 'cancelled';
   short?: string; // 相手に伝えるコード（数字 4 けた。collabCodes/{コード} が、この印を指す。v0.90.0）
   joined?: { uid: string; itemIds: string[]; jobId: string; mirrorId: string; owner: string; at: number }; // owner = 仕事を作った時の A（移った先を追ったあと）
+  joinedSeen?: true; // A が、参加を見た（無い joined は「まだ見ていない」）
 }
 
 // 交換（trades/{id}）。a = 出した人、b = 読み取った人。code = 読み取りの印、codeAt = 印を出した時刻
@@ -333,6 +342,16 @@ export interface CloudStore {
   // どれも、確定の返事が届かずに、もう一度呼ばれてよい（2 回めは、何も変えない）
   // 利用者の印を書く。もう同じ値なら、書かない。利用者がいなければ CloudError('refused')
   markUser(uid: string, change: { movedTo?: string; named?: true }): Promise<void>;
+  // ── 知らせの宛先と「見た」の印 ──
+  // 宛先を書く（同じ deviceId は上書き）
+  putPushTarget(uid: string, target: PushTargetDoc): Promise<void>;
+  // 宛先を消す（無くても、失敗しない）
+  deletePushTarget(uid: string, deviceId: string): Promise<void>;
+  listPushTargets(uid: string): Promise<PushTargetDoc[]>;
+  // 「送った」印を立てる・外す（false は項目を消す）。利用者がいなければ、何もしない
+  setUserPushed(uid: string, pushed: boolean): Promise<void>;
+  // そのドールの heartsSeen を hearts（無ければ 0）に追いつかせる。ドールが無い・もう同じなら、何も書かない
+  seeHearts(uid: string, room?: string): Promise<void>;
   // adopted に足す（重ならない。もうあれば、新しい側へ動かす。20 件を超えたら、古いものから落とす）
   addAdopted(uid: string, from: string): Promise<void>;
   // その利用者の、まだ使っていない合い言葉があれば返す。無ければ、makeWord() で作って、handoffs と利用者に書く（1 つの取り引き）。

@@ -351,3 +351,53 @@ describe('財布', () => {
     expect(await store.getWallet('u1', 50)).toEqual({ free: 0, lots: [] });
   });
 });
+
+describe('push targets', () => {
+  it('同じ deviceId は上書き・消す（無くても投げない）', async () => {
+    await store.putPushTarget('u1', { deviceId: 'd1', token: 't1', createdAt: 1 });
+    await store.putPushTarget('u1', { deviceId: 'd1', token: 't2', createdAt: 2 });
+    expect(await store.listPushTargets('u1')).toEqual([{ deviceId: 'd1', token: 't2', createdAt: 2 }]);
+    await store.putPushTarget('u1', { deviceId: 'd2', token: 't3', createdAt: 3 });
+    expect(await store.listPushTargets('u1')).toHaveLength(2);
+    await store.deletePushTarget('u1', 'd1');
+    expect((await store.listPushTargets('u1')).map((t) => t.deviceId)).toEqual(['d2']);
+    await store.deletePushTarget('u1', 'none');
+    await store.deletePushTarget('nobody', 'd1');
+    expect(await store.listPushTargets('nobody')).toEqual([]);
+  });
+
+  it('setUserPushed: true で印・false で項目ごと消す・利用者が無ければ何もしない', async () => {
+    await store.setUserPushed('u1', true);
+    expect((await store.getUser('u1'))?.pushed).toBe(true);
+    await store.setUserPushed('u1', false);
+    const user = await store.getUser('u1');
+    expect(user?.pushed).toBeUndefined();
+    expect('pushed' in user!).toBe(false);
+    await expect(store.setUserPushed('nobody', true)).resolves.toBeUndefined();
+    expect(await store.getUser('nobody')).toBeNull();
+  });
+
+  it('seeHearts: heartsSeen = hearts ?? 0（room 付きも）。ドールが無ければ何もしない。変わらなければ書かない', async () => {
+    const doll = { uid: 'u1', dollId: 'd', type: 'webp' as const, createdAt: 1, rand: 0.5, hearts: 3 };
+    await store.putPlaza({ ...doll });
+    await store.seeHearts('u1');
+    expect((await store.getPlaza('u1'))?.heartsSeen).toBe(3);
+    await store.putPlaza({ ...doll, hearts: 2 }, 'room1');
+    await store.seeHearts('u1', 'room1');
+    expect((await store.getPlaza('u1', 'room1'))?.heartsSeen).toBe(2);
+    await store.putPlaza({ uid: 'u1', dollId: 'd', type: 'webp', createdAt: 1, rand: 0.5 }, 'room2');
+    await store.seeHearts('u1', 'room2');
+    expect((await store.getPlaza('u1', 'room2'))?.heartsSeen).toBe(0);
+    await expect(store.seeHearts('nobody')).resolves.toBeUndefined();
+    expect(await store.getPlaza('nobody')).toBeNull();
+    // 新しいハートが無いときの 2 回めは、文書を変えない
+    const before = await store.getPlaza('u1');
+    await store.seeHearts('u1');
+    expect(await store.getPlaza('u1')).toEqual(before);
+    // 新しいハートが来たら、また追いつく
+    await store.heartPlaza('u1', 1000, 0, undefined, true);
+    expect((await store.getPlaza('u1'))?.heartsSeen).toBe(3);
+    await store.seeHearts('u1');
+    expect((await store.getPlaza('u1'))?.heartsSeen).toBe(4);
+  });
+});

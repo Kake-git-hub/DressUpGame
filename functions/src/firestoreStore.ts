@@ -20,7 +20,7 @@
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Query, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
-import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, PushTargetDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -303,6 +303,36 @@ export class FirestoreStore implements CloudStore {
       if (change.movedTo !== undefined && user.movedTo !== change.movedTo) patch.movedTo = change.movedTo;
       if (change.named && user.named !== true) patch.named = true;
       if (Object.keys(patch).length > 0) tx.update(ref, patch);
+    });
+  }
+  private pushDevices(uid: string) {
+    return this.db.collection('pushTargets').doc(docId(uid)).collection('devices');
+  }
+  async putPushTarget(uid: string, target: PushTargetDoc): Promise<void> {
+    await this.pushDevices(uid).doc(docId(target.deviceId)).set(target);
+  }
+  async deletePushTarget(uid: string, deviceId: string): Promise<void> {
+    await this.pushDevices(uid).doc(docId(deviceId)).delete();
+  }
+  async listPushTargets(uid: string): Promise<PushTargetDoc[]> {
+    const snap = await this.pushDevices(uid).get();
+    return snap.docs.map((d) => d.data() as PushTargetDoc);
+  }
+  async setUserPushed(uid: string, pushed: boolean): Promise<void> {
+    try {
+      await this.user(uid).update({ pushed: pushed ? true : FieldValue.delete() });
+    } catch (e) {
+      if ((e as { code?: unknown }).code !== 5) throw e; // 5 = NOT_FOUND（利用者がいなければ、何もしない）
+    }
+  }
+  async seeHearts(uid: string, room?: string): Promise<void> {
+    const ref = this.plazaDoc(uid, room);
+    await this.db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists) return;
+      const doc = snap.data() as PlazaDoc;
+      const hearts = doc.hearts ?? 0;
+      if (doc.heartsSeen !== hearts) tx.update(ref, { heartsSeen: hearts }); // もう同じなら、書かない
     });
   }
   async addAdopted(uid: string, from: string): Promise<void> {

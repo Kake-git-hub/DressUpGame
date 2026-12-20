@@ -540,6 +540,62 @@ describe('ぶんせき（読むだけ）', () => {
   });
 });
 
+describe('Firestore の置き場（知らせの宛先と、見た の印）', () => {
+  it('宛先: 同じ deviceId は上書き・消す（無くても投げない）', async () => {
+    const u = uid();
+    await store.putPushTarget(u, { deviceId: 'd1', token: 't1', createdAt: 1 });
+    await store.putPushTarget(u, { deviceId: 'd1', token: 't2', createdAt: 2 });
+    await store.putPushTarget(u, { deviceId: 'd2', token: 't3', createdAt: 3 });
+    const list = await store.listPushTargets(u);
+    expect(list.sort((a, b) => a.createdAt - b.createdAt)).toEqual([
+      { deviceId: 'd1', token: 't2', createdAt: 2 },
+      { deviceId: 'd2', token: 't3', createdAt: 3 },
+    ]);
+    await store.deletePushTarget(u, 'd1');
+    expect((await store.listPushTargets(u)).map((t) => t.deviceId)).toEqual(['d2']);
+    await store.deletePushTarget(u, 'none');
+    expect(await store.listPushTargets(uid())).toEqual([]);
+  });
+
+  it('setUserPushed: 印を立てる・項目ごと消す・利用者が無ければ何もしない', async () => {
+    const u = uid();
+    await store.createUser(u, () => `P${run}${n}`.toUpperCase(), 1);
+    await store.setUserPushed(u, true);
+    expect((await store.getUser(u))?.pushed).toBe(true);
+    await store.setUserPushed(u, false);
+    const user = await store.getUser(u);
+    expect(user?.pushed).toBeUndefined();
+    expect('pushed' in user!).toBe(false);
+    const nobody = uid();
+    await expect(store.setUserPushed(nobody, true)).resolves.toBeUndefined();
+    expect(await store.getUser(nobody)).toBeNull();
+  });
+
+  it('seeHearts: heartsSeen を hearts に追いつかせる（room 付きも）。ドールが無ければ何もしない', async () => {
+    const u = uid();
+    const doll = { uid: u, dollId: 'd', type: 'webp' as const, createdAt: 1, rand: 0.5, hearts: 3 };
+    await store.putPlaza({ ...doll });
+    await store.seeHearts(u);
+    expect((await store.getPlaza(u))?.heartsSeen).toBe(3);
+    const room = `r${run}${n}`;
+    await store.putPlaza({ ...doll, hearts: 2 }, room);
+    await store.seeHearts(u, room);
+    expect((await store.getPlaza(u, room))?.heartsSeen).toBe(2);
+    await store.heartPlaza(u, 1000, 0, room, true);
+    expect((await store.getPlaza(u, room))?.heartsSeen).toBe(2);
+    await store.seeHearts(u, room);
+    expect((await store.getPlaza(u, room))?.heartsSeen).toBe(3);
+    // もう同じなら、書かない（更新時刻が動かない）
+    const ref = getFirestore(app).collection('rooms').doc(room).collection('dolls').doc(u);
+    const before = (await ref.get()).updateTime!;
+    await store.seeHearts(u, room);
+    expect((await ref.get()).updateTime!.isEqual(before)).toBe(true);
+    const nobody = uid();
+    await expect(store.seeHearts(nobody)).resolves.toBeUndefined();
+    expect(await store.getPlaza(nobody)).toBeNull();
+  });
+});
+
 describe('Storage の置き場', () => {
   it('置く・読む（無ければ null）・prefix でまとめて消す（ほかは残る）', async () => {
     const base = `users/${uid()}`;
