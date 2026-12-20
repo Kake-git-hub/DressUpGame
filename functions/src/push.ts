@@ -1,0 +1,44 @@
+// 新着の知らせを FCM で送る本体（CoreDeps.push）。中身は badge '1' だけ（題名は Service Worker 側の固定文。だれから・何がは載せない）。
+import { getMessaging, type TokenMessage } from 'firebase-admin/messaging';
+import type { CoreDeps } from '../../tools/cloud/studioCore.ts';
+
+/** 届かなかった知らせを置いておく時間（秒）。過ぎたら捨てる */
+const TTL_SECONDS = 24 * 60 * 60;
+
+/** この答えが返った宛先は二度と届かないので消す */
+const DEAD_TOKEN_CODES = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-argument']);
+
+/** 1 件送る部分。テストでは代役に差し替える */
+export type PushSender = (message: TokenMessage) => Promise<unknown>;
+
+/** 本物の送信。エミュレーターの中では送らない（本物の宛先へ届けない） */
+const sendWithFcm: PushSender = async (message) => {
+  if (process.env.FUNCTIONS_EMULATOR === 'true') return 'emulator';
+  return getMessaging().send(message);
+};
+
+function errorCode(e: unknown): string {
+  const err = e as { code?: unknown; errorInfo?: { code?: unknown } } | null;
+  const code = err?.code ?? err?.errorInfo?.code;
+  return typeof code === 'string' ? code : 'unknown';
+}
+
+/** 宛先ごとに送り、無効と返った宛先の deviceId を返す。一時的な失敗は記録だけして投げない */
+export function createFcmPush(send: PushSender = sendWithFcm): NonNullable<CoreDeps['push']> {
+  return async (_uid, targets) => {
+    const results = await Promise.all(
+      targets.map(async (t): Promise<string | null> => {
+        try {
+          await send({ token: t.token, data: { badge: '1' }, webpush: { headers: { Urgency: 'high', TTL: String(TTL_SECONDS) } } });
+          return null;
+        } catch (e) {
+          const code = errorCode(e);
+          if (DEAD_TOKEN_CODES.has(code)) return t.deviceId;
+          console.warn('push-send-failed', code);
+          return null;
+        }
+      }),
+    );
+    return results.filter((id): id is string => id !== null);
+  };
+}

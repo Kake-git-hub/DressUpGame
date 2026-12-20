@@ -51,6 +51,7 @@ import { firebaseConfig } from '../../src/cloud/firebaseConfig.ts';
 import type { WireStatsAccount } from '../../src/cloud/wire.ts';
 import { createGemini, createGeminiText, GEMINI_IMAGE_MODEL, GEMINI_TEXT_MODEL } from '../../tools/studio/ai.ts';
 import { FirestoreStore } from './firestoreStore.ts';
+import { createFcmPush } from './push.ts';
 import { createStripeGateway, stripeKeysUsable } from './stripeGateway.ts';
 import { StorageFiles } from './storageFiles.ts';
 
@@ -250,6 +251,7 @@ async function coreDeps(needs: { ai: boolean; pay: boolean }, runBudgetMs?: numb
     newWord: () => randomBytes(32).toString('hex'),
     enqueue,
     accounts: lookupAccounts,
+    push: createFcmPush(),
     ...(pay ? { pay } : {}),
     ...(runBudgetMs !== undefined ? { runBudgetMs } : {}),
   };
