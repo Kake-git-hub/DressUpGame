@@ -1,11 +1,30 @@
 // 新着の知らせ（v0.97.0）: 「まだ見ていない」を数える・知らせの宛先（端末ごとの通知の宛先）
 import type { WireNotices } from '../../src/cloud/wire.ts';
+import type { JobDoc, UserDoc } from './store.ts';
 import type { CoreDeps } from './studioCore.ts';
 
 const ROOMS_MAX = 10;
 
+/**
+ * 結果をまだ見ていない（ack で片づく）仕事か。openJobs（アプリが ack できる仕事を返す）と同じ決まり。
+ * 前の版の仕事（v なし）は seen を見ないので、入らない（入れると、アプリが ack できず、印がずっと残る）
+ */
+export function unseenJob(job: Pick<JobDoc, 'v' | 'seen'>): boolean {
+  return job.v === 2 && !job.seen;
+}
+
+/** まだ見ていない、できた仕事（知らせの arrivals）。さがしもの（hunt）は数えない */
+export function unseenArrival(job: JobDoc): boolean {
+  return job.done && unseenJob(job) && !job.hunt;
+}
+
 /** まだ見ていない もの。おてがみ・ハート・コラボ・服や写真ができた（さがしもの = hunt は、数えない） */
 export async function noticesOf(deps: CoreDeps, uid: string): Promise<WireNotices> {
+  return (await noticesWithUser(deps, uid)).notices;
+}
+
+// noticesOf と、そのとき読んだ利用者（noticesCall が、印を外すかを見る。読み直さない）
+async function noticesWithUser(deps: CoreDeps, uid: string): Promise<{ notices: WireNotices; user: UserDoc | null }> {
   const { store } = deps;
   const user = await store.getUser(uid);
   const boxes = await store.listMailboxesOf(uid, 50);
@@ -18,12 +37,12 @@ export async function noticesOf(deps: CoreDeps, uid: string): Promise<WireNotice
   const joined = collabDoc?.status === 'joined' && !collabDoc.joinedSeen ? collabDoc.joined : undefined;
   const collabJob = joined ? await store.getJob(joined.owner, joined.jobId) : null;
   const collab = collabJob !== null && !collabJob.seen;
-  const arrivals = (await store.listJobs(uid)).some((job) => job.done && !job.seen && !job.hunt);
+  const arrivals = (await store.listJobs(uid)).some(unseenArrival);
   // ひろば は、あるかを一度に確かめ、ある分の先頭 ROOMS_MAX 個（順は、おてがみ の箱 → plazaRooms）
   const candidates = [...new Set([...boxes.map((box) => box.room), ...plazaRooms])];
   const found = await Promise.all(candidates.map((id) => store.getRoom(id)));
   const rooms = candidates.filter((_, i) => found[i] !== null).slice(0, ROOMS_MAX);
-  return { mail, hearts, collab, arrivals, rooms };
+  return { notices: { mail, hearts, collab, arrivals, rooms }, user };
 }
 
 const anyOf = (n: WireNotices) => n.mail || n.hearts || n.collab || n.arrivals;
@@ -53,10 +72,13 @@ export async function markHeartsSeen(deps: CoreDeps, uid: string, room?: string)
   await deps.store.seeHearts(uid, room).catch(() => undefined);
 }
 
-/** op 'notices'。全部 false なら「送った」印を外す（次の知らせが、また送れる） */
+/**
+ * op 'notices'。全部 false なら「送った」印を外す（次の知らせが、また送れる）。
+ * 印が立っているときだけ書く（つなぐ・戻る たびに呼ばれるので、変わらないのに 利用者の記録を書かない）
+ */
 export async function noticesCall(deps: CoreDeps, uid: string): Promise<WireNotices> {
-  const notices = await noticesOf(deps, uid);
-  if (!anyOf(notices)) await deps.store.setUserPushed(uid, false);
+  const { notices, user } = await noticesWithUser(deps, uid);
+  if (!anyOf(notices) && user?.pushed) await deps.store.setUserPushed(uid, false);
   return notices;
 }
 

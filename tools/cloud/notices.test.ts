@@ -7,7 +7,7 @@ import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { markHeartsSeen, noticesCall, noticesOf, pushIfQuiet } from './notices.ts';
 import { heartKey, plazaPost, plazaPulse, plazaView, roomOpen } from './plaza.ts';
 import { CHAT_GAP_MS, giveHeart, mailRead, mailSend, pidOf, plazaMute } from './plazaChat.ts';
-import { ackJob, EXPIRE_MS, runJob, sweep, syncMirror } from './studioCore.ts';
+import { ackJob, EXPIRE_MS, openJobs, runJob, sweep, syncMirror } from './studioCore.ts';
 import type { JobDoc } from './store.ts';
 import type { CoreDeps } from './studioCore.ts';
 
@@ -73,13 +73,30 @@ describe('noticesOf', () => {
     expect(await set(6)).toBe(false);
   });
   it('できた仕事: done && !seen だけ。さがしものは数えない。ackJob で false', async () => {
-    await store.createJob('a', job('j1'));
-    await store.createJob('a', job('j2', { done: false }));
-    await store.createJob('b', job('h1', { hunt: { theme: 't', lots: {} as never } }));
+    await store.createJob('a', job('j1', { v: 2 }));
+    await store.createJob('a', job('j2', { done: false, v: 2 }));
+    await store.createJob('b', job('h1', { v: 2, hunt: { theme: 't', lots: {} as never } }));
     expect((await noticesOf(deps, 'a')).arrivals).toBe(true);
     expect((await noticesOf(deps, 'b')).arrivals).toBe(false);
     await ackJob(deps, 'a', 'j1');
     expect((await noticesOf(deps, 'a')).arrivals).toBe(false);
+  });
+  it('できた仕事: 前の版の仕事（v なし）は、まだ見ていない ことにしない（openJobs が返さず、ack できない）', async () => {
+    const decided = { index: 0, name: 'x', categoryId: 'tops', description: '', colors: [], status: 'kept' as const, notes: [] };
+    await store.createJob('a', job('old', { candidates: [decided] }));
+    expect(await openJobs(deps, 'a')).toEqual([]);
+    expect((await noticesOf(deps, 'a')).arrivals).toBe(false);
+  });
+  it('できた仕事: 数える仕事は、openJobs が返す仕事（ack できる）の中だけ', async () => {
+    const decided = { index: 0, name: 'x', categoryId: 'tops', description: '', colors: [], status: 'kept' as const, notes: [] };
+    const all = [job('n1', { v: 2 }), job('n2', { v: 2, seen: true }), job('n3', { v: 2, done: false }), job('o1', { candidates: [decided] }), job('o2', { done: false, candidates: [decided] })];
+    for (const one of all) {
+      store = new MemoryStore();
+      deps = { ...deps, store };
+      await store.createJob('a', one);
+      const open = (await openJobs(deps, 'a')).map((j) => j.id);
+      if ((await noticesOf(deps, 'a')).arrivals) expect(open).toContain(one.id);
+    }
   });
   it('コラボ: joined で joinedSeen が無く、その仕事の結果をまだ見ていないとき', async () => {
     await store.putCollab({ id: 'c1', uid: 'a', itemIds: [], style: {} as never, createdAt: clock, status: 'joined', joined: { uid: 'b', itemIds: [], jobId: 'j', mirrorId: 'm', owner: 'a', at: clock } });
@@ -125,12 +142,22 @@ describe('noticesOf', () => {
 describe('noticesCall', () => {
   it('全部 false なら pushed を外し、1 つでも true なら外さない', async () => {
     await store.setUserPushed('a', true);
-    await store.createJob('a', job('j1'));
+    await store.createJob('a', job('j1', { v: 2 }));
     expect((await noticesCall(deps, 'a')).arrivals).toBe(true);
     expect((await store.getUser('a'))?.pushed).toBe(true);
     await ackJob(deps, 'a', 'j1');
     expect(await noticesCall(deps, 'a')).toMatchObject({ arrivals: false });
     expect((await store.getUser('a'))?.pushed).toBeUndefined();
+  });
+  it('pushed が立っていなければ、書かない（つなぐ・戻る たびに、利用者の記録を書かない）', async () => {
+    const write = vi.spyOn(store, 'setUserPushed');
+    expect(await noticesCall(deps, 'a')).toMatchObject({ arrivals: false });
+    expect(await noticesCall(deps, 'nobody')).toEqual(NONE);
+    expect(write).not.toHaveBeenCalled();
+    await store.setUserPushed('a', true);
+    write.mockClear();
+    await noticesCall(deps, 'a');
+    expect(write.mock.calls).toEqual([['a', false]]);
   });
 });
 
@@ -247,6 +274,15 @@ describe('pushIfQuiet と 送る所', () => {
     await sweep(deps);
     expect((await store.getJob('a', 'j1'))?.done).toBe(true);
     expect(sent).toEqual(['a:d1']);
+  });
+  it('仕事の打ち切り（sweep）: 前の版の仕事（v なし）は、notices が数えないので、送らない', async () => {
+    await target('a');
+    const waiting = { index: 0, name: 'x', categoryId: 'tops', description: '', colors: [], status: 'waiting' as const, notes: [] };
+    await store.createJob('a', job('old', { done: false, createdAt: clock - EXPIRE_MS - 1, candidates: [waiting] }));
+    await sweep(deps);
+    expect((await store.getJob('a', 'old'))?.done).toBe(true);
+    expect(sent).toEqual([]);
+    expect((await store.getUser('a'))?.pushed).toBeUndefined();
   });
   it('コラボの写しの仕事が終わった: 写しの持ち主へ', async () => {
     await target('b');

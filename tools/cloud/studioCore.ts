@@ -43,7 +43,7 @@ import { cleanLook, restyled } from './photoLook.ts';
 import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
 import type { WireStatsAccount, WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
 import type { CandidateDoc, CloudFiles, CloudStore, CollabDoc, FailureDoc, ItemDoc, JobDoc, LayerKind, PushTargetDoc, SetRef, ShareDoc, TradeDoc, TradeEndReason } from './store.ts';
-import { pushIfQuiet } from './notices.ts';
+import { pushIfQuiet, unseenJob } from './notices.ts';
 
 // 公開されている素材（一覧と、ドールの型）
 export interface PublicContent {
@@ -1385,9 +1385,10 @@ export async function sweep(deps: CoreDeps): Promise<number> {
 }
 
 // まだ見ていない仕事（作りかけ + 終わって、結果をまだ見ていないもの）。新しい順。それぞれ、手当て済み。
-// 前の版の仕事（v なし）は、決まっていない候補が残っているものだけ
+// 前の版の仕事（v なし）は、決まっていない候補が残っているものだけ。
+// v 2 の仕事は unseenJob（知らせの arrivals と同じ決まり。ずれると、ack できない仕事を数えて、印が残る）
 export async function openJobs(deps: CoreDeps, uid: string): Promise<JobDoc[]> {
-  const jobs = (await deps.store.listJobs(uid)).filter((job) => (job.v === 2 ? !job.seen : job.candidates.some(undecided)));
+  const jobs = (await deps.store.listJobs(uid)).filter((job) => (job.v === 2 ? unseenJob(job) : job.candidates.some(undecided)));
   const tended: JobDoc[] = [];
   for (const job of jobs) tended.push(await tendJob(deps, uid, job));
   return tended;
