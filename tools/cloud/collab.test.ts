@@ -439,6 +439,45 @@ describe('はいる（collabJoin）', () => {
   });
 });
 
+describe('新着の知らせ（v0.97.0）', () => {
+  let sent: string[];
+  beforeEach(async () => {
+    sent = [];
+    deps.push = async (uid) => {
+      sent.push(uid);
+      return [];
+    };
+    for (const uid of ['A', 'B']) {
+      await signIn(deps, uid);
+      await store.putPushTarget(uid, { deviceId: 'd', token: `t-${uid}`, createdAt: clock });
+    }
+  });
+  it('参加したら A へ 1 回。押し直しでは送らない。A の仕事ができても、A は送った印があるので送らず、写しの仕事ができた B へ 1 回', async () => {
+    const { code, theirs } = await joined();
+    expect(sent).toEqual(['A']);
+    expect((await collabJoin(deps, 'B', code, theirs)).status).toBe('ok');
+    expect(sent).toEqual(['A']);
+    const job = (await aJob('A'))!;
+    expect(await runJob(deps, 'A', job.id)).toBe('done');
+    expect((await mirror('B'))?.done).toBe(true);
+    expect(sent).toEqual(['A', 'B']);
+  });
+  it('collabMine が joined を返したら joinedSeen', async () => {
+    const { code } = await joined();
+    expect((await store.getCollab(code))?.joinedSeen).toBeUndefined();
+    expect((await collabMine(deps, 'A'))?.status).toBe('joined');
+    expect((await store.getCollab(code))?.joinedSeen).toBe(true);
+  });
+  it('そのコラボの仕事の ack でも joinedSeen', async () => {
+    const { code } = await joined();
+    const job = (await aJob('A'))!;
+    await runJob(deps, 'A', job.id);
+    expect((await store.getCollab(code))?.joinedSeen).toBeUndefined();
+    await ackJob(deps, 'A', job.id);
+    expect((await store.getCollab(code))?.joinedSeen).toBe(true);
+  });
+});
+
 describe('つくる所（runJob）と、写しの仕事', () => {
   it('できたら、A と B のアルバムに 1 枚ずつ（絵の名前はコラボの印・中身は同じ・置き場は別）。写しの仕事は kept・done。AI に渡る絵は A → B の順', async () => {
     const { mine, theirs } = await joined(2, 2, 1);

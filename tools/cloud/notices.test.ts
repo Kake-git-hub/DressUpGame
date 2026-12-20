@@ -1,13 +1,13 @@
 // @vitest-environment node
 // 新着の知らせ（v0.97.0）: まだ見ていない を数える・知らせの宛先の op
 import sharp from 'sharp';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
-import { noticesCall, noticesOf } from './notices.ts';
-import { plazaPost, roomOpen } from './plaza.ts';
-import { CHAT_GAP_MS, mailRead, mailSend, pidOf } from './plazaChat.ts';
-import { ackJob } from './studioCore.ts';
+import { markHeartsSeen, noticesCall, noticesOf, pushIfQuiet } from './notices.ts';
+import { heartKey, plazaPost, plazaPulse, plazaView, roomOpen } from './plaza.ts';
+import { CHAT_GAP_MS, giveHeart, mailRead, mailSend, pidOf, plazaMute } from './plazaChat.ts';
+import { ackJob, EXPIRE_MS, runJob, sweep, syncMirror } from './studioCore.ts';
 import type { JobDoc } from './store.ts';
 import type { CoreDeps } from './studioCore.ts';
 
@@ -63,9 +63,9 @@ describe('noticesOf', () => {
   });
   it('ハート: heartsSeen と くらべる。heartsSeen が無ければ見た', async () => {
     const set = async (hearts: number, heartsSeen?: number) => {
-      const doc = (await store.getPlaza('a', room))!;
-      const { heartsSeen: _drop, ...rest } = doc;
-      await store.putPlaza({ ...rest, hearts, ...(heartsSeen === undefined ? {} : { heartsSeen }) }, room);
+      const doc = { ...(await store.getPlaza('a', room))!, hearts };
+      delete doc.heartsSeen;
+      await store.putPlaza({ ...doc, ...(heartsSeen === undefined ? {} : { heartsSeen }) }, room);
       return (await noticesOf(deps, 'a')).hearts;
     };
     expect(await set(5, 5)).toBe(false);
@@ -81,12 +81,37 @@ describe('noticesOf', () => {
     await ackJob(deps, 'a', 'j1');
     expect((await noticesOf(deps, 'a')).arrivals).toBe(false);
   });
-  it('コラボ: joined で joinedSeen が無いとき', async () => {
+  it('コラボ: joined で joinedSeen が無く、その仕事の結果をまだ見ていないとき', async () => {
     await store.putCollab({ id: 'c1', uid: 'a', itemIds: [], style: {} as never, createdAt: clock, status: 'joined', joined: { uid: 'b', itemIds: [], jobId: 'j', mirrorId: 'm', owner: 'a', at: clock } });
     await store.setUserCollab('a', 'c1');
+    expect((await noticesOf(deps, 'a')).collab).toBe(false); // 仕事が無い（collabMine も返さない）
+    await store.createJob('a', job('j', { done: false }));
     expect((await noticesOf(deps, 'a')).collab).toBe(true);
     await store.updateCollab('c1', (c) => ({ ...c, joinedSeen: true }));
     expect((await noticesOf(deps, 'a')).collab).toBe(false);
+  });
+  it('コラボ: 古い記録（joinedSeen 無し）でも、その仕事を見た（seen）なら false', async () => {
+    await store.putCollab({ id: 'c1', uid: 'a', itemIds: [], style: {} as never, createdAt: clock, status: 'joined', joined: { uid: 'b', itemIds: [], jobId: 'j', mirrorId: 'm', owner: 'a', at: clock } });
+    await store.setUserCollab('a', 'c1');
+    await store.createJob('a', job('j', { seen: true }));
+    expect((await noticesOf(deps, 'a')).collab).toBe(false);
+  });
+  it('rooms: おてがみ が無くても、plazaRooms の ひろば を返す', async () => {
+    await store.setUserPlazaRooms('a', [room]);
+    expect(await noticesOf(deps, 'a')).toEqual({ ...NONE, rooms: [room] });
+  });
+  it('rooms: 10 まで。消えた ひろば を飛ばし、順を保つ', async () => {
+    const codes: string[] = [];
+    for (let i = 0; i < 12; i++) codes.push((await roomOpen(deps, `host${i}`, named)).code!);
+    await store.createUser('c', () => 'CODEc', clock);
+    await store.setUserPlazaRooms('c', ['nosuchroom', ...codes]);
+    expect((await noticesOf(deps, 'c')).rooms).toEqual(codes.slice(0, 10));
+  });
+  it('おてがみ を送った子は mail が false のまま', async () => {
+    clock += CHAT_GAP_MS;
+    await mailSend(deps, 'a', named, { room, to: pidOf((await store.getRoom(room))!, 'b'), text: 'やあ' });
+    expect((await noticesOf(deps, 'a')).mail).toBe(false);
+    expect((await noticesOf(deps, 'b')).mail).toBe(true);
   });
   it('消えた ひろば は rooms に出ない', async () => {
     clock += CHAT_GAP_MS;
@@ -106,6 +131,145 @@ describe('noticesCall', () => {
     await ackJob(deps, 'a', 'j1');
     expect(await noticesCall(deps, 'a')).toMatchObject({ arrivals: false });
     expect((await store.getUser('a'))?.pushed).toBeUndefined();
+  });
+});
+
+describe('pushIfQuiet と 送る所', () => {
+  let sent: string[];
+  let gone: string[];
+  let fail: boolean;
+  const target = (uid: string, deviceId = 'd1') => store.putPushTarget(uid, { deviceId, token: `t-${uid}-${deviceId}`, createdAt: clock });
+  const pidIn = async (uid: string) => pidOf((await store.getRoom(room))!, uid);
+  const send = async (from: string, to: string, text: string) => {
+    clock += CHAT_GAP_MS;
+    return (await mailSend(deps, from, named, { room, to: await pidIn(to), text })).status;
+  };
+  beforeEach(() => {
+    sent = [];
+    gone = [];
+    fail = false;
+    deps.push = async (uid, targets) => {
+      if (fail) throw new Error('boom');
+      sent.push(`${uid}:${targets.map((t) => t.deviceId).join(',')}`);
+      return gone;
+    };
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('おてがみ: 1 回だけ送る。notices が全部 false と答えたら、また送れる', async () => {
+    await target('b');
+    expect(await send('a', 'b', 'やあ')).toBe('ok');
+    expect(sent).toEqual(['b:d1']);
+    expect((await store.getUser('b'))?.pushed).toBe(true);
+    expect(await send('a', 'b', 'げんき？')).toBe('ok');
+    expect(sent).toEqual(['b:d1']);
+    await mailRead(deps, 'b', { room, with: await pidIn('a') });
+    await noticesCall(deps, 'b');
+    expect((await store.getUser('b'))?.pushed).toBeUndefined();
+    expect(await send('a', 'b', 'あそぼ')).toBe('ok');
+    expect(sent).toEqual(['b:d1', 'b:d1']);
+  });
+  it('おてがみ: うけとらない にされていたら、送らない', async () => {
+    await target('b');
+    await plazaMute(deps, 'b', { room, pid: await pidIn('a') });
+    expect(await send('a', 'b', 'やあ')).toBe('ok');
+    expect(sent).toEqual([]);
+  });
+  it('宛先が無ければ、push を呼ばない', async () => {
+    expect(await send('b', 'a', 'やあ')).toBe('ok');
+    expect(sent).toEqual([]);
+    expect((await store.getUser('a'))?.pushed).toBeUndefined();
+  });
+  it('push が無ければ、何もしない', async () => {
+    await target('b');
+    delete deps.push;
+    expect(await send('a', 'b', 'やあ')).toBe('ok');
+    expect((await store.getUser('b'))?.pushed).toBeUndefined();
+  });
+  it('まだ見ていない が無ければ、送らない（rooms は見ない）', async () => {
+    await target('b');
+    await pushIfQuiet(deps, 'b');
+    expect(sent).toEqual([]);
+  });
+  it('ハート: 贈ったら、ドールの持ち主へ', async () => {
+    await target('owner');
+    await plazaView(deps, 'owner', room); // heartsSeen = 0
+    await giveHeart(deps, 'a', heartKey((await store.getPlaza('owner', room))!), room);
+    expect(sent).toEqual(['owner:d1']);
+  });
+  it('plazaView: 自分のドールの heartsSeen を hearts に（フレンドひろば・みんなのひろば）', async () => {
+    const doc = (await store.getPlaza('a', room))!;
+    await store.putPlaza({ ...doc, hearts: 3, heartsSeen: 1 }, room);
+    expect((await noticesOf(deps, 'a')).hearts).toBe(true);
+    await plazaView(deps, 'a', room);
+    expect((await store.getPlaza('a', room))?.heartsSeen).toBe(3);
+    expect((await noticesOf(deps, 'a')).hearts).toBe(false);
+    await plazaPost(deps, 'a', named, { dollId: 'doll', picture: WEBP });
+    const pub = (await store.getPlaza('a'))!;
+    await store.putPlaza({ ...pub, hearts: 2, heartsSeen: 0 });
+    await plazaView(deps, 'a');
+    expect((await store.getPlaza('a'))?.heartsSeen).toBe(2);
+  });
+  it('plazaPulse: 見ている間に来たハートも、見たことにする', async () => {
+    await plazaView(deps, 'a', room);
+    const since = clock;
+    clock += 1000;
+    await plazaPulse(deps, 'b', { room, heartTo: heartKey((await store.getPlaza('a', room))!) });
+    expect((await noticesOf(deps, 'a')).hearts).toBe(true);
+    clock += 1000;
+    await plazaPulse(deps, 'a', { room, since });
+    expect((await store.getPlaza('a', room))?.heartsSeen).toBe(1);
+    expect((await noticesOf(deps, 'a')).hearts).toBe(false);
+  });
+  it('markHeartsSeen は失敗を飲み込む', async () => {
+    store.seeHearts = async () => {
+      throw new Error('boom');
+    };
+    await expect(markHeartsSeen(deps, 'a', room)).resolves.toBeUndefined();
+  });
+  it('仕事が終わった（runJob を最後まで）: 持ち主へ 1 回。もとから終わっていた・さがしもの は送らない', async () => {
+    await target('a');
+    await target('b');
+    await store.createJob('a', job('j1', { done: false, v: 2 }));
+    await store.createJob('a', job('j0', { v: 2 }));
+    await store.createJob('b', job('h1', { done: false, v: 2, hunt: { theme: 't', lots: {} as never } }));
+    expect(await runJob(deps, 'a', 'j0')).toBe('done');
+    expect(sent).toEqual([]);
+    expect(await runJob(deps, 'b', 'h1')).toBe('done');
+    expect((await store.getJob('b', 'h1'))?.done).toBe(true);
+    expect(sent).toEqual([]);
+    expect(await runJob(deps, 'a', 'j1')).toBe('done');
+    expect(sent).toEqual(['a:d1']);
+  });
+  it('仕事の打ち切り（sweep）: 持ち主へ', async () => {
+    await target('a');
+    await store.createJob('a', job('j1', { done: false, v: 2, createdAt: clock - EXPIRE_MS - 1 }));
+    await sweep(deps);
+    expect((await store.getJob('a', 'j1'))?.done).toBe(true);
+    expect(sent).toEqual(['a:d1']);
+  });
+  it('コラボの写しの仕事が終わった: 写しの持ち主へ', async () => {
+    await target('b');
+    await store.createJob('b', job('m1', { done: false, v: 2, mirror: { uid: 'a', jobId: 'nothing' }, candidates: [{ index: 0, name: 'x', categoryId: '__pose', description: '', colors: [], status: 'waiting', notes: [] }] }));
+    await syncMirror(deps, 'a', 'nothing', { uid: 'b', mirrorId: 'm1' });
+    expect((await store.getJob('b', 'm1'))?.done).toBe(true);
+    expect(sent).toEqual(['b:d1']);
+  });
+  it('push が返した deviceId の宛先は消す', async () => {
+    await target('b', 'd1');
+    await target('b', 'd2');
+    gone = ['d1'];
+    expect(await send('a', 'b', 'やあ')).toBe('ok');
+    expect((await store.listPushTargets('b')).map((t) => t.deviceId)).toEqual(['d2']);
+    expect((await store.getUser('b'))?.pushed).toBe(true);
+  });
+  it('push が投げても、もとの op は成功する（記録だけ）', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await target('b');
+    fail = true;
+    expect(await send('a', 'b', 'やあ')).toBe('ok');
+    expect(warn).toHaveBeenCalledWith('push-failed', expect.any(Error));
+    expect((await store.getUser('b'))?.pushed).toBeUndefined();
   });
 });
 

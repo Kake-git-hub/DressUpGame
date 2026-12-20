@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { CHAT_LOG_MAX, CHAT_MAX, MAIL_MAX } from '../../src/cloud/wire.ts';
 import type { TalkStatus, WireChatLine, WireMailLine, WireMailThread, WirePlazaPulse, WireTalk } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
+import { pushIfQuiet } from './notices.ts';
 import { HEART_GAP_MS, heartKey, overLimit, plazaLeave, roomCode } from './plaza.ts';
 import { badText, tidyText } from './plazaWords.ts';
 import type { ChatDoc, MailboxDoc, PlazaDoc, RoomDoc } from './store.ts';
@@ -195,6 +196,7 @@ export async function mailSend(deps: CoreDeps, uid: string, caller: Caller, inpu
     await deps.store.changeMailbox(room.id, to, (box) =>
       box ? { ...box, at: now, unread: { ...box.unread, [uid]: (box.unread?.[uid] ?? 0) + 1 }, last: { ...box.last, [uid]: { text, at: now, mine: false } }, ahead: { ...box.ahead, [uid]: -1 } } : null,
     );
+    await pushIfQuiet(deps, to);
   }
   return { status: 'ok' };
 }
@@ -296,7 +298,7 @@ export async function giveHeart(deps: CoreDeps, uid: string, key: string, room?:
   if (!target) target = (await deps.store.listPlaza(OLD_DOLLS_MAX, undefined, room)).find((doc) => heartKey(doc) === key) ?? null;
   if (!target || target.uid === uid) return;
   if (await overLimit(deps, 'heartGive', uid, GIVE_PER_DAY)) return;
-  await deps.store.heartPlaza(target.uid, deps.now(), HEART_GAP_MS, room, true);
+  if (await deps.store.heartPlaza(target.uid, deps.now(), HEART_GAP_MS, room, true)) await pushIfQuiet(deps, target.uid);
 }
 
 // ── 掃除（毎時の sweep から）。返り値は、消した数 ──

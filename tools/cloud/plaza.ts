@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_BG_HORIZON, PLAZA_BIG_BYTES, PLAZA_BIG_HEIGHT, PLAZA_BIG_WIDTH, PLAZA_OTHERS_MAX, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH, ROOM_CODE_LENGTH } from '../../src/cloud/wire.ts';
 import type { WirePlazaDoll, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
+import { markHeartsSeen } from './notices.ts';
 import { CloudError } from './store.ts';
 import type { PlazaDoc, RoomDoc } from './store.ts';
 import { forgetTalker, giveHeart, memberOf, pidOf, talkJoin, talkLeave, talkPulse } from './plazaChat.ts';
@@ -288,6 +289,9 @@ export async function plazaPulse(deps: CoreDeps, uid: string, input: { room?: st
   const asked = typeof input.since === 'number' && Number.isFinite(input.since) ? input.since : now - HEART_FIRST_MS;
   const docs = await deps.store.listPlazaHearts(Math.max(asked, now - HEART_WINDOW_MS), HEART_MAX, room);
   const hearts = docs.map((doc) => ({ key: heartKey(doc), at: doc.heartAt ?? 0, ...(doc.hearts ? { n: doc.hearts } : {}) }));
+  // 見ている間に、自分のドールへ来たハートも、見たことにする（来たドールは、ここに入る。来ていなければ書かない）
+  const mine = docs.find((doc) => doc.uid === uid);
+  if (mine && mine.heartsSeen !== (mine.hearts ?? 0)) await markHeartsSeen(deps, uid, room);
   if (room === undefined || typeof input.chatSince !== 'number' || !Number.isFinite(input.chatSince)) return { now, hearts };
   const roomDoc = await deps.store.getRoom(room);
   return { now, hearts, ...(roomDoc ? await talkPulse(deps, uid, roomDoc, input.chatSince) : {}) };
@@ -325,6 +329,8 @@ export async function plazaView(deps: CoreDeps, uid: string, typed?: string): Pr
     mine = null;
   }
   for (const doc of expired.values()) await plazaLeave(deps, doc.uid, id).catch(() => undefined);
+  // 自分のドールを出している ひろば を開いた = そのドールへのハートを見た
+  if (mine && mine.heartsSeen !== (mine.hearts ?? 0)) await markHeartsSeen(deps, uid, id);
   const mineDoll = mine ? await dollOf(deps, mine, room) : null;
   const dolls = (await Promise.all(others.map((doc) => dollOf(deps, doc, room)))).filter((d): d is WirePlazaDoll => d !== null);
   const stage = room ? room.bg : await deps.store.getPlazaStage();

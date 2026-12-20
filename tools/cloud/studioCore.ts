@@ -42,7 +42,8 @@ import type { GroupStyle } from './group.ts';
 import { cleanLook, restyled } from './photoLook.ts';
 import { cleanPoseText, generatePose, pickVariant, poseLine, recentVariants } from './pose.ts';
 import type { WireStatsAccount, WireTrade, WireTradeItem, TradeRefusal } from '../../src/cloud/wire.ts';
-import type { CandidateDoc, CloudFiles, CloudStore, CollabDoc, FailureDoc, ItemDoc, JobDoc, LayerKind, SetRef, ShareDoc, TradeDoc, TradeEndReason } from './store.ts';
+import type { CandidateDoc, CloudFiles, CloudStore, CollabDoc, FailureDoc, ItemDoc, JobDoc, LayerKind, PushTargetDoc, SetRef, ShareDoc, TradeDoc, TradeEndReason } from './store.ts';
+import { pushIfQuiet } from './notices.ts';
 
 // 公開されている素材（一覧と、ドールの型）
 export interface PublicContent {
@@ -70,6 +71,8 @@ export interface CoreDeps {
   measureTimeoutMs?: number; // テーマを測るのを待つ上限（既定 8 秒）
   // ぶんせき: uid ごとの、ログインの方法とメールアドレス（本物は Firebase Authentication。無ければ「調べられなかった」）
   accounts?: (uids: string[]) => Promise<Map<string, WireStatsAccount>>;
+  // 新着の知らせを、その人の宛先へ送る（本物は FCM。無ければ送らない）。返り値 = もう届かない宛先の deviceId
+  push?: (uid: string, targets: PushTargetDoc[]) => Promise<string[]>;
 }
 
 export interface UserView {
@@ -895,6 +898,15 @@ export async function runJob(deps: CoreDeps, uid: string, jobId: string): Promis
   if (!found) throw new CloudError('refused', 'この仕事は見つかりません');
   // コラボの写しの仕事は、ここでは進めない（さそった人の仕事の結末を、syncMirror が写す）
   if (found.mirror) return 'done';
+  try {
+    return await advanceJob(deps, uid, jobId, found);
+  } finally {
+    // この呼び出しの間に終わった（さがしもの でない）なら、持ち主へ知らせる（途中で投げても）
+    if (!found.done && !found.hunt && (await deps.store.getJob(uid, jobId).catch(() => null))?.done) await pushIfQuiet(deps, uid);
+  }
+}
+
+async function advanceJob(deps: CoreDeps, uid: string, jobId: string, found: JobDoc): Promise<'done' | 'busy' | 'more'> {
   let first: JobDoc = found; // 企画を作ったら、作ったあとの仕事に入れ替える
   const runner = deps.newId(); // この呼び出しの印
   const started = Date.now();
@@ -1298,8 +1310,11 @@ export async function tendJob(deps: CoreDeps, uid: string, job: JobDoc): Promise
   }
   if (!current.done && now - current.createdAt > EXPIRE_MS) {
     // 残りの品目を、できなかった扱いにして終わる。進めていた呼び出しがあっても、受け持ちの印を消すので、あとから服は残らない
+    let expired = false;
     current = await deps.store.updateJob(uid, job.id, (j) => {
+      expired = false;
       if (j.done) return null;
+      expired = true;
       let dropped = 0;
       j.candidates = j.candidates.map((c) => {
         if (c.status !== 'waiting' && c.status !== 'working') return c;
@@ -1314,6 +1329,7 @@ export async function tendJob(deps: CoreDeps, uid: string, job: JobDoc): Promise
     });
     // 預かった絵（顔の写真・ポーズの絵）も、置き場から消す
     if (current.photo) await deps.files.removeAll(current.photo).catch(() => undefined);
+    if (expired && !current.hunt) await pushIfQuiet(deps, uid);
   }
   if (current.candidates.some((c) => c.status === 'failed' && c.refunded !== true)) {
     await settleRefunds(deps, uid, job.id);
@@ -1379,7 +1395,14 @@ export async function openJobs(deps: CoreDeps, uid: string): Promise<JobDoc[]> {
 
 // 結果（できた・できなかった）を見た、の印を付ける。終わっていない仕事には付けない
 export async function ackJob(deps: CoreDeps, uid: string, jobId: string): Promise<void> {
-  await deps.store.updateJob(uid, jobId, (job) => (!job.done || job.seen ? null : { ...job, seen: true }));
+  const job = await deps.store.updateJob(uid, jobId, (job) => (!job.done || job.seen ? null : { ...job, seen: true }));
+  // コラボの仕事なら、そのコラボ（あいてが選んだ）も見た
+  const collab = job.seen ? job.group?.collab?.id : undefined;
+  if (collab) await seeCollab(deps, collab);
+}
+// コラボの「あいてが選んだ」を見た、の印（もう付いていれば書かない。失敗しても、もとの op は止めない）
+async function seeCollab(deps: CoreDeps, id: string): Promise<void> {
+  await deps.store.updateCollab(id, (cur) => (cur.status !== 'joined' || cur.joinedSeen ? null : { ...cur, joinedSeen: true })).catch(() => undefined);
 }
 
 // 自分の服のカテゴリを変える（v0.70.0）。同じドールのカテゴリへ。背景・写真・さがしものの絵は、変えられない。
@@ -2112,7 +2135,10 @@ export async function collabMine(deps: CoreDeps, uid: string): Promise<WireColla
   if (job?.done && !job.candidates.some((c) => c.status === 'kept')) {
     return deps.now() - collab.joined.at <= COLLAB_MS ? { status: 'failed', code: collab.id, itemIds: collab.itemIds, style: collabStyle(collab) } : null;
   }
-  return job && !job.seen ? { status: 'joined', jobId: job.id } : null;
+  if (!job || job.seen) return null;
+  // アルバムのコラボの札を開いた = あいてが選んだ を見た
+  if (!collab.joinedSeen) await seeCollab(deps, collab.id);
+  return { status: 'joined', jobId: job.id };
 }
 
 // 取り消す（自分の、まだ使われていないリンクだけ）
@@ -2173,7 +2199,10 @@ export async function collabJoin(deps: CoreDeps, uid: string, code: string, item
   });
   if (verdict !== 'ok') return { status: verdict };
   await freeShort(deps, taken); // 使われたコードは、空ける
-  return collabStart(deps, taken);
+  const started = await collabStart(deps, taken);
+  // さそった人（A）へ知らせる（作れずに open へ戻っていれば、まだ見ていない が無いので送らない）
+  await pushIfQuiet(deps, owner);
+  return started;
 }
 // 押さえたリンクの、仕事を作る（何度呼ばれてもよい。チケットを引くのは 1 回）
 async function collabStart(deps: CoreDeps, collab: CollabDoc): Promise<WireCollabJoin> {
@@ -2266,7 +2295,12 @@ export async function syncMirror(deps: CoreDeps, owner: string, jobId: string, o
       change = { status: 'failed', notes: [COLLAB_NOT_DELIVERED], refunded: true };
     }
   }
-  await deps.store.updateJob(to.uid, to.mirrorId, (job) => (job.done ? null : { ...job, done: true, heartbeat: deps.now(), candidates: job.candidates.map((c) => (c.index === 0 ? { ...c, ...change } : c)) }));
+  let closed = false;
+  await deps.store.updateJob(to.uid, to.mirrorId, (job) => {
+    closed = !job.done;
+    return job.done ? null : { ...job, done: true, heartbeat: deps.now(), candidates: job.candidates.map((c) => (c.index === 0 ? { ...c, ...change } : c)) };
+  });
+  if (closed) await pushIfQuiet(deps, to.uid);
   // さそわれた人が、押したあとにアカウントへ移っていたら、できた絵も移す
   await drainMoved(deps, to.uid).catch(() => undefined);
 }
