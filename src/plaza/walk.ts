@@ -3,7 +3,10 @@
  * 試作（docs/superpowers/specs/2026-12-12-plaza-spike/demo.template.html の stepFlat・drawFlat）と同じ動き
  */
 export const HORIZON = 0.46; // 地面のはじまり（画面の高さに対して）
-const FAR_SCALE = 0.42; // 奥のドールの大きさ（手前を 1 として）
+// 手前のドールの高さ（画面の幅・高さの短いほうに対して。v0.99.3 で 0.3 から大きくした）。混んでいるひろばでは、少し小さく（5 人まで 0.38 → 10 人から 0.3）
+const SIZE = 0.38;
+export const dollSize = (count: number): number => SIZE - 0.016 * Math.min(5, Math.max(0, count - 5));
+const FAR_SCALE = 0.5; // 奥のドールの大きさ（手前を 1 として）
 const SPEED = 0.09; // 1 秒に進む距離（u の単位。速さ 1 のとき）
 
 export interface Walker {
@@ -20,7 +23,7 @@ export interface Walker {
 }
 
 // ほかのドールとの間。これより近いと、よける（u の単位。v は、半分の重さで測る）
-const GAP = 0.22;
+const GAP = 0.3;
 const TRIES = 16; // 行き先の候補の数
 const apart = (au: number, av: number, bu: number, bv: number) => Math.hypot(au - bu, (av - bv) * 0.5);
 
@@ -66,7 +69,7 @@ export function stepWalker(w: Walker, dt: number, rand: () => number, all: reado
   // 奥行きは、画面では短く見えるので、半分の重さで測る
   const dist = Math.hypot(du, dv * 0.5);
   // 行き先のそばに だれかいるなら、手前で着いたことにする（取り合わない）
-  const taken = dist < GAP && others.some((o) => apart(w.tu, w.tv, o.u, o.v) < GAP * 0.7);
+  const taken = dist < GAP && others.some((o) => apart(w.tu, w.tv, o.u, o.v) < GAP * 0.6);
   if (dist < 0.01 || taken) {
     const to = pickSpot(rand, others);
     w.tu = to.u;
@@ -76,7 +79,7 @@ export function stepWalker(w: Walker, dt: number, rand: () => number, all: reado
     return;
   }
   const part = Math.min(1, (SPEED * w.speed * dt) / dist);
-  // 近くのドールから離れる向きに、少し押される（近いほど強い。歩く速さの 2.5 倍まで）
+  // 近くのドールから離れる向きに、少し押される（近いほど強い。歩く速さの 3 倍まで）
   let pu = 0;
   let pv = 0;
   for (const o of others) {
@@ -85,7 +88,7 @@ export function stepWalker(w: Walker, dt: number, rand: () => number, all: reado
     pu += ((w.u - o.u) / near) * (1 - near / GAP);
     pv += (((w.v - o.v) * 0.5) / near) * (1 - near / GAP);
   }
-  const push = (SPEED * w.speed * dt * 2.5) / Math.max(1, Math.hypot(pu, pv));
+  const push = (SPEED * w.speed * dt * 3) / Math.max(1, Math.hypot(pu, pv));
   w.u = Math.min(1, Math.max(0, w.u + du * part + pu * push));
   w.v = Math.min(1, Math.max(0, w.v + dv * part + pv * 2 * push));
   w.moving = true;
@@ -105,21 +108,22 @@ export interface Placed {
 // 歩く場所（v0.99.0 で、上と左右へ広げた）
 const TOP_EDGE = 0.04; // 奥の端（地面の高さに対して。地平線の すぐ下）
 const BOTTOM_EDGE = 0.92; // 手前の端
-const FOOT_ROOM = 76; // 画面の下の、言葉を書く欄の分（px）。足が欄に かくれない
-const SPREAD = 0.92; // 左右の幅（画面の幅に対して）
+const FOOT_ROOM = 92; // 画面の下の、言葉を書く欄の分（px）。足が欄に かくれない
+export const HALF_WIDTH = 0.22; // ドールの幅の半分（高さに対して）。画面の左右から はみ出さず、吹き出しも ここをよける
 
 // 画面（width × height）の中の、足もとの場所と大きさ
 // horizon = 歩く場所の上の端（画面の高さに対して。背景の絵に合わせる。無ければ HORIZON）
-export function placeWalker(w: Walker, width: number, height: number, time: number, horizon = HORIZON): Placed {
+export function placeWalker(w: Walker, width: number, height: number, time: number, horizon = HORIZON, size = SIZE): Placed {
   const ground = height * horizon;
   const floor = height - ground;
   const far = ground + floor * TOP_EDGE;
   // 地面がせまい画面でも、地面の半分は歩けるようにする
   const near = Math.max(ground + floor * 0.5, Math.min(ground + floor * BOTTOM_EDGE, height - FOOT_ROOM));
   const scale = FAR_SCALE + (1 - FAR_SCALE) * w.v;
-  const h = Math.min(height * 0.3, width * 0.3) * scale; // 縦画面では、幅で決まる（21 体でも見分けられる大きさ）
+  const h = Math.min(height, width) * size * scale; // 縦画面では、幅で決まる（21 体でも見分けられる大きさ）
+  const side = h * HALF_WIDTH + 4;
   return {
-    x: width / 2 + (w.u - 0.5) * width * SPREAD,
+    x: side + (width - side * 2) * w.u,
     y: far + (near - far) * w.v,
     h,
     hop: w.moving ? Math.abs(Math.sin(w.walk)) * h * 0.04 : Math.sin(time * 2 + w.phase) * 1.2,
@@ -135,11 +139,11 @@ export function drawOrder(walkers: readonly Walker[]): number[] {
 
 // 押した場所（x, y）にいるドールの添字（手前のドールが先。いなければ -1）。v0.94.0: 押したドールを、大きく見る
 // sizes = 絵の縦横（ドールの幅を決める）。押しやすいように、まわりに pad px の余裕を持たせる
-export function hitWalker(walkers: readonly Walker[], sizes: readonly { width: number; height: number }[], x: number, y: number, width: number, height: number, time: number, horizon = HORIZON, pad = 6): number {
+export function hitWalker(walkers: readonly Walker[], sizes: readonly { width: number; height: number }[], x: number, y: number, width: number, height: number, time: number, horizon = HORIZON, pad = 6, size = SIZE): number {
   const order = drawOrder(walkers);
   for (let n = order.length - 1; n >= 0; n--) {
     const i = order[n];
-    const p = placeWalker(walkers[i], width, height, time, horizon);
+    const p = placeWalker(walkers[i], width, height, time, horizon, size);
     const half = (p.h * sizes[i].width) / sizes[i].height / 2 + pad;
     if (x >= p.x - half && x <= p.x + half && y >= p.y - p.h - pad && y <= p.y + pad) return i;
   }

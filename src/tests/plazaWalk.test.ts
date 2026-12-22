@@ -2,7 +2,7 @@
  * ひろばの歩き（正面から見たステージ。u = 左右、v = 奥 0 〜 手前 1）
  */
 import { describe, expect, it } from 'vitest';
-import { HORIZON, drawOrder, hitWalker, newWalker, placeWalker, stepWalker } from '../plaza/walk';
+import { HALF_WIDTH, HORIZON, dollSize, drawOrder, hitWalker, newWalker, placeWalker, stepWalker } from '../plaza/walk';
 import type { Walker } from '../plaza/walk';
 
 const walker = (over: Partial<Walker> = {}): Walker => ({ u: 0.5, v: 0.5, tu: 0.5, tv: 0.5, wait: 0, speed: 1, phase: 0, left: false, walk: 0, moving: false, ...over });
@@ -75,10 +75,10 @@ describe('ひろばの歩き', () => {
     expect(w.u).toBeCloseTo(0.5);
   });
 
-  it('奥ほど小さい: v=0 の高さは v=1 の 0.42 倍', () => {
+  it('奥ほど小さい: v=0 の高さは v=1 の 0.5 倍', () => {
     const far = placeWalker(walker({ v: 0 }), 800, 600, 0);
     const near = placeWalker(walker({ v: 1 }), 800, 600, 0);
-    expect(far.h / near.h).toBeCloseTo(0.42);
+    expect(far.h / near.h).toBeCloseTo(0.5);
     expect(far.y).toBeLessThan(near.y);
   });
 
@@ -92,10 +92,13 @@ describe('ひろばの歩き', () => {
     }
   });
 
-  it('手前の端でも、足もとは 言葉を書く欄より上（v0.99.0）。左右は、奥でも手前でも 同じ幅', () => {
-    for (const [w, h] of [[390, 844], [844, 390], [1180, 820]]) expect(placeWalker(walker({ v: 1 }), w, h, 0, 0.58).y).toBeLessThanOrEqual(h - 76);
-    expect(placeWalker(walker({ u: 0, v: 0 }), 400, 800, 0).x).toBeCloseTo(16);
-    expect(placeWalker(walker({ u: 1, v: 1 }), 400, 800, 0).x).toBeCloseTo(384);
+  it('手前の端でも、足もとは 言葉を書く欄より上（v0.99.0）。左右は、体が画面から はみ出さない', () => {
+    for (const [w, h] of [[390, 844], [844, 390], [1180, 820]]) expect(placeWalker(walker({ v: 1 }), w, h, 0, 0.58).y).toBeLessThanOrEqual(Math.max(h - 92, h * 0.79));
+    for (const v of [0, 1]) {
+      const [l, r] = [placeWalker(walker({ u: 0, v }), 400, 800, 0), placeWalker(walker({ u: 1, v }), 400, 800, 0)];
+      expect(l.x - l.h * HALF_WIDTH).toBeCloseTo(4);
+      expect(r.x + r.h * HALF_WIDTH).toBeCloseTo(396);
+    }
     // 地面がせまくても、奥と手前の差は なくならない
     expect(placeWalker(walker({ v: 1 }), 844, 390, 0, 0.85).y).toBeGreaterThan(placeWalker(walker({ v: 0 }), 844, 390, 0, 0.85).y);
   });
@@ -111,7 +114,7 @@ describe('ひろばの歩き', () => {
     for (let t = 0; t < 4000; t++) {
       for (const w of all) stepWalker(w, 0.05, rand, avoid ? all : []);
       if (t % 10) continue;
-      const at = all.map((w) => placeWalker(w, 390, 800, 0, 0.58));
+      const at = all.map((w) => placeWalker(w, 390, 800, 0, 0.58, dollSize(count)));
       for (let i = 0; i < count; i++)
         for (let j = 0; j < i; j++) {
           pairs++;
@@ -124,6 +127,11 @@ describe('ひろばの歩き', () => {
   it.each([3, 8, 21])('よけて歩くと、重なりが減る（%i 体。v0.99.0）', (count) => {
     const [before, after] = [overlap(count, false), overlap(count, true)];
     expect(after).toBeLessThan(before * 0.7);
+  });
+
+  it('ドールの大きさ: 5 人までは同じ。混むと、10 人までは少しずつ小さく（v0.99.3）', () => {
+    expect([1, 5, 10, 21].map((n) => Math.round(dollSize(n) * 100) / 100)).toEqual([0.38, 0.38, 0.3, 0.3]);
+    expect(placeWalker(walker({ v: 1 }), 393, 852, 0).h).toBeCloseTo(393 * 0.38);
   });
 
   it('縦画面でも、ドールの高さは画面の幅に合わせて決まる', () => {

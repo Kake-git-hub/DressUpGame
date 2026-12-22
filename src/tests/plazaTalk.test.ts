@@ -1,6 +1,6 @@
 // ひろばの言葉（v0.96.0）の、計算だけの部品
 import { describe, expect, it } from 'vitest';
-import { BUBBLE_LINE, addBubble, bubbleAt, closedBubbles, lastSaid, markClosed, bubbleBox, bubbleLines, cardSpot, markRules, mergeLines, rulesSeen, stackBubbles, talkText, trimBubbles } from '../plaza/talk';
+import { BUBBLE_LINE, addBubble, bubbleAt, closedBubbles, lastSaid, markClosed, bubbleBox, bubbleLines, cardSpot, markRules, mergeLines, layoutBubbles, rulesSeen, talkText, trimBubbles } from '../plaza/talk';
 import type { Bubble } from '../plaza/talk';
 
 const line = (id: string, at: number) => ({ id, pid: 'p', text: id, at, mine: false });
@@ -44,13 +44,28 @@ describe('吹き出し', () => {
     expect(bubbleAt(boxes, 60, 20)).toBe('b');
     expect(bubbleAt(boxes, 300, 300)).toBeNull();
   });
-  it('stackBubbles（v0.99.0）: 重なる吹き出しは、上へ積む。重ならないものは、そのまま。画面の上からは出ない', () => {
-    const box = (left: number, top: number, width = 100) => ({ left, top, width, height: 30 });
-    expect(stackBubbles([box(0, 200), box(50, 210), box(300, 205)])).toEqual([210 - 35, 210, 205]);
-    // 積んだ先でも重なるなら、さらに上へ
-    expect(stackBubbles([box(0, 200), box(10, 210), box(20, 205)])).toEqual([140, 210, 175]);
-    expect(stackBubbles([box(0, 10), box(0, 12)])).toEqual([6, 12]);
-    expect(stackBubbles([])).toEqual([]);
+  it('layoutBubbles（v0.99.3）: ほかのドールにも、ほかの吹き出しにも、かぶらない。じゃまが無ければ、頭の すぐ上のまま', () => {
+    const spot = (x: number, top: number, width = 160) => ({ box: { left: Math.min(Math.max(x - width / 2, 6), 390 - width - 6), top, width, height: 32 }, x });
+    const doll = (x: number, top: number) => ({ left: x - 25, top, width: 50, height: 120 });
+    expect(layoutBubbles([spot(200, 300)], [doll(200, 344)], 390)).toEqual([{ left: 120, top: 300, slide: 0.5 }]);
+    expect(layoutBubbles([], [], 390)).toEqual([]);
+    const cases = [
+      { spots: [spot(100, 400), spot(150, 380), spot(200, 390)], dolls: [doll(100, 444), doll(150, 424), doll(200, 434)] },
+      { spots: [spot(370, 500), spot(200, 440)], dolls: [doll(365, 544), doll(200, 484), doll(330, 430)] }, // 右の端の子の吹き出しが、奥の子に かかる所
+    ];
+    for (const { spots, dolls } of cases) {
+      const boxes = layoutBubbles(spots, dolls, 390).map((at, i) => ({ ...spots[i].box, left: at.left, top: at.top }));
+      const all = [...boxes, ...dolls];
+      boxes.forEach((a, i) => {
+        all.forEach((b, j) => i !== j && expect(a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height).toBe(false));
+        expect(a.left).toBeGreaterThanOrEqual(6);
+        expect(a.left + a.width).toBeLessThanOrEqual(384);
+        expect(spots[i].x).toBeGreaterThan(a.left); // 頭の真上に かかっている
+        expect(spots[i].x).toBeLessThan(a.left + a.width);
+      });
+    }
+    // 場所が まったく無くても、画面の上からは出ない
+    expect(layoutBubbles([spot(100, 10)], [{ left: 0, top: 0, width: 390, height: 60 }], 390)[0].top).toBe(6);
   });
   it('長い言葉は 2 行。入りきらない分は …', () => {
     expect(bubbleLines('みじかい')).toEqual(['みじかい']);

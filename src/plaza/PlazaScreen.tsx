@@ -15,7 +15,7 @@ import { ChatLog } from './ChatLog';
 import { DollCard } from './DollCard';
 import { MailBox } from './MailBox';
 import { TalkInput } from './TalkInput';
-import { BUBBLE_FONT, addBubble, bubbleAt, bubbleBox, bubbleLines, stackBubbles, closedBubbles, lastSaid, markClosed, mergeLines, trimBubbles } from './talk';
+import { BUBBLE_FONT, addBubble, bubbleAt, bubbleBox, bubbleLines, layoutBubbles, closedBubbles, lastSaid, markClosed, mergeLines, trimBubbles } from './talk';
 import type { Bubble, BubbleBox } from './talk';
 import { fitsPlaza } from './sprite';
 import { showCode } from './plazaLink';
@@ -23,7 +23,7 @@ import { backdropBox, screenHorizon } from './stage';
 import { HEART_HOT_MS, HEART_OVERLAP_MS, HEART_POLL_MS, HEART_SEND_GAP_MS, pollDelay, freshHearts, heartLook, newBurst, stepHearts } from './hearts';
 import type { Burst, Heart } from './hearts';
 import { CloseX } from '../components/CloseX';
-import { HORIZON, drawOrder, hitWalker, newWalker, placeWalker, stepWalker } from './walk';
+import { HALF_WIDTH, HORIZON, dollSize, drawOrder, hitWalker, newWalker, placeWalker, stepWalker } from './walk';
 import type { Walker } from './walk';
 
 // 読めた絵（width・height は、絵そのものの大きさ）
@@ -106,8 +106,8 @@ function drawBackdrop(g: CanvasRenderingContext2D, backdrop: PlazaPicture, w: nu
   g.drawImage(backdrop.image, box.x, box.y, box.w, box.h);
 }
 
-function drawDoll(g: CanvasRenderingContext2D, doll: Doll, w: number, h: number, time: number, horizon: number) {
-  const p = placeWalker(doll.walker, w, h, time, horizon);
+function drawDoll(g: CanvasRenderingContext2D, doll: Doll, w: number, h: number, time: number, horizon: number, size: number) {
+  const p = placeWalker(doll.walker, w, h, time, horizon, size);
   const dw = (p.h * doll.picture.width) / doll.picture.height;
   g.fillStyle = SHADOW;
   g.beginPath();
@@ -159,13 +159,22 @@ function measureBubble(g: CanvasRenderingContext2D, text: string, x: number, top
   g.font = `700 ${BUBBLE_FONT}px sans-serif`;
   return bubbleBox(Math.max(...lines.map((line) => g.measureText(line).width)) + BUBBLE_X, lines.length, x, top, w);
 }
-// box に描く。しっぽは、ドールの頭（x, head）まで のばす（上へ積んだ吹き出しも、だれの言葉か分かる）
-function drawBubble(g: CanvasRenderingContext2D, text: string, box: BubbleBox, x: number, head: number) {
+// しっぽ: ドールの頭（x, head）まで のばす（離れた吹き出しも、だれの言葉か分かる）。ドールより先に描く（ほかの子の体を かくさない）
+function drawTail(g: CanvasRenderingContext2D, box: BubbleBox, x: number, head: number) {
+  const bottom = box.top + box.height;
+  const root = Math.min(Math.max(x, box.left + 14), box.left + box.width - 14);
+  g.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  g.beginPath();
+  g.moveTo(root - 6, bottom - 1);
+  g.lineTo(x, Math.max(bottom + 8, head - 4));
+  g.lineTo(root + 6, bottom - 1);
+  g.closePath();
+  g.fill();
+}
+function drawBubble(g: CanvasRenderingContext2D, text: string, box: BubbleBox) {
   const lines = bubbleLines(text);
   const size = BUBBLE_FONT;
   const { left, top: y, width, height } = box;
-  const bottom = y + height;
-  const root = Math.min(Math.max(x, left + 14), left + width - 14);
   g.save();
   g.fillStyle = 'rgba(255, 255, 255, 0.96)';
   g.strokeStyle = RING;
@@ -174,13 +183,6 @@ function drawBubble(g: CanvasRenderingContext2D, text: string, box: BubbleBox, x
   g.roundRect(left, y, width, height, 12);
   g.fill();
   g.stroke();
-  // しっぽ
-  g.beginPath();
-  g.moveTo(root - 6, bottom - 1);
-  g.lineTo(x, Math.max(bottom + 8, head - 4));
-  g.lineTo(root + 6, bottom - 1);
-  g.closePath();
-  g.fill();
   g.fillStyle = '#5a3a4a';
   g.font = `700 ${size}px sans-serif`;
   g.textBaseline = 'top';
@@ -197,7 +199,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   onSeenRef.current = onSeen;
   const viewedRef = useRef(false); // 開いてから、ひろばを読めたか（見た の知らせは、はじめの 1 回だけ）
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const liftsRef = useRef(new Map<string, number>()); // 吹き出しを、上へ積んでいる量（px）
+  const liftsRef = useRef(new Map<string, { dx: number; dy: number; slide: number }>()); // 吹き出しを、頭の上から ずらしている量（px）
   const dollsRef = useRef<Doll[]>([]);
   // 背景の絵と、絵の高さに対する 地平線の位置
   const backdropRef = useRef<{ picture: PlazaPicture; horizon: number } | null>(null);
@@ -370,35 +372,44 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       else drawPlainStage(g, w, h);
       // 歩く場所は、背景の絵の地平線に合わせる
       const horizon = backdrop ? screenHorizon(backdrop.picture.width, backdrop.picture.height, w, h, backdrop.horizon) : HORIZON;
-      for (const i of drawOrder(walkers)) drawDoll(g, dolls[i], w, h, now / 1000, horizon);
+      let said: { pid: string; text: string; x: number; head: number; box: BubbleBox }[] = [];
       // 吹き出し: その言葉を言った子のドールの上
       // v0.96.1: 時間では消えない（押すと閉じる）。ひろばに いなくなった子の分だけ外す
       bubbleBoxesRef.current.clear();
       if (bubblesRef.current.size > 0) {
         const left = trimBubbles(bubblesRef.current, new Set(dolls.flatMap((d) => (d.pid ? [d.pid] : []))));
         setBubbles((n) => (n === left ? n : left));
-        const said = dolls.flatMap((doll) => {
+        said = dolls.flatMap((doll) => {
           const bubble = doll.pid ? bubblesRef.current.get(doll.pid) : undefined;
           if (!bubble) return [];
-          const p = placeWalker(doll.walker, w, h, now / 1000, horizon);
+          const p = placeWalker(doll.walker, w, h, now / 1000, horizon, dollSize(dollsRef.current.length));
           return [{ pid: doll.pid!, text: bubble.text, x: p.x, head: p.y - p.h, box: measureBubble(g, bubble.text, p.x, p.y - p.h, w) }];
         });
-        // v0.99.0: 重なる吹き出しは、上へ積む。急に とばないように、少しずつ動かす
+        // ほかの子のドールと、ほかの吹き出しを よける。急に とばないように、少しずつ動かす
         const lifts = liftsRef.current;
         for (const pid of lifts.keys()) if (!said.some((b) => b.pid === pid)) lifts.delete(pid);
-        stackBubbles(said.map((b) => b.box)).forEach((top, i) => {
-          const { pid, box } = said[i];
-          const goal = box.top - top;
-          const before = lifts.get(pid) ?? goal;
-          const lift = before + (goal - before) * Math.min(1, dt * 8);
-          lifts.set(pid, lift);
-          box.top -= lift;
+        const bodies = walkers.map((walker) => {
+          const p = placeWalker(walker, w, h, now / 1000, horizon, dollSize(dollsRef.current.length));
+          return { left: p.x - p.h * HALF_WIDTH, top: p.y - p.h, width: p.h * HALF_WIDTH * 2, height: p.h };
         });
-        // 上のものから描く（長い しっぽは、下の吹き出しの うしろ）
-        for (const b of said.sort((a, c) => a.box.top - c.box.top)) {
-          drawBubble(g, b.text, b.box, b.x, b.head);
-          bubbleBoxesRef.current.set(b.pid, b.box);
-        }
+        layoutBubbles(said.map((b) => ({ box: b.box, x: b.x, slide: lifts.get(b.pid)?.slide })), bodies, w).forEach((to, i) => {
+          const { pid, box } = said[i];
+          const goal = { dx: to.left - box.left, dy: to.top - box.top };
+          const before = lifts.get(pid) ?? goal;
+          const part = Math.min(1, dt * 8);
+          const move = { dx: before.dx + (goal.dx - before.dx) * part, dy: before.dy + (goal.dy - before.dy) * part, slide: to.slide };
+          lifts.set(pid, move);
+          box.left += move.dx;
+          box.top += move.dy;
+        });
+        said.sort((a, c) => a.box.top - c.box.top);
+      }
+      // しっぽ → ドール → 吹き出し の順に描く
+      for (const b of said) drawTail(g, b.box, b.x, b.head);
+      for (const i of drawOrder(walkers)) drawDoll(g, dolls[i], w, h, now / 1000, horizon, dollSize(dolls.length));
+      for (const b of said) {
+        drawBubble(g, b.text, b.box);
+        bubbleBoxesRef.current.set(b.pid, b.box);
       }
       // ハート: ドールの頭の上から出して、いちばん手前に描く
       viewRef.current = { w, h, horizon, time: now / 1000 };
@@ -408,7 +419,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         dt,
         (doll) => {
           if (!dollsRef.current.includes(doll)) return null;
-          const p = placeWalker(doll.walker, w, h, now / 1000, horizon);
+          const p = placeWalker(doll.walker, w, h, now / 1000, horizon, dollSize(dollsRef.current.length));
           return { x: p.x, top: p.y - p.h, h: p.h };
         },
         Math.random,
@@ -538,7 +549,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     const { w, h, horizon, time } = viewRef.current;
     if (w <= 0 || h <= 0) return null;
     const dolls = dollsRef.current;
-    const i = hitWalker(dolls.map((d) => d.walker), dolls.map((d) => d.picture), x, y, w, h, time, horizon);
+    const i = hitWalker(dolls.map((d) => d.walker), dolls.map((d) => d.picture), x, y, w, h, time, horizon, undefined, dollSize(dolls.length));
     return i < 0 ? null : dolls[i];
   };
   // テスト用: いまのドールの場所（頭と足の まん中）を、canvas から聞けるようにする
@@ -551,7 +562,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     canvas.plazaSpots = () => {
       const { w, h, horizon, time } = viewRef.current;
       return dollsRef.current.map((d) => {
-        const p = placeWalker(d.walker, w, h, time, horizon);
+        const p = placeWalker(d.walker, w, h, time, horizon, dollSize(dollsRef.current.length));
         return { x: p.x, y: p.y - p.h / 2, mine: d.mine };
       });
     };
@@ -706,7 +717,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     // v0.96.0: ドールを押すと、札（サーバーが古ければ、いままでどおり: ほかの子のドールは、すぐ大きい絵）
     if (hit && canChat) {
       const { w, h, horizon, time } = viewRef.current;
-      const p = placeWalker(hit.walker, w, h, time, horizon);
+      const p = placeWalker(hit.walker, w, h, time, horizon, dollSize(dollsRef.current.length));
       setCard({ doll: hit, x: p.x, top: p.y - p.h });
       return;
     }

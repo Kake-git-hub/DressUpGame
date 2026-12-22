@@ -75,22 +75,40 @@ export function bubbleBox(textWidth: number, lines: number, x: number, top: numb
   const height = lines * BUBBLE_FONT * 1.3 + 12;
   return { left: Math.min(Math.max(x - width / 2, 6), Math.max(6, w - width - 6)), top: Math.max(6, top - height - 12), width, height };
 }
-// 吹き出しどうしが重ならない高さ（v0.99.0）: 下にあるものから順に置き、重なるものは、その上へ積む。答えは、boxes と同じ順の top
-const BUBBLE_GAP = 5;
-export function stackBubbles(boxes: readonly BubbleBox[]): number[] {
-  const tops = boxes.map((b) => b.top);
-  const placed: number[] = [];
-  for (const i of boxes.map((_, n) => n).sort((a, b) => boxes[b].top - boxes[a].top)) {
-    const me = boxes[i];
-    for (;;) {
-      const hit = placed.find((n) => me.left < boxes[n].left + boxes[n].width && boxes[n].left < me.left + me.width && tops[i] < tops[n] + boxes[n].height + BUBBLE_GAP && tops[n] < tops[i] + me.height + BUBBLE_GAP);
-      if (hit === undefined) break;
-      tops[i] = tops[hit] - me.height - BUBBLE_GAP;
+// 吹き出しの置き場所（v0.99.3）: ほかの子のドールにも、ほかの吹き出しにも かぶらない所。
+// 頭の すぐ上から、左右へずらすか、上へ上げる。動かす量が いちばん少ない所を選ぶ（しっぽが届くように、箱は いつも頭の真上にかかる）
+const BUBBLE_GAP = 4;
+const SLIDES = [0.5, 0.35, 0.65, 0.2, 0.8, 0.08, 0.92]; // 箱の幅の どこに、頭が来るか
+const KEEP = 24; // 前のコマと同じ ずらし方を、これだけ ひいきする（行ったり来たり しない）
+export interface BubbleSpot {
+  box: BubbleBox; // 頭の すぐ上に置いたときの箱（bubbleBox）
+  x: number; // 頭
+  slide?: number; // 前のコマの ずらし方
+}
+export function layoutBubbles(spots: readonly BubbleSpot[], dolls: readonly BubbleBox[], w: number): { left: number; top: number; slide: number }[] {
+  const out: { left: number; top: number; slide: number }[] = [];
+  const taken: BubbleBox[] = [...dolls];
+  // 手前（下）の子の吹き出しから置く
+  for (const i of spots.map((_, n) => n).sort((a, b) => spots[b].box.top - spots[a].box.top)) {
+    const { box, x, slide: before } = spots[i];
+    let best = { left: box.left, top: box.top, slide: 0.5 };
+    let least = Infinity;
+    for (const slide of SLIDES) {
+      const left = Math.min(Math.max(x - box.width * slide, 6), Math.max(6, w - box.width - 6));
+      let top = box.top;
+      for (;;) {
+        const hit = taken.find((o) => left < o.left + o.width + BUBBLE_GAP && o.left < left + box.width + BUBBLE_GAP && top < o.top + o.height + BUBBLE_GAP && o.top < top + box.height + BUBBLE_GAP);
+        if (!hit) break;
+        top = hit.top - box.height - BUBBLE_GAP - 0.01;
+      }
+      // 画面の上に当たるなら、重なってもよい（ほかに場所が無いときだけ選ばれる）
+      const cost = box.top - top + Math.abs(slide - 0.5) * box.width * 0.4 - (slide === before ? KEEP : 0) + (top < 6 ? 1000 : 0);
+      if (cost < least) [best, least] = [{ left, top: Math.max(6, top), slide }, cost];
     }
-    tops[i] = Math.max(6, tops[i]); // 画面の上に当たったら、重なってもよい
-    placed.push(i);
+    out[i] = best;
+    taken.push({ ...box, left: best.left, top: best.top });
   }
-  return tops;
+  return out;
 }
 // 押した所にある吹き出しの持ち主（重なれば、あとに描いた 手前の方）。無ければ null
 export function bubbleAt(boxes: Map<string, BubbleBox>, x: number, y: number): string | null {
