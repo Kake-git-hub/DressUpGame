@@ -4,8 +4,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppStudio } from '../appStudio/AppStudio';
-import { BackendError } from '../cloud/backend';
-import { DICE_THEMES, rollDice } from '../appStudio/dice';
+import { BackendError, THEME_MAX } from '../cloud/backend';
+import { DICE_THEMES, RICH_THEMES, rollDice, rollTheme } from '../appStudio/dice';
 import { createFakeBackend } from '../cloud/fakeBackend';
 import { createSession } from '../cloud/session';
 import type { ManifestCategory } from '../content/manifest';
@@ -198,6 +198,31 @@ describe('つくる', () => {
     expect(new Set(DICE_THEMES).size).toBe(DICE_THEMES.length);
   });
 
+  it('テーマの欄の横の 🎲（v0.98.0）: 押すと、テーマが欄に入る（段は そのまま）。もういちど押すと、かならず別のテーマになる', async () => {
+    open();
+    await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
+    next(); // どのこに → なにを
+    fireEvent.click(screen.getByTestId('studio-target').querySelector('button')!);
+    expect(stepOf()).toBe('theme');
+    const value = () => (screen.getByTestId('studio-theme') as HTMLTextAreaElement).value;
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    fireEvent.click(screen.getByTestId('studio-theme-dice'));
+    expect(value()).toBe(RICH_THEMES[0]);
+    fireEvent.click(screen.getByTestId('studio-theme-dice'));
+    expect(value()).toBe(RICH_THEMES[1]);
+    random.mockRestore();
+    expect(stepOf()).toBe('theme');
+    next();
+    expect(stepOf()).toBe('style');
+  });
+
+  it('テーマの 🎲 のくじ: どれも、かぶらず、入れられる長さ。はしの数でも、かならず出る', () => {
+    expect(new Set(RICH_THEMES).size).toBe(RICH_THEMES.length);
+    expect(RICH_THEMES.filter((t) => t !== t.trim() || t.length === 0 || t.length > THEME_MAX)).toEqual([]);
+    expect(rollTheme('', () => 0.999)).toBe(RICH_THEMES[RICH_THEMES.length - 1]);
+    expect(rollTheme(RICH_THEMES[RICH_THEMES.length - 1], () => 0.999)).toBe(RICH_THEMES[RICH_THEMES.length - 2]);
+  });
+
   it('選んであったドールが、いまは無ければ、先頭のドール', async () => {
     open({}, { initialDollId: 'gone' });
     await waitFor(() => expect(screen.getByTestId('studio-tickets')).toBeTruthy());
@@ -228,7 +253,7 @@ describe('つくる', () => {
     expect((screen.getByTestId('studio-next') as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId('studio-hint').textContent).toBe('テーマを いれてね');
     fireEvent.click(screen.getAllByTestId('studio-theme-idea')[0]);
-    expect((screen.getByTestId('studio-theme') as HTMLInputElement).value).toBe('うみ');
+    expect((screen.getByTestId('studio-theme') as HTMLTextAreaElement).value).toBe('うみ');
     next();
     expect(stepOf()).toBe('style');
     expect(pressed('studio-style')).toEqual(['アニメ']);

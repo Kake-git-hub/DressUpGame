@@ -20,7 +20,7 @@ import { ORIGAMI_STYLE_API, PHOTO_LOOK_API } from '../cloud/wire';
 import { MAIN_COLORS, RAINBOW_COLOR, joinMainColors, toggleMainColor } from '../cloud/mainColors';
 import type { BackgroundData, ClothingItemData, DollData } from '../types';
 import { formatJstDate } from '../cloud/expiry';
-import { rollDice } from './dice';
+import { rollDice, rollTheme } from './dice';
 import { jobNotice } from './jobNotice';
 import { OrderShow } from './OrderShow';
 import type { OrderPhase, ShopArt } from './OrderShow';
@@ -434,7 +434,13 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
 
               {step === 'theme' && (
                 <div className="studio-group">
-                  <input className="studio-theme-input" value={theme} maxLength={THEME_MAX} onChange={(e) => setTheme(e.target.value)} placeholder="れい: うみの おひめさま" aria-label="テーマ" data-testid="studio-theme" />
+                  <div className="studio-theme-row">
+                    {/* 長いテーマも、せまい画面で全部読めるように 2 行。改行は入れない（1 つの文のまま頼む） */}
+                    <textarea className="studio-theme-text" rows={2} value={theme} maxLength={THEME_MAX} onChange={(e) => setTheme(e.target.value.replace(/[\r\n]+/g, ''))} placeholder="れい: うみの おひめさま" aria-label="テーマ" data-testid="studio-theme" />
+                    <button type="button" className="studio-theme-dice" onClick={() => setTheme(rollTheme(theme))} aria-label="テーマを おまかせ" title="テーマを おまかせ" data-testid="studio-theme-dice">
+                      <span aria-hidden="true">🎲</span>
+                    </button>
+                  </div>
                   <div className="studio-ideas">
                     {THEME_IDEAS.map((idea) => (
                       <button type="button" key={idea.word} className="studio-idea" aria-pressed={text === idea.word} onClick={() => setTheme(idea.word)} data-testid="studio-theme-idea">

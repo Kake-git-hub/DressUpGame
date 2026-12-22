@@ -489,6 +489,39 @@
   min-height: 52px;
   text-align: center;
 }
+/* テーマの欄と、その横の 🎲（v0.98.0） */
+.studio-theme-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.studio-theme-text {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid #c9b8cf;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 16px; /* iOS で、入力のときに画面が拡大されない大きさ */
+  line-height: 1.4;
+  text-align: center;
+  resize: none;
+}
+.studio-panel button.studio-theme-dice {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 2px dashed #b48ae0;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fff3c4, #ffd6e8, #d6e4ff);
+  font-size: 26px;
+  line-height: 1;
+}
+.studio-panel button.studio-theme-dice:active {
+  transform: scale(0.92);
+}
 .studio-ideas {
   display: flex;
   flex-wrap: wrap;
