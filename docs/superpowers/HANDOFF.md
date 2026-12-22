@@ -20,8 +20,8 @@
 - **そのほかの判断**: さがしもの（`job.hunt`）の仕事は、数えない・送らない。ハートは、ひろばを見たときと `plazaPulse` のときに「見た」にする（`heartsSeen`）。iPhone の Safari の案内は文だけ（「ホームがめんに おいてから、ひらいてね」）で、`InstallHintView` へのリンクは あとまわし。できた仕事は、アプリが ack できる仕事だけ数える（`unseenJob` を `openJobs` と分け合う。前の版の仕事 = v なし は数えない。数えると印が ずっと残る）。`notices` が印（pushed）を外すのは、印が立っているときだけ（つなぐ・戻る たびに 利用者の記録を書かない）。ひろばを開いて はじめて読めた・おてがみ を読んだ・コラボの「あいてが選んだ」を見た ときも、その場で知らせを聞き直す（ひろばを開いたまま アプリを離れても、バッジが残らないように）。
 - **したこと**: サーバーの `noticesOf`・`pushIfQuiet`・op（`pushOn`・`pushOff`・`pushState`・`notices`）、`functions/src/push.ts`（FCM）、`src/sw.ts`（injectManifest）、`src/notify/`（バッジ・宛先）、アカウントの窓の「🔔 おしらせを うけとる」。**サーバー API は 34**（`NOTICE_API = 34`）。バッジは数の 1。
 - **作者にしてもらうこと**:
-  - Firebase コンソールで、プロジェクト `dressup-game-89f6e` の Cloud Messaging → ウェブプッシュ証明書 の VAPID 公開鍵を、`src/cloud/firebaseConfig.ts` の `vapidKey` に入れる（空のあいだは、オンにしても「この たんまつでは つかえないよ」）。
-  - サーバー（functions）の載せ直し（`dressup-game-89f6e`）。
+  - ~~VAPID 公開鍵を `vapidKey` に入れる~~ → v0.97.1 で入れた（作者が `dressup-game-89f6e` で新しく作った鍵。usefulapp とは別の鍵）。
+  - ~~サーバー（functions）の載せ直し~~ → main に入ったときの自動の載せ直しで済んだ。
   - `dressup-game-89f6e` で Cloud Messaging API が有効か、確かめる。
 - **確かめていないこと**: 本物の FCM での配信、iPhone の実機でのバッジ。古い Service Worker（generateSW の版）が入っている端末が、新しい `src/sw.ts` に替わる道（幕 → 入れ替え → 読み込み直し、`content-manifest`・`content-files` の置き場が残る）は、開発中に Playwright で 1 回だけ手で確かめた（自動のテストは無い。実機では見ていない）。
 
