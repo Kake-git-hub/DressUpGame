@@ -217,6 +217,7 @@ describe('つくる', () => {
   });
 
   it('テーマの 🎲 のくじ: どれも、かぶらず、入れられる長さ。はしの数でも、かならず出る', () => {
+    expect(RICH_THEMES).toHaveLength(200);
     expect(new Set(RICH_THEMES).size).toBe(RICH_THEMES.length);
     expect(RICH_THEMES.filter((t) => t !== t.trim() || t.length === 0 || t.length > THEME_MAX)).toEqual([]);
     expect(rollTheme('', () => 0.999)).toBe(RICH_THEMES[RICH_THEMES.length - 1]);

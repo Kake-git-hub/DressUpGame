@@ -92,6 +92,40 @@ describe('ひろばの歩き', () => {
     }
   });
 
+  it('手前の端でも、足もとは 言葉を書く欄より上（v0.99.0）。左右は、奥でも手前でも 同じ幅', () => {
+    for (const [w, h] of [[390, 844], [844, 390], [1180, 820]]) expect(placeWalker(walker({ v: 1 }), w, h, 0, 0.58).y).toBeLessThanOrEqual(h - 76);
+    expect(placeWalker(walker({ u: 0, v: 0 }), 400, 800, 0).x).toBeCloseTo(16);
+    expect(placeWalker(walker({ u: 1, v: 1 }), 400, 800, 0).x).toBeCloseTo(384);
+    // 地面がせまくても、奥と手前の差は なくならない
+    expect(placeWalker(walker({ v: 1 }), 844, 390, 0, 0.85).y).toBeGreaterThan(placeWalker(walker({ v: 0 }), 844, 390, 0, 0.85).y);
+  });
+
+  // 1 分 歩かせて、ドールの絵（幅は高さの 0.4）が重なっている割合を、2 人ずつの組で数える
+  const overlap = (count: number, avoid: boolean) => {
+    let seed = 11;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const all: Walker[] = [];
+    for (let i = 0; i < count; i++) all.push(newWalker(rand, avoid ? [...all] : []));
+    let hits = 0;
+    let pairs = 0;
+    for (let t = 0; t < 4000; t++) {
+      for (const w of all) stepWalker(w, 0.05, rand, avoid ? all : []);
+      if (t % 10) continue;
+      const at = all.map((w) => placeWalker(w, 390, 800, 0, 0.58));
+      for (let i = 0; i < count; i++)
+        for (let j = 0; j < i; j++) {
+          pairs++;
+          const [a, b] = [at[i], at[j]];
+          if (Math.abs(a.x - b.x) < (a.h + b.h) * 0.2 && a.y > b.y - b.h && b.y > a.y - a.h) hits++;
+        }
+    }
+    return hits / pairs;
+  };
+  it.each([3, 8, 21])('よけて歩くと、重なりが減る（%i 体。v0.99.0）', (count) => {
+    const [before, after] = [overlap(count, false), overlap(count, true)];
+    expect(after).toBeLessThan(before * 0.7);
+  });
+
   it('縦画面でも、ドールの高さは画面の幅に合わせて決まる', () => {
     const p = placeWalker(walker({ v: 1 }), 390, 844, 0);
     expect(p.h).toBeLessThanOrEqual(390 * 0.5);

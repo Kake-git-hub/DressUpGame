@@ -75,6 +75,23 @@ export function bubbleBox(textWidth: number, lines: number, x: number, top: numb
   const height = lines * BUBBLE_FONT * 1.3 + 12;
   return { left: Math.min(Math.max(x - width / 2, 6), Math.max(6, w - width - 6)), top: Math.max(6, top - height - 12), width, height };
 }
+// 吹き出しどうしが重ならない高さ（v0.99.0）: 下にあるものから順に置き、重なるものは、その上へ積む。答えは、boxes と同じ順の top
+const BUBBLE_GAP = 5;
+export function stackBubbles(boxes: readonly BubbleBox[]): number[] {
+  const tops = boxes.map((b) => b.top);
+  const placed: number[] = [];
+  for (const i of boxes.map((_, n) => n).sort((a, b) => boxes[b].top - boxes[a].top)) {
+    const me = boxes[i];
+    for (;;) {
+      const hit = placed.find((n) => me.left < boxes[n].left + boxes[n].width && boxes[n].left < me.left + me.width && tops[i] < tops[n] + boxes[n].height + BUBBLE_GAP && tops[n] < tops[i] + me.height + BUBBLE_GAP);
+      if (hit === undefined) break;
+      tops[i] = tops[hit] - me.height - BUBBLE_GAP;
+    }
+    tops[i] = Math.max(6, tops[i]); // 画面の上に当たったら、重なってもよい
+    placed.push(i);
+  }
+  return tops;
+}
 // 押した所にある吹き出しの持ち主（重なれば、あとに描いた 手前の方）。無ければ null
 export function bubbleAt(boxes: Map<string, BubbleBox>, x: number, y: number): string | null {
   let found: string | null = null;

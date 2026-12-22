@@ -1,6 +1,6 @@
 // ひろばの言葉（v0.96.0）の、計算だけの部品
 import { describe, expect, it } from 'vitest';
-import { BUBBLE_LINE, addBubble, bubbleAt, closedBubbles, lastSaid, markClosed, bubbleBox, bubbleLines, cardSpot, markRules, mergeLines, rulesSeen, talkText, trimBubbles } from '../plaza/talk';
+import { BUBBLE_LINE, addBubble, bubbleAt, closedBubbles, lastSaid, markClosed, bubbleBox, bubbleLines, cardSpot, markRules, mergeLines, rulesSeen, stackBubbles, talkText, trimBubbles } from '../plaza/talk';
 import type { Bubble } from '../plaza/talk';
 
 const line = (id: string, at: number) => ({ id, pid: 'p', text: id, at, mine: false });
@@ -43,6 +43,14 @@ describe('吹き出し', () => {
     expect(bubbleAt(boxes, 10, 10)).toBe('a');
     expect(bubbleAt(boxes, 60, 20)).toBe('b');
     expect(bubbleAt(boxes, 300, 300)).toBeNull();
+  });
+  it('stackBubbles（v0.99.0）: 重なる吹き出しは、上へ積む。重ならないものは、そのまま。画面の上からは出ない', () => {
+    const box = (left: number, top: number, width = 100) => ({ left, top, width, height: 30 });
+    expect(stackBubbles([box(0, 200), box(50, 210), box(300, 205)])).toEqual([210 - 35, 210, 205]);
+    // 積んだ先でも重なるなら、さらに上へ
+    expect(stackBubbles([box(0, 200), box(10, 210), box(20, 205)])).toEqual([140, 210, 175]);
+    expect(stackBubbles([box(0, 10), box(0, 12)])).toEqual([6, 12]);
+    expect(stackBubbles([])).toEqual([]);
   });
   it('長い言葉は 2 行。入りきらない分は …', () => {
     expect(bubbleLines('みじかい')).toEqual(['みじかい']);

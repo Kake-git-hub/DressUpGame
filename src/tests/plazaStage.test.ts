@@ -26,8 +26,8 @@ describe('ひろばの背景', () => {
     const walker = { ...newWalker(() => 0.5), v: 0 };
     const usual = placeWalker(walker, 400, 800, 0);
     const low = placeWalker(walker, 400, 800, 0, 0.75);
-    expect(usual.y).toBeCloseTo(800 * HORIZON + 800 * (1 - HORIZON) * 0.2);
-    expect(low.y).toBeCloseTo(800 * 0.75 + 800 * 0.25 * 0.2);
+    expect(usual.y).toBeCloseTo(800 * HORIZON + 800 * (1 - HORIZON) * 0.04);
+    expect(low.y).toBeCloseTo(800 * 0.75 + 800 * 0.25 * 0.04);
     expect(low.y).toBeGreaterThan(usual.y);
   });
 });
