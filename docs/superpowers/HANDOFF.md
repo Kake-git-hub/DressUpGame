@@ -1,4 +1,4 @@
-# 引き継ぎ（2026-12-22 時点、v0.99.1）
+# 引き継ぎ（2026-12-22 時点、v0.99.2）
 
 **0 章が、いまの状態。** 1 章から下は、v0.28.0（2026-11-20）までの記録で、0 章と食い違う所は 0 章が正しい。
 
@@ -9,7 +9,14 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-BV. v0.99.1: iPhone の画面の下の白い帯（2026-12-22。いちばん新しい）
+## 0-BW. v0.99.2: iPhone の画面の下の白い帯（やり直し）（2026-12-22。いちばん新しい）
+
+- **起きたこと**: v0.99.1 の直し（body を 852px にして、中の fixed の基準にする）は、作者の iPhone で効かなかった。配置は 852px になったが、iOS は 793px より下を描かず、ひろばの言葉の欄が切れた。
+- **分かったこと**: 同じ不具合の報告がある（https://github.com/LivingSparks10/ios-pwa-status-bar-gap 。実機は iOS 18.2 の 1 台）。`html, body { height: 100vh; overflow: hidden }`（fixed でない）だと、iOS が 1 秒以内に画面を広げ、`resize` が届く。`dvh`・`100%` だと広がらない。このアプリの html・body は `position: fixed` だった。
+- **直し**: `html.standalone`（iOS のホーム画面から開いたとき）だけ、html・body を `position: static; height: 100vh`。`src/fullHeight.ts` は消した。もし広がらなくても、配置は 793px のままなので、欄は切れない。
+- **確かめていないこと**: iPhone の実機。だめなら、`apple-mobile-web-app-status-bar-style` を `black` にする道がある（ただし、ホーム画面に置き直さないと効かない）。「log」に screen と html の高さも出る。
+
+## 0-BV. v0.99.1: iPhone の画面の下の白い帯（2026-12-22。**直っていなかった → 0-BW**）
 
 - **作者の頼み**: 「最初から白い帯でる直してから公開して」（ひろばの写真）。v0.98.0・v0.99.0 と一緒に公開。
 - **原因**: 写真の寸法から、画面 852pt・描いている高さ 793pt。差の 59pt は、時計の分（`safe-area-inset-top`）と同じ。ホーム画面から開いた iPhone は、いちばん上から描くのに、教える高さは時計の分だけ低い。

@@ -70,7 +70,6 @@ import { DEFAULT_DOLL_TRANSFORM } from './types';
 import { APP_VERSION } from './version';
 import { CloseX } from './components/CloseX';
 import { diag, diagReport, reportIssueUrl } from './services/diag';
-import { applyFullHeight } from './fullHeight';
 import './App.css';
 
 
@@ -86,8 +85,7 @@ interface Viewport {
 function readViewport(): Viewport {
   // visualViewportを優先使用（iPad Safari対応）
   const width = window.visualViewport?.width ?? window.innerWidth;
-  // 端末が、時計の分だけ低い高さを教えることがある（iPhone のホーム画面から開いたとき。fullHeight.ts）
-  const height = (window.visualViewport?.height ?? window.innerHeight) + applyFullHeight();
+  const height = window.visualViewport?.height ?? window.innerHeight;
   const probe = document.createElement('div');
   probe.style.cssText =
     'position:fixed;top:0;left:0;width:0;box-sizing:content-box;visibility:hidden;pointer-events:none;height:var(--top-inset,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
@@ -222,7 +220,7 @@ type LoadState = 'loading' | 'ready' | 'error';
 // きろく（あいことば「log」）に添える、端末と描画の状態
 const isStandalone = (): boolean => standaloneOf(window);
 function viewportText(): string {
-  return `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}`;
+  return `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio} screen ${window.screen.width}x${window.screen.height} html ${document.documentElement.offsetHeight}`;
 }
 // キャンバスに、絵が実際に描かれているか: 9×9 の点のうち、透明でない点の数（「0/81」なら、何も描かれていない）
 function paintedShare(canvas: HTMLCanvasElement): string {
