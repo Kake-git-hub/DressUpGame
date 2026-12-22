@@ -70,6 +70,7 @@ import { DEFAULT_DOLL_TRANSFORM } from './types';
 import { APP_VERSION } from './version';
 import { CloseX } from './components/CloseX';
 import { diag, diagReport, reportIssueUrl } from './services/diag';
+import { applyFullHeight } from './fullHeight';
 import './App.css';
 
 
@@ -85,7 +86,8 @@ interface Viewport {
 function readViewport(): Viewport {
   // visualViewportを優先使用（iPad Safari対応）
   const width = window.visualViewport?.width ?? window.innerWidth;
-  const height = window.visualViewport?.height ?? window.innerHeight;
+  // 端末が、時計の分だけ低い高さを教えることがある（iPhone のホーム画面から開いたとき。fullHeight.ts）
+  const height = (window.visualViewport?.height ?? window.innerHeight) + applyFullHeight();
   const probe = document.createElement('div');
   probe.style.cssText =
     'position:fixed;top:0;left:0;width:0;box-sizing:content-box;visibility:hidden;pointer-events:none;height:var(--top-inset,0px);padding-bottom:env(safe-area-inset-bottom,0px)';

@@ -64,6 +64,14 @@ body {
   touch-action: pan-x pan-y;
 }
 
+/* 端末が教える高さが、時計の分だけ低いとき（src/fullHeight.ts）: body を本当の画面の高さにして、
+   transform で、中の position: fixed の部品（画面いっぱいの画面・下に付くボタン）の基準を、body にする */
+html.short-view body {
+  height: var(--full-height);
+  min-height: 0;
+  transform: translateZ(0);
+}
+
 /* iPad: 長押しで選択状態にならないように（UI部分のみ） */
 .app,
 button,
