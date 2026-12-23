@@ -3,9 +3,9 @@
  * 試作（docs/superpowers/specs/2026-12-12-plaza-spike/demo.template.html の stepFlat・drawFlat）と同じ動き
  */
 export const HORIZON = 0.46; // 地面のはじまり（画面の高さに対して）
-// 手前のドールの高さ（画面の幅・高さの短いほうに対して。v0.99.3 で 0.3 から大きくした）。混んでいるひろばでは、少し小さく（5 人まで 0.38 → 10 人から 0.3）
-const SIZE = 0.38;
-export const dollSize = (count: number): number => SIZE - 0.016 * Math.min(5, Math.max(0, count - 5));
+// 手前のドールの高さ（画面の幅・高さの短いほうに対して。v0.99.4 で 0.38 から大きくした）。混んでいるひろばでは、少し小さく（5 人まで 0.46 → 10 人から 0.36）
+const SIZE = 0.46;
+export const dollSize = (count: number): number => SIZE - 0.02 * Math.min(5, Math.max(0, count - 5));
 const FAR_SCALE = 0.5; // 奥のドールの大きさ（手前を 1 として）
 const SPEED = 0.09; // 1 秒に進む距離（u の単位。速さ 1 のとき）
 
@@ -107,6 +107,7 @@ export interface Placed {
 
 // 歩く場所（v0.99.0 で、上と左右へ広げた）
 const TOP_EDGE = 0.04; // 奥の端（地面の高さに対して。地平線の すぐ下）
+const TOP_MAX = 0.5; // 奥の端は、画面の半分の高さより下げない（地平線が低い背景でも、上まで歩く。v0.99.4）
 const BOTTOM_EDGE = 0.92; // 手前の端
 const FOOT_ROOM = 92; // 画面の下の、言葉を書く欄の分（px）。足が欄に かくれない
 export const HALF_WIDTH = 0.22; // ドールの幅の半分（高さに対して）。画面の左右から はみ出さず、吹き出しも ここをよける
@@ -116,7 +117,7 @@ export const HALF_WIDTH = 0.22; // ドールの幅の半分（高さに対して
 export function placeWalker(w: Walker, width: number, height: number, time: number, horizon = HORIZON, size = SIZE): Placed {
   const ground = height * horizon;
   const floor = height - ground;
-  const far = ground + floor * TOP_EDGE;
+  const far = Math.min(ground + floor * TOP_EDGE, height * TOP_MAX);
   // 地面がせまい画面でも、地面の半分は歩けるようにする
   const near = Math.max(ground + floor * 0.5, Math.min(ground + floor * BOTTOM_EDGE, height - FOOT_ROOM));
   const scale = FAR_SCALE + (1 - FAR_SCALE) * w.v;

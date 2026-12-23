@@ -129,9 +129,9 @@ describe('ひろばの歩き', () => {
     expect(after).toBeLessThan(before * 0.7);
   });
 
-  it('ドールの大きさ: 5 人までは同じ。混むと、10 人までは少しずつ小さく（v0.99.3）', () => {
-    expect([1, 5, 10, 21].map((n) => Math.round(dollSize(n) * 100) / 100)).toEqual([0.38, 0.38, 0.3, 0.3]);
-    expect(placeWalker(walker({ v: 1 }), 393, 852, 0).h).toBeCloseTo(393 * 0.38);
+  it('ドールの大きさ: 5 人までは同じ。混むと、10 人までは少しずつ小さく（v0.99.4）', () => {
+    expect([1, 5, 10, 21].map((n) => Math.round(dollSize(n) * 100) / 100)).toEqual([0.46, 0.46, 0.36, 0.36]);
+    expect(placeWalker(walker({ v: 1 }), 393, 852, 0).h).toBeCloseTo(393 * 0.46);
   });
 
   it('縦画面でも、ドールの高さは画面の幅に合わせて決まる', () => {

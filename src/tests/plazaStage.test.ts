@@ -22,12 +22,14 @@ describe('ひろばの背景', () => {
     expect(screenHorizon(0, 0, 400, 800, 0.5)).toBe(HORIZON); // 絵の大きさが分からなければ、いつもの位置
   });
 
-  it('placeWalker: 地平線を渡すと、歩く場所が、その下になる', () => {
+  it('placeWalker: 地平線を渡すと、歩く場所の奥の端が、その すぐ下になる。ただし、画面の半分の高さより下げない（v0.99.4）', () => {
     const walker = { ...newWalker(() => 0.5), v: 0 };
     const usual = placeWalker(walker, 400, 800, 0);
     const low = placeWalker(walker, 400, 800, 0, 0.75);
+    const high = placeWalker(walker, 400, 800, 0, 0.4);
     expect(usual.y).toBeCloseTo(800 * HORIZON + 800 * (1 - HORIZON) * 0.04);
-    expect(low.y).toBeCloseTo(800 * 0.75 + 800 * 0.25 * 0.04);
+    expect(high.y).toBeCloseTo(800 * 0.4 + 800 * 0.6 * 0.04);
+    expect(low.y).toBeCloseTo(400);
     expect(low.y).toBeGreaterThan(usual.y);
   });
 });
