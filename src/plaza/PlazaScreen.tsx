@@ -15,7 +15,7 @@ import { ChatLog } from './ChatLog';
 import { DollCard } from './DollCard';
 import { MailBox } from './MailBox';
 import { TalkInput } from './TalkInput';
-import { BUBBLE_FONT, addBubble, bubbleAt, bubbleBox, bubbleLines, layoutBubbles, closedBubbles, lastSaid, markClosed, mergeLines, trimBubbles } from './talk';
+import { BUBBLE_FONT, addBubble, bubbleAt, bubbleBox, bubbleLines, layoutBubbles, lastSaid, mergeLines, trimBubbles } from './talk';
 import type { Bubble, BubbleBox } from './talk';
 import { fitsPlaza } from './sprite';
 import { showCode } from './plazaLink';
@@ -244,6 +244,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const chatSinceRef = useRef(0); // 言葉を、どこまで聞いたか（サーバーが返す chatAt。はじめは、ひろばを開いた時刻）
   const [box, setBox] = useState(false); // ドールは無いが、前の おてがみ がある（✉ から読める）
   const bubblesRef = useRef(new Map<string, Bubble>());
+  const closedRef = useRef(new Set<string>()); // 閉じた言葉の id。ひろばを出たら忘れる = 入り直すと、また出る（v0.99.5）
   const bubbleBoxesRef = useRef(new Map<string, BubbleBox>()); // いま描いている吹き出しの箱（押すと閉じる）
   const [bubbles, setBubbles] = useState(0);
   const mutedRef = useRef(new Set<string>());
@@ -258,7 +259,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const talkOn = canChat && talk && room !== undefined;
   const talkOnRef = useRef(talkOn);
   talkOnRef.current = talkOn;
-  // v0.96.5: ひろばを開いたら、さいごの言葉の吹き出しを また出す（閉じた吹き出しは出さない）。一覧も、ここで そろう
+  // v0.96.5: ひろばを開いたら、さいごの言葉の吹き出しを また出す（閉じた分も、入り直せば出る。入ったまま読み直したときは、出さない）。一覧も、ここで そろう
   useEffect(() => {
     if (!talkOn || !ready || room === undefined) return;
     let alive = true;
@@ -269,7 +270,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         const merged = mergeLines(linesRef.current, heard, CHAT_LOG_MAX);
         linesRef.current = merged.lines;
         setLines(merged.lines);
-        for (const [pid, line] of lastSaid(heard, closedBubbles(localStorage))) if (!bubblesRef.current.has(pid)) addBubble(bubblesRef.current, pid, line.text, Date.now(), line.id);
+        for (const [pid, line] of lastSaid(heard, closedRef.current)) if (!bubblesRef.current.has(pid)) addBubble(bubblesRef.current, pid, line.text, Date.now(), line.id);
         setBubbles(bubblesRef.current.size);
       },
       () => undefined,
@@ -707,7 +708,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     const said = bubbleAt(bubbleBoxesRef.current, event.clientX - box.left, event.clientY - box.top);
     if (said !== null) {
       const closed = bubblesRef.current.get(said)?.id;
-      if (closed !== undefined) markClosed(localStorage, closed);
+      if (closed !== undefined) closedRef.current.add(closed);
       bubblesRef.current.delete(said);
       bubbleBoxesRef.current.delete(said);
       setBubbles(bubblesRef.current.size);

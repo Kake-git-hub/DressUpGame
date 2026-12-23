@@ -977,11 +977,13 @@ export interface PlannedBackground {
 
 // ひろば用（v0.92.0）: 小さなドールが何体も歩き回る場所の絵。
 // v0.93.0: 「下半分は地面・上半分は景色」と強く言うと、上下に割れた不自然な絵になったので、
-// ふつうの 1 枚の風景として描かせて、手前に歩ける地面を広めに残してもらう
+// ふつうの 1 枚の風景として描かせて、手前に歩ける地面を広めに残してもらう。
+// v0.99.5: ドールの足は、画面の半分の高さまで上がる（walk.ts の TOP_MAX）。床の奥の端が それより下だと、壁の上に立って見えるので、
+// 少し上から見下ろす構図にして、床の奥の端を、絵の まん中より少し上（上から 45%）に置いてもらう
 const PLAZA_PLAN_LINE =
-  'These backgrounds are places for a plaza where many small dolls walk around together: describe one natural, attractive place that fits the theme, like a location in a picture book, with the interesting scenery in the middle and far distance and plenty of open ground in the foreground. Do not describe the picture as split into an upper and a lower part.';
+  'These backgrounds are places for a plaza where many small dolls walk around together: describe one natural, attractive place that fits the theme, like a location in a picture book, with the interesting scenery in the far distance and one wide, open, level floor or ground that stretches from the viewer far back to it. Do not put water, stairs, raised platforms or big furniture on that ground. Do not describe the picture as split into an upper and a lower part.';
 const PLAZA_IMAGE_RULES =
-  "Rules: no people, no characters, no animals, no text, no frame. Draw one natural, well-composed scene seen from a child's eye level, like a location in a picture book. Leave a generous stretch of open, walkable ground in the foreground (about the lower two fifths to half of the picture) without large objects on it, because many small dolls will walk there; small details near the edges (flowers, pebbles, a soft path) are welcome. Let the ground lead naturally into the scenery behind it with normal perspective; do not divide the picture with a hard horizontal line, and do not leave the ground as an empty flat band.";
+  "Rules: no people, no characters, no animals, no text, no frame. Draw one natural, well-composed scene, like a location in a picture book, seen from a slightly raised viewpoint looking gently down, so that the ground is seen stretching far into the distance. Most important: the far edge of the walkable ground (where the floor or ground meets the walls, buildings, plants, water or other scenery behind it) must be a little above the middle of the picture, about 45% of the way down from the top, at the left and right sides as well as in the centre (no side walls, pillars or plants reaching down lower at the edges). Everything from there to the bottom edge, across the full width, is one continuous, level, open floor or ground where many small dolls will walk: no walls, water, stairs, steps, raised platforms, furniture or large objects on it; small flat details (a soft path, floor boards, pebbles, petals) are welcome. Put all buildings, walls, doors, trees and other tall things in the upper part, standing on that far edge. Use normal perspective, with floor details getting smaller toward the back, so that the ground leads naturally into the scenery; do not make the ground an empty flat band and do not draw a hard line across the picture.";
 
 export async function planBackgrounds(text: TextAi, input: { theme: string; count: number; existing: string[]; extra?: string[]; plaza?: boolean }): Promise<PlannedBackground[]> {
   const result = await text.json<{ items: PlannedBackground[] }>({

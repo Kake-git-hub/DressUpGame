@@ -604,9 +604,9 @@ describe('ひろば用の背景（v0.92.0）', () => {
     expect(items[0].item.category).toBe(BACKGROUND_CATEGORY);
     // ひろば専用の印（v0.93.0。ゲームの「はいけい」には出さない）
     expect(items[0].item.plaza).toBe(true);
-    // 頼みの文: 手前に、歩ける地面
+    // 頼みの文: 床の奥の端を、絵の まん中より少し上に。床には、段や大きな物を置かない（v0.99.5）
     expect(prompts.join('\n')).toMatch(/plaza/i);
-    expect(imagePrompts.at(-1)).toMatch(/open, walkable ground in the foreground/);
+    expect(imagePrompts.at(-1)).toMatch(/far edge of the walkable ground .* about 45% of the way down from the top/);
     expect(imagePrompts.at(-1)).not.toMatch(/lower quarter/);
   });
 

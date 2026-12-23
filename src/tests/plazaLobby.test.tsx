@@ -200,7 +200,7 @@ describe('じぶんの ひろば', () => {
     expect(screen.queryByTestId('fake-maker')).toBeNull();
     expect((await screen.findByTestId('plaza-note')).textContent).toContain('つくって');
     await waitFor(() => expect(canvas().dataset.stage).toBe('1'), { timeout: 3000 });
-    expect(canvas().dataset.horizon).toBe('0.58');
+    expect(canvas().dataset.horizon).toBe('0.48');
     expect((await backend.signIn()).tickets).toBe(2);
     // 待つ間、ひろば（ドールの絵 全部）を読み直さない。できたときに、1 回だけ
     expect(views.mock.calls.length).toBeLessThanOrEqual(1);
