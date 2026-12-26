@@ -9,7 +9,7 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-CA. v0.100.0: チケットの枚数ちがいのセットと、サブスク（2026-12-26。いちばん新しい。**まだ公開していない**）
+## 0-CA. v0.100.0: チケットの枚数ちがいのセットと、サブスク（2026-12-26。いちばん新しい。**公開済み**。作者の言葉「公開して」。`packs`・`plan` の設定と Stripe の準備は、作者の作業待ち）
 
 - **作者の頼み**: 「チケットにほかの枚数のセット選択肢をつくって。またサブスクも選択肢に作って」→ 枚数・値段・形の案に「それで進めて」。設計: `docs/superpowers/specs/2026-12-26-subscription-design.md`。作業ブランチ `claude/quirky-ptolemy-t8j9th`。サーバーの版 35。
 - **作者の作業が要る**（`docs/firebase-setup.md` の 2-40）: ① `packs` を `5:180,10:300,30:800,60:1500` に。② サブスクは、Stripe に知らせを 3 つ足す（`invoice.paid`・`customer.subscription.updated`・`customer.subscription.deleted`）→ 鍵の権限を足す → `plan` に `25:500`。`plan` が無いあいだは、サブスクはどこにも出ない。
