@@ -18,7 +18,7 @@ export function unseenArrival(job: JobDoc): boolean {
   return job.done && unseenJob(job) && !job.hunt;
 }
 
-/** まだ見ていない もの。おてがみ・ハート・コラボ・服や写真ができた（さがしもの = hunt は、数えない） */
+/** まだ見ていない もの。おてがみ・コメント・ハート・コラボ・服や写真ができた（さがしもの = hunt は、数えない） */
 export async function noticesOf(deps: CoreDeps, uid: string): Promise<WireNotices> {
   return (await noticesWithUser(deps, uid)).notices;
 }
@@ -38,17 +38,19 @@ async function noticesWithUser(deps: CoreDeps, uid: string): Promise<{ notices: 
   const collabJob = joined ? await store.getJob(joined.owner, joined.jobId) : null;
   const collab = collabJob !== null && !collabJob.seen;
   const arrivals = (await store.listJobs(uid)).some(unseenArrival);
-  // ひろば は、あるかを一度に確かめ、ある分の先頭 ROOMS_MAX 個（順は、おてがみ の箱 → plazaRooms）
-  const candidates = [...new Set([...boxes.map((box) => box.room), ...plazaRooms])];
+  // まだ見ていないコメントのある ひろば（ドールを下げた ひろば の分は、数えない）
+  const news = boxes.filter((box) => box.in && box.chatNew !== undefined).map((box) => box.room);
+  // ひろば は、あるかを一度に確かめ、ある分の先頭 ROOMS_MAX 個（順は、コメントの来た ひろば → おてがみ の箱 → plazaRooms）
+  const candidates = [...new Set([...news, ...boxes.map((box) => box.room), ...plazaRooms])];
   const found = await Promise.all(candidates.map((id) => store.getRoom(id)));
-  const rooms = candidates.filter((_, i) => found[i] !== null).slice(0, ROOMS_MAX);
-  return { notices: { mail, hearts, collab, arrivals, rooms }, user };
+  const alive = candidates.filter((_, i) => found[i] !== null);
+  return { notices: { mail, hearts, collab, arrivals, rooms: alive.slice(0, ROOMS_MAX), chats: alive.filter((room) => news.includes(room)) }, user };
 }
 
-const anyOf = (n: WireNotices) => n.mail || n.hearts || n.collab || n.arrivals;
+const anyOf = (n: WireNotices) => n.mail || n.hearts || n.collab || n.arrivals || n.chats.length > 0;
 
 /**
- * 知らせを送る（おてがみ・ハート・コラボ・仕事の終わり から）: 送った印が無く、まだ見ていない が 1 つ以上あるときだけ。
+ * 知らせを送る（おてがみ・コメント・ハート・コラボ・仕事の終わり から）: 送った印が無く、まだ見ていない が 1 つ以上あるときだけ。
  * もう届かない宛先は消し、送ったら印を立てる。失敗は全部飲み込む（もとの op を止めない）
  */
 export async function pushIfQuiet(deps: CoreDeps, uid: string): Promise<void> {

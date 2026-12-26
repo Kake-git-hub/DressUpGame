@@ -13,7 +13,7 @@ import type { Caller } from './api.ts';
 import { markHeartsSeen } from './notices.ts';
 import { CloudError } from './store.ts';
 import type { PlazaDoc, RoomDoc } from './store.ts';
-import { forgetTalker, giveHeart, memberOf, pidOf, talkJoin, talkLeave, talkPulse } from './plazaChat.ts';
+import { forgetTalker, giveHeart, lookRoom, memberOf, pidOf, talkJoin, talkLeave, talkPulse } from './plazaChat.ts';
 import { dayOf, signIn } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 
@@ -337,7 +337,10 @@ export async function plazaView(deps: CoreDeps, uid: string, typed?: string): Pr
   // 作った人 = その ひろば が、自分の ひろば（とじる・はいけい が効く物）のとき
   const owner = room !== undefined && room.uid === uid && (await deps.store.getUser(uid))?.room === room.id;
   // 言葉（v0.96.0。フレンドひろば だけ）: talk = 読める・送れる人（自分のドールがある）。古い記録の mailbox は、ここで作る
-  const talk = room !== undefined && mine !== null && (await memberOf(deps, room, uid)) !== null;
+  const member = room !== undefined && mine !== null ? await memberOf(deps, room, uid) : null;
+  const talk = member !== null;
+  // 開いた = いままでのコメントを見た（アプリは、このあと さいきんの言葉を全部読む）
+  if (member) await lookRoom(deps, member, Infinity);
   // box = ドールを下げた子・出された子に、前の おてがみ がある（読む・しらせる ために、✉ を出す）
   const box = room !== undefined && !talk && uid !== '' && (await deps.store.getMailbox(room.id, uid)) !== null;
   const words = room ? { ...(talk ? { talk: true as const } : {}), ...(box ? { box: true as const } : {}), ...(room.chatOff ? { chatOff: true as const } : {}), ...(room.out?.includes(uid) ? { out: true as const } : {}) } : {};

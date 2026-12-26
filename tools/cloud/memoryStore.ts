@@ -516,6 +516,9 @@ export class MemoryStore implements CloudStore {
   async listMailboxesOf(uid: string, max: number): Promise<MailboxDoc[]> {
     return [...this.mailboxes.values()].filter((b) => b.uid === uid).slice(0, max).map(clone);
   }
+  async listMailboxesIn(room: string, max: number): Promise<MailboxDoc[]> {
+    return [...this.mailboxes.values()].filter((b) => b.room === room && b.in).slice(0, max).map(clone);
+  }
   async listMailboxesIdleBefore(before: number, max: number): Promise<MailboxDoc[]> {
     return [...this.mailboxes.values()].filter((b) => b.at < before).sort((a, b) => a.at - b.at).slice(0, max).map(clone);
   }

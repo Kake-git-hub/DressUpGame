@@ -47,13 +47,14 @@ import type { SetRef, StudioUser } from './backend';
 export const SERVER_API = 35;
 // 新着の知らせ（op: 'pushOn'・'pushOff'・'pushState'・'notices'）が使える版
 export const NOTICE_API = 34;
-// まだ見ていない もの（rooms = 知らせのある フレンドひろば の あいことば）
+// まだ見ていない もの（rooms = 入っている フレンドひろば の あいことば。chats = そのうち、まだ見ていないコメントのある ひろば。v0.101.0 から。古いサーバーは返さない）
 export interface WireNotices {
   mail: boolean;
   hearts: boolean;
   collab: boolean;
   arrivals: boolean;
   rooms: string[];
+  chats: string[];
 }
 // ひろばの言葉（チャット・おてがみ・ドールへのハート）が使える版
 export const CHAT_API = 33;

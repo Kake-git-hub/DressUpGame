@@ -69,6 +69,15 @@ describe('ひろばの言葉の記録（Firestore）', () => {
     expect(await store.getMailbox(R, u('a'))).toBeNull();
   });
 
+  it('mailbox: ひろばにいる子（in）だけを、max 件まで返す', async () => {
+    const room = `CHATI${run}`;
+    await store.changeMailbox(room, u('a'), () => box(room, 'a'));
+    await store.changeMailbox(room, u('b'), () => box(room, 'b', { in: false }));
+    await store.changeMailbox(room, u('c'), () => box(room, 'c'));
+    expect((await store.listMailboxesIn(room, 10)).map((b) => b.uid).sort()).toEqual([u('a'), u('c')]);
+    expect(await store.listMailboxesIn(room, 1)).toHaveLength(1);
+  });
+
   it('ひろば を消すと、チャット・おてがみ・mailbox も消える', async () => {
     const room = `CHATX${run}`;
     await store.createRoom({ id: room, uid: u('a'), createdAt: 1, lastAt: 1 });

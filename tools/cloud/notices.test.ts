@@ -5,8 +5,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { markHeartsSeen, noticesCall, noticesOf, pushIfQuiet } from './notices.ts';
-import { heartKey, plazaPost, plazaPulse, plazaView, roomOpen } from './plaza.ts';
-import { CHAT_GAP_MS, giveHeart, mailRead, mailSend, pidOf, plazaMute } from './plazaChat.ts';
+import { heartKey, plazaLeave, plazaPost, plazaPulse, plazaView, roomOpen } from './plaza.ts';
+import { CHAT_GAP_MS, chatSend, giveHeart, LOOK_EVERY_MS, LOOK_MS, mailRead, mailSend, pidOf, plazaMute, roomOut } from './plazaChat.ts';
 import { ackJob, EXPIRE_MS, openJobs, runJob, sweep, syncMirror } from './studioCore.ts';
 import type { JobDoc } from './store.ts';
 import type { CoreDeps } from './studioCore.ts';
@@ -17,7 +17,7 @@ beforeAll(async () => {
   WEBP = `data:image/webp;base64,${data.toString('base64')}`;
 });
 const named = { anonymous: false };
-const NONE = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
+const NONE = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [], chats: [] };
 
 let store: MemoryStore;
 let deps: CoreDeps;
@@ -306,6 +306,127 @@ describe('pushIfQuiet と 送る所', () => {
     expect(await send('a', 'b', 'やあ')).toBe('ok');
     expect(warn).toHaveBeenCalledWith('push-failed', expect.any(Error));
     expect((await store.getUser('b'))?.pushed).toBeUndefined();
+  });
+});
+
+// v0.101.0: フレンドひろば の コメント（チャット）も、まだ見ていない に入れて、知らせる
+describe('コメント（チャット）', () => {
+  let sent: string[];
+  const pidIn = async (uid: string) => pidOf((await store.getRoom(room))!, uid);
+  const chats = async (uid: string) => (await noticesOf(deps, uid)).chats;
+  let said = 0;
+  const say = async (uid: string, where = room) => {
+    clock += CHAT_GAP_MS;
+    return (await chatSend(deps, uid, named, { room: where, text: `ことば${String.fromCharCode(0x3042 + said++)}` })).status;
+  };
+  const look = (uid: string, chatSince = clock) => plazaPulse(deps, uid, { room, since: clock, chatSince });
+  beforeEach(async () => {
+    sent = [];
+    deps.push = async (uid) => {
+      sent.push(uid);
+      return [];
+    };
+    for (const uid of ['owner', 'a', 'b']) await store.putPushTarget(uid, { deviceId: 'd', token: `t-${uid}`, createdAt: clock });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('ひろばに ドールを出している ほかの子に、見るまで 1 回だけ送る。本人には送らない', async () => {
+    expect(await say('a')).toBe('ok');
+    expect(sent.sort()).toEqual(['b', 'owner']);
+    expect([await chats('a'), await chats('b'), await chats('owner')]).toEqual([[], [room], [room]]);
+    expect(await say('a')).toBe('ok');
+    expect(sent).toHaveLength(2);
+  });
+  it('うけとらない にした子の言葉では、送らない・印も付かない', async () => {
+    await plazaMute(deps, 'b', { room, pid: await pidIn('a') });
+    await say('a');
+    expect(sent).toEqual(['owner']);
+    expect(await chats('b')).toEqual([]);
+  });
+  it('ドールを下げた子・出された子には、送らない。前の印も消える', async () => {
+    await say('owner');
+    expect(await chats('a')).toEqual([room]);
+    await plazaLeave(deps, 'a', room);
+    await roomOut(deps, 'owner', await pidIn('b'));
+    expect([await chats('a'), await chats('b')]).toEqual([[], []]);
+    sent = [];
+    for (const uid of ['a', 'b']) await store.setUserPushed(uid, false);
+    await say('owner');
+    expect(sent).toEqual([]);
+    await plazaPost(deps, 'a', named, { dollId: 'doll', picture: WEBP, room });
+    expect(await chats('a')).toEqual([]);
+  });
+  it('ひろばを開くと見たことになり、閉じたあとの つぎのコメントで、また送る', async () => {
+    await say('a');
+    await plazaView(deps, 'b', room);
+    expect(await noticesCall(deps, 'b')).toEqual({ ...NONE, rooms: [room] });
+    clock += LOOK_MS;
+    sent = [];
+    await say('a');
+    expect(sent).toEqual(['b']);
+  });
+  it('見ている子には送らない。聞くと、見たことになる', async () => {
+    await plazaView(deps, 'b', room);
+    const since = clock;
+    for (let i = 0; i < 12; i++) {
+      await say('a');
+      expect((await look('b', since)).chat?.length).toBe(i + 1);
+      expect(await chats('b')).toEqual([]);
+    }
+    expect(sent).toEqual(['owner']);
+  });
+  it('閉じた すぐあとの コメントは、印だけ付く。そのあとの コメントで送る', async () => {
+    await plazaView(deps, 'b', room);
+    await say('a');
+    expect(sent).toEqual(['owner']);
+    expect(await chats('b')).toEqual([room]);
+    clock += LOOK_MS;
+    await say('a');
+    expect(sent).toEqual(['owner', 'b']);
+  });
+  it('聞いた返事に、まだ入っていないコメントの印は、消さない', async () => {
+    await say('a');
+    const at = (await store.getRoom(room))!.chatAt!;
+    await store.changeMailbox(room, 'b', (box) => ({ ...box!, chatNew: at + 1 })); // ひろば を読んだ すぐあとに付いた印
+    await look('b');
+    expect(await chats('b')).toEqual([room]);
+    await store.updateRoom(room, (r) => ({ ...r, chatAt: at + 1 }));
+    await look('b');
+    expect(await chats('b')).toEqual([]);
+  });
+  it('見ているだけの間は、LOOK_EVERY_MS に 1 回までしか書かない', async () => {
+    await plazaView(deps, 'b', room);
+    const write = vi.spyOn(store, 'changeMailbox');
+    const steps = 20;
+    const step = 1000;
+    for (let i = 0; i < steps; i++) {
+      clock += step;
+      await look('b');
+    }
+    expect(write.mock.calls.length).toBeGreaterThan(0);
+    expect(write.mock.calls.length).toBeLessThanOrEqual((steps * step) / LOOK_EVERY_MS);
+  });
+  it('知らせが失敗しても、コメントは送れる（記録だけ）', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    store.listMailboxesIn = async () => {
+      throw new Error('boom');
+    };
+    expect(await say('a')).toBe('ok');
+    expect(await store.listChat(room, 0, 10)).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith('chat-tell-failed', expect.any(Error));
+  });
+  it('コメントの来た ひろば は、入っている ひろば が 10 をこえていても、rooms に入る（いちばん先）', async () => {
+    await store.createUser('c', () => 'CODEc', clock);
+    const codes: string[] = [];
+    for (let i = 0; i < 11; i++) {
+      codes.push((await roomOpen(deps, `host${i}`, named)).code!);
+      await plazaPost(deps, 'c', named, { dollId: 'doll', picture: WEBP, room: codes[i] });
+    }
+    await plazaPost(deps, 'host10', named, { dollId: 'doll', picture: WEBP, room: codes[10] });
+    await say('host10', codes[10]);
+    const { rooms, chats: news } = await noticesOf(deps, 'c');
+    expect(news).toEqual([codes[10]]);
+    expect(rooms).toEqual([codes[10], ...codes.slice(0, 9)]);
   });
 });
 

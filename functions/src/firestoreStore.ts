@@ -658,6 +658,10 @@ export class FirestoreStore implements CloudStore {
     const snap = await this.db.collectionGroup('mailbox').where('uid', '==', uid).limit(max).get();
     return snap.docs.map((doc) => doc.data() as MailboxDoc);
   }
+  async listMailboxesIn(room: string, max: number): Promise<MailboxDoc[]> {
+    const snap = await this.roomDoc(room).collection('mailbox').where('in', '==', true).limit(max).get();
+    return snap.docs.map((doc) => doc.data() as MailboxDoc);
+  }
   async listMailboxesIdleBefore(before: number, max: number): Promise<MailboxDoc[]> {
     const snap = await this.db.collectionGroup('mailbox').where('at', '<', before).orderBy('at', 'asc').limit(max).get();
     return snap.docs.map((doc) => doc.data() as MailboxDoc);

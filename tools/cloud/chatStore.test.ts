@@ -65,6 +65,14 @@ describe('mailbox', () => {
     await store.deleteMailbox('R', 'u1');
     expect(await store.getMailbox('R', 'u1')).toBeNull();
   });
+  it('ひろばにいる子（in）だけを、max 件まで返す', async () => {
+    await store.changeMailbox('R', 'u1', () => box('u1'));
+    await store.changeMailbox('R', 'u2', () => box('u2', { in: false }));
+    await store.changeMailbox('R', 'u3', () => box('u3'));
+    await store.changeMailbox('S', 'u4', () => ({ ...box('u4'), room: 'S' }));
+    expect((await store.listMailboxesIn('R', 10)).map((b) => b.uid).sort()).toEqual(['u1', 'u3']);
+    expect(await store.listMailboxesIn('R', 1)).toHaveLength(1);
+  });
 });
 
 describe('ひろば を消す', () => {

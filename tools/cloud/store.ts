@@ -104,6 +104,8 @@ export interface MailboxDoc {
   ahead?: Record<string, number>; // 相手の uid → 返事の前に送った数（-1 = もう数えない）
   sayAt?: number; // さいごに送った時刻（連投）
   same?: { text: string; n: number }; // 続けて送った、同じ言葉
+  chatNew?: number; // まだ見ていない、はじめのコメント（チャット）の時刻（v0.101.0。新着の知らせ）
+  lookAt?: number; // この ひろば を、さいごに見ていた時刻（見ている子には、コメントの知らせを送らない）
 }
 // 通報（reports/{id}）。lines = そのときの言葉の写し
 export interface ReportDoc {
@@ -480,6 +482,8 @@ export interface CloudStore {
   changeMailbox(room: string, uid: string, change: (box: MailboxDoc | null) => MailboxDoc | null): Promise<MailboxDoc | null>;
   findMailboxByPid(room: string, pid: string): Promise<MailboxDoc | null>;
   listMailboxesOf(uid: string, max: number): Promise<MailboxDoc[]>;
+  // その ひろば に いる人（in。ドールを出している）の分
+  listMailboxesIn(room: string, max: number): Promise<MailboxDoc[]>;
   listMailboxesIdleBefore(before: number, max: number): Promise<MailboxDoc[]>;
   deleteMailbox(room: string, uid: string): Promise<void>;
   // 利用者の「うけとらない」を、ひと続きで変える。返り値は、変えたあとの並び（利用者がいなければ、空）
