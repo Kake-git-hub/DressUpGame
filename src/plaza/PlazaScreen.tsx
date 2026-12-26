@@ -525,22 +525,46 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     if (!ready || !canHeart || state !== 'ok' || count === 0) return;
     let alive = true;
     let timer = 0;
+    let asking = false;
+    let away = document.hidden; // アプリを離れていた（戻って、まだ聞いていない）
     const ask = async () => {
       if (!document.hidden) {
+        asking = true;
+        const back = away; // この「聞く」より前に離れていた（聞いている途中で離れた分は、次に聞くとき）
+        away = false;
         try {
           const pulse = await backend.plazaPulse(argsRef.current());
-          if (alive) playRef.current(pulse);
+          if (alive) {
+            playRef.current(pulse);
+            // 離れている間に来たコメント・ハートは、いま聞いて見たことになった。知らせを聞き直してもらう
+            // （戻った すぐに聞いた知らせは、まだ見ていない のまま。聞き直さないと、アイコンの 1 が残る。v0.101.0）
+            if (back) onSeenRef.current?.();
+          }
         } catch {
           // 聞けなくても、次にまた聞く
+          away ||= back;
         }
+        asking = false;
       }
       if (alive) timer = window.setTimeout(ask, pollDelay(Date.now() - lastHeartRef.current));
     };
+    // 戻ったら、待たずに聞く（通知を押して戻った子に、言葉がすぐ出るように）
+    const onVisible = () => {
+      if (document.hidden) {
+        away = true;
+        return;
+      }
+      if (asking) return;
+      window.clearTimeout(timer);
+      void ask();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     // 開いた すぐあとは、「しばらくの間」の間で聞く
     lastHeartRef.current = Math.max(lastHeartRef.current, Date.now() - HEART_HOT_MS);
     timer = window.setTimeout(ask, HEART_POLL_MS);
     return () => {
       alive = false;
+      document.removeEventListener('visibilitychange', onVisible);
       window.clearTimeout(timer);
     };
   }, [backend, room, ready, canHeart, state, count]);

@@ -1,7 +1,7 @@
 /**
  * ひろばの言葉の画面（v0.96.0）: ドールの札・ドールへのハート・チャット・おてがみ。裏側は偽物（FAKEROOM の にせの 1 体めが返事をする）
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlazaDoll } from '../cloud/backend';
 import { createFakeBackend } from '../cloud/fakeBackend';
@@ -64,6 +64,48 @@ async function press(mine: boolean, want: string) {
 }
 const type = (testId: string, text: string) => fireEvent.change(screen.getByTestId(testId), { target: { value: text } });
 const lineTexts = () => screen.queryAllByTestId('plaza-chat-line').map((el) => el.textContent?.replace('⋯', ''));
+
+// v0.101.0: 通知を押して戻ると、アプリは先に知らせを聞く（まだ見ていない、が返る）。ひろばを開いたままなら、読んだあとに もう一度 聞き直さないと、アイコンの 1 が残る
+describe('ひろばを開いたまま、アプリを離れて戻る', () => {
+  const NONE = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [], chats: [] };
+  const show = (state: 'hidden' | 'visible') => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(state === 'hidden');
+    fireEvent(document, new Event('visibilitychange'));
+  };
+  it('戻ったら、すぐに言葉を聞いて（見たことになる）、そのあとで知らせを聞き直してもらう', async () => {
+    const { backend, onSeen } = await open('FAKEROOM');
+    await screen.findByTestId('plaza-chat-input');
+    expect(onSeen).toHaveBeenCalledTimes(1);
+    show('hidden');
+    backend.setNotices({ ...NONE, chats: ['FAKEROOM'] });
+    const left: string[][] = [];
+    onSeen.mockImplementation(() => void backend.notices().then((n) => left.push(n.chats)));
+    show('visible');
+    await waitFor(() => expect(left).toEqual([[]]), { timeout: 600 });
+  });
+  it('聞いている途中で離れて、その返事が離れている間に届いても、戻ったら聞き直してもらう', async () => {
+    const { backend, onSeen } = await open('FAKEROOM');
+    const real = backend.plazaPulse.bind(backend);
+    let answer: () => void = () => undefined;
+    const pulse = vi.spyOn(backend, 'plazaPulse').mockImplementationOnce(async (input) => {
+      const early = await real(input);
+      await new Promise<void>((resolve) => (answer = resolve));
+      return early;
+    });
+    await waitFor(() => expect(pulse).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    show('hidden');
+    await act(async () => answer());
+    onSeen.mockClear();
+    show('visible');
+    await waitFor(() => expect(onSeen).toHaveBeenCalledTimes(1), { timeout: 600 });
+  });
+  it('離れていなければ、聞くたびには聞き直さない', async () => {
+    const { backend, onSeen } = await open('FAKEROOM');
+    const pulse = vi.spyOn(backend, 'plazaPulse');
+    await waitFor(() => expect(pulse.mock.calls.length).toBeGreaterThan(1), { timeout: 5000 });
+    expect(onSeen).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('ドールの札と、ドールへのハート', () => {
   it('ほかの子のドールを押すと札が出る。ハートを押すと、そのドールからハートが出て、もらった数が増える', async () => {

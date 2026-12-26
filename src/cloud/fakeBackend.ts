@@ -1349,6 +1349,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const hearts = fakeHearts.filter((h) => h.place === place && h.at > since).map(({ key, at: when, n }) => ({ key, at: when, ...(n !== undefined ? { n } : {}) }));
       if (input.chatSince === undefined || place === '' || !out) return { now: at, hearts };
       const since2 = input.chatSince;
+      noticeNow = { ...noticeNow, chats: noticeNow.chats.filter((c) => c !== place) }; // 聞いた = 見た
       const chat = talk.chat.filter((l) => l.place === place && l.at > since2 && !talk.muted.has(l.pid)).map(({ id, pid, text, at: when, mine }) => ({ id, pid, text, at: when, mine }));
       const mail = [...talk.unread].filter(([key]) => key.startsWith(`${place}/`)).reduce((sum, [, n]) => sum + n, 0);
       const off = place === FAKE_MY_ROOM && talk.chatOff;
