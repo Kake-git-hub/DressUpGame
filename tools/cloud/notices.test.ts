@@ -6,7 +6,7 @@ import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { markHeartsSeen, noticesCall, noticesOf, pushIfQuiet } from './notices.ts';
 import { heartKey, plazaLeave, plazaPost, plazaPulse, plazaView, roomOpen } from './plaza.ts';
-import { CHAT_GAP_MS, chatSend, giveHeart, LOOK_EVERY_MS, LOOK_MS, mailRead, mailSend, pidOf, plazaMute, roomOut } from './plazaChat.ts';
+import { CHAT_GAP_MS, chatSend, giveHeart, LOOK_EVERY_MS, LOOK_MS, mailRead, mailSend, pidOf, plazaMute, roomOut, TELL_WAIT_MS } from './plazaChat.ts';
 import { ackJob, EXPIRE_MS, openJobs, runJob, sweep, syncMirror } from './studioCore.ts';
 import type { JobDoc } from './store.ts';
 import type { CoreDeps } from './studioCore.ts';
@@ -383,6 +383,56 @@ describe('コメント（チャット）', () => {
     clock += LOOK_MS;
     await say('a');
     expect(sent).toEqual(['owner', 'b']);
+  });
+  it('閉じた（bye）と知らせてきた子には、すぐあとの コメントから送る。印は消さない', async () => {
+    await plazaView(deps, 'b', room);
+    expect(await handleCall(deps, 'b', { op: 'plazaPulse', room, bye: true })).toEqual({ now: clock, hearts: [] });
+    await say('a');
+    expect(sent.sort()).toEqual(['b', 'owner']);
+    await plazaPulse(deps, 'b', { room, chatSince: 0, bye: true });
+    expect(await chats('b')).toEqual([room]);
+  });
+  it('ドールを下げる途中で 絵を消せなくても、もう送らない・印も残らない', async () => {
+    await say('owner');
+    vi.spyOn(deps.files, 'removeAll').mockRejectedValueOnce(new Error('boom'));
+    await expect(plazaLeave(deps, 'b', room)).rejects.toThrow('boom');
+    expect(await chats('b')).toEqual([]);
+    await store.setUserPushed('b', false);
+    sent = [];
+    await say('owner');
+    expect(sent).not.toContain('b');
+  });
+  it('ドールが無いのに「いる」のまま残った記録は、ひろばを開くと直る（● が消えないまま、にならない）', async () => {
+    await store.deletePlaza('b', room);
+    await say('a');
+    expect(await chats('b')).toEqual([room]);
+    await plazaView(deps, 'b', room);
+    expect(await chats('b')).toEqual([]);
+    expect((await store.getMailbox(room, 'b'))?.in).toBe(false);
+  });
+  it('通知を送るのが遅くても、書いた子を待たせるのは TELL_WAIT_MS まで', async () => {
+    vi.useFakeTimers();
+    try {
+      deps.push = () => new Promise(() => undefined);
+      let status = '';
+      void say('a').then((s) => (status = s));
+      await vi.advanceTimersByTimeAsync(TELL_WAIT_MS - 1);
+      expect(status).toBe('');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(status).toBe('ok');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('1 人への知らせが失敗しても、ほかの子には送る', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const real = store.changeMailbox.bind(store);
+    store.changeMailbox = async (where, uid, change) => {
+      if (uid === 'owner') throw new Error('boom');
+      return real(where, uid, change);
+    };
+    expect(await say('a')).toBe('ok');
+    expect(sent).toEqual(['b']);
   });
   it('聞いた返事に、まだ入っていないコメントの印は、消さない', async () => {
     await say('a');

@@ -36,6 +36,7 @@ export const CHAT_OVERLAP_MS = 3000; // 聞くときに、重ねて読む長さ
 export const LOOK_MS = 20_000; // さいごに見ていてから、これだけの間は「見ている」（コメントの知らせを送らない）
 export const LOOK_EVERY_MS = 10_000; // 見ている印を、書き直す間（聞くのは、おそくても 5 秒おき）
 export const TELL_MAX = 100; // コメント 1 件で、知らせる人数
+export const TELL_WAIT_MS = 2500; // 知らせ終えるのを待つ長さ（書いた子の返事を、これより遅らせない）
 const MAIL_READ_MAX = 50;
 const THREADS_MAX = 30;
 const OLD_DOLLS_MAX = 300; // 古い記録（印の無いドール）を探すときに読む数
@@ -76,6 +77,15 @@ export async function talkJoin(deps: CoreDeps, room: RoomDoc, uid: string): Prom
     const next: MailboxDoc = { ...(now ?? freshBox(room, uid, at)), in: true, at };
     if (muted?.length) next.muted = muted;
     else delete next.muted;
+    return next;
+  });
+}
+// 見るのをやめた（plazaPulse の bye。ひろばを閉じた・アプリを離れた）: 見ている印を外す（すぐあとのコメントから、知らせる）
+export async function byeRoom(deps: CoreDeps, roomId: string, uid: string): Promise<void> {
+  await deps.store.changeMailbox(roomId, uid, (now) => {
+    if (now?.lookAt === undefined) return null;
+    const next = { ...now };
+    delete next.lookAt;
     return next;
   });
 }
@@ -173,7 +183,10 @@ export async function chatSend(deps: CoreDeps, uid: string, caller: Caller, inpu
   await deps.store.addChat({ room: room.id, uid, text, at: now });
   // 聞く印（chatAt）は、いつも前より大きく（同時に送っても・時計が戻っても、戻らない。聞く側は、これが進んだときだけ、記録を読む）
   await deps.store.updateRoom(room.id, (r) => ({ ...r, chatAt: Math.max((r.chatAt ?? 0) + 1, now) })).catch(() => undefined);
-  await tellChat(deps, room, uid, now);
+  // 送り終えるのを待つのは TELL_WAIT_MS まで（通知の送り先が遅くても、書いた子を待たせない。送るのは、そのまま続く）
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([tellChat(deps, room, uid, now), new Promise<void>((resolve) => (timer = setTimeout(resolve, TELL_WAIT_MS)))]);
+  clearTimeout(timer);
   return { status: 'ok' };
 }
 

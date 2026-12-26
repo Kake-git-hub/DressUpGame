@@ -1331,7 +1331,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async plazaPulse(input) {
       online();
       const at = Date.now();
-      if (options.oldServer) return { now: at, hearts: [] };
+      if (options.oldServer || input.bye) return { now: at, hearts: [] };
       const place = input.room === undefined ? '' : fakeRoomCode(input.room);
       const out = place === '' ? !!state.plaza : !!state.roomDolls?.[place];
       // ドールに贈る（自分のドールには贈れない）

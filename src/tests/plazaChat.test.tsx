@@ -99,6 +99,27 @@ describe('ひろばを開いたまま、アプリを離れて戻る', () => {
     show('visible');
     await waitFor(() => expect(onSeen).toHaveBeenCalledTimes(1), { timeout: 600 });
   });
+  it('アプリを離れたとき・ひろばを閉じたとき、もう見ていないと知らせる（すぐあとの返事が、通知で届くように）', async () => {
+    const { backend } = await open('FAKEROOM');
+    await screen.findByTestId('plaza-chat-input');
+    const pulse = vi.spyOn(backend, 'plazaPulse');
+    const byes = () => pulse.mock.calls.filter(([input]) => input.bye).map(([input]) => input);
+    show('hidden');
+    expect(byes()).toEqual([{ room: 'FAKEROOM', bye: true }]);
+    show('visible');
+    expect(byes()).toHaveLength(1);
+    cleanup();
+    expect(byes()).toHaveLength(2);
+  });
+  it('言葉を読めない子（ドールを出していない・みんなの ひろば）は、知らせない', async () => {
+    for (const room of ['FAKEROOM', undefined]) {
+      const { backend } = await open(room, { post: room === undefined });
+      const pulse = vi.spyOn(backend, 'plazaPulse');
+      show('hidden');
+      cleanup();
+      expect(pulse.mock.calls.some(([input]) => input.bye)).toBe(false);
+    }
+  });
   it('離れていなければ、聞くたびには聞き直さない', async () => {
     const { backend, onSeen } = await open('FAKEROOM');
     const pulse = vi.spyOn(backend, 'plazaPulse');

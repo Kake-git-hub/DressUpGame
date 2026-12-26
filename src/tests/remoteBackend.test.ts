@@ -371,6 +371,8 @@ describe('本物の裏側', () => {
     expect(await backend.plazaPulse({ heart: true, since: 1000, room: 'ROOM2345' })).toEqual({ now: 5000, hearts: [{ key: 'k-a', at: 4000 }] });
     expect(await backend.plazaPulse({})).toEqual({ now: 5000, hearts: [{ key: 'k-a', at: 4000 }] });
     expect(calls.slice(-2)).toEqual([{ op: 'plazaPulse', room: 'ROOM2345', heart: true, since: 1000 }, { op: 'plazaPulse' }]);
+    await backend.plazaPulse({ room: 'ROOM2345', bye: true });
+    expect(calls.at(-1)).toEqual({ op: 'plazaPulse', room: 'ROOM2345', bye: true });
   });
 
   it('ひろばの言葉（v0.96.0）: 版 33 以上のサーバーに送る。古いサーバーには、heartTo・chatSince を付けない', async () => {

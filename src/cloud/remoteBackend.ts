@@ -461,7 +461,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     async plazaPulse(input) {
       if (!(await backend.canHeart())) return { now: Date.now(), hearts: [] };
       const talk = await atLeast(CHAT_API);
-      const answer = await transport.call<WirePlazaPulse>({ op: 'plazaPulse', ...(input.room !== undefined ? { room: input.room } : {}), ...(input.heart ? { heart: true } : {}), ...(input.since !== undefined ? { since: input.since } : {}), ...(talk && input.heartTo !== undefined ? { heartTo: input.heartTo } : {}), ...(talk && input.room !== undefined && input.chatSince !== undefined ? { chatSince: input.chatSince } : {}) });
+      const answer = await transport.call<WirePlazaPulse>({ op: 'plazaPulse', ...(input.room !== undefined ? { room: input.room } : {}), ...(input.heart ? { heart: true } : {}), ...(input.since !== undefined ? { since: input.since } : {}), ...(talk && input.heartTo !== undefined ? { heartTo: input.heartTo } : {}), ...(talk && input.room !== undefined && input.chatSince !== undefined ? { chatSince: input.chatSince } : {}), ...(input.bye ? { bye: true } : {}) });
       const hearts = (Array.isArray(answer.hearts) ? answer.hearts : []).filter((h) => typeof h?.key === 'string' && typeof h?.at === 'number').map((h) => ({ key: h.key, at: h.at, ...(typeof h.n === 'number' ? { n: h.n } : {}) }));
       return { now: typeof answer.now === 'number' ? answer.now : Date.now(), hearts, ...(Array.isArray(answer.chat) ? { chat: chatLines(answer.chat) } : {}), ...(typeof answer.mail === 'number' ? { mail: answer.mail } : {}), ...(answer.chatOff === true ? { chatOff: true } : {}), ...(typeof answer.chatAt === 'number' ? { chatAt: answer.chatAt } : {}) };
     },

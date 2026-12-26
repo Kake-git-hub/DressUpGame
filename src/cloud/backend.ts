@@ -273,7 +273,8 @@ export interface StudioBackend {
   canHeart(): Promise<boolean>;
   // heart = 自分のドールからハートを出す。since = 前の返事の now あたり（これより新しいハートを返す）。使えないサーバーなら、空
   // v0.96.0: heartTo = そのドール（key）にハートを贈る。chatSince = フレンドひろば の言葉も聞く（これより新しい言葉）
-  plazaPulse(input: { room?: string; heart?: boolean; heartTo?: string; since?: number; chatSince?: number }): Promise<PlazaPulse>;
+  // bye = その ひろば を見るのをやめた（すぐあとのコメントから、通知で知らせてもらう。v0.101.0）
+  plazaPulse(input: { room?: string; heart?: boolean; heartTo?: string; since?: number; chatSince?: number; bye?: true }): Promise<PlazaPulse>;
   // ---- ひろばの言葉（v0.96.0。フレンドひろば の チャット・おてがみ。ドールを出している子だけ）。サーバーが CHAT_API 未満なら、canChat が false（呼ぶと BackendError('old-server')）----
   canChat(): Promise<boolean>;
   chatSend(room: string, text: string): Promise<TalkStatus>;

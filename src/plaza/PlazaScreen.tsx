@@ -569,6 +569,23 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     };
   }, [backend, room, ready, canHeart, state, count]);
 
+  // 見るのをやめた（アプリを離れた・ひろばを閉じた）と知らせる: すぐあとの返事から、通知で届くように（v0.101.0）。
+  // 知らせられなくても、サーバーは 20 秒で「見ていない」とみなす
+  useEffect(() => {
+    if (room === undefined) return;
+    const bye = () => {
+      if (talkOnRef.current) backend.plazaPulse({ room, bye: true }).catch(() => undefined);
+    };
+    const onHidden = () => {
+      if (document.hidden) bye();
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden);
+      bye();
+    };
+  }, [backend, room]);
+
   // 押した場所にいるドール（手前が先。いなければ null）
   const dollAt = (x: number, y: number): Doll | null => {
     const { w, h, horizon, time } = viewRef.current;

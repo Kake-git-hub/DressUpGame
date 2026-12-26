@@ -305,7 +305,7 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     case 'plazaBig':
       return await plazaBig(deps, { key: str(d.key, 40), ...(d.room === undefined ? {} : { room: str(d.room, 40) }) });
     case 'plazaPulse':
-      return await plazaPulse(deps, uid, { ...(d.room === undefined ? {} : { room: str(d.room, 40) }), heart: d.heart === true, ...(typeof d.since === 'number' ? { since: d.since } : {}), ...(typeof d.heartTo === 'string' ? { heartTo: str(d.heartTo, 40) } : {}), ...(typeof d.chatSince === 'number' ? { chatSince: d.chatSince } : {}) });
+      return await plazaPulse(deps, uid, { ...(d.room === undefined ? {} : { room: str(d.room, 40) }), heart: d.heart === true, ...(typeof d.since === 'number' ? { since: d.since } : {}), ...(typeof d.heartTo === 'string' ? { heartTo: str(d.heartTo, 40) } : {}), ...(typeof d.chatSince === 'number' ? { chatSince: d.chatSince } : {}), ...(d.bye === true ? { bye: true } : {}) });
     // ひろばの言葉（v0.96.0。フレンドひろば だけ）。長すぎる言葉は、中で断る（refused）
     case 'chatSend':
       return await chatSend(deps, uid, caller, { room: str(d.room, 40), text: str(d.text, 2000) });

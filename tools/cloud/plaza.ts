@@ -13,7 +13,7 @@ import type { Caller } from './api.ts';
 import { markHeartsSeen } from './notices.ts';
 import { CloudError } from './store.ts';
 import type { PlazaDoc, RoomDoc } from './store.ts';
-import { forgetTalker, giveHeart, lookRoom, memberOf, pidOf, talkJoin, talkLeave, talkPulse } from './plazaChat.ts';
+import { byeRoom, forgetTalker, giveHeart, lookRoom, memberOf, pidOf, talkJoin, talkLeave, talkPulse } from './plazaChat.ts';
 import { dayOf, signIn } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 
@@ -238,11 +238,10 @@ export async function plazaLeave(deps: CoreDeps, uid: string, typed?: string): P
   const room = typed === undefined ? undefined : roomCode(typed);
   if (room === null) return;
   await deps.store.deletePlaza(uid, room);
+  // 絵より先に「いない」にする（途中で止まっても、いない ひろば の知らせが来ないように。v0.101.0）
+  if (room !== undefined) await talkLeave(deps, room, uid);
   await deps.files.removeAll(plazaPrefix(uid, room));
-  if (room !== undefined) {
-    await unmarkRoom(deps, uid, room);
-    await talkLeave(deps, room, uid);
-  }
+  if (room !== undefined) await unmarkRoom(deps, uid, room);
 }
 
 // ハートの あて先（v0.94.0）: その投稿だけの印。uid には戻せない。出し直すと変わる
@@ -276,13 +275,18 @@ export const HEART_FIRST_MS = 4_000; // はじめて聞いたときに、さか�
 export const HEART_MAX = 40; // 1 回に返す数
 // heart = 自分のドールから出す（ドールを出していなければ、何もしない）。since = 前に聞いたときの時刻（これより新しいハートを返す）
 // v0.96.0: heartTo = そのドール（key）に贈る。chatSince = フレンドひろば の言葉も聞く（これより新しい言葉。付けなければ、ひろば の記録は読まない）
-export async function plazaPulse(deps: CoreDeps, uid: string, input: { room?: string; heart?: boolean; heartTo?: string; since?: number; chatSince?: number }): Promise<WirePlazaPulse> {
+// v0.101.0: bye = その ひろば を見るのをやめた（ほかは何もしない）
+export async function plazaPulse(deps: CoreDeps, uid: string, input: { room?: string; heart?: boolean; heartTo?: string; since?: number; chatSince?: number; bye?: boolean }): Promise<WirePlazaPulse> {
   const now = deps.now();
   let room: string | undefined;
   if (input.room !== undefined) {
     const code = roomCode(input.room);
     if (!code) return { now, hearts: [] };
     room = code;
+  }
+  if (input.bye) {
+    if (room !== undefined) await byeRoom(deps, room, uid);
+    return { now, hearts: [] };
   }
   if (input.heart) await deps.store.heartPlaza(uid, now, HEART_GAP_MS, room);
   if (input.heartTo !== undefined) await giveHeart(deps, uid, input.heartTo, room);
@@ -342,7 +346,10 @@ export async function plazaView(deps: CoreDeps, uid: string, typed?: string): Pr
   // 開いた = いままでのコメントを見た（アプリは、このあと さいきんの言葉を全部読む）
   if (member) await lookRoom(deps, member, Infinity);
   // box = ドールを下げた子・出された子に、前の おてがみ がある（読む・しらせる ために、✉ を出す）
-  const box = room !== undefined && !talk && uid !== '' && (await deps.store.getMailbox(room.id, uid)) !== null;
+  const left = room !== undefined && !talk && uid !== '' ? await deps.store.getMailbox(room.id, uid) : null;
+  const box = left !== null;
+  // ドールが無いのに「いる」のまま（下げる途中で止まった）なら、ここで直す（知らせが来つづけ、● も消せなくなるため。v0.101.0）
+  if (room !== undefined && left?.in) await talkLeave(deps, room.id, uid);
   const words = room ? { ...(talk ? { talk: true as const } : {}), ...(box ? { box: true as const } : {}), ...(room.chatOff ? { chatOff: true as const } : {}), ...(room.out?.includes(uid) ? { out: true as const } : {}) } : {};
   return { dolls: mineDoll ? [{ ...mineDoll, mine: true }, ...dolls] : dolls, ...(owner ? { owner: true as const } : {}), ...(stage ? { stage: { at: stage.at, horizon: stage.horizon } } : {}), now: deps.now(), ...words };
 }
