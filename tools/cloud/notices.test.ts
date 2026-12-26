@@ -410,6 +410,18 @@ describe('コメント（チャット）', () => {
     expect(await chats('b')).toEqual([]);
     expect((await store.getMailbox(room, 'b'))?.in).toBe(false);
   });
+  it('ひろばを開いている間に、べつの端末でドールを出したら、「いない」にしない', async () => {
+    vi.spyOn(store, 'getPlaza').mockResolvedValueOnce(null); // 開いたときは、まだ無かった
+    await plazaView(deps, 'b', room);
+    expect((await store.getMailbox(room, 'b'))?.in).toBe(true);
+  });
+  it('記録を直せなくても、ひろばは開ける', async () => {
+    await store.deletePlaza('b', room);
+    store.changeMailbox = async () => {
+      throw new Error('boom');
+    };
+    expect((await plazaView(deps, 'b', room)).dolls).toHaveLength(2);
+  });
   it('通知を送るのが遅くても、書いた子を待たせるのは TELL_WAIT_MS まで', async () => {
     vi.useFakeTimers();
     try {

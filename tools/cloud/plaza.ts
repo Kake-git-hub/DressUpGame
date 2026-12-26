@@ -348,8 +348,9 @@ export async function plazaView(deps: CoreDeps, uid: string, typed?: string): Pr
   // box = ドールを下げた子・出された子に、前の おてがみ がある（読む・しらせる ために、✉ を出す）
   const left = room !== undefined && !talk && uid !== '' ? await deps.store.getMailbox(room.id, uid) : null;
   const box = left !== null;
-  // ドールが無いのに「いる」のまま（下げる途中で止まった）なら、ここで直す（知らせが来つづけ、● も消せなくなるため。v0.101.0）
-  if (room !== undefined && left?.in) await talkLeave(deps, room.id, uid);
+  // ドールが無いのに「いる」のまま（下げる・出す 途中で止まった）なら、ここで直す（知らせが来つづけ、● も消せなくなるため。v0.101.0）。
+  // 読んでいる間に べつの端末でドールを出したかもしれないので、もう一度 確かめてから
+  if (room !== undefined && left?.in && (room.out?.includes(uid) || !(await deps.store.getPlaza(uid, room.id)))) await talkLeave(deps, room.id, uid).catch(() => undefined);
   const words = room ? { ...(talk ? { talk: true as const } : {}), ...(box ? { box: true as const } : {}), ...(room.chatOff ? { chatOff: true as const } : {}), ...(room.out?.includes(uid) ? { out: true as const } : {}) } : {};
   return { dolls: mineDoll ? [{ ...mineDoll, mine: true }, ...dolls] : dolls, ...(owner ? { owner: true as const } : {}), ...(stage ? { stage: { at: stage.at, horizon: stage.horizon } } : {}), now: deps.now(), ...words };
 }
