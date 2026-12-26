@@ -118,6 +118,11 @@ export function createStripeGateway(secretKey: string, webhookSecret: string, cl
 
     getSubscription,
 
+    async paidRenewals(id) {
+      const paid = await stripe.invoices.list({ subscription: id, status: 'paid', limit: 6 });
+      return paid.data.flatMap((i) => (i.id && i.billing_reason === 'subscription_cycle' && i.status_transitions.paid_at ? [{ invoice: i.id, price: i.amount_paid, paidAt: i.status_transitions.paid_at * 1000 }] : []));
+    },
+
     async stopSubscription(id, now) {
       // いますぐ止めると、Stripe は、払えていない請求の取り直しもやめる
       if (now) await stripe.subscriptions.cancel(id);

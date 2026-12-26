@@ -3,7 +3,7 @@
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { BadSignatureError } from './payment.ts';
-import type { PayEvent, PaymentGateway, SubInfo } from './payment.ts';
+import type { PayEvent, PaymentGateway, Renewal, SubInfo } from './payment.ts';
 import { addMonthsJst } from './wallet.ts';
 
 export interface FakeSession {
@@ -33,11 +33,14 @@ export interface FakeGateway extends PaymentGateway {
   // サブスクの様子を変える・次の月へ進める
   setSub(id: string, state: SubInfo['state']): void;
   renew(id: string): void;
+  // 次の月からの請求書が、払われたことにする（知らせは出さない）
+  bill(id: string, invoice: string, paidAt: number): void;
 }
 
 export function createFakeGateway(): FakeGateway {
   const sessions = new Map<string, FakeSession>();
   const subs = new Map<string, SubInfo>();
+  const bills = new Map<string, Renewal[]>();
   let n = 0;
   const must = (id: string): FakeSession => {
     const s = sessions.get(id);
@@ -73,6 +76,9 @@ export function createFakeGateway(): FakeGateway {
     async stopSubscription(id, now) {
       mustSub(id).state = now ? 'ended' : 'ending';
     },
+    async paidRenewals(id) {
+      return [...(bills.get(id) ?? [])];
+    },
     sign: signBody,
     async parseEvent(body, signature) {
       const want = Buffer.from(signBody(body.toString('utf8')));
@@ -95,6 +101,9 @@ export function createFakeGateway(): FakeGateway {
     renew(id) {
       const s = mustSub(id);
       s.nextAt = addMonthsJst(s.nextAt, 1);
+    },
+    bill(id, invoice, paidAt) {
+      bills.set(id, [{ invoice, price: mustSub(id).price, paidAt }, ...(bills.get(id) ?? [])]);
     },
     expire(id) {
       must(id).expired = true;

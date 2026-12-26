@@ -3,7 +3,7 @@
  */
 import type { PayRefusal, WirePurchase, WireShop, WireSub } from '../../src/cloud/wire.ts';
 import { CloudError } from './store.ts';
-import type { SubscriptionDoc } from './store.ts';
+import type { PurchaseDoc, SubscriptionDoc } from './store.ts';
 import { dayOf, signIn } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 import { addMonthsJst } from './wallet.ts';
@@ -34,6 +34,12 @@ export interface PayMeta {
 }
 // Stripe に聞いた、サブスクのいまの様子
 export type SubInfo = Omit<SubscriptionDoc, 'updatedAt'>;
+// サブスクの 2 か月め以降の、払われた請求書 1 枚
+export interface Renewal {
+  invoice: string;
+  price: number;
+  paidAt: number;
+}
 export type PayEvent =
   // meta = 支払いページに入れておいた中身。purchases が無いときの作り直しに使う
   // subscription = サブスクの申し込みのとき、その番号
@@ -67,6 +73,8 @@ export interface PaymentGateway {
   closeSession(id: string): Promise<'closed' | 'paid'>;
   // サブスクのいまの様子。無い・このアプリのものでなければ null
   getSubscription(id: string): Promise<SubInfo | null>;
+  // サブスクの 2 か月め以降の、払われた請求書（新しいほうから、何枚か）
+  paidRenewals(id: string): Promise<Renewal[]>;
   // サブスクを止める。now = true なら、いますぐ。false なら、次の支払いの日で終わる
   stopSubscription(id: string, now: boolean): Promise<void>;
   // 署名が違えば BadSignatureError を投げる（それ以外の失敗は、ふつうの Error）。返金・取り消しは、Stripe に聞いて session を引くので、非同期）
@@ -118,8 +126,8 @@ const packView = (p: Pack) => ({ id: p.id, tickets: p.tickets, price: p.price })
 export async function shop(deps: CoreDeps, uid: string): Promise<WireShop> {
   const user = await signIn(deps, uid);
   const open = isOpen(deps.pay, user.admin);
+  const sub = subView(await liveSubs(deps, uid)); // 届いていない分を足すことがあるので、知らせより先に
   const unannounced = await deps.store.listUnannounced(uid);
-  const sub = subView(await liveSubs(deps, uid));
   return {
     open,
     packs: open ? deps.pay!.packs.map(packView) : [],
@@ -197,7 +205,41 @@ async function refreshSub(deps: CoreDeps, doc: SubscriptionDoc): Promise<Subscri
   await deps.store.putSubscription(ended);
   return ended;
 }
-// 終わっていないサブスク。次の支払いの日を過ぎていたら聞き直す（聞けなければ、写しのまま）。
+// 払われた申し込みの、サブスクの写しを書く。Stripe に聞けなかったら、申し込みの内容で仮に書いて（updatedAt: 0 = まだ確かめていない）、わけを返す。
+// 写しが無いままだと、払っているのに、アプリに出ず、やめられず、もう 1 つ申し込めてしまうため
+async function noteSub(deps: CoreDeps, id: string, p: PurchaseDoc, paidAt: number): Promise<{ failed: unknown } | null> {
+  try {
+    await syncSub(deps, id);
+    return null;
+  } catch (failed) {
+    const known = (await deps.store.listSubscriptions(p.uid)).some((s) => s.id === id);
+    if (!known) await deps.store.putSubscription({ id, uid: p.uid, tickets: p.tickets, price: p.price, state: 'active', nextAt: addMonthsJst(paidAt, 1), updatedAt: 0 });
+    return { failed };
+  }
+}
+// 2 か月め以降の 1 回分を足す。請求書 1 枚 = 支払いの記録 1 つ（何度呼ばれても、足すのは 1 回）
+async function renew(deps: CoreDeps, s: { uid: string; tickets: number }, r: Renewal): Promise<void> {
+  await deps.store.createPurchase({
+    id: r.invoice,
+    uid: s.uid,
+    pack: `${s.tickets}-${r.price}`,
+    tickets: s.tickets,
+    price: r.price,
+    status: 'open',
+    createdAt: r.paidAt,
+    expiresAt: addMonthsJst(r.paidAt, 6),
+    adultAt: 0,
+    agreedAt: 0,
+    sub: true,
+  });
+  await fulfill(deps, r.invoice, r.paidAt);
+}
+// 知らせが来なかった分（払われたのに、足していない）を足す
+async function catchUp(deps: CoreDeps, s: SubscriptionDoc): Promise<void> {
+  for (const r of await deps.pay!.gateway!.paidRenewals(s.id)) await renew(deps, s, r);
+}
+const RECHECK_MS = 24 * 60 * 60 * 1000;
+// 終わっていないサブスク。次の支払いの日を過ぎたか、前に確かめてから 1 日たっていたら聞き直して、届いていない分も足す（聞けなければ、写しのまま）。
 // fresh = 全部、聞き直す（聞けなければ投げる）
 async function liveSubs(deps: CoreDeps, uid: string, fresh = false): Promise<SubscriptionDoc[]> {
   const known = (await deps.store.listSubscriptions(uid)).filter((s) => s.state !== 'ended');
@@ -205,7 +247,11 @@ async function liveSubs(deps: CoreDeps, uid: string, fresh = false): Promise<Sub
   const subs: SubscriptionDoc[] = [];
   for (const s of known) {
     if (fresh) subs.push(await refreshSub(deps, s));
-    else subs.push(s.nextAt <= deps.now() ? await refreshSub(deps, s).catch(() => s) : s);
+    else if (s.nextAt > deps.now() && s.updatedAt + RECHECK_MS > deps.now()) subs.push(s);
+    else {
+      await catchUp(deps, s).catch(() => undefined);
+      subs.push(await refreshSub(deps, s).catch(() => s));
+    }
   }
   return subs.filter((s) => s.state !== 'ended');
 }
@@ -229,7 +275,7 @@ export async function subscribe(
   if (!pay.plan || pay.plan.id !== input.plan) throw refuse('pack');
   // 前に開いた支払いページを閉じる（2 つ払えないように）。もう払われていたら、先に足す
   for (const p of await deps.store.listOpenSubs(uid)) {
-    if ((await pay.gateway!.closeSession(p.id)) === 'paid') await settle(deps, uid, p.id);
+    if ((await pay.gateway!.closeSession(p.id)) === 'paid') await settle(deps, p);
     else await deps.store.expirePurchase(p.id);
   }
   if ((await liveSubs(deps, uid, true)).length > 0) throw refuse('subscribed');
@@ -256,15 +302,15 @@ export async function fulfill(deps: CoreDeps, session: string, paidAt: number): 
 }
 
 // 支払いページの様子を Stripe に聞いて、済んでいれば足す（サブスクなら、写しも書く）。足した枚数
-async function settle(deps: CoreDeps, uid: string, session: string): Promise<number> {
-  const asked = await deps.pay!.gateway!.getSession(session);
-  if (asked.uid !== uid) throw refuse('other'); // 念のため: Stripe 側の持ち主も確かめる
+async function settle(deps: CoreDeps, p: PurchaseDoc): Promise<number> {
+  const asked = await deps.pay!.gateway!.getSession(p.id);
+  if (asked.uid !== p.uid) throw refuse('other'); // 念のため: Stripe 側の持ち主も確かめる
   if (asked.paid) {
-    const added = await fulfill(deps, session, asked.paidAt ?? deps.now());
-    if (asked.subscription) await syncSub(deps, asked.subscription);
-    return added;
+    const paidAt = asked.paidAt ?? deps.now();
+    if (asked.subscription) await noteSub(deps, asked.subscription, p, paidAt);
+    return fulfill(deps, p.id, paidAt);
   }
-  if (asked.expired) await deps.store.expirePurchase(session);
+  if (asked.expired) await deps.store.expirePurchase(p.id);
   return 0;
 }
 
@@ -274,7 +320,7 @@ export async function purchase(deps: CoreDeps, uid: string, session: string): Pr
   if (!p || p.uid !== uid) throw refuse('other');
   let added = 0;
   if (p.status === 'open' && deps.pay?.gateway) {
-    added = await settle(deps, uid, session);
+    added = await settle(deps, p);
     p = (await deps.store.getPurchase(session)) ?? p;
   }
   return { status: p.status, added, tickets: p.tickets };
@@ -312,27 +358,15 @@ async function handle(deps: CoreDeps, event: PayEvent): Promise<PayOutcome> {
       if (event.paid) {
         await restore(deps, event.session, event.meta);
         // 払われたのに purchases が無く、作り直せもしない
-        if (!(await deps.store.getPurchase(event.session))) return 'orphan';
+        const p = await deps.store.getPurchase(event.session);
+        if (!p) return 'orphan';
+        const trouble = event.subscription ? await noteSub(deps, event.subscription, p, event.paidAt) : null;
         await fulfill(deps, event.session, event.paidAt);
-        if (event.subscription) await syncSub(deps, event.subscription);
+        if (trouble) throw trouble.failed; // 送り直してもらって、確かめ直す（足すのは 1 回だけなので、困らない）
       }
       return 'ok';
     case 'renewed':
-      // 請求書 1 枚 = 支払いの記録 1 つ（何度知らせが来ても、足すのは 1 回）
-      await deps.store.createPurchase({
-        id: event.invoice,
-        uid: event.uid,
-        pack: `${event.tickets}-${event.price}`,
-        tickets: event.tickets,
-        price: event.price,
-        status: 'open',
-        createdAt: event.paidAt,
-        expiresAt: addMonthsJst(event.paidAt, 6),
-        adultAt: 0,
-        agreedAt: 0,
-        sub: true,
-      });
-      await fulfill(deps, event.invoice, event.paidAt);
+      await renew(deps, event, event);
       await syncSub(deps, event.subscription);
       return 'ok';
     case 'subscription':

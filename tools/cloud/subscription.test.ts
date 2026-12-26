@@ -1,6 +1,6 @@
 // @vitest-environment node
 // サブスク（毎月チケットが届く）。申し込む・届く・やめる。Stripe は、にせの口
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleCall } from './api.ts';
 import { createFakeGateway } from './fakeGateway.ts';
 import type { FakeGateway } from './fakeGateway.ts';
@@ -175,6 +175,64 @@ describe('毎月届く', () => {
     await handlePayEvent(deps, renewed(subscription, 'in_2'));
     await handlePayEvent(deps, { kind: 'refunded', session: 'in_2', amount: 500, refunded: 250 });
     expect(await tickets()).toBe(37);
+  });
+});
+
+describe('払ったのに、Stripe に聞けない・知らせが来ない', () => {
+  const HOUR = 3600_000;
+  it('払った直後に、サブスクの様子を聞けなくても: 25 枚は付く。欄は出る。もう 1 つは申し込めない。聞けるようになれば、やめられる', async () => {
+    const { session } = await paid();
+    const broken = vi.spyOn(gateway, 'getSubscription').mockRejectedValue(new Error('stripe down'));
+    expect(await purchase(deps, 'u1', session)).toEqual({ status: 'paid', added: 25, tickets: 25 });
+    expect((await shop(deps, 'u1')).sub).toEqual({ tickets: 25, price: 500, state: 'active', nextAt: addMonthsJst(clock, 1) });
+    expect(await refusal(subscribe(deps, 'u1', named, input()))).toContain('stripe down');
+    expect(gateway.sessions.size).toBe(1);
+    // 止められていないのに、止まったように見せない
+    expect(await refusal(cancelSub(deps, 'u1'))).toContain('stripe down');
+    broken.mockRestore();
+    expect(await cancelSub(deps, 'u1')).toMatchObject({ state: 'ending' });
+  });
+  it('知らせの途中で聞けなかったら: 25 枚と欄は付けて、失敗を返す（送り直してもらう）。前に確かめた写しは、上書きしない', async () => {
+    const { session, subscription } = await paid();
+    const broken = vi.spyOn(gateway, 'getSubscription').mockRejectedValue(new Error('stripe down'));
+    await expect(handlePayEvent(deps, done(session, subscription))).rejects.toThrow('stripe down');
+    expect(await tickets()).toBe(25);
+    expect((await shop(deps, 'u1')).sub).toMatchObject({ state: 'active' });
+    broken.mockRestore();
+    expect(await handlePayEvent(deps, done(session, subscription))).toBe('ok');
+    expect(await tickets()).toBe(25);
+    await cancelSub(deps, 'u1');
+    vi.spyOn(gateway, 'getSubscription').mockRejectedValue(new Error('stripe down'));
+    await expect(handlePayEvent(deps, done(session, subscription))).rejects.toThrow('stripe down');
+    expect((await shop(deps, 'u1')).sub).toMatchObject({ state: 'ending' });
+  });
+  it('2 か月めの知らせ（invoice.paid）が来なくても、払われていれば、アプリを開いたときに足す。あとから知らせが来ても、2 回は足さない', async () => {
+    const { session, subscription } = await joined();
+    await shopAck(deps, 'u1', session);
+    // 次の月に入った直後: Stripe は、まだ請求していない（1 時間ほどあと）
+    clock = addMonthsJst(clock, 1);
+    gateway.renew(subscription);
+    expect((await shop(deps, 'u1')).announce).toEqual([]);
+    expect(await tickets()).toBe(25);
+    gateway.bill(subscription, 'in_2', clock + HOUR);
+    clock += 25 * HOUR;
+    expect((await shop(deps, 'u1')).announce).toEqual([{ session: 'in_2', tickets: 25 }]);
+    expect(await tickets()).toBe(50);
+    await handlePayEvent(deps, renewed(subscription, 'in_2'));
+    clock += 25 * HOUR;
+    await shop(deps, 'u1');
+    expect(await tickets()).toBe(50);
+  });
+  it('請求書を聞けなくても（権限が無いなど）、お店は開き、やめられる。1 日に 1 回しか聞かない', async () => {
+    await joined();
+    const ask = vi.spyOn(gateway, 'paidRenewals').mockRejectedValue(new Error('no permission'));
+    await shop(deps, 'u1');
+    expect(ask).not.toHaveBeenCalled();
+    clock += 25 * HOUR;
+    expect((await shop(deps, 'u1')).sub).toMatchObject({ state: 'active' });
+    await shop(deps, 'u1');
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(await cancelSub(deps, 'u1')).toMatchObject({ state: 'ending' });
   });
 });
 

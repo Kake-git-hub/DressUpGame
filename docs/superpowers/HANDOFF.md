@@ -13,10 +13,11 @@
 
 - **作者の頼み**: 「チケットにほかの枚数のセット選択肢をつくって。またサブスクも選択肢に作って」→ 枚数・値段・形の案に「それで進めて」。設計: `docs/superpowers/specs/2026-12-26-subscription-design.md`。作業ブランチ `claude/quirky-ptolemy-t8j9th`。サーバーの版 35。
 - **作者の作業が要る**（`docs/firebase-setup.md` の 2-40）: ① `packs` を `5:180,10:300,30:800,60:1500` に。② サブスクは、Stripe に知らせを 3 つ足す（`invoice.paid`・`customer.subscription.updated`・`customer.subscription.deleted`）→ 鍵の権限を足す → `plan` に `25:500`。`plan` が無いあいだは、サブスクはどこにも出ない。
-- **作り**: 1 回めの支払いは、パックと同じ道（`purchases/{支払いページの番号}`、`sub: true`）。2 か月めからは、知らせ `invoice.paid`（`subscription_cycle` だけ）で `purchases/{請求書の番号}` を作り、同じ `fulfillPurchase` で足す（同じ知らせが 2 回来ても 1 回）。様子は Stripe が正で、`syncSub`（`tools/cloud/payment.ts`）が聞き直して、`subscriptions/{番号}` に写しを書く。
+- **作り**: 1 回めの支払いは、パックと同じ道（`purchases/{支払いページの番号}`、`sub: true`）。2 か月めからは、知らせ `invoice.paid`（`subscription_cycle` だけ）で `purchases/{請求書の番号}` を作り、同じ `fulfillPurchase` で足す（同じ知らせが 2 回来ても 1 回）。様子は Stripe が正で、`syncSub`（`tools/cloud/payment.ts`）が聞き直して、`subscriptions/{番号}` に写しを書く。払った直後に聞けなければ、申し込みの内容で仮に書く（`noteSub`。`updatedAt: 0`）。知らせが来なかった月の分は、アプリを開いたとき（1 日 1 回まで）に、払われた請求書を調べて足す（`catchUp`）。
 - **1 人 1 つ**: 申し込む前に、前に開いた支払いページを閉じる。もう払われていたら、足してから `pay:subscribed` で断る。「やめる」（op `subCancel`）は、その人の続いているもの全部を止める。支払いができていないとき（late）は、すぐ終わらせる。
 - **画面**: `Shop.tsx`（1 枚あたりの値段・サブスクの最終確認）、`SubSection.tsx`（「チケット」の画面の様子と「サブスクをやめる」）。売るのを止めても、申し込んでいる人には出る。にせの裏側は `shop.plan`（既定 `25:500`）と `sub`（`active`・`ending`・`late`）で見られる（2 か月めからの分は届かない）。
 - **確かめていないこと**: 本物の Stripe での定期払い（申し込み・2 か月めの知らせ・やめる・返金）。制限付きキーの権限が、2-40 の 3 つで足りるか。規約などの文（こちらの下書き）。
+- **見直しで見つかり、直していないこと**: ① 2 台で同時（1〜2 秒の間）に申し込むと、支払いページが 2 つできる（両方払えば 2 つ続く。「やめる」は両方を止める）。② 次の月に入って、請求が済むまでの 1 時間ほどの間に「やめる」と、その月の分は払われて届く。③ 2 か月めの `invoice.paid` より先に、その返金の知らせが来ると、返金の分が減らない。④ この Stripe で、別の商品を支払いページで売ると、記録に「【要手当て】」が出る（前から）。
 - **エミュレーター**: `adopt.emu.ts`・`callable.emu.ts` の 4 件は、前から落ちたまま（版 18 の決め打ち・`albumMax`）。`pay.emu.ts`・`adapters.emu.ts` は通る。
 
 ## 0-BZ. v0.99.5: ひろばの背景の床を、画面の半分の高さまで（2026-12-23。公開済み）

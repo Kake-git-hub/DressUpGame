@@ -128,7 +128,7 @@ describe('Shop（枚数ちがいのセットと、サブスク）', () => {
     expect(screen.getByTestId('shop-plan').textContent).toBe('毎月 25 枚月 500 円1 枚 20 円');
     fireEvent.click(screen.getByTestId('shop-plan'));
     const confirm = screen.getByTestId('shop-confirm').textContent ?? '';
-    for (const text of ['毎月 チケット 25 枚', '税込 月 500 円', '1 年 つづけると 6,000 円', '毎月 同じ日', '自動で つづきます', '「サブスクをやめる」', '日割りの 返金は ありません', '返品・返金はできません']) expect(confirm).toContain(text);
+    for (const text of ['毎月 チケット 25 枚', '税込 月 500 円', '1 年 つづけると 6,000 円', '毎月 同じ日ごろ', '数日 早まる', '自動で つづきます', '「サブスクをやめる」', '日割りの 返金は ありません', '返品・返金はできません']) expect(confirm).toContain(text);
     expect(screen.getByTestId('shop-until').textContent).toContain(`${formatJstDate(addMonthsJst(Date.now(), 6))}まで`);
     expect((screen.getByTestId('shop-pay') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByTestId('shop-agree'));

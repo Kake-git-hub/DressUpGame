@@ -16,9 +16,11 @@ const subRetrieve = vi.fn();
 const subUpdate = vi.fn();
 const subCancel = vi.fn();
 const invoicePayments = vi.fn();
+const invoices = vi.fn();
 Object.assign(stripe.checkout.sessions, { create, list, retrieve, expire });
 Object.assign(stripe.subscriptions, { retrieve: subRetrieve, update: subUpdate, cancel: subCancel });
 Object.assign(stripe.invoicePayments, { list: invoicePayments });
+Object.assign(stripe.invoices, { list: invoices });
 const gateway = createStripeGateway('sk_test_unit', SECRET, stripe);
 
 const CREATED = 1_800_000_000;
@@ -180,6 +182,17 @@ describe('サブスク', () => {
     invoicePayments.mockResolvedValueOnce({ data: [{ invoice: invoice({ id: 'in_1', billing_reason: 'subscription_create' }) }] });
     expect(await send('charge.dispute.created', { id: 'dp_9', object: 'dispute', payment_intent: 'pi_9' })).toEqual({ kind: 'disputed', session: 'cs_sub' });
     expect(list).toHaveBeenLastCalledWith({ subscription: 'sub_1', limit: 1 });
+  });
+  it('paidRenewals: 払われた請求書のうち、2 か月め以降の分だけ（1 回めは、支払いページで足す）', async () => {
+    invoices.mockResolvedValueOnce({
+      data: [
+        { id: 'in_3', billing_reason: 'subscription_cycle', amount_paid: 500, status_transitions: { paid_at: CREATED + 9 } },
+        { id: 'in_x', billing_reason: 'manual', amount_paid: 100, status_transitions: { paid_at: CREATED } },
+        { id: 'in_1', billing_reason: 'subscription_create', amount_paid: 500, status_transitions: { paid_at: CREATED } },
+      ],
+    });
+    expect(await gateway.paidRenewals('sub_1')).toEqual([{ invoice: 'in_3', price: 500, paidAt: (CREATED + 9) * 1000 }]);
+    expect(invoices).toHaveBeenLastCalledWith({ subscription: 'sub_1', status: 'paid', limit: 6 });
   });
   it('getSubscription: 状態の読み替え。無い・このアプリのものでなければ null', async () => {
     const base = { id: 'sub_1', uid: 'u1', tickets: 25, price: 500, nextAt: PERIOD_END * 1000 };
