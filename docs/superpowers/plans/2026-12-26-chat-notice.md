@@ -34,9 +34,9 @@
 
 **Interfaces — Produces:** `CloudStore.listMailboxesIn(room: string, max: number): Promise<MailboxDoc[]>`（`in: true` の分だけ）、`MailboxDoc.chatNew?: number`、`MailboxDoc.lookAt?: number`
 
-- [ ] テスト（両方の置き場）: `a`（in）・`b`（in: false）・`c`（in）・よその ひろば の `d` → `listMailboxesIn(R, 10)` は `a`・`c` だけ、`listMailboxesIn(R, 1)` は 1 件
-- [ ] 落ちるのを見る: `npx vitest run tools/cloud/chatStore.test.ts`
-- [ ] 実装（Firestore は `where('in', '==', true).limit(max)`。索引は既定で足りる）→ 通す → コミット
+- [x] テスト（両方の置き場）: `a`（in）・`b`（in: false）・`c`（in）・よその ひろば の `d` → `listMailboxesIn(R, 10)` は `a`・`c` だけ、`listMailboxesIn(R, 1)` は 1 件
+- [x] 落ちるのを見る: `npx vitest run tools/cloud/chatStore.test.ts`
+- [x] 実装（Firestore は `where('in', '==', true).limit(max)`。索引は既定で足りる）→ 通す → コミット
 
 ### Task 2: サーバー（印・送る・見た・notices）
 
@@ -44,7 +44,7 @@
 
 **Interfaces — Consumes:** Task 1。**Produces:** `WireNotices.chats: string[]`、`LOOK_MS`・`LOOK_EVERY_MS`・`TELL_MAX`、`lookRoom(deps, box: MailboxDoc, upTo: number): Promise<void>`（`plazaChat.ts`。見ている印を書き、`upTo` までの `chatNew` を外す。変わらなければ書かない）
 
-- [ ] テスト（`notices.test.ts` の `describe('コメント（チャット）')`）:
+- [x] テスト（`notices.test.ts` の `describe('コメント（チャット）')`）:
   - 送ると、ほかの 2 人の `chats` が `[room]`、本人は `[]`。宛先のある子に 1 回だけ送る（2 件めでは送らない）
   - うけとらない・ドールを下げた・出された子 → 送らない、`chats` は `[]`
   - `plazaView` → `chats` が `[]`、`noticesCall` で `pushed` が外れ、20 秒後の次のコメントでまた送る
@@ -53,7 +53,7 @@
   - 見ているだけなら、`changeMailbox` は `LOOK_EVERY_MS` に 1 回まで
   - `listMailboxesIn` が投げても、`chatSend` は `ok`
   - 11 個めの ひろば に来たコメントも、`rooms` に入る
-- [ ] 落ちるのを見る → 実装 → `npx vitest run tools/cloud` で通す → コミット
+- [x] 落ちるのを見る → 実装 → `npx vitest run tools/cloud` で通す → コミット
 
 ### Task 3: アプリ（聞く・バッジ・●）
 
@@ -61,18 +61,18 @@
 
 **Interfaces — Consumes:** `WireNotices.chats`。**Produces:** `PlazaRootProps.newRooms?: string[]`、`PlazaLobbyProps.newRooms?: string[]`、test id `plaza-lobby-dot`
 
-- [ ] テスト:
+- [x] テスト:
   - `remoteBackend`: `chats` は文字列だけ残す。無ければ `[]`
   - `useNotices`: `chats: ['ABCD2345']` だけでも `setAppBadge(1)`
   - `PlazaLobby`: `newRooms` の ひろば（覚えている分・じぶんの ひろば・一覧に無い分）に ●、ほかには出ない
   - `fakeBackend`: ひろば を開くと、その `chats` が外れる
   - E2E: `notices.chats` → ホームの ● → 入り口の ● → 開いて 🏠 → ● が消える
-- [ ] 落ちるのを見る → 実装 → 通す → コミット
+- [x] 落ちるのを見る → 実装 → 通す → コミット
 
 ### Task 4: 版と記録、全体の確かめ
 
 **Files:** Modify `src/version.ts`・`README.md`・`docs/superpowers/HANDOFF.md`
 
-- [ ] v0.101.0、更新履歴、HANDOFF の 0-CB
-- [ ] `npx tsc -b`・`npx eslint .`・`npx vitest run`・`npm run firebase:test`・`npm run build` ＋ E2E
-- [ ] 別の目のレビュー → 直し → コミット・push（main には入れない）
+- [x] v0.101.0、更新履歴、HANDOFF の 0-CB
+- [x] `npx tsc -b`・`npx eslint .`・`npx vitest run`・`npm run firebase:test`・`npm run build` ＋ E2E
+- [x] 別の目のレビュー → 直し → コミット・push（main には入れない）
