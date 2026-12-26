@@ -144,6 +144,7 @@
   font-weight: 700;
 }
 .plaza-lobby button {
+  position: relative;
   min-height: 48px;
   padding: 10px 16px;
   border: 2px solid #f0d6e6;
@@ -160,6 +161,17 @@
   background: linear-gradient(135deg, #ff69b4 0%, #9370db 100%);
   color: #fff;
   font-size: 19px;
+}
+/* まだ見ていないコメントのある ひろば（ホームの ● と同じ見た目） */
+.plaza-lobby-dot {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ff4d6d;
+  border: 2px solid #fff;
 }
 .plaza-lobby button:disabled {
   opacity: 0.6;

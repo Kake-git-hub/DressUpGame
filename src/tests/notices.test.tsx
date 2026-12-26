@@ -10,7 +10,7 @@ import type { WireNotices } from '../cloud/wire';
 import { useNotices } from '../notify/useNotices';
 import { ROOMS_MAX, mergeRooms, readRooms, rememberRoom } from '../plaza/rooms';
 
-const NONE: WireNotices = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
+const NONE: WireNotices = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [], chats: [] };
 
 // バッジの口がある端末のふり
 function badgeDevice() {
@@ -61,6 +61,16 @@ describe('useNotices', () => {
     const { session } = stubSession(backend);
     const { result } = renderHook(() => useNotices(session, 0));
     await waitFor(() => expect(result.current?.mail).toBe(true));
+    expect(nav.setAppBadge).toHaveBeenCalledWith(1);
+    expect(nav.clearAppBadge).not.toHaveBeenCalled();
+  });
+
+  it('ひろばのコメントだけでも setAppBadge(1)', async () => {
+    const backend = createFakeBackend({ delayMs: 0 });
+    backend.setNotices({ ...NONE, chats: ['ABCD2345'] });
+    const { session } = stubSession(backend);
+    const { result } = renderHook(() => useNotices(session, 0));
+    await waitFor(() => expect(result.current?.chats).toEqual(['ABCD2345']));
     expect(nav.setAppBadge).toHaveBeenCalledWith(1);
     expect(nav.clearAppBadge).not.toHaveBeenCalled();
   });

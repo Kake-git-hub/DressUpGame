@@ -630,11 +630,12 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       return (await transport.call<{ stats: WireStats }>({ op: 'adminStats' })).stats;
     },
     async notices(): Promise<WireNotices> {
-      const none: WireNotices = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
+      const none: WireNotices = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [], chats: [] };
+      const codes = (list: unknown) => (Array.isArray(list) ? list.filter((r): r is string => typeof r === 'string') : []);
       try {
         if (!(await atLeast(NOTICE_API))) return none;
         const a = (await transport.call<Partial<Record<keyof WireNotices, unknown>> | null>({ op: 'notices' })) ?? {};
-        return { mail: a.mail === true, hearts: a.hearts === true, collab: a.collab === true, arrivals: a.arrivals === true, rooms: Array.isArray(a.rooms) ? a.rooms.filter((r): r is string => typeof r === 'string') : [] };
+        return { mail: a.mail === true, hearts: a.hearts === true, collab: a.collab === true, arrivals: a.arrivals === true, rooms: codes(a.rooms), chats: codes(a.chats) };
       } catch {
         return none;
       }

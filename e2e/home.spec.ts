@@ -344,6 +344,33 @@ test('おしらせ（fake）が あると、ひろばに ● が出る。アル�
   expect(await page.evaluate(() => localStorage.getItem('dressup_plaza_rooms'))).toBe('["ABCD2345"]');
 });
 
+test('ひろばの コメントの おしらせ（fake）: ホームの ● → いりぐちの ● → その ひろばを開くと、● もアイコンの 1 も消える', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('dressup_cloud_used', '1');
+    localStorage.setItem('dressup_fake_options', JSON.stringify({ notices: { mail: false, hearts: false, collab: false, arrivals: false, rooms: ['ABCD2345', 'FAKEROOM'], chats: ['FAKEROOM'] } }));
+    const badges: unknown[] = [];
+    Object.defineProperty(navigator, 'setAppBadge', { configurable: true, value: (n?: number) => (badges.push(n), Promise.resolve()) });
+    Object.defineProperty(navigator, 'clearAppBadge', { configurable: true, value: () => (badges.push('clear'), Promise.resolve()) });
+    Object.defineProperty(window, 'e2eBadges', { value: badges });
+  });
+  const badges = () => page.evaluate(() => (window as unknown as { e2eBadges: unknown[] }).e2eBadges);
+  await page.goto(FAKE_APP);
+  await expect(page.getByTestId('home-plaza-dot')).toBeVisible({ timeout: 30_000 });
+  expect((await badges()).at(-1)).toBe(1);
+  await page.getByTestId('home-plaza').click();
+  const rooms = page.getByTestId('plaza-lobby-room');
+  await expect(rooms).toHaveCount(2);
+  await expect(page.getByTestId('plaza-lobby-dot')).toHaveCount(1);
+  const news = rooms.filter({ hasText: 'FAKE-ROOM' });
+  await expect(news.getByTestId('plaza-lobby-dot')).toBeVisible();
+  await news.click();
+  await expect(page.getByTestId('plaza-canvas')).toHaveAttribute('data-ready', '1');
+  await expect.poll(async () => (await badges()).at(-1)).toBe('clear');
+  await page.getByTestId('plaza-close').click();
+  await expect(page.getByTestId('home-plaza')).toBeVisible();
+  await expect(page.getByTestId('home-plaza-dot')).toHaveCount(0);
+});
+
 test('おしらせが 無ければ、ひろばに ● は出ない', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('dressup_cloud_used', '1'));
   await page.goto(FAKE_APP);

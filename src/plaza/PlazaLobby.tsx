@@ -9,13 +9,17 @@ import { looksLikeCollab, showCode, tidyCode } from './plazaLink';
 export interface PlazaLobbyProps {
   backend: StudioBackend;
   rooms: string[]; // 端末が覚えている ひろば（新しい順）
+  newRooms?: string[]; // まだ見ていないコメントのある ひろば（● を付ける。v0.101.0）
   onPublic: () => void;
   onRoom: (code: string) => void;
   onLogin: () => void;
   onClose: () => void;
 }
 
-export function PlazaLobby({ backend, rooms, onPublic, onRoom, onLogin, onClose }: PlazaLobbyProps) {
+// まだ見ていないコメントがある印
+const NewDot = () => <span className="plaza-lobby-dot" data-testid="plaza-lobby-dot" role="img" aria-label="あたらしい おしらせが あるよ" />;
+
+export function PlazaLobby({ backend, rooms, newRooms = [], onPublic, onRoom, onLogin, onClose }: PlazaLobbyProps) {
   // フレンドひろば が使えるか（古いサーバーでは、みんなの ひろば だけ）。mine = 自分の作った ひろば
   const [canRoom, setCanRoom] = useState(false);
   const [mine, setMine] = useState<string | null>(null);
@@ -63,7 +67,8 @@ export function PlazaLobby({ backend, rooms, onPublic, onRoom, onLogin, onClose 
     if (!code) return setError(looksLikeCollab(typed) ? 'これは コラボの コードだよ。アルバムの「コラボ」に いれてね' : 'あいことばは、8 もじ だよ');
     onRoom(code);
   };
-  const others = rooms.filter((code) => code !== mine);
+  // 端末の一覧に入りきらなかった ひろば も、コメントが来ていれば出す（どこに来たか、分からなくならないように）
+  const others = [...new Set([...rooms, ...newRooms])].filter((code) => code !== mine);
 
   return (
     <div className="plaza-lobby-overlay" data-testid="plaza-lobby">
@@ -77,6 +82,7 @@ export function PlazaLobby({ backend, rooms, onPublic, onRoom, onLogin, onClose 
           <>
             <button type="button" className="plaza-lobby-main" onClick={() => void openMine()} disabled={busy} data-testid="plaza-lobby-mine">
               {mine ? '🏡 じぶんの ひろば' : '🏡 じぶんの ひろばを つくる'}
+              {mine && newRooms.includes(mine) && <NewDot />}
             </button>
             {guest && (
               <div className="plaza-lobby-guest">
@@ -92,6 +98,7 @@ export function PlazaLobby({ backend, rooms, onPublic, onRoom, onLogin, onClose 
                 {others.map((code) => (
                   <button type="button" key={code} onClick={() => onRoom(code)} data-testid="plaza-lobby-room">
                     👭 {showCode(code)}
+                    {newRooms.includes(code) && <NewDot />}
                   </button>
                 ))}
               </div>

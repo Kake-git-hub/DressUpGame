@@ -801,15 +801,16 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     return { session: id, url: `?${query.toString()}`, expiresAt: now + 30 * 60 * 1000 };
   };
 
-  let noticeNow: WireNotices = options.notices ? { ...options.notices, rooms: [...options.notices.rooms] } : { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
+  const copyNotices = (n: WireNotices): WireNotices => ({ ...n, rooms: [...n.rooms], chats: [...n.chats] });
+  let noticeNow = copyNotices(options.notices ?? { mail: false, hearts: false, collab: false, arrivals: false, rooms: [], chats: [] });
   const pushDevices = new Set<string>();
   const backend: FakeBackend = {
     account,
     setNotices(notices) {
-      noticeNow = { ...notices, rooms: [...notices.rooms] };
+      noticeNow = copyNotices(notices);
     },
     async notices() {
-      return { ...noticeNow, rooms: [...noticeNow.rooms] };
+      return copyNotices(noticeNow);
     },
     async pushOn(deviceId) {
       pushDevices.add(deviceId);
@@ -1308,6 +1309,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       }
       const code = fakeRoomCode(room);
       if (!roomExists(code)) return { status: 'gone', owner: false, stage: null, dolls: [] };
+      // 開いた = コメントを見た（本物の裏側と同じ。v0.101.0）
+      noticeNow = { ...noticeNow, chats: noticeNow.chats.filter((c) => c !== code) };
       const mine = state.roomDolls?.[code];
       const others = code === FAKE_FRIEND_ROOM ? fakes(FAKE_PLAZA_COLORS.slice(0, 2)) : [];
       const bg = code === FAKE_MY_ROOM ? state.room?.bg : { at: 1, horizon: PLAZA_BG_HORIZON };

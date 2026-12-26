@@ -14,8 +14,8 @@ import type { StudioTransport } from './remoteBackend';
 function noticesOption(saved: unknown): WireNotices | undefined {
   if (typeof saved !== 'object' || saved === null) return undefined;
   const n = saved as Record<string, unknown>;
-  const rooms = Array.isArray(n.rooms) ? n.rooms.filter((code): code is string => typeof code === 'string') : [];
-  return { mail: n.mail === true, hearts: n.hearts === true, collab: n.collab === true, arrivals: n.arrivals === true, rooms };
+  const codes = (list: unknown) => (Array.isArray(list) ? list.filter((code): code is string => typeof code === 'string') : []);
+  return { mail: n.mail === true, hearts: n.hearts === true, collab: n.collab === true, arrivals: n.arrivals === true, rooms: codes(n.rooms), chats: codes(n.chats) };
 }
 
 // 偽物の速さなど（テストと確認用。端末の保存から読む）

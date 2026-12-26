@@ -1,7 +1,7 @@
 /**
  * ひろばの いりぐち と、フレンドひろば（v0.92.0）: 作る・あいことばで入る・送る・背景・とじる。裏側は偽物
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBackend } from '../cloud/fakeBackend';
 import { BACKGROUND_CATEGORY } from '../cloud/wire';
@@ -111,6 +111,29 @@ describe('ひろばの いりぐち', () => {
     fireEvent.click(rooms[1]);
     expect(await screen.findByTestId('plaza-gone')).toBeInTheDocument();
     expect(readRooms(localStorage)).toEqual(['FAKEROOM']);
+  });
+
+  it('まだ見ていないコメントのある ひろば に ● が付く。端末が覚えていない ひろば も並ぶ', async () => {
+    rememberRoom(localStorage, 'ABCD2345');
+    rememberRoom(localStorage, 'FAKEROOM');
+    await setup({ newRooms: ['FAKEROOM', 'WXYZ6789'] });
+    const rooms = await screen.findAllByTestId('plaza-lobby-room');
+    expect(rooms.map((r) => [r.textContent, r.querySelector('[data-testid="plaza-lobby-dot"]') !== null])).toEqual([
+      ['👭 FAKE-ROOM', true],
+      ['👭 ABCD-2345', false],
+      ['👭 WXYZ-6789', true],
+    ]);
+    expect(within(rooms[0]).getByTestId('plaza-lobby-dot')).toHaveAttribute('aria-label', 'あたらしい おしらせが あるよ');
+    expect(screen.getAllByTestId('plaza-lobby-dot')).toHaveLength(2);
+  });
+
+  it('じぶんの ひろば のコメントは、「じぶんの ひろば」のボタンに ●。一覧には出さない', async () => {
+    const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 0, planMs: 0 });
+    await login(backend);
+    await backend.roomOpen();
+    await setup({ backend, newRooms: ['FAKEMINE'] });
+    await waitFor(() => expect(within(screen.getByTestId('plaza-lobby-mine')).getByTestId('plaza-lobby-dot')).toBeInTheDocument());
+    expect(screen.queryByTestId('plaza-lobby-room')).toBeNull();
   });
 
   it('リンクから開いたときは、いりぐちを飛ばして、その ひろばへ', async () => {

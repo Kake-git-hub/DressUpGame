@@ -1,5 +1,5 @@
 /**
- * まだ見ていない もの（おてがみ・ハート・コラボ・服や写真ができた）を聞き、ホーム画面のアイコンのバッジを合わせる（v0.97.0）。
+ * まだ見ていない もの（おてがみ・ひろばのコメント・ハート・コラボ・服や写真ができた）を聞き、ホーム画面のアイコンのバッジを合わせる（v0.97.0）。
  *
  * 聞くのは、つながっている（status === 'ready'）間だけ: つないだとき・nudge が変わったとき（見た の操作のあと）・
  * 画面に戻ったとき・つなぎ役が仕事の変化（届いた・ack）を知らせたとき。
@@ -45,7 +45,7 @@ export function useNotices(session: CloudSession | null, nudge: number): WireNot
           }
           if (!alive) return;
           setNotices(next);
-          syncBadge(next.mail || next.hearts || next.collab || next.arrivals);
+          syncBadge(next.mail || next.hearts || next.collab || next.arrivals || next.chats.length > 0);
         } while (again && alive);
       } finally {
         running = false;

@@ -983,13 +983,21 @@ describe('端末の保存を手で書き換えたとき', () => {
 });
 
 describe('偽物の裏側: 知らせ', () => {
-  const EMPTY = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
+  const EMPTY = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [], chats: [] };
   const registration = {} as ServiceWorkerRegistration;
   it('notices は既定で全部 false。setNotices で差し替えられる', async () => {
     const backend = make();
     expect(await backend.notices()).toEqual(EMPTY);
     backend.setNotices({ ...EMPTY, mail: true, rooms: ['abc'] });
     expect(await backend.notices()).toEqual({ ...EMPTY, mail: true, rooms: ['abc'] });
+  });
+  it('ひろば を開くと、その ひろば の コメントの知らせだけが消える', async () => {
+    const backend = make();
+    backend.setNotices({ ...EMPTY, chats: ['FAKEROOM', 'ABCD2345'] });
+    await backend.plazaView();
+    expect((await backend.notices()).chats).toEqual(['FAKEROOM', 'ABCD2345']);
+    await backend.plazaView('fake-room');
+    expect((await backend.notices()).chats).toEqual(['ABCD2345']);
   });
   it('pushOn は enabled。pushState・pushOff が、端末ごとの印を持つ', async () => {
     const backend = make();

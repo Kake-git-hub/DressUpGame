@@ -979,7 +979,7 @@ describe('本物の裏側', () => {
 });
 
 describe('知らせ（notices・pushOn・pushOff・pushState）', () => {
-  const EMPTY = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
+  const EMPTY = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [], chats: [] };
   const registration = { scope: 'reg' } as unknown as ServiceWorkerRegistration;
   // api: サーバーの版。answers: op ごとの答え（投げたいときは Error）。token: pushToken の答え
   function setup(api: number, answers: Record<string, unknown> = {}, token: string | null = 'tok-1', withToken = true) {
@@ -1019,15 +1019,19 @@ describe('知らせ（notices・pushOn・pushOff・pushState）', () => {
     expect(s.ops()).toEqual([]);
   });
   it('api 34: notices は op の答えをそのまま返す', async () => {
-    const answer = { mail: true, hearts: false, collab: true, arrivals: false, rooms: ['abc', 'def'] };
+    const answer = { mail: true, hearts: false, collab: true, arrivals: false, rooms: ['abc', 'def'], chats: ['def'] };
     const s = setup(34, { notices: answer });
     expect(await s.backend.notices()).toEqual(answer);
     expect(s.ops()).toEqual(['notices']);
   });
-  it('notices の答えが壊れていても整える: 真偽は true だけ、rooms は文字列だけ', async () => {
-    const s = setup(34, { notices: { mail: 1, hearts: 'true', collab: true, rooms: ['a', 3, null, 'b', {}] } });
-    expect(await s.backend.notices()).toEqual({ mail: false, hearts: false, collab: true, arrivals: false, rooms: ['a', 'b'] });
-    const odd = setup(34, { notices: { rooms: 'abc' } });
+  it('コメントを知らせない前の版のサーバー（chats なし）: chats は空', async () => {
+    const s = setup(34, { notices: { mail: true, hearts: false, collab: false, arrivals: false, rooms: ['abc'] } });
+    expect(await s.backend.notices()).toEqual({ ...EMPTY, mail: true, rooms: ['abc'] });
+  });
+  it('notices の答えが壊れていても整える: 真偽は true だけ、rooms・chats は文字列だけ', async () => {
+    const s = setup(34, { notices: { mail: 1, hearts: 'true', collab: true, rooms: ['a', 3, null, 'b', {}], chats: [1, 'b'] } });
+    expect(await s.backend.notices()).toEqual({ mail: false, hearts: false, collab: true, arrivals: false, rooms: ['a', 'b'], chats: ['b'] });
+    const odd = setup(34, { notices: { rooms: 'abc', chats: 'abc' } });
     expect(await odd.backend.notices()).toEqual(EMPTY);
     const none = setup(34, { notices: null });
     expect(await none.backend.notices()).toEqual(EMPTY);

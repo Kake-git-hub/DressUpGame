@@ -573,9 +573,9 @@ function App() {
   // ホームの「クローゼット」の ●: 新しい服がある・作っている途中
   const dots = cloud ? homeDots(cloud.newItemIds, cloud.jobs, poseIds) : { closet: false, album: false };
   const closetDot = dots.closet;
-  // アルバムの ● には、コラボ（あいてが選んだ）も入れる。ひろばの ● は、おてがみ か ハート
+  // アルバムの ● には、コラボ（あいてが選んだ）も入れる。ひろばの ● は、おてがみ か ハート か コメント（v0.101.0）
   const albumDot = dots.album || notices?.collab === true;
-  const plazaDot = notices?.mail === true || notices?.hearts === true;
+  const plazaDot = notices?.mail === true || notices?.hearts === true || (notices?.chats.length ?? 0) > 0;
   // 別の端末で入った フレンドひろば を、端末の一覧に足す
   const noticeRooms = notices?.rooms.join(',') ?? '';
   useEffect(() => {
@@ -1307,6 +1307,7 @@ function App() {
           <PlazaRoot
             backend={session.backend}
             start={plazaStart}
+            newRooms={notices?.chats}
             onSeen={nudgeNotices}
             onClose={() => setPlazaOpen(false)}
             onLogin={() => {

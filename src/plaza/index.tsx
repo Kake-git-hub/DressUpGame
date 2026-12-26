@@ -29,6 +29,7 @@ export interface PlazaRootProps {
   loadImage?: (src: string) => Promise<PlazaPicture>;
   loadBackdrop?: (src: string) => Promise<PlazaPicture>;
   onSeen?: () => void; // 見た の操作のあと（知らせを聞き直してもらう。v0.97.0）
+  newRooms?: string[]; // まだ見ていないコメントのある ひろば（いりぐちの ●。v0.101.0）
 }
 
 
@@ -38,7 +39,7 @@ const NOTE_LONG_MS = 8000;
 const CODE_NOTE = 'あいことば: ';
 const MAKING_TEXT = 'つくっているよ。できたら、ひろばの はいけいに なるよ';
 
-export default function PlazaRoot({ backend, start, onClose, onLogin, backgrounds, maker, onJob, loadImage, loadBackdrop, onSeen }: PlazaRootProps) {
+export default function PlazaRoot({ backend, start, onClose, onLogin, backgrounds, maker, onJob, loadImage, loadBackdrop, onSeen, newRooms }: PlazaRootProps) {
   const [at, setAt] = useState<PlazaStart>(start);
   const [rooms, setRooms] = useState(() => readRooms(localStorage));
   const [refresh, setRefresh] = useState(0);
@@ -123,7 +124,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
     }
   };
 
-  if (at.kind === 'lobby') return <PlazaLobby backend={backend} rooms={rooms} onPublic={() => setAt({ kind: 'public' })} onRoom={enter} onLogin={onLogin} onClose={onClose} />;
+  if (at.kind === 'lobby') return <PlazaLobby backend={backend} rooms={rooms} newRooms={newRooms} onPublic={() => setAt({ kind: 'public' })} onRoom={enter} onLogin={onLogin} onClose={onClose} />;
 
   return (
     <>
