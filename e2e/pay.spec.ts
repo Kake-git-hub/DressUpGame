@@ -166,6 +166,45 @@ test('買う: 確認 → 同意 → にせの支払いページ → 払う → �
   await expect(page.getByTestId('pay-notice')).toHaveCount(0);
 });
 
+test('サブスク: 毎月の内容を確かめて申し込む → 25 枚と、次の日が出る → 買う画面からは消える → やめると、終わる日が出る', async ({ page }) => {
+  await loggedIn(page);
+  await openHome(page, { shop: { packs: '5:180,10:300,30:800,60:1500' } });
+  await openTickets(page);
+  await buy(page).click();
+  await passGate(page);
+  await expect(page.locator('[data-testid^="shop-pack-"]')).toHaveCount(4);
+  await expect(page.getByTestId('shop-pack-60-1500')).toContainText('1 枚 25 円');
+  await page.getByTestId('shop-plan').click();
+  await expect(page.getByTestId('shop-confirm')).toContainText('税込 月 500 円');
+  await expect(page.getByTestId('shop-confirm')).toContainText('自動で つづきます');
+  await expect(page.getByTestId('shop-pay')).toBeDisabled();
+  await page.getByTestId('shop-agree').check();
+  await page.getByTestId('shop-pay').click();
+  await expect(page.getByTestId('fake-pay')).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('fake-pay-ok').click();
+
+  await expect(page.getByTestId('pay-return')).toContainText('チケットが 25 枚 ふえました', { timeout: 30_000 });
+  await expect(tickets(page)).toContainText('のこり 30 まい');
+  await expect(page.getByTestId('sub-next')).toContainText(/つぎは 20\d\d年\d+月\d+日/);
+  // もう申し込んでいるので、買う画面には、パックだけ
+  await buy(page).click();
+  await passGate(page);
+  await expect(page.getByTestId('shop-pack-5-180')).toBeVisible();
+  await expect(page.getByTestId('shop-plan')).toHaveCount(0);
+  await page.getByTestId('shop-close').click();
+
+  await page.getByTestId('sub-cancel').click();
+  await page.getByTestId('sub-stop').click();
+  await expect(page.getByTestId('sub-next')).toContainText('おわります');
+  await expect(page.getByTestId('sub-cancel')).toHaveCount(0);
+  await expect(tickets(page)).toContainText('のこり 30 まい');
+  // 開き直しても、同じ
+  await page.reload();
+  await expect(page.getByTestId('home-screen')).toBeVisible({ timeout: 60_000 });
+  await openTickets(page);
+  await expect(page.getByTestId('sub-next')).toContainText('おわります');
+});
+
 test('にせの支払いページで「やめる」: ふえない', async ({ page }) => {
   await loggedIn(page);
   await openHome(page);

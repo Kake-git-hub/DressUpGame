@@ -854,7 +854,7 @@ describe('本物の裏側', () => {
       const call = server.transport.call.bind(server.transport);
       const paid: Record<string, unknown>[] = [];
       server.transport.call = (async (data: Record<string, unknown>) => {
-        if (['shop', 'checkout', 'purchase', 'shopAck'].includes(String(data.op))) {
+        if (['shop', 'checkout', 'purchase', 'shopAck', 'subscribe', 'subCancel'].includes(String(data.op))) {
           paid.push(data);
           if (refuse) throw new BackendError('refused', refuse);
         }
@@ -869,6 +869,10 @@ describe('本物の裏側', () => {
             return { status: 'paid', added: 10, tickets: 10, user: { userCode: 'ABCD2345', tickets: 13, free: 3, lots: [{ count: 10, left: 10, expiresAt: 5 }], admin: false } };
           case 'shopAck':
             return { ok: true };
+          case 'subscribe':
+            return { session: 's2', url: 'https://pay.example/s2', expiresAt: 98 };
+          case 'subCancel':
+            return { sub: { tickets: 25, price: 500, state: 'ending', nextAt: 7 }, user: { userCode: 'ABCD2345', tickets: 1, free: 1, lots: [], admin: false } };
           default:
             return call(data);
         }
@@ -890,11 +894,32 @@ describe('本物の裏側', () => {
       expect(seen.at(-1)).toMatchObject({ tickets: 13, free: 3, lots: [{ count: 10, left: 10, expiresAt: 5 }] });
     });
 
+    it('サブスク: shop の plan・sub を渡す（無ければ、付けない）。subscribe・cancelSub の op', async () => {
+      const server = payServer(35);
+      const plain = await createRemoteBackend(server.transport).shop();
+      expect(plain).not.toHaveProperty('plan');
+      expect(plain).not.toHaveProperty('sub');
+      const call = server.transport.call.bind(server.transport);
+      const plan = { id: '25-500', tickets: 25, price: 500 };
+      const sub = { tickets: 25, price: 500, state: 'active', nextAt: 6 };
+      server.transport.call = (async (data: Record<string, unknown>) => ({ ...((await call(data)) as object), ...(data.op === 'shop' ? { plan, sub } : {}) })) as typeof server.transport.call;
+      const backend = createRemoteBackend(server.transport);
+      expect(await backend.shop()).toMatchObject({ plan, sub });
+      expect(await backend.subscribe('25-500', 1, 2)).toEqual({ session: 's2', url: 'https://pay.example/s2', expiresAt: 98 });
+      expect(await backend.cancelSub()).toEqual({ tickets: 25, price: 500, state: 'ending', nextAt: 7 });
+      expect(server.paid.slice(-2)).toEqual([{ op: 'subscribe', plan: '25-500', adultAt: 1, agreedAt: 2 }, { op: 'subCancel' }]);
+    });
+
+    it('断りの語 subscribed（もう申し込んでいる）も、payRefusal に出る', async () => {
+      const refused = (await createRemoteBackend(payServer(35, {}, 'pay:subscribed もう').transport).subscribe('p', 1, 2).catch((e: unknown) => e)) as BackendError;
+      expect(refused.payRefusal).toBe('subscribed');
+    });
+
     it('古いサーバー（api が 6 より小さい。5 = 配るまで）では、呼ばずに old-server。canPay は false', async () => {
       const server = payServer(5);
       const backend = createRemoteBackend(server.transport);
       expect(await backend.canPay()).toBe(false);
-      for (const run of [() => backend.shop(), () => backend.checkout('p', 1, 2), () => backend.purchase('s'), () => backend.shopAck('s')]) {
+      for (const run of [() => backend.shop(), () => backend.checkout('p', 1, 2), () => backend.purchase('s'), () => backend.shopAck('s'), () => backend.subscribe('p', 1, 2), () => backend.cancelSub()]) {
         expect(((await run().catch((e: unknown) => e)) as BackendError).code).toBe('old-server');
       }
       expect(server.paid).toEqual([]);

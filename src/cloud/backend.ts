@@ -9,7 +9,7 @@ import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
 import { BACKGROUND_CATEGORY, COLLAB_FILE, GROUP_FILE, POSE_CATEGORY } from './wire';
-import type { CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireTrade } from './wire';
+import type { CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireSub, WireTrade } from './wire';
 
 export interface StudioUser {
   userCode: string; // 作者に伝えると、チケットや服を届けてもらえる短い文字列
@@ -320,6 +320,10 @@ export interface StudioBackend {
   shop(): Promise<WireShop>;
   // 支払いのページを作る。url へ移ると、支払える
   checkout(pack: string, adultAt: number, agreedAt: number): Promise<{ session: string; url: string; expiresAt: number }>;
+  // サブスク（毎月チケットが届く。shop の plan）の、申し込みのページを作る。戻ったあとは、checkout と同じ（purchase で聞く）
+  subscribe(plan: string, adultAt: number, agreedAt: number): Promise<{ session: string; url: string; expiresAt: number }>;
+  // サブスクをやめる（次の支払いから止まる = ending。支払いができていなければ、すぐ終わる = null）
+  cancelSub(): Promise<WireSub | null>;
   // 支払いの様子を聞く（済んでいれば、サーバーがチケットを足す。足した分は added）
   purchase(session: string): Promise<WirePurchase>;
   // 足されたことを伝えた、の印を付ける（次からは shop の announce に出ない）

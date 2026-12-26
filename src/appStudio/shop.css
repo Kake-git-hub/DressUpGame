@@ -34,6 +34,30 @@
   font-size: 22px;
   color: #7a4fb0;
 }
+.shop-pack small {
+  font-size: 13px;
+  color: #6b5a78;
+}
+/* サブスク（毎月届く）: 1 列いっぱいに出して、パックと見分けられるように */
+.studio-panel button.shop-plan {
+  grid-column: 1 / -1;
+  background: #fff6e6;
+  border-color: #e0b566;
+}
+/* 「チケット」の画面の、申し込んでいるサブスク */
+.tickets-sub h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+.tickets-sub p {
+  margin: 0 0 8px;
+}
+.tickets-sub-confirm {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff6e6;
+  border: 1px solid #e0b566;
+}
 .shop-confirm {
   margin: 0;
   display: grid;

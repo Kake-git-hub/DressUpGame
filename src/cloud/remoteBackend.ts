@@ -16,7 +16,7 @@ import type { AdoptAnswer, GiftAnswer, MyItem, MyItemInfo, StudioBackend, Studio
 import { COLLAB_API, COLLAB_CODE_API, CATEGORY_API, MOVE_DOLL_API, SHARE_API, REMAKE_API, OUTFIT_API, ADOPT_API, ALBUM_MAX, ALBUM_MORE_API, ALBUM_STEP, ASIS_API, BG_API, FIT_API, GIFT_API, GROUP_API, GROUP_STYLE_API, PHOTO_LOOK_API, MAIN_COLOR_API, RAINBOW_COLOR_API, MULTI_COLOR_API, ORIGAMI_STYLE_API, MIN_API, PAY_API, POSE_API, STATS_API, TRADE_API } from './wire';
 import { normalizeFit } from '../engine/fit';
 import { RAINBOW_COLOR } from './mainColors';
-import type { WireCollabJoin, WireCollabMine, WireCollabOpen, WireCollabView, WireShareOpen, WireShareTake, WireShareView, PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
+import type { WireCollabJoin, WireCollabMine, WireCollabOpen, WireCollabView, WireShareOpen, WireShareTake, WireShareView, PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireSub, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
 
 export interface StudioTransport {
   // サーバーの関数 studio を呼ぶ。失敗は BackendError
@@ -177,7 +177,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
   };
 
   // 支払いの呼び出し。古いサーバーは呼ばずに断り、断りの理由（`pay:{理由} 日本語`）は payRefusal に出す
-  const PAY_REFUSALS: readonly string[] = ['login', 'closed', 'pack', 'limit', 'other'] satisfies PayRefusal[];
+  const PAY_REFUSALS: readonly string[] = ['login', 'closed', 'pack', 'limit', 'other', 'subscribed'] satisfies PayRefusal[];
   const payCall = async <T>(data: Record<string, unknown>): Promise<T> => {
     if (!(await backend.canPay())) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
     try {
@@ -592,12 +592,19 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       return (serverApi ?? 0) >= PAY_API;
     },
     async shop() {
-      const { open, packs, announce } = took(await payCall<WireShop & { user?: WireUser }>({ op: 'shop' }));
-      return { open, packs, announce };
+      const { open, packs, announce, plan, sub } = took(await payCall<WireShop & { user?: WireUser }>({ op: 'shop' }));
+      return { open, packs, announce, ...(plan ? { plan } : {}), ...(sub ? { sub } : {}) };
     },
     async checkout(pack, adultAt, agreedAt) {
       const { session, url, expiresAt } = took(await payCall<{ session: string; url: string; expiresAt: number; user?: WireUser }>({ op: 'checkout', pack, adultAt, agreedAt }));
       return { session, url, expiresAt };
+    },
+    async subscribe(plan, adultAt, agreedAt) {
+      const { session, url, expiresAt } = took(await payCall<{ session: string; url: string; expiresAt: number; user?: WireUser }>({ op: 'subscribe', plan, adultAt, agreedAt }));
+      return { session, url, expiresAt };
+    },
+    async cancelSub() {
+      return took(await payCall<{ sub: WireSub | null; user?: WireUser }>({ op: 'subCancel' })).sub;
     },
     async purchase(session) {
       const { status, added, tickets } = took(await payCall<WirePurchase & { user?: WireUser }>({ op: 'purchase', session }));

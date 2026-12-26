@@ -10,7 +10,7 @@ import type { ItemDoc, JobDoc } from './store.ts';
 import { SERVER_API } from '../../src/cloud/wire.ts';
 import { normalizeFit } from '../../src/engine/fit.ts';
 import { adminStats } from './analytics.ts';
-import { checkout, purchase, shop, shopAck, welcome } from './payment.ts';
+import { cancelSub, checkout, purchase, shop, shopAck, subscribe, welcome } from './payment.ts';
 import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 import { chatLog, chatRemove, chatSend, mailList, mailRead, mailSend, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
@@ -360,6 +360,10 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return { ...(await shop(deps, uid)), user: await user() };
     case 'checkout':
       return { ...(await checkout(deps, uid, caller, { pack: str(d.pack, 100), adultAt: num(d.adultAt), agreedAt: num(d.agreedAt) })), user: await user() };
+    case 'subscribe':
+      return { ...(await subscribe(deps, uid, caller, { plan: str(d.plan, 100), adultAt: num(d.adultAt), agreedAt: num(d.agreedAt) })), user: await user() };
+    case 'subCancel':
+      return { sub: await cancelSub(deps, uid), user: await user() };
     case 'purchase':
       return { ...(await purchase(deps, uid, str(d.session, 200))), user: await user() };
     case 'shopAck':

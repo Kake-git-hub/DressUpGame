@@ -493,6 +493,29 @@ describe('Firestore の置き場（⑥ 支払い）', () => {
     expect((await ledgerOf(u)).filter((r) => String(r.reason).startsWith('refund-paid:'))).toHaveLength(2);
     expect(await store.reclaimPurchase('nothing', 1, 9)).toBe(0);
   });
+  it('createPurchase: 同時に 5 回でも書くのは 1 回。払い済みになったあとに呼んでも、open に戻らない', async () => {
+    const u = await newUser();
+    const id = `in-${u}`;
+    const made = await Promise.all(Array.from({ length: 5 }, () => store.createPurchase(purchase(id, u, { sub: true }))));
+    expect(made.filter(Boolean)).toHaveLength(1);
+    await store.fulfillPurchase(id, 5, 6);
+    expect(await store.createPurchase(purchase(id, u))).toBe(false);
+    expect(await store.getPurchase(id)).toMatchObject({ status: 'paid', sub: true });
+  });
+  it('listOpenSubs は、その人の、まだ払っていないサブスクの支払いだけ。サブスクの写しは、上書きで 1 つ', async () => {
+    const u = await newUser();
+    const v = await newUser();
+    await store.putPurchase(purchase(`a-${u}`, u, { sub: true }));
+    await store.putPurchase(purchase(`b-${u}`, u));
+    await store.putPurchase(purchase(`c-${u}`, u, { sub: true, status: 'expired' }));
+    await store.putPurchase(purchase(`d-${u}`, v, { sub: true }));
+    expect((await store.listOpenSubs(u)).map((p) => p.id)).toEqual([`a-${u}`]);
+    const sub = { id: `sub-${u}`, uid: u, tickets: 25, price: 500, state: 'active' as const, nextAt: 9, updatedAt: 1 };
+    await store.putSubscription(sub);
+    await store.putSubscription({ ...sub, state: 'ended', updatedAt: 2 });
+    expect(await store.listSubscriptions(u)).toEqual([{ ...sub, state: 'ended', updatedAt: 2 }]);
+    expect(await store.listSubscriptions(v)).toEqual([]);
+  });
   it('listUnannounced・markAnnounced: paid で、伝えていないものだけ', async () => {
     const u = await newUser();
     await store.putPurchase(purchase(`a-${u}`, u, { status: 'paid' }));

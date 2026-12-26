@@ -12,7 +12,8 @@
  *   system/trade-{日付}-{uid}   その人がその日に始めた交換の回数
  *   handoffs/{合い言葉}         引き継ぎの合い言葉（元の uid・時刻・使った人）
  *   trades/{id}                 交換（双方の uid・服・状態・読み取りの印）
- *   purchases/{session}         支払い（Checkout Session の ID。買った人・枚数・状態）
+ *   purchases/{session}         支払い（Checkout Session の ID。サブスクの 2 か月め以降は、請求書の ID。買った人・枚数・状態）
+ *   subscriptions/{id}          サブスク（Stripe の ID。だれの・毎月の枚数・状態の写し）
  *   checkouts/{uid}_{日付}      その人がその日に作った支払いページの回数
  *
  * アプリからは直接読めない（firestore.rules で全部断る）。ここは、管理者の権限で読み書きする。
@@ -20,7 +21,7 @@
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Query, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
-import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, PushTargetDoc, ShareDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -824,6 +825,26 @@ export class FirestoreStore implements CloudStore {
   // 支払い
   async putPurchase(p: PurchaseDoc): Promise<void> {
     await this.purchase(p.id).set(p);
+  }
+  async createPurchase(p: PurchaseDoc): Promise<boolean> {
+    try {
+      await this.purchase(p.id).create(p);
+      return true;
+    } catch (e) {
+      if ((e as { code?: unknown }).code === 6) return false; // 6 = ALREADY_EXISTS
+      throw e;
+    }
+  }
+  async listOpenSubs(uid: string): Promise<PurchaseDoc[]> {
+    const snap = await this.db.collection('purchases').where('uid', '==', uid).where('status', '==', 'open').get();
+    return snap.docs.map((d) => d.data() as PurchaseDoc).filter((p) => p.sub);
+  }
+  async putSubscription(s: SubscriptionDoc): Promise<void> {
+    await this.db.collection('subscriptions').doc(docId(s.id)).set(s);
+  }
+  async listSubscriptions(uid: string): Promise<SubscriptionDoc[]> {
+    const snap = await this.db.collection('subscriptions').where('uid', '==', uid).get();
+    return snap.docs.map((d) => d.data() as SubscriptionDoc);
   }
   async getPurchase(id: string): Promise<PurchaseDoc | null> {
     const snap = await this.purchase(id).get();

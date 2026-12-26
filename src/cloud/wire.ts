@@ -43,7 +43,8 @@ import type { SetRef, StudioUser } from './backend';
 //   33 = ひろばの言葉（op: 'chatSend'・'chatLog'・'chatRemove'・'mailSend'・'mailList'・'mailRead'・'plazaMute'・'plazaReport'・'roomChat'・'roomOut'。plazaPulse に heartTo・chatSince、plazaView のドールに pid・hearts。フレンドひろば だけ。v0.96.0）
 //   32 = ひろばの大きい絵（op: 'plazaBig'。plazaPost に big、plazaView のドールに big の印。ドールを押したときだけ、大きい絵を 1 枚取る。v0.95.0）
 //   34 = 新着の知らせ（op: 'pushOn'・'pushOff'・'pushState'・'notices'。v0.97.0）
-export const SERVER_API = 34;
+//   35 = サブスク（op: 'subscribe'・'subCancel'。shop の返事に plan・sub。毎月チケットが届く。v0.100.0）
+export const SERVER_API = 35;
 // 新着の知らせ（op: 'pushOn'・'pushOff'・'pushState'・'notices'）が使える版
 export const NOTICE_API = 34;
 // まだ見ていない もの（rooms = 知らせのある フレンドひろば の あいことば）
@@ -407,12 +408,22 @@ export interface WireTrade {
 }
 
 // 支払いを断るときの理由。CloudError('refused') の message の先頭に `pay:{理由}` を付けて渡す
-export type PayRefusal = 'login' | 'closed' | 'pack' | 'limit' | 'other';
+// subscribed = もうサブスクに申し込んでいる
+export type PayRefusal = 'login' | 'closed' | 'pack' | 'limit' | 'other' | 'subscribed';
 
 export interface WireShop {
   open: boolean; // 売る設定 on か管理者（で、パックがあり、支払いの口がある）
   packs: { id: string; tickets: number; price: number }[];
   announce: { session: string; tickets: number }[]; // まだアプリに伝えていない、足された支払い
+  plan?: { id: string; tickets: number; price: number }; // 申し込めるサブスク（毎月 tickets 枚・税込 price 円）。無ければ、売っていない
+  sub?: WireSub; // いま申し込んでいるサブスク（売るのを止めたあとも、続いている人には届く）
+}
+// いま申し込んでいるサブスク。active = 続いている、ending = nextAt の日で終わる、late = 支払いができていない
+export interface WireSub {
+  tickets: number;
+  price: number;
+  state: 'active' | 'ending' | 'late';
+  nextAt: number; // 次の支払いの日（ending なら、終わる日）
 }
 export interface WirePurchase {
   status: 'open' | 'paid' | 'expired';

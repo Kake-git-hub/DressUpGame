@@ -11,7 +11,14 @@ const stripe = new Stripe('sk_test_unit');
 const create = vi.fn();
 const list = vi.fn();
 const retrieve = vi.fn();
-Object.assign(stripe.checkout.sessions, { create, list, retrieve });
+const expire = vi.fn();
+const subRetrieve = vi.fn();
+const subUpdate = vi.fn();
+const subCancel = vi.fn();
+const invoicePayments = vi.fn();
+Object.assign(stripe.checkout.sessions, { create, list, retrieve, expire });
+Object.assign(stripe.subscriptions, { retrieve: subRetrieve, update: subUpdate, cancel: subCancel });
+Object.assign(stripe.invoicePayments, { list: invoicePayments });
 const gateway = createStripeGateway('sk_test_unit', SECRET, stripe);
 
 const CREATED = 1_800_000_000;
@@ -58,6 +65,7 @@ describe('parseEvent', () => {
     expect(await send('charge.dispute.created', { id: 'dp_1', object: 'dispute', payment_intent: { id: 'pi_2' } })).toEqual({ kind: 'disputed', session: 'cs_9' });
     expect(list).toHaveBeenLastCalledWith({ payment_intent: 'pi_2', limit: 1 });
     list.mockResolvedValueOnce({ data: [] });
+    invoicePayments.mockResolvedValueOnce({ data: [] });
     expect(await send('charge.refunded', { id: 'ch_2', object: 'charge', payment_intent: 'pi_3', amount: 300, amount_refunded: 300 })).toEqual({ kind: 'other' });
     expect(await send('charge.dispute.created', { id: 'dp_2', object: 'dispute', payment_intent: null })).toEqual({ kind: 'other' });
   });
@@ -112,9 +120,109 @@ describe('createCheckout / getSession', () => {
   });
   it('getSession: paid・expired・持ち主（client_reference_id、無ければ metadata.uid）', async () => {
     retrieve.mockResolvedValueOnce({ id: 'cs_1', payment_status: 'paid', status: 'complete', client_reference_id: 'u1', metadata: {} });
-    expect(await gateway.getSession('cs_1')).toEqual({ id: 'cs_1', paid: true, paidAt: null, expired: false, uid: 'u1' });
+    expect(await gateway.getSession('cs_1')).toEqual({ id: 'cs_1', paid: true, paidAt: null, expired: false, uid: 'u1', subscription: null });
     retrieve.mockResolvedValueOnce({ id: 'cs_2', payment_status: 'unpaid', status: 'expired', client_reference_id: null, metadata: { uid: 'u2' } });
-    expect(await gateway.getSession('cs_2')).toEqual({ id: 'cs_2', paid: false, paidAt: null, expired: true, uid: 'u2' });
+    expect(await gateway.getSession('cs_2')).toEqual({ id: 'cs_2', paid: false, paidAt: null, expired: true, uid: 'u2', subscription: null });
+  });
+});
+
+// サブスク
+const PERIOD_END = 1_802_678_400;
+const subMeta = { uid: 'u1', tickets: '25', price: '500' };
+const subscription = (extra: object = {}) => ({ id: 'sub_1', object: 'subscription', status: 'active', cancel_at_period_end: false, cancel_at: null, metadata: subMeta, items: { data: [{ current_period_end: PERIOD_END }] }, ...extra });
+const invoice = (extra: object = {}) => ({ id: 'in_2', object: 'invoice', billing_reason: 'subscription_cycle', amount_paid: 500, parent: { type: 'subscription_details', subscription_details: { subscription: 'sub_1', metadata: subMeta } }, ...extra });
+const missing = Object.assign(new Error('No such object'), { code: 'resource_missing' });
+
+describe('サブスク', () => {
+  it('支払いページ: 毎月の支払い。サブスクのほうにも、持ち主・枚数・月額を付ける', async () => {
+    create.mockClear();
+    create.mockResolvedValueOnce({ id: 'cs_sub', url: 'https://checkout.stripe.test/cs_sub' });
+    await gateway.createCheckout({ uid: 'u1', pack: { id: '25-500', tickets: 25, price: 500 }, purchaseExpiresAt: 2000000000000, successUrl: 'a', cancelUrl: 'b', sessionExpiresAt: Date.now(), monthly: true });
+    const params = create.mock.calls[0][0];
+    expect(params).toMatchObject({
+      mode: 'subscription',
+      allowed_payment_method_types: ['card'],
+      managed_payments: { enabled: false },
+      line_items: [{ quantity: 1, price_data: { currency: 'jpy', unit_amount: 500, recurring: { interval: 'month' }, product_data: { name: 'チケット 毎月 25 枚（サブスク）' } } }],
+      client_reference_id: 'u1',
+      metadata: { uid: 'u1', pack: '25-500', tickets: '25', sub: '1' },
+      subscription_data: { metadata: subMeta },
+    });
+  });
+  it('申し込みの完了 → meta に sub、サブスクの番号つき。getSession にも番号', async () => {
+    const event = await send('checkout.session.completed', session({ amount_total: 500, metadata: { ...meta, pack: '25-500', tickets: '25', sub: '1' }, subscription: 'sub_1' }));
+    expect(event).toMatchObject({ kind: 'completed', paid: true, subscription: 'sub_1', meta: { tickets: 25, price: 500, sub: true } });
+    retrieve.mockResolvedValueOnce({ id: 'cs_1', payment_status: 'paid', status: 'complete', client_reference_id: 'u1', metadata: {}, subscription: { id: 'sub_1' } });
+    expect(await gateway.getSession('cs_1')).toMatchObject({ paid: true, subscription: 'sub_1' });
+  });
+  it('invoice.paid: 次の月の分（subscription_cycle）だけ renewed。1 回め・手動の請求書・ほかの商品は other', async () => {
+    expect(await send('invoice.paid', invoice())).toEqual({ kind: 'renewed', invoice: 'in_2', subscription: 'sub_1', uid: 'u1', tickets: 25, price: 500, paidAt: CREATED * 1000 });
+    expect(await send('invoice.paid', invoice({ billing_reason: 'subscription_create' }))).toEqual({ kind: 'other' });
+    expect(await send('invoice.paid', invoice({ billing_reason: 'manual', parent: null }))).toEqual({ kind: 'other' });
+    subRetrieve.mockResolvedValueOnce(subscription({ metadata: {} }));
+    expect(await send('invoice.paid', invoice({ parent: { subscription_details: { subscription: 'sub_x', metadata: {} } } }))).toEqual({ kind: 'other' });
+  });
+  it('invoice.paid: 請求書に中身が写っていなければ、サブスクに聞く', async () => {
+    subRetrieve.mockResolvedValueOnce(subscription());
+    expect(await send('invoice.paid', invoice({ parent: { subscription_details: { subscription: { id: 'sub_1' }, metadata: null } } }))).toMatchObject({ kind: 'renewed', subscription: 'sub_1', uid: 'u1', tickets: 25 });
+  });
+  it('customer.subscription.updated・deleted → subscription（中身は聞き直す）', async () => {
+    expect(await send('customer.subscription.updated', subscription())).toEqual({ kind: 'subscription', subscription: 'sub_1' });
+    expect(await send('customer.subscription.deleted', subscription())).toEqual({ kind: 'subscription', subscription: 'sub_1' });
+  });
+  it('返金: 支払いページから引けなければ、請求書から。1 回めは支払いページの番号、次の月からは請求書の番号', async () => {
+    const refund = { id: 'ch_9', object: 'charge', payment_intent: 'pi_9', amount: 500, amount_refunded: 500 };
+    list.mockResolvedValueOnce({ data: [] });
+    invoicePayments.mockResolvedValueOnce({ data: [{ invoice: invoice() }] });
+    expect(await send('charge.refunded', refund)).toEqual({ kind: 'refunded', session: 'in_2', amount: 500, refunded: 500 });
+    expect(invoicePayments).toHaveBeenLastCalledWith({ payment: { type: 'payment_intent', payment_intent: 'pi_9' }, limit: 1, expand: ['data.invoice'] });
+    list.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({ data: [{ id: 'cs_sub' }] });
+    invoicePayments.mockResolvedValueOnce({ data: [{ invoice: invoice({ id: 'in_1', billing_reason: 'subscription_create' }) }] });
+    expect(await send('charge.dispute.created', { id: 'dp_9', object: 'dispute', payment_intent: 'pi_9' })).toEqual({ kind: 'disputed', session: 'cs_sub' });
+    expect(list).toHaveBeenLastCalledWith({ subscription: 'sub_1', limit: 1 });
+  });
+  it('getSubscription: 状態の読み替え。無い・このアプリのものでなければ null', async () => {
+    const base = { id: 'sub_1', uid: 'u1', tickets: 25, price: 500, nextAt: PERIOD_END * 1000 };
+    const cases: [object, string][] = [
+      [{}, 'active'],
+      [{ cancel_at_period_end: true }, 'ending'],
+      [{ cancel_at: PERIOD_END }, 'ending'],
+      [{ status: 'past_due' }, 'late'],
+      [{ status: 'unpaid', cancel_at_period_end: true }, 'late'],
+      [{ status: 'canceled' }, 'ended'],
+      [{ status: 'incomplete' }, 'ended'],
+      [{ status: 'incomplete_expired' }, 'ended'],
+    ];
+    for (const [extra, state] of cases) {
+      subRetrieve.mockResolvedValueOnce(subscription(extra));
+      expect(await gateway.getSubscription('sub_1')).toEqual({ ...base, state });
+    }
+    subRetrieve.mockResolvedValueOnce(subscription({ metadata: {} }));
+    expect(await gateway.getSubscription('sub_1')).toBeNull();
+    subRetrieve.mockRejectedValueOnce(missing);
+    expect(await gateway.getSubscription('sub_1')).toBeNull();
+    subRetrieve.mockRejectedValueOnce(new Error('network down'));
+    await expect(gateway.getSubscription('sub_1')).rejects.toThrow('network down');
+  });
+  it('stopSubscription: ふつうは次の支払いの日で、now なら、いますぐ', async () => {
+    await gateway.stopSubscription('sub_1', false);
+    expect(subUpdate).toHaveBeenLastCalledWith('sub_1', { cancel_at_period_end: true });
+    expect(subCancel).not.toHaveBeenCalled();
+    await gateway.stopSubscription('sub_1', true);
+    expect(subCancel).toHaveBeenLastCalledWith('sub_1');
+  });
+  it('closeSession: 閉じる。もう払われていれば paid、もう閉じている・無いなら closed、分からなければ投げる', async () => {
+    expire.mockResolvedValueOnce({ id: 'cs_1', status: 'expired' });
+    expect(await gateway.closeSession('cs_1')).toBe('closed');
+    expire.mockRejectedValue(new Error('cannot expire'));
+    retrieve.mockResolvedValueOnce({ id: 'cs_1', status: 'complete', payment_status: 'paid' });
+    expect(await gateway.closeSession('cs_1')).toBe('paid');
+    retrieve.mockResolvedValueOnce({ id: 'cs_1', status: 'expired', payment_status: 'unpaid' });
+    expect(await gateway.closeSession('cs_1')).toBe('closed');
+    retrieve.mockRejectedValueOnce(missing);
+    expect(await gateway.closeSession('cs_1')).toBe('closed');
+    retrieve.mockResolvedValueOnce({ id: 'cs_1', status: 'open', payment_status: 'unpaid' });
+    await expect(gateway.closeSession('cs_1')).rejects.toThrow('cannot expire');
   });
 });
 

@@ -85,6 +85,9 @@ export function usePay(session: CloudSession, payReturn: PayReturn | null) {
       if (notify) add(`チケットが ${tickets} 枚 ふえました`);
       forgetSession();
       await backend.shopAck(id).catch(() => undefined);
+      // サブスクの申し込みだったら、その欄が出るように、お店の様子を聞き直す
+      const again = await backend.shop().catch(() => null);
+      if (again && !cancelled) setShop(again);
     };
 
     const watchReturn = (id: string) => {
@@ -128,7 +131,7 @@ export function usePay(session: CloudSession, payReturn: PayReturn | null) {
         if (!(await backend.canPay())) return;
         const got = await backend.shop();
         if (cancelled) return;
-        diag.note('pay', 'shop', `open=${got.open}`, `packs=${got.packs.length}`);
+        diag.note('pay', 'shop', `open=${got.open}`, `packs=${got.packs.length}`, `plan=${got.plan ? 1 : 0}`, `sub=${got.sub?.state ?? 'none'}`);
         setShop(got);
         // 覚えた番号が無い端末（Safari で戻った・別の端末）でも分かるように、まだ伝えていない分を 1 つずつ知らせる
         for (const a of got.announce) {
@@ -179,5 +182,13 @@ export function usePay(session: CloudSession, payReturn: PayReturn | null) {
     for (const lot of soon) add(`${lot.left} 枚の チケットが ${formatJstDate(lot.expiresAt)}で つかえなくなります`);
   }, [user]);
 
-  return { shop, returned, notices, dismiss: (id: number) => setNotices((list) => list.filter((n) => n.id !== id)) };
+  // サブスクをやめる（失敗したら、投げる）
+  const cancelSub = async () => {
+    const sub = await session.backend.cancelSub();
+    diag.note('pay', 'sub', `cancel ${sub?.state ?? 'ended'}`);
+    setShop((now) => (now ? { ...now, sub: sub ?? undefined } : now));
+    add('サブスクを やめました');
+  };
+
+  return { shop, returned, cancelSub, notices, dismiss: (id: number) => setNotices((list) => list.filter((n) => n.id !== id)) };
 }

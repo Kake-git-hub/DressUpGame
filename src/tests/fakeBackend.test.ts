@@ -801,7 +801,7 @@ describe('偽物の裏側（開発とテスト用）', () => {
 
     it('お店: 既定は開いていて、10:300 と 30:800。shop 設定で閉じる・変える', async () => {
       expect(await make().canPay()).toBe(true);
-      expect(await make().shop()).toEqual({ open: true, packs: [{ id: '10-300', tickets: 10, price: 300 }, { id: '30-800', tickets: 30, price: 800 }], announce: [] });
+      expect(await make().shop()).toEqual({ open: true, packs: [{ id: '10-300', tickets: 10, price: 300 }, { id: '30-800', tickets: 30, price: 800 }], announce: [], plan: { id: '25-500', tickets: 25, price: 500 } });
       expect((await make({ shop: { open: false } }).shop()).open).toBe(false);
       expect((await make({ shop: { packs: '5:100' } }).shop()).packs).toEqual([{ id: '5-100', tickets: 5, price: 100 }]);
     });
@@ -859,6 +859,32 @@ describe('偽物の裏側（開発とテスト用）', () => {
       await backend.shopAck(session);
       expect((await backend.shop()).announce).toEqual([]);
       expect(await refusal(() => backend.purchase('ない'))).toBe('other');
+    });
+
+    it('サブスク: 申し込んで払うと 25 枚と sub。2 つめは pay:subscribed。やめると ending、日が過ぎたら消えて、また申し込める', async () => {
+      const backend = make({ tickets: 0 });
+      const { session, url } = await backend.subscribe('25-500', 1, 2);
+      expect(url).toContain(`pay=fake&session=${session}`);
+      expect((await backend.shop()).sub).toBeUndefined();
+      backend.fakePay(session, 'paid');
+      const nextAt = addMonthsJst(Date.now(), 1);
+      expect(await backend.purchase(session)).toEqual({ status: 'paid', added: 25, tickets: 25 });
+      expect((await backend.shop()).sub).toEqual({ tickets: 25, price: 500, state: 'active', nextAt });
+      expect(await refusal(() => backend.subscribe('25-500', 1, 2))).toBe('subscribed');
+      expect(await backend.cancelSub()).toEqual({ tickets: 25, price: 500, state: 'ending', nextAt });
+      vi.setSystemTime(nextAt + 1);
+      expect((await backend.shop()).sub).toBeUndefined();
+      await backend.subscribe('25-500', 1, 2);
+    });
+
+    it('サブスク: plan を空にすると売らない。sub の設定で、はじめから申し込んでいる。late をやめると、すぐ終わる', async () => {
+      expect((await make({ shop: { plan: '' } }).shop()).plan).toBeUndefined();
+      expect(await refusal(() => make({ shop: { plan: '' } }).subscribe('25-500', 1, 2))).toBe('pack');
+      expect(await refusal(() => make({ anonymous: true }).subscribe('25-500', 1, 2))).toBe('login');
+      const late = make({ sub: 'late' });
+      expect((await late.shop()).sub).toMatchObject({ state: 'late' });
+      expect(await late.cancelSub()).toBeNull();
+      expect((await late.shop()).sub).toBeUndefined();
     });
 
     it('使う順: 期限の早い買った分 → 配った分。tickets は合計', async () => {

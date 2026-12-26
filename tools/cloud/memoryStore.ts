@@ -2,7 +2,7 @@
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
 import { ADOPTED_MAX, CloudError } from './store.ts';
-import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, PushTargetDoc, ShareDoc, TradeDoc, UserDoc } from './store.ts';
+import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -47,6 +47,7 @@ export class MemoryStore implements CloudStore {
     return dolls;
   }
   readonly purchases = new Map<string, PurchaseDoc>();
+  readonly subscriptions = new Map<string, SubscriptionDoc>();
   readonly pushTargets = new Map<string, Map<string, PushTargetDoc>>(); // uid → deviceId
 
   async getUser(uid: string): Promise<UserDoc | null> {
@@ -632,6 +633,20 @@ export class MemoryStore implements CloudStore {
   // 支払い（どれも、間に待ちを入れない = 本物の 1 つの取り引き）
   async putPurchase(p: PurchaseDoc): Promise<void> {
     this.purchases.set(p.id, clone(p));
+  }
+  async createPurchase(p: PurchaseDoc): Promise<boolean> {
+    if (this.purchases.has(p.id)) return false;
+    this.purchases.set(p.id, clone(p));
+    return true;
+  }
+  async listOpenSubs(uid: string): Promise<PurchaseDoc[]> {
+    return [...this.purchases.values()].filter((p) => p.uid === uid && p.status === 'open' && p.sub).map(clone);
+  }
+  async putSubscription(s: SubscriptionDoc): Promise<void> {
+    this.subscriptions.set(s.id, clone(s));
+  }
+  async listSubscriptions(uid: string): Promise<SubscriptionDoc[]> {
+    return [...this.subscriptions.values()].filter((s) => s.uid === uid).map(clone);
   }
   async getPurchase(id: string): Promise<PurchaseDoc | null> {
     const p = this.purchases.get(id);

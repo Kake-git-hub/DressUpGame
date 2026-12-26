@@ -18,6 +18,7 @@
  *   imagesPerUserPerDay 利用者 1 人が、1 日に作る画像の上限（数。既定 30。管理者にはかからない）
  *   salesOpen    true（か "true"）で、「つくる」を開ける人のだれにでも「チケットを買う」を出す（既定は管理者だけ）
  *   packs        買えるパック。`10:300,30:800`（枚数:税込の円）の形の文字列。空なら買えない
+ *   plan         サブスク。`25:500`（毎月の枚数:税込の月額）の形の文字列。空なら、サブスクは出ない
  *   welcomeTickets Google で初めてログインした人に配る枚数（既定 0）
  *   payReturnUrl 支払いのあとに戻る先（`https://` で始まるときだけ使う）
  *   studioKey    PC のスタジオの合い鍵（10 文字以上の、でたらめな文字列）。無ければ、PC のスタジオからは読めない。PC の .env.local の STUDIO_ADMIN_KEY に同じ値を書く
@@ -93,6 +94,7 @@ interface Config {
   perUserDay: number;
   salesOpen: boolean;
   packs: string;
+  plan: string;
   welcomeTickets: number;
   payReturnUrl: string;
   studioKey: string;
@@ -126,6 +128,7 @@ function getServices(): Services {
         imagesPerUserPerDay?: unknown;
         salesOpen?: unknown;
         packs?: unknown;
+        plan?: unknown;
         welcomeTickets?: unknown;
         payReturnUrl?: unknown;
         studioKey?: unknown;
@@ -139,6 +142,7 @@ function getServices(): Services {
         perUserDay: count(data.imagesPerUserPerDay, IMAGES_PER_USER_PER_DAY),
         salesOpen: data.salesOpen === true || data.salesOpen === 'true',
         packs: typeof data.packs === 'string' ? data.packs : '',
+        plan: typeof data.plan === 'string' ? data.plan : '',
         welcomeTickets: count(data.welcomeTickets, 0),
         payReturnUrl: typeof data.payReturnUrl === 'string' && data.payReturnUrl.startsWith('https://') ? data.payReturnUrl : DEFAULT_PAY_RETURN_URL,
         studioKey: typeof data.studioKey === 'string' ? data.studioKey.trim() : '',
@@ -236,8 +240,8 @@ async function lookupAccounts(uids: string[]): Promise<Map<string, WireStatsAcco
 //   ai = Gemini の鍵（studio・studioWork・studioSweep）、pay = Stripe の鍵（studio・stripeHook）
 async function coreDeps(needs: { ai: boolean; pay: boolean }, runBudgetMs?: number): Promise<CoreDeps> {
   const { store, files, content, config } = getServices();
-  const { adminCodes, perDay, perUserDay, salesOpen, packs, welcomeTickets, payReturnUrl } = await config();
-  const pay: PayDeps | undefined = !needs.pay ? undefined : { gateway: payGateway(), salesOpen, packs: parsePacks(packs), welcomeTickets, returnUrl: payReturnUrl, checkoutsPerDay: CHECKOUTS_PER_USER_PER_DAY };
+  const { adminCodes, perDay, perUserDay, salesOpen, packs, plan, welcomeTickets, payReturnUrl } = await config();
+  const pay: PayDeps | undefined = !needs.pay ? undefined : { gateway: payGateway(), salesOpen, packs: parsePacks(packs), plan: parsePacks(plan)[0] ?? null, welcomeTickets, returnUrl: payReturnUrl, checkoutsPerDay: CHECKOUTS_PER_USER_PER_DAY };
   const key = needs.ai ? GEMINI_API_KEY.value() : '';
   return {
     store,
@@ -371,12 +375,12 @@ export const stripeHook = onRequest({ region: REGION, secrets: [STRIPE_SECRET_KE
     }
     return;
   }
-  const session = 'session' in event ? event.session : undefined;
+  const session = 'session' in event ? event.session : 'invoice' in event ? event.invoice : undefined;
   try {
     const outcome = await handlePayEvent(await coreDeps({ ai: false, pay: true }), event);
     // 支払いの番号は、サーバーの記録にだけ残る（公開されない）。「【要手当て】」で探せる
     if (outcome === 'orphan') logger.error('【要手当て】支払い済みなのに、チケットを足せませんでした（purchases が無く、作り直せません）。Stripe で返金するか、手で配ってください', { kind: event.kind, session });
-    else if (outcome === 'no-user') logger.error('【要手当て】支払い済みなのに、利用者がいないため、足せませんでした。Stripe で返金してください', { kind: event.kind, session });
+    else if (outcome === 'no-user') logger.error('【要手当て】支払い済みなのに、利用者がいないため、足せませんでした。Stripe で返金してください（サブスクなら、止めてください）', { kind: event.kind, session });
     else logger.info('stripeHook: 知らせを処理しました', { kind: event.kind, session });
     res.status(200).send('ok');
   } catch (error) {

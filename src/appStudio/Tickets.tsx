@@ -4,6 +4,7 @@
  * チケットの残り・期限、買う入口（ログインの案内 → 保護者の確認 → パックを選ぶ → 最終確認）、
  * 支払いから戻ったときの知らせ、利用者コード（コピーできる）を、ここにまとめる。
  * ログイン・ログアウトの欄は、ここには置かない（ホームのアカウントのボタンから。v0.75.0）。
+ * サブスク（毎月チケットが届く）を申し込んでいれば、その様子と「サブスクをやめる」も、ここに出す。
  * 管理者には、「チケットを配る」と「ぶんせき」も、ここに出す。
  * 「つくる」・ポーズ・アルバムからは、買う画面へは移らない（残りの枚数を出すだけ）。
  */
@@ -16,6 +17,7 @@ import { GiftTickets } from './GiftTickets';
 import { AdultGate } from './AdultGate';
 import type { PayReturn } from './payReturn';
 import { Shop } from './Shop';
+import { SubSection } from './SubSection';
 import { RETURN_TEXT, usePay } from './usePay';
 import './shop.css';
 
@@ -66,7 +68,9 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
 
   const problem =
     state.status === 'problem' ? (state.problemCode === 'offline' ? `${state.problem ?? ''}（インターネットに つながっているか たしかめて、ひらきなおしてね）` : (state.problem ?? 'うまく いかなかったよ')) : null;
-  const canBuy = Boolean(pay.shop?.open && pay.shop.packs.length > 0);
+  // 申し込めるサブスク（もう申し込んでいれば、出さない。1 人 1 つ）
+  const plan = pay.shop?.sub ? undefined : pay.shop?.plan;
+  const canBuy = Boolean(pay.shop?.open && (pay.shop.packs.length > 0 || plan));
 
   return (
     <div className="studio-screen" data-testid="tickets-screen">
@@ -119,12 +123,14 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
                   チケットを買う
                 </button>
               )}
-              {pay.shop && !canBuy && (
+              {pay.shop && !canBuy && !pay.shop.sub && (
                 <p className="studio-hint" data-testid="tickets-closed">
                   いまは、チケットを 買えません
                 </p>
               )}
             </section>
+
+            {pay.shop?.sub && <SubSection sub={pay.shop.sub} onCancel={pay.cancelSub} />}
 
             <section className="tickets-code">
               <h3>利用者コード</h3>
@@ -180,7 +186,7 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
           }}
         />
       )}
-      {buying === 'shop' && pay.shop && <Shop backend={session.backend} packs={pay.shop.packs} adultAt={adultAt} onClose={() => setBuying(null)} onLogin={goLogin} />}
+      {buying === 'shop' && pay.shop && <Shop backend={session.backend} packs={pay.shop.packs} plan={plan} adultAt={adultAt} onClose={() => setBuying(null)} onLogin={goLogin} />}
     </div>
   );
 }

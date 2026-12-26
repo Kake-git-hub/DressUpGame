@@ -69,6 +69,14 @@ describe('stripeHook（エミュレーター）', () => {
     expect((await post(JSON.stringify(completed('cs_hook_other')), signature)).status).toBe(400);
     expect(await tickets()).toBe(10);
   });
+  it('サブスクの次の月の支払い（renewed）→ 25 枚ふえる。同じ請求書がもう 1 回来ても、増えない', async () => {
+    const before = await tickets();
+    const event: PayEvent = { kind: 'renewed', invoice: `in_hook_${Date.now()}`, subscription: 'sub_hook', uid, tickets: 25, price: 500, paidAt: Date.now() };
+    expect((await post(JSON.stringify(event))).status).toBe(200);
+    expect((await post(JSON.stringify(event))).status).toBe(200);
+    expect(await tickets()).toBe(before + 25);
+    expect(((await call({ op: 'shop' })) as { announce: unknown[] }).announce).toContainEqual({ session: event.invoice, tickets: 25 });
+  });
   it('POST 以外は 405', async () => {
     expect((await fetch(HOOK)).status).toBe(405);
   });

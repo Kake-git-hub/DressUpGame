@@ -16,7 +16,7 @@ import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCand
 import { addMonthsJst } from './expiry';
 import { CHAT_LOG_MAX, CHAT_MAX, MAIL_MAX, GAME_BG_HORIZON, PLAZA_BG_HORIZON, byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import { RAINBOW_COLOR } from './mainColors';
-import type { TalkStatus, WireNotices, CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser } from './wire';
+import type { TalkStatus, WireNotices, CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, PayRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser, WireSub } from './wire';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -63,7 +63,8 @@ export interface FakeOptions {
     cancelAfterMs?: number; // 交換が始まってから、あいてが「やめる」を押すまで
   };
   // 支払い（チケットを買う）
-  shop?: { open?: boolean; packs?: string }; // お店の設定（既定は open: true、packs: '10:300,30:800'。packs は「枚数:値段」をコンマでつなぐ）
+  shop?: { open?: boolean; packs?: string; plan?: string }; // お店の設定（既定は open: true、packs: '10:300,30:800'、plan: '25:500'。packs は「枚数:値段」をコンマでつなぐ。plan はサブスクで、「枚数:月額」。空なら売らない）
+  sub?: WireSub['state']; // はじめから申し込んでいるサブスク（25 枚・月 500 円）の様子
   paySlowMs?: number; // slow のとき、払ってから足されるまでの時間（既定 40 秒）
   payResult?: 'paid' | 'cancel' | 'slow'; // にせの支払いページの、標準の結果（既定 paid）。slow = 払ったあと、チケットが足されるのが 40 秒あと。cancel = ページの標準のボタンが「やめる」
   welcome?: number; // 最初のログインで、ようこその枚数を知らせる（1 回だけ。この端末の利用者ごと）
@@ -125,6 +126,7 @@ interface FakePurchase {
   paidAt?: number;
   credited?: boolean; // チケットを足した
   announced?: boolean; // アプリに伝えた（shopAck）
+  sub?: { price: number }; // サブスクの申し込み（にせものは、2 か月め以降は届かない）
 }
 const SLOW_MS = 40_000;
 const DAY_MS = 24 * 3600 * 1000;
@@ -175,6 +177,7 @@ interface State {
   seen: string[]; // 結果を見た仕事
   counter: number;
   purchases?: FakePurchase[];
+  sub?: WireSub | null; // サブスク。null = やめて、終わった
   welcomed?: boolean; // ようこその枚数を、もう知らせた
   outfits?: UserOutfit[]; // じぶんのセット
   sharesTaken?: string[]; // もらった「くばる」の印
@@ -753,14 +756,24 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   };
 
   // ---- 支払い ----
-  const packs = (options.shop?.packs ?? '10:300,30:800')
-    .split(',')
-    .map((part) => /^\s*(\d+)\s*:\s*(\d+)\s*$/.exec(part))
-    .flatMap((m) => (m ? [{ id: `${m[1]}-${m[2]}`, tickets: Number(m[1]), price: Number(m[2]) }] : []));
+  const readPacks = (text: string) =>
+    text
+      .split(',')
+      .map((part) => /^\s*(\d+)\s*:\s*(\d+)\s*$/.exec(part))
+      .flatMap((m) => (m ? [{ id: `${m[1]}-${m[2]}`, tickets: Number(m[1]), price: Number(m[2]) }] : []));
+  const packs = readPacks(options.shop?.packs ?? '10:300,30:800');
+  const plan = readPacks(options.shop?.plan ?? '25:500').at(0);
+  const shopOpen = () => ((options.shop?.open ?? true) || state.user.admin) && (packs.length > 0 || plan !== undefined);
+  // いまのサブスク（やめて、日が過ぎたら、無い）
+  const currentSub = (): WireSub | null => {
+    if (state.sub === undefined && options.sub) state.sub = { tickets: 25, price: 500, state: options.sub, nextAt: addMonthsJst(Date.now(), 1) };
+    if (state.sub?.state === 'ending' && state.sub.nextAt <= Date.now()) state.sub = null;
+    return state.sub ?? null;
+  };
   const payOld = () => {
     if (options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
   };
-  const payRefuse = (payRefusal: 'login' | 'closed' | 'pack' | 'other', message: string) => new BackendError('refused', message, { payRefusal });
+  const payRefuse = (payRefusal: PayRefusal, message: string) => new BackendError('refused', message, { payRefusal });
   const purchaseOf = (id: string): FakePurchase => {
     const found = (state.purchases ?? []).find((p) => p.id === id);
     if (!found) throw payRefuse('other', 'この支払いは、あなたのものではありません');
@@ -770,9 +783,22 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const credit = (purchase: FakePurchase): number => {
     if (purchase.status !== 'paid' || purchase.credited || Date.now() < (purchase.paidAt ?? 0) + (options.payResult === 'slow' ? (options.paySlowMs ?? SLOW_MS) : 0)) return 0;
     purchase.credited = true;
+    if (purchase.sub) state.sub = { tickets: purchase.tickets, price: purchase.sub.price, state: 'active', nextAt: addMonthsJst(purchase.paidAt ?? Date.now(), 1) };
     wallet(state.user.free, [...state.user.lots, { count: purchase.tickets, left: purchase.tickets, expiresAt: purchase.expiresAt }]);
     save();
     return purchase.tickets;
+  };
+
+  // 支払いを始める（sub = サブスクの申し込み）。同じアプリの、にせの支払いページへ。いまのページの query は残す
+  const openPay = (tickets: number, sub?: FakePurchase['sub']) => {
+    const now = Date.now();
+    const id = `fake-pay-${++state.counter}`;
+    state.purchases = [...(state.purchases ?? []), { id, tickets, expiresAt: addMonthsJst(now, 6), status: 'open', ...(sub ? { sub } : {}) }];
+    save();
+    const query = new URLSearchParams(window.location.search);
+    query.set('pay', PAY_PARAM);
+    query.set('session', id);
+    return { session: id, url: `?${query.toString()}`, expiresAt: now + 30 * 60 * 1000 };
   };
 
   let noticeNow: WireNotices = options.notices ? { ...options.notices, rooms: [...options.notices.rooms] } : { mail: false, hearts: false, collab: false, arrivals: false, rooms: [] };
@@ -1551,34 +1577,41 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async shop(): Promise<WireShop> {
       online();
       payOld();
-      const open = (options.shop?.open ?? true) || state.user.admin;
-      return {
-        open: open && packs.length > 0,
-        packs: open ? packs : [],
-        announce: (state.purchases ?? [])
-          .filter((p) => {
-            credit(p);
-            return p.credited && !p.announced;
-          })
-          .map((p) => ({ session: p.id, tickets: p.tickets })),
-      };
+      const open = shopOpen();
+      const announce = (state.purchases ?? [])
+        .filter((p) => {
+          credit(p);
+          return p.credited && !p.announced;
+        })
+        .map((p) => ({ session: p.id, tickets: p.tickets }));
+      const sub = currentSub();
+      return { open, packs: open ? packs : [], announce, ...(open && plan ? { plan } : {}), ...(sub ? { sub: { ...sub } } : {}) };
     },
     async checkout(packId) {
       online();
       payOld();
       if (options.anonymous) throw payRefuse('login', 'Google でログインすると、チケットを買えます');
-      if (!((options.shop?.open ?? true) || state.user.admin) || packs.length === 0) throw payRefuse('closed', 'いまは、チケットを買えません');
+      if (!shopOpen()) throw payRefuse('closed', 'いまは、チケットを買えません');
       const pack = packs.find((p) => p.id === packId);
       if (!pack) throw payRefuse('pack', 'このパックは、いまは買えません');
-      const now = Date.now();
-      const id = `fake-pay-${++state.counter}`;
-      state.purchases = [...(state.purchases ?? []), { id, tickets: pack.tickets, expiresAt: addMonthsJst(now, 6), status: 'open' }];
+      return openPay(pack.tickets);
+    },
+    async subscribe(planId) {
+      online();
+      payOld();
+      if (options.anonymous) throw payRefuse('login', 'Google でログインすると、チケットを買えます');
+      if (!shopOpen()) throw payRefuse('closed', 'いまは、チケットを買えません');
+      if (plan?.id !== planId) throw payRefuse('pack', 'このパックは、いまは買えません');
+      if (currentSub()) throw payRefuse('subscribed', 'もう、サブスクに申し込んでいます');
+      return openPay(plan.tickets, { price: plan.price });
+    },
+    async cancelSub() {
+      online();
+      payOld();
+      const sub = currentSub();
+      if (sub) state.sub = sub.state === 'late' ? null : { ...sub, state: 'ending' };
       save();
-      // 同じアプリの、にせの支払いページ。いまのページの query は残す
-      const query = new URLSearchParams(window.location.search);
-      query.set('pay', PAY_PARAM);
-      query.set('session', id);
-      return { session: id, url: `?${query.toString()}`, expiresAt: now + 30 * 60 * 1000 };
+      return state.sub ? { ...state.sub } : null;
     },
     async purchase(session): Promise<WirePurchase> {
       online();

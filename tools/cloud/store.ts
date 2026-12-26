@@ -130,6 +130,18 @@ export interface PurchaseDoc {
   paidAt?: number;
   reclaimed?: number; // 返金・取り消しで、もう取り戻した枚数（目標の数。引けなかった分も含む）
   announced?: true; // アプリに「ふえました」を伝え終えた
+  sub?: true; // サブスクの分。1 回めは id = Checkout Session、2 か月め以降は id = Stripe の請求書（in_…）
+}
+// サブスク（subscriptions/{Stripe の ID}）。正しいのは Stripe で、これは写し（payment.ts の syncSub が、聞き直して書く）
+//   active = 続いている、ending = 次の支払いの日（nextAt）で終わる、late = 支払いができていない、ended = 終わった
+export interface SubscriptionDoc {
+  id: string;
+  uid: string;
+  tickets: number; // 毎月届く枚数（申し込んだとき）
+  price: number; // 毎月の税込の円（申し込んだとき）
+  state: 'active' | 'ending' | 'late' | 'ended';
+  nextAt: number; // 次の支払いの日（ending なら、終わる日）
+  updatedAt: number;
 }
 // 買ったチケットのまとまり（id = 支払いの番号）
 export interface Lot {
@@ -483,7 +495,14 @@ export interface CloudStore {
   // ── 支払い（買ったチケットを、財布に足す・取り戻す）──
   // Checkout を作ったあとに書く
   putPurchase(p: PurchaseDoc): Promise<void>;
+  // まだ無いときだけ書く（書いたら true）。もうあれば、何も変えない
+  createPurchase(p: PurchaseDoc): Promise<boolean>;
   getPurchase(id: string): Promise<PurchaseDoc | null>;
+  // その人の、支払いページを開いたまま（open）のサブスクの申し込み
+  listOpenSubs(uid: string): Promise<PurchaseDoc[]>;
+  // サブスクの写し（書くときは丸ごと上書き。読むのは、終わったものも含めて全部）
+  putSubscription(s: SubscriptionDoc): Promise<void>;
+  listSubscriptions(uid: string): Promise<SubscriptionDoc[]>;
   // 支払い済みにして、買った分を財布に足す（1 つの取り引き）。open なら lot {id, tickets, left: tickets, boughtAt: paidAt, expiresAt}・paid・台帳 buy:{id}。
   // もう paid なら added 0。expired でも、支払い済みと言われたら足す（30 分を過ぎて払えたとき）。無ければ null
   fulfillPurchase(id: string, paidAt: number, now: number): Promise<{ added: number; purchase: PurchaseDoc } | null>;
