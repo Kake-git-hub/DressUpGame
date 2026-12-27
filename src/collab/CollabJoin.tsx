@@ -2,7 +2,7 @@
  * コラボの窓（v0.80.0）: さそわれた側に出す。v0.90.0 から、アルバムの「コラボ」→「コードを いれる」（code = null。はじめに、数字 4 けたを入れる段）。
  * 古いリンク（?collab=…）を開いた人にも出す（code = その印）。
  * さそった人の写真（大きく）と お題 → 自分のアルバムから 1〜2 枚選ぶ →「つくる」。チケットは使わない（さそった人が 1 枚）。
- * できた写真は、2 人のアルバムに届く（いつもの「届いた」の演出）。さそった人のことは、出さない。ひらがな中心
+ * できた写真は、2 人のアルバムに届く（いつもの「届いた」の演出）。さそった人のことは、その人が決めた なまえ だけ出す（v0.103.0）。ひらがな中心
  */
 import { useEffect, useRef, useState } from 'react';
 import { BackendError, isGroupItem, isPoseItem } from '../cloud/backend';
@@ -290,7 +290,7 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
       <div className="trade-panel">
         <header className="trade-header">
           <h2>
-            <span aria-hidden="true">🤝</span> {code === null ? 'コラボ' : 'コラボしゃしんの おさそい'}
+            <span aria-hidden="true">🤝</span> {code === null ? 'コラボ' : view?.name ? `${view.name}からの おさそい` : 'コラボしゃしんの おさそい'}
           </h2>
           <button type="button" className="trade-close" onClick={onClose} aria-label="とじる" data-testid="collab-join-close">
             ✕

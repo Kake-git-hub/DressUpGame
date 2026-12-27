@@ -38,6 +38,7 @@ export interface UserDoc {
   plazaBlocked?: boolean; // ひろばに出せない（作者が、投稿を消した。v0.89.0）
   plazaMuted?: string[]; // 言葉を うけとらない 相手の uid（v0.96.0。100 人まで）
   albumExtra?: number; // アルバムの枚数をふやした回数（1 回 = ALBUM_STEP 枚。無ければ 0）
+  nick?: string; // なまえ（ひろば・コラボに出す。ログインした人が決める。v0.103.0）
   pushed?: true; // 知らせを「送った」印（まだ見ていない間は、もう送らない。見終わったら外す）
 }
 // 知らせの宛先（pushTargets/{uid}/devices/{deviceId}。端末ごとに 1 つ）
@@ -105,6 +106,7 @@ export interface MailboxDoc {
   sayAt?: number; // さいごに送った時刻（連投）
   same?: { text: string; n: number }; // 続けて送った、同じ言葉
   chatNew?: number; // まだ見ていない、はじめのコメント（チャット）の時刻（v0.101.0。新着の知らせ）
+  showNew?: number; // まだ見ていない、さいごの「ドール・背景が変わった」の時刻（v0.103.0。新着の知らせ。消えるのは、ひろば を読んだとき）
   lookAt?: number; // この ひろば を、さいごに見ていた時刻（見ている子には、コメントの知らせを送らない）
 }
 // 通報（reports/{id}）。lines = そのときの言葉の写し
@@ -356,6 +358,8 @@ export interface CloudStore {
   // どれも、確定の返事が届かずに、もう一度呼ばれてよい（2 回めは、何も変えない）
   // 利用者の印を書く。もう同じ値なら、書かない。利用者がいなければ CloudError('refused')
   markUser(uid: string, change: { movedTo?: string; named?: true }): Promise<void>;
+  // なまえを書く。利用者がいなければ CloudError('refused')
+  setUserNick(uid: string, nick: string): Promise<void>;
   // ── 知らせの宛先と「見た」の印 ──
   // 宛先を書く（同じ deviceId は上書き）
   putPushTarget(uid: string, target: PushTargetDoc): Promise<void>;

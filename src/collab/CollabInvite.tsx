@@ -28,6 +28,7 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
   const seenRef = useRef(onSeen);
   seenRef.current = onSeen;
   const [phase, setPhase] = useState<Phase>('open');
+  const [name, setName] = useState<string | undefined>(); // あいての なまえ（v0.103.0）
   const [short, setShort] = useState(given); // サーバーが付け直したら、新しいコードに替える
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +43,7 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
           if (!alive) return;
           if (mine?.status === 'joined') {
             setPhase('joined');
+            setName(mine.name);
             seenRef.current?.();
             // チケットの残りと、作りかけの印を合わせる（ここからは、いつもの「作りかけ → 届いた」）
             session.track(mine.jobId);
@@ -105,7 +107,7 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
         <div className="trade-body">
           {phase === 'joined' ? (
             <div data-testid="collab-joined">
-              <p className="trade-big">あいてが えらんだよ！ つくっているよ</p>
+              <p className="trade-big">{name ?? 'あいて'}が えらんだよ！ つくっているよ</p>
               <p className="trade-small">できたら、アルバムに とどくよ</p>
               <button type="button" className="trade-btn" onClick={onClose} data-testid="collab-invite-ok">
                 OK

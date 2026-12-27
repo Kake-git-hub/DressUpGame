@@ -65,7 +65,7 @@ test('さそう: アルバム → コラボ → さそう → 1 枚選ぶ → �
   expect(shared[0].url).toBeUndefined(); // リンクは、送らない
   expect(shared[0].text).toBe('コラボ:1234');
   // にせの あいて が、写真を選んだ
-  await expect(page.getByTestId('collab-joined')).toContainText('あいてが えらんだよ！ つくっているよ', { timeout: 20_000 });
+  await expect(page.getByTestId('collab-joined')).toContainText('みおが えらんだよ！ つくっているよ', { timeout: 20_000 });
   await shot(page, 'e-joined');
   await page.getByTestId('collab-invite-ok').click();
   await expect(page.getByTestId('reveal')).toBeVisible({ timeout: 45_000 });

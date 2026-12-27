@@ -5,6 +5,7 @@
  * v0.94.0: ほかの子のドールを押すと、その絵を大きく見る。それ以外の所を押すと、自分のドールからハートが出て、同じ ひろば を見ている人にも出る（数秒おきに聞く）
  * v0.96.0: ドールを押すと、札（もらったハートの数・ハートを贈る・おてがみ・おおきく みる）。フレンドひろば では、下に チャットの欄（言葉は、ドールの上の吹き出しと、一覧）と、上に おてがみ。
  *          言葉を読める・送れるのは、ドールを出している子だけ。サーバーが古ければ、どれも出さない（ドールを押すと、いままでどおり大きい絵）
+ * v0.103.0: ドールの足もとに なまえ。開いている間に、ほかの子のドールか背景が変わったら、読み直す（歩いている場所は、そのまま）
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
@@ -45,6 +46,7 @@ export interface PlazaScreenProps {
   // 作った子だけに出すボタン（背景を選ぶ・ひろばを とじる）
   onBackground?: () => void;
   onCloseRoom?: () => void;
+  onHost?: (host: string) => void; // 作った子の なまえが分かった（一覧に出すために覚える。v0.103.0）
   onGone?: () => void; // その ひろば が、もう無かった
   // 見た の操作のあと（知らせを聞き直してもらう。v0.97.0）: 開いて はじめて読めた（ハートを見た）・おてがみ を読んだ
   onSeen?: () => void;
@@ -67,6 +69,7 @@ interface Doll {
   src: string; // 絵（大きく見るとき）
   pid?: string; // フレンドひろば での、その人の印（言葉の主・おてがみ の あて先）
   hearts: number; // もらったハートの数
+  name?: string; // その子の なまえ（v0.103.0）
 }
 
 // 背景の絵（ドールの絵より大きい。上限は、端末を止めない大きさ）
@@ -125,6 +128,25 @@ function drawDoll(g: CanvasRenderingContext2D, doll: Doll, w: number, h: number,
   g.rotate(p.tilt);
   g.scale(p.flip ? -1 : 1, 1);
   g.drawImage(doll.picture.image, -dw / 2, -p.h * 0.97, dw, p.h);
+  g.restore();
+}
+
+// なまえ（足もとの すぐ下。白いふちの字。画面の左右から はみ出さない）
+const NAME_FONT = 14;
+function drawName(g: CanvasRenderingContext2D, name: string, p: { x: number; y: number; h: number }, mine: boolean, w: number) {
+  g.save();
+  g.font = `700 ${NAME_FONT}px sans-serif`;
+  g.textBaseline = 'top';
+  g.textAlign = 'center';
+  g.lineJoin = 'round';
+  g.lineWidth = 4;
+  g.strokeStyle = '#fff';
+  g.fillStyle = mine ? '#d6336c' : '#5a3a4a';
+  const half = g.measureText(name).width / 2 + 4;
+  const x = Math.min(Math.max(p.x, half), Math.max(half, w - half));
+  const y = p.y + p.h * 0.06 + 3;
+  g.strokeText(name, x, y);
+  g.fillText(name, x, y);
   g.restore();
 }
 
@@ -194,7 +216,7 @@ function drawBubble(g: CanvasRenderingContext2D, text: string, box: BubbleBox) {
   g.restore();
 }
 
-export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = loadPicture, loadBackdrop = loadStage, onShare, onBackground, onCloseRoom, onGone, onSeen }: PlazaScreenProps) {
+export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = loadPicture, loadBackdrop = loadStage, onShare, onBackground, onCloseRoom, onGone, onHost, onSeen }: PlazaScreenProps) {
   const onSeenRef = useRef(onSeen);
   onSeenRef.current = onSeen;
   const viewedRef = useRef(false); // 開いてから、ひろばを読めたか（見た の知らせは、はじめの 1 回だけ）
@@ -211,6 +233,13 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const [state, setState] = useState<'ok' | 'gone' | 'limit'>('ok');
   const [error, setError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [host, setHost] = useState<string | null>(null); // 作った子の なまえ
+  const hostRef = useRef(onHost);
+  hostRef.current = onHost;
+  // 開いてから、ドールか背景が変わった: 読み直す（reload が変わる）。reloadingRef = 読み直している間は、重ねて頼まない
+  const [reload, setReload] = useState(0);
+  const reloadRef = useRef(0);
+  const reloadingRef = useRef(false);
   const goneRef = useRef(onGone);
   goneRef.current = onGone;
   // ハート: 飛んでいるハート・出している途中・ドールごとの「最後に出した時刻」・画面の大きさと地平線（毎コマ書く）
@@ -283,17 +312,21 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   // ひろばのドールと背景を読む（開いたとき・refresh が変わったとき）。読めない絵の 1 体は、飛ばす
   useEffect(() => {
     let alive = true;
+    const quiet = reloadRef.current !== reload; // ひとりでに読み直した（うまくいかなくても、知らせは出さない。次に聞いたとき、また読み直す）
+    reloadRef.current = reload;
     (async () => {
       try {
         const view = await backend.plazaView(room);
         if (!alive) return;
-        // サーバーは、読んだときに自分のドールのハートを見たことにする。開いて はじめの 1 回だけ、知らせを聞き直してもらう
-        if (!viewedRef.current) {
+        // サーバーは、読んだときに自分のドールのハートを見たことにする。開いて はじめの 1 回と、変わったので読み直したときだけ、知らせを聞き直してもらう
+        if (!viewedRef.current || quiet) {
           viewedRef.current = true;
           onSeenRef.current?.();
         }
         setState(view.status);
         setOwner(view.owner);
+        setHost(view.host ?? null);
+        if (view.host) hostRef.current?.(view.host);
         setTalk(view.talk === true);
         setBox(view.box === true);
         setChatOff(view.chatOff === true);
@@ -303,7 +336,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         const loaded = await Promise.all(
           view.dolls.map(async (doll): Promise<Doll | null> => {
             try {
-              return { picture: await loadImage(doll.picture), walker: newWalker(Math.random), mine: doll.mine, ...(doll.key ? { key: doll.key } : {}), ...(doll.big ? { big: true as const } : {}), src: doll.picture, ...(doll.pid ? { pid: doll.pid } : {}), hearts: doll.hearts ?? 0 };
+              return { picture: await loadImage(doll.picture), walker: newWalker(Math.random), mine: doll.mine, ...(doll.key ? { key: doll.key } : {}), ...(doll.big ? { big: true as const } : {}), src: doll.picture, ...(doll.pid ? { pid: doll.pid } : {}), hearts: doll.hearts ?? 0, ...(doll.name ? { name: doll.name } : {}) };
             } catch {
               return null;
             }
@@ -311,8 +344,9 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         );
         if (!alive) return;
         const dolls = loaded.filter((d): d is Doll => d !== null);
-        // はじめから、重ならない所に出す
-        dolls.forEach((d, i) => (d.walker = newWalker(Math.random, dolls.slice(0, i).map((o) => o.walker))));
+        // はじめから、重ならない所に出す。ひとりでに読み直したときは、もう歩いていた子は、そのままの場所から
+        const before = new Map(quiet ? dollsRef.current.flatMap((d) => (d.pid ? [[d.pid, d.walker] as [string, Walker]] : [])) : []);
+        dolls.forEach((d, i) => (d.walker = (d.pid ? before.get(d.pid) : undefined) ?? newWalker(Math.random, dolls.slice(0, i).map((o) => o.walker))));
         dollsRef.current = dolls;
         // 読み直したら、札は閉じる（押したドールが、もう いないかもしれない）
         setCard(null);
@@ -333,15 +367,18 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         setStaged(backdrop ? backdrop.horizon : null);
       } catch (e) {
         // 裏側が古い（フレンドひろば を、まだ使えない）ときは、そう知らせる
-        if (alive) setError(e instanceof BackendError && e.code === 'old-server' ? OLD_TEXT : FAIL_TEXT);
+        if (alive && !quiet) setError(e instanceof BackendError && e.code === 'old-server' ? OLD_TEXT : FAIL_TEXT);
       } finally {
-        if (alive) setReady(true);
+        if (alive) {
+          setReady(true);
+          reloadingRef.current = false;
+        }
       }
     })();
     return () => {
       alive = false;
     };
-  }, [backend, room, refresh, loadImage, loadBackdrop]);
+  }, [backend, room, refresh, reload, loadImage, loadBackdrop]);
 
   // 毎コマ、歩かせて描く。画面の大きさは、コマごとに合わせ直す（向きを変えても、そのまま）
   useEffect(() => {
@@ -412,6 +449,8 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         drawBubble(g, b.text, b.box);
         bubbleBoxesRef.current.set(b.pid, b.box);
       }
+      // なまえ: ドールの足もと（ほかの子の体に かくれないように、全員を描いたあと）
+      for (const doll of dolls) if (doll.name) drawName(g, doll.name, placeWalker(doll.walker, w, h, now / 1000, horizon, dollSize(dolls.length)), doll.mine, w);
       // ハート: ドールの頭の上から出して、いちばん手前に描く
       viewRef.current = { w, h, horizon, time: now / 1000 };
       stepHearts(
@@ -491,6 +530,10 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         }
         setBubbles(bubblesRef.current.size);
       }
+    }
+    if (pulse.news && !reloadingRef.current) {
+      reloadingRef.current = true;
+      setReload((n) => n + 1);
     }
     if (pulse.mail !== undefined) {
       const count = pulse.mail;
@@ -736,6 +779,8 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   // 言った子の絵（一覧・おてがみ で出す）
   const faces = useMemo(() => new Map(dollsRef.current.flatMap((d) => (d.pid ? [[d.pid, d.src] as [string, string]] : []))), [count, logOpen, mail]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const names = useMemo(() => new Map(dollsRef.current.flatMap((d) => (d.pid && d.name ? [[d.pid, d.name] as [string, string]] : []))), [count, mail]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // 画面を押す: ほかの子のドールなら、その絵を大きく見る。それ以外は、自分のドールから、すぐハートを出す（サーバーへは、間をあけて知らせる）
   const tap = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -812,6 +857,11 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
           <button type="button" className="plaza-room-code" onClick={onShare} aria-label={`あいことば ${showCode(room)} を コピーする・おくる`} data-testid="plaza-room-code">
             🔑 {showCode(room)}
           </button>
+          {host && (
+            <span className="plaza-room-host" data-testid="plaza-host">
+              {host}の ひろば
+            </span>
+          )}
           {owner && onBackground && (
             <button type="button" onClick={onBackground} data-testid="plaza-bg">
               🖼 はいけい
@@ -896,6 +946,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
           top={card.top}
           width={viewRef.current.w}
           height={viewRef.current.h}
+          name={card.doll.name}
           hearts={card.doll.hearts}
           mine={card.doll.mine}
           onHeart={canHeart && card.doll.key ? () => give(card.doll) : undefined}
@@ -913,6 +964,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
           backend={backend}
           room={room}
           faces={faces}
+          names={names}
           start={mail.start}
           tick={mailTick}
           canSend={talkOn && !chatOff}

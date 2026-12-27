@@ -13,7 +13,7 @@ import { PlazaLobby } from './PlazaLobby';
 import { PlazaScreen } from './PlazaScreen';
 import type { PlazaPicture } from './PlazaScreen';
 import { plazaShareText } from './plazaLink';
-import { forgetRoom, readRooms, rememberRoom } from './rooms';
+import { forgetRoom, readHosts, readRooms, rememberHost, rememberRoom } from './rooms';
 import './plaza.css';
 
 export type PlazaStart = { kind: 'lobby' } | { kind: 'room'; code: string };
@@ -123,7 +123,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
     }
   };
 
-  if (at.kind === 'lobby') return <PlazaLobby backend={backend} rooms={rooms} newRooms={newRooms} onRoom={enter} onLogin={onLogin} onClose={onClose} />;
+  if (at.kind === 'lobby') return <PlazaLobby backend={backend} rooms={rooms} hosts={readHosts(localStorage)} newRooms={newRooms} onRoom={enter} onLogin={onLogin} onClose={onClose} />;
   const room = at.code;
 
   return (
@@ -137,6 +137,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
         loadImage={loadImage}
         loadBackdrop={loadBackdrop}
         onGone={() => forget(room)}
+        onHost={(host) => rememberHost(localStorage, room, host)}
         onShare={() => void share(room)}
         onBackground={() => setSheet('bg')}
         onCloseRoom={() => setSheet('close')}

@@ -14,6 +14,7 @@ import { browserSettleDeps, deviceEmpty, forgetAccount, intentFor, LOGIN_MESSAGE
 import type { AccountInfo, LoginResult } from '../cloud/account';
 import type { StudioUser } from '../cloud/backend';
 import type { LoginIntent } from '../cloud/googleRedirect';
+import { NickAsk } from '../home/NickAsk';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
 import { devicePlatform, disablePush, enablePush, isPushEnabled, markPushOn, pushOnHere } from '../notify/push';
@@ -64,6 +65,7 @@ export function Account({ session, library, reload = () => window.location.reloa
   const [checked, setChecked] = useState<{ stamp: string; empty: boolean } | null>(null); // 「空か」を聞いた結果と、聞いたときの状態
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [naming, setNaming] = useState(false); // なまえを変える札
   const [confirming, setConfirming] = useState(false);
   const [pushOn, setPushOn] = useState(false); // この端末で知らせを受けているか（サーバーに宛先があるか）
   const [pushBusy, setPushBusy] = useState(false);
@@ -278,6 +280,20 @@ export function Account({ session, library, reload = () => window.location.reloa
                 </button>
               )}
             </div>
+            {live.user?.nick && (
+              <div className="studio-row studio-account-row">
+                <span className="studio-account-who">
+                  <span className="studio-account-label">なまえ（ひろば・コラボに でるよ）</span>
+                  <span className="studio-account-email" data-testid="account-nick">
+                    {live.user.nick}
+                  </span>
+                </span>
+                <button type="button" onClick={() => setNaming(true)} disabled={busy} data-testid="account-nick-change">
+                  かえる
+                </button>
+              </div>
+            )}
+            {naming && <NickAsk backend={session.backend} now={live.user?.nick} onDone={() => setNaming(false)} onClose={() => setNaming(false)} />}
             {confirming && (
               <div className="studio-account-confirm" data-testid="account-logout-confirm">
                 <p>{TEXT.logoutConfirm}</p>

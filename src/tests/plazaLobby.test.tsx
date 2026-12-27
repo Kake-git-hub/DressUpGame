@@ -8,7 +8,7 @@ import { BACKGROUND_CATEGORY } from '../cloud/wire';
 import PlazaRoot from '../plaza';
 import type { PlazaRootProps } from '../plaza';
 import type { PlazaPicture } from '../plaza/PlazaScreen';
-import { readRooms, rememberRoom } from '../plaza/rooms';
+import { readHosts, readRooms, rememberRoom } from '../plaza/rooms';
 
 afterEach(() => {
   cleanup();
@@ -55,6 +55,18 @@ async function intoMine(extra: Partial<PlazaRootProps> = {}, fake: Partial<Param
 }
 
 describe('ひろばの いりぐち', () => {
+  it('v0.103.0: 一度開いた ひろば は、作った子の なまえ で出る。まだ知らない ひろば は、あいことば', async () => {
+    rememberRoom(localStorage, 'FAKEROOM');
+    const { ready } = await setup();
+    const row = await screen.findByTestId('plaza-lobby-room');
+    expect(row.textContent).not.toContain('みお');
+    fireEvent.click(row);
+    await ready();
+    await waitFor(() => expect(readHosts(localStorage)).toEqual({ FAKEROOM: 'みお' }));
+    cleanup();
+    await setup();
+    expect((await screen.findByTestId('plaza-lobby-room')).textContent).toContain('みおの ひろば');
+  });
   it('v0.102.0: 共通の ひろば（みんなの ひろば）は無い。じぶんの ひろば と、あいことば だけ', async () => {
     await setup();
     expect(await screen.findByTestId('plaza-lobby-mine')).toBeInTheDocument();

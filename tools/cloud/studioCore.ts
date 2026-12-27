@@ -5,6 +5,7 @@
  * 本物（Firebase の関数）でも、テスト（メモリの中）でも、同じ中身が動く。
  * 絵を作る中身は、PC のスタジオと同じもの（tools/studio/generate.ts と、品目ごとの処理）を使う。
  */
+import { nickOf } from './nick.ts';
 import { plazaSweep, roomSweep, setRoomBackground } from './plaza.ts';
 import { chatSweep } from './plazaChat.ts';
 import sharp from 'sharp';
@@ -82,6 +83,7 @@ export interface UserView {
   lots: { count: number; left: number; expiresAt: number }[]; // 買った分（期限内で、残りがあるものだけ。期限の早い順）
   admin: boolean;
   albumMax: number; // アルバムの上限（ALBUM_MAX + ふやした分）
+  nick?: string; // なまえ（v0.103.0）。ログインした人にだけ付く（空 = まだ決めていない）
 }
 // background = そのドール用の背景を 1 枚（チケット 1 枚）／ pose = いまの姿を、ポーズの絵に 1 枚（チケット 1 枚）／ group = 自分のポーズの絵 2〜4 枚から、集合写真を 1 枚（チケット 1 枚）
 export type Target = { kind: 'category'; categoryId: string } | { kind: 'remake'; itemId: string; comment: string } | { kind: 'set'; categoryIds: string[] } | { kind: 'background'; plaza?: true } | { kind: 'pose'; poseId: PoseId; look?: string } | { kind: 'hunt' } | { kind: 'group'; itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string };
@@ -168,7 +170,7 @@ export async function signIn(deps: CoreDeps, uid: string): Promise<UserView> {
     .filter((l) => l.expiresAt > now && l.left > 0)
     .sort((a, b) => a.expiresAt - b.expiresAt)
     .map((l) => ({ count: l.count, left: l.left, expiresAt: l.expiresAt }));
-  return { userCode: user.userCode, tickets: usableCount(wallet, now), free: wallet.free, lots, admin: deps.adminCodes.includes(user.userCode), albumMax: albumMaxOf(user.albumExtra) };
+  return { userCode: user.userCode, tickets: usableCount(wallet, now), free: wallet.free, lots, admin: deps.adminCodes.includes(user.userCode), albumMax: albumMaxOf(user.albumExtra), ...(user.named ? { nick: user.nick ?? '' } : {}) };
 }
 
 async function dollOf(deps: CoreDeps, dollId: string): Promise<ManifestDoll> {
@@ -2139,7 +2141,8 @@ export async function collabMine(deps: CoreDeps, uid: string): Promise<WireColla
   if (!job || job.seen) return null;
   // アルバムのコラボの札を開いた = あいてが選んだ を見た
   if (!collab.joinedSeen) await seeCollab(deps, collab.id);
-  return { status: 'joined', jobId: job.id };
+  const name = await nickOf(deps, await movedUid(deps, collab.joined.uid));
+  return { status: 'joined', jobId: job.id, ...(name ? { name } : {}) };
 }
 
 // 取り消す（自分の、まだ使われていないリンクだけ）
@@ -2150,7 +2153,7 @@ export async function collabCancel(deps: CoreDeps, uid: string, code: string): P
   if ((await deps.store.getUser(uid))?.collab === code) await deps.store.setUserCollab(uid, null);
 }
 
-// リンクの中身（参加する前に見せる）: さそった人の写真（large なら、もとの絵。ほかはサムネイル）と、お題。さそった人のことは、返さない。
+// リンクの中身（参加する前に見せる）: さそった人の写真（large なら、もとの絵。ほかはサムネイル）と、お題と、さそった人の なまえ（v0.103.0。決めていれば）。ほかの さそった人のことは、返さない。
 // code は、長い印か、4 けたのコード
 export async function collabView(deps: CoreDeps, uid: string, code: string, large = false): Promise<WireCollabView> {
   const collab = await collabRepaired(deps, await longCode(deps, code));
@@ -2165,7 +2168,8 @@ export async function collabView(deps: CoreDeps, uid: string, code: string, larg
     const data = await deps.files.get(item.paths[file] ?? '');
     photos.push({ thumb: data ? data.toString('base64') : '', thumbType: THUMB_TYPES[file.split('.').pop()?.toLowerCase() ?? ''] ?? 'image/webp' });
   }
-  return { status, code: collab.id, photos, style: collabStyle(collab) };
+  const name = await nickOf(deps, owner);
+  return { status, code: collab.id, photos, style: collabStyle(collab), ...(name ? { name } : {}) };
 }
 
 // 参加する: 確かめる（何も変えない）→ リンクを押さえる（先に押した 1 人だけ）→ A から 1 枚引いて、A の仕事を作る → B の写しの仕事を作る。

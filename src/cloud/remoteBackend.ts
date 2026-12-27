@@ -6,7 +6,7 @@
  *   - 生成を進めるのは、サーバーの列。アプリは「進める」を呼ばない（閉じていても、最後まで進む）
  *   - 絵は base64 で届くので、保存用の Blob に直す
  */
-import { BIG_API, CHAT_API, HEART_API, NOTICE_API, ROOM_API } from './wire';
+import { BIG_API, CHAT_API, HEART_API, NOTICE_API, ROOM_API, NICK_API } from './wire';
 import { vapidKey } from './firebaseConfig';
 import type { TalkStatus, WireNotices, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
 import { browserAccountEnv, createAccount } from './account';
@@ -69,8 +69,8 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     const wire = answer.user;
     // 古いサーバーの返事には、free・lots が無い（全部、配った分として扱う）
     const next = wire && { ...wire, free: wire.free ?? wire.tickets, lots: wire.lots ?? [], albumMax: wire.albumMax ?? ALBUM_MAX };
-    if (next && (!user || user.userCode !== next.userCode || user.tickets !== next.tickets || user.free !== next.free || JSON.stringify(user.lots) !== JSON.stringify(next.lots) || user.admin !== next.admin || user.albumMax !== next.albumMax)) {
-      user = { userCode: next.userCode, tickets: next.tickets, free: next.free, lots: next.lots, admin: next.admin, albumMax: next.albumMax };
+    if (next && (!user || user.userCode !== next.userCode || user.tickets !== next.tickets || user.free !== next.free || JSON.stringify(user.lots) !== JSON.stringify(next.lots) || user.admin !== next.admin || user.albumMax !== next.albumMax || user.nick !== next.nick)) {
+      user = { userCode: next.userCode, tickets: next.tickets, free: next.free, lots: next.lots, admin: next.admin, albumMax: next.albumMax, ...(typeof next.nick === 'string' ? { nick: next.nick } : {}) };
       const snapshot = user;
       userListeners.forEach((listener) => listener({ ...snapshot }));
     }
@@ -219,8 +219,9 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
   };
   const TALK: TalkStatus[] = ['ok', 'guest', 'nodoll', 'off', 'limit', 'fast', 'same', 'refused', 'gone', 'wait', 'away'];
   const talkStatus = (answer: WireTalk | undefined): TalkStatus => (answer && TALK.includes(answer.status) ? answer.status : 'refused');
+  const nameOf = (name: unknown) => (typeof name === 'string' && name ? { name } : {});
   const chatLines = (lines: WireChatLine[] | undefined) =>
-    (Array.isArray(lines) ? lines : []).filter((l) => typeof l?.id === 'string' && typeof l.pid === 'string' && typeof l.text === 'string' && typeof l.at === 'number').map((l) => ({ id: l.id, pid: l.pid, text: l.text, at: l.at, mine: l.mine === true }));
+    (Array.isArray(lines) ? lines : []).filter((l) => typeof l?.id === 'string' && typeof l.pid === 'string' && typeof l.text === 'string' && typeof l.at === 'number').map((l) => ({ id: l.id, pid: l.pid, text: l.text, at: l.at, mine: l.mine === true, ...nameOf(l.name) }));
   // 最後に取った背景の絵（同じ ひろば・同じ時刻の絵は、取り直さない）
   let stageSeen: { key: string; picture: string | null } | null = null;
   const backend: StudioBackend = {
@@ -236,6 +237,11 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       // 古いサーバーは、生成を列で進めない（アプリが呼ばないと、だれも進めない）ので、作らせない
       if (typeof answer.api !== 'number' || answer.api < MIN_API) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       return { ...user! };
+    },
+    async setNick(nick) {
+      if (!(await atLeast(NICK_API))) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      const { status } = took(await transport.call<{ status: 'ok' | 'guest' | 'refused'; user?: WireUser }>({ op: 'setNick', nick }));
+      return status === 'ok' || status === 'guest' ? status : 'refused';
     },
     onUser(listener) {
       userListeners.add(listener);
@@ -445,7 +451,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       await roomReady();
       const answer = await transport.call<WirePlazaView>({ op: 'plazaView', room });
       const stage = answer.stage && typeof answer.stage.at === 'number' && typeof answer.stage.horizon === 'number' ? { at: answer.stage.at, horizon: answer.stage.horizon } : null;
-      return { status: answer.status ?? 'ok', owner: answer.owner === true, stage, dolls: (answer.dolls ?? []).map((doll) => ({ picture: doll.picture, mine: doll.mine === true, ...(typeof doll.key === 'string' && doll.key ? { key: doll.key } : {}), ...(doll.big === true ? { big: true as const } : {}), ...(typeof doll.pid === 'string' && doll.pid ? { pid: doll.pid } : {}), ...(typeof doll.hearts === 'number' && doll.hearts > 0 ? { hearts: doll.hearts } : {}) })), ...(typeof answer.now === 'number' ? { now: answer.now } : {}), ...(answer.talk === true ? { talk: true } : {}), ...(answer.box === true ? { box: true } : {}), ...(answer.chatOff === true ? { chatOff: true } : {}), ...(answer.out === true ? { out: true } : {}) };
+      return { status: answer.status ?? 'ok', owner: answer.owner === true, ...(typeof answer.host === 'string' && answer.host ? { host: answer.host } : {}), stage, dolls: (answer.dolls ?? []).map((doll) => ({ picture: doll.picture, mine: doll.mine === true, ...(typeof doll.key === 'string' && doll.key ? { key: doll.key } : {}), ...(doll.big === true ? { big: true as const } : {}), ...(typeof doll.pid === 'string' && doll.pid ? { pid: doll.pid } : {}), ...(typeof doll.hearts === 'number' && doll.hearts > 0 ? { hearts: doll.hearts } : {}), ...nameOf(doll.name) })), ...(typeof answer.now === 'number' ? { now: answer.now } : {}), ...(answer.talk === true ? { talk: true } : {}), ...(answer.box === true ? { box: true } : {}), ...(answer.chatOff === true ? { chatOff: true } : {}), ...(answer.out === true ? { out: true } : {}) };
     },
     async plazaBig(key, room) {
       if (!(await atLeast(BIG_API))) return null;
@@ -458,7 +464,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       const talk = await atLeast(CHAT_API);
       const answer = await transport.call<WirePlazaPulse>({ op: 'plazaPulse', room: input.room, ...(input.heart ? { heart: true } : {}), ...(input.since !== undefined ? { since: input.since } : {}), ...(talk && input.heartTo !== undefined ? { heartTo: input.heartTo } : {}), ...(talk && input.chatSince !== undefined ? { chatSince: input.chatSince } : {}), ...(input.bye ? { bye: true } : {}) });
       const hearts = (Array.isArray(answer.hearts) ? answer.hearts : []).filter((h) => typeof h?.key === 'string' && typeof h?.at === 'number').map((h) => ({ key: h.key, at: h.at, ...(typeof h.n === 'number' ? { n: h.n } : {}) }));
-      return { now: typeof answer.now === 'number' ? answer.now : Date.now(), hearts, ...(Array.isArray(answer.chat) ? { chat: chatLines(answer.chat) } : {}), ...(typeof answer.mail === 'number' ? { mail: answer.mail } : {}), ...(answer.chatOff === true ? { chatOff: true } : {}), ...(typeof answer.chatAt === 'number' ? { chatAt: answer.chatAt } : {}) };
+      return { now: typeof answer.now === 'number' ? answer.now : Date.now(), hearts, ...(Array.isArray(answer.chat) ? { chat: chatLines(answer.chat) } : {}), ...(typeof answer.mail === 'number' ? { mail: answer.mail } : {}), ...(answer.chatOff === true ? { chatOff: true } : {}), ...(typeof answer.chatAt === 'number' ? { chatAt: answer.chatAt } : {}), ...(answer.news === true ? { news: true } : {}) };
     },
     canChat: () => atLeast(CHAT_API),
     async chatSend(room, text) {
@@ -480,7 +486,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     async mailList(room) {
       await chatReady();
       const threads = (await transport.call<{ threads?: WireMailThread[] }>({ op: 'mailList', room })).threads;
-      return (Array.isArray(threads) ? threads : []).filter((t) => typeof t?.pid === 'string' && typeof t.last?.text === 'string').map((t) => ({ pid: t.pid, last: { text: t.last.text, at: Number(t.last.at) || 0, mine: t.last.mine === true }, unread: Number(t.unread) || 0, here: t.here === true }));
+      return (Array.isArray(threads) ? threads : []).filter((t) => typeof t?.pid === 'string' && typeof t.last?.text === 'string').map((t) => ({ pid: t.pid, last: { text: t.last.text, at: Number(t.last.at) || 0, mine: t.last.mine === true }, unread: Number(t.unread) || 0, here: t.here === true, ...nameOf(t.name) }));
     },
     async mailRead(room, withPid) {
       await chatReady();
@@ -568,7 +574,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     async collabView(code) {
       await collabReady();
       const answer = await transport.call<WireCollabView>({ op: 'collabView', code, large: true });
-      return { status: answer.status, ...(answer.code ? { code: answer.code } : {}), ...(answer.photos ? { photos: answer.photos.map((p) => toBlob(p.thumb, p.thumbType)) } : {}), ...(answer.style ? { style: answer.style } : {}) };
+      return { status: answer.status, ...(answer.code ? { code: answer.code } : {}), ...(answer.photos ? { photos: answer.photos.map((p) => toBlob(p.thumb, p.thumbType)) } : {}), ...(answer.style ? { style: answer.style } : {}), ...nameOf(answer.name) };
     },
     async collabJoin(code, itemIds) {
       await collabReady();

@@ -11,6 +11,7 @@ export interface DollCardProps {
   top: number;
   width: number;
   height: number;
+  name?: string; // その子の なまえ（v0.103.0）
   hearts: number;
   mine: boolean;
   onHeart?: () => void; // ハートを贈る（自分のドール・贈れないときは、無い）
@@ -22,7 +23,7 @@ export interface DollCardProps {
   onClose: () => void;
 }
 
-export function DollCard({ x, top, width, height, hearts, mine, onHeart, onMail, onZoom, onMute, onReport, onOut, onClose }: DollCardProps) {
+export function DollCard({ x, top, width, height, name, hearts, mine, onHeart, onMail, onZoom, onMute, onReport, onOut, onClose }: DollCardProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   // 札の大きさを測ってから、はみ出さない場所へ置く
@@ -38,6 +39,11 @@ export function DollCard({ x, top, width, height, hearts, mine, onHeart, onMail,
   return (
     <div className="plaza-card-layer" onPointerDown={onClose} data-testid="plaza-card-layer">
       <div ref={ref} className="plaza-card" style={{ left: 0, top: 0, visibility: 'hidden' }} onPointerDown={(event) => event.stopPropagation()} data-testid="plaza-card">
+        {name && (
+          <p className="plaza-card-name" data-testid="plaza-card-name">
+            {name}
+          </p>
+        )}
         <p className="plaza-card-hearts" data-testid="plaza-card-hearts">
           ♥ {hearts}
         </p>

@@ -18,6 +18,7 @@ export interface StudioUser {
   lots: { count: number; left: number; expiresAt: number }[]; // 買った分（期限内で、残りがあるものだけ。期限の早い順）
   admin: boolean;
   albumMax: number; // アルバムの上限（ALBUM_MAX + ふやした分。古いサーバーなら ALBUM_MAX）
+  nick?: string; // なまえ（v0.103.0。ひろば・コラボに出る）。空 = ログインしているのに、まだ決めていない（聞く）。無い = ログインしていない・古いサーバー（聞かない）
 }
 
 // remake（v0.71.0）= 自分の服 1 点を、もとの絵とコメントで作り直して、新しい 1 点にする（dollId・theme・styleId は見ない）
@@ -138,12 +139,13 @@ export type ShareTaken = { status: 'ok'; itemId: string } | { status: Exclude<Sh
 // short = 相手に伝えるコード（数字 4 けた。v0.90.0。古いサーバーでは無い）
 export type CollabOpened = { status: 'ok'; code: string; short?: string } | { status: 'pick' | 'no-tickets' | 'limit' | 'busy' };
 // failed = 使われたが、写真を作れなかった（v0.96.9。同じ写真・お題で さそい直せる）
-export type CollabMine = { status: 'open'; code: string; short?: string; itemIds: string[] } | { status: 'joined'; jobId: string } | { status: 'failed'; code: string; itemIds: string[]; style: WireCollabStyle } | null;
+export type CollabMine = { status: 'open'; code: string; short?: string; itemIds: string[] } | { status: 'joined'; jobId: string; name?: string } | { status: 'failed'; code: string; itemIds: string[]; style: WireCollabStyle } | null;
 export interface CollabView {
   status: CollabStatus;
   code?: string; // 長い印（4 けたのコードで見たときも、参加は、これで頼む。v0.90.0）
   photos?: Blob[]; // さそった人の写真（v0.90.0 のサーバーからは、大きい絵。その前はサムネイル）
   style?: WireCollabStyle; // さそった人が決めた お題（v0.90.0）
+  name?: string; // さそった人の なまえ（v0.103.0）
 }
 export type CollabJoined = { status: 'ok'; jobId: string } | { status: Exclude<CollabStatus, 'ok'> };
 
@@ -158,6 +160,8 @@ export interface StudioBackend {
   readonly account: StudioAccount;
   // 利用者を確かめる（初めてなら作る）。サーバーが古い版なら BackendError('old-server')
   signIn(): Promise<StudioUser>;
+  // なまえを決める・変える（v0.103.0。ログインした人だけ）。refused = 空・長すぎる。サーバーが NICK_API 未満なら BackendError('old-server')
+  setNick(nick: string): Promise<'ok' | 'guest' | 'refused'>;
   // チケットの残りなどが変わったら知らせる。返り値を呼ぶと、知らせを止める
   onUser(listener: (user: StudioUser) => void): () => void;
   // 生成を始める。チケットは、ここで引かれる（できなかった品目の分は、あとで戻る）。
@@ -377,6 +381,7 @@ export interface PlazaDoll {
   big?: true; // 大きい絵がある（plazaBig で取る）
   pid?: string; // フレンドひろば での、その人の印（おてがみ の あて先。v0.96.0）
   hearts?: number; // もらったハートの数（v0.96.0）
+  name?: string; // その人の なまえ（v0.103.0）
 }
 // ひろばのハート: now = サーバーの時刻。hearts = さいきん ハートを出したドール
 // v0.96.0: hearts の n = そのドールが もらった数。chat = 新しい言葉（言葉を読める人が、chatSince を付けて聞いたときだけ）。mail = 読んでいない おてがみ の数
@@ -387,6 +392,7 @@ export interface PlazaPulse {
   mail?: number;
   chatOff?: boolean;
   chatAt?: number; // 次に聞くときの chatSince
+  news?: boolean; // 開いてから、ほかの子のドールか、背景が変わった（v0.103.0）
 }
 export interface PlazaChatLine {
   id: string;
@@ -394,12 +400,14 @@ export interface PlazaChatLine {
   text: string;
   at: number;
   mine: boolean;
+  name?: string; // 言った人の なまえ（v0.103.0）
 }
 export interface PlazaMailThread {
   pid: string;
   last: { text: string; at: number; mine: boolean };
   unread: number;
   here: boolean; // いま、その ひろば にドールを出している（送れる）
+  name?: string; // 相手の なまえ（v0.103.0）
 }
 export interface PlazaMailLine {
   text: string;
@@ -416,6 +424,7 @@ export interface PlazaView {
   status: 'ok' | 'gone' | 'limit';
   dolls: PlazaDoll[];
   owner: boolean;
+  host?: string; // 作った子の なまえ（v0.103.0）
   stage: PlazaStage | null;
   // v0.96.0: now = サーバーの時刻。talk = 言葉を読める・送れる。chatOff = おはなし が切ってある。out = この ひろば から出された
   now?: number;

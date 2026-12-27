@@ -1,6 +1,6 @@
 /**
  * ひろばの おてがみ（v0.96.0。2 人だけの言葉）: 相手の一覧と、1 人とのやりとり。
- * だれからかは、ドールの絵で示す（名前は無い）。相手が ひろば にいない間は、読めるだけ
+ * だれからかは、ドールの絵と なまえ（決めていれば。v0.103.0）で示す。相手が ひろば にいない間は、読めるだけ
  */
 import { useEffect, useRef, useState } from 'react';
 import type { PlazaMailLine, PlazaMailThread, StudioBackend } from '../cloud/backend';
@@ -12,6 +12,7 @@ export interface MailBoxProps {
   backend: StudioBackend;
   room: string;
   faces: Map<string, string>; // pid → ドールの絵
+  names: Map<string, string>; // pid → なまえ（画面にいない子は、無い）
   start: string | null; // はじめに開く相手（null = 一覧）
   tick: number; // 変わると、読み直す（新しい おてがみ が来た）
   canSend: boolean; // おはなし が切ってない・自分のドールがある
@@ -23,9 +24,10 @@ export interface MailBoxProps {
 
 const Face = ({ src }: { src: string | undefined }) => (src ? <img className="plaza-chat-face" src={src} alt="" draggable={false} /> : <span className="plaza-chat-face plaza-chat-noface">🧸</span>);
 
-export function MailBox({ backend, room, faces, start, tick, canSend, onRead, onMute, onReport, onClose }: MailBoxProps) {
+export function MailBox({ backend, room, faces, names, start, tick, canSend, onRead, onMute, onReport, onClose }: MailBoxProps) {
   const [who, setWho] = useState<string | null>(start);
   const [threads, setThreads] = useState<PlazaMailThread[] | null>(null);
+  const [whoName, setWhoName] = useState<string | undefined>(); // 一覧から開いた相手の なまえ（画面にいない子の分）
   const [lines, setLines] = useState<PlazaMailLine[] | null>(null);
   const [here, setHere] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -75,9 +77,12 @@ export function MailBox({ backend, room, faces, start, tick, canSend, onRead, on
           {failed && <p className="plaza-chat-empty">うまく いかなかったよ</p>}
           {threads?.length === 0 && <p className="plaza-chat-empty">おてがみは まだ ないよ。ドールを おして おくってみてね</p>}
           {threads?.map((thread) => (
-            <button key={thread.pid} type="button" className="plaza-mail-row" onClick={() => (setLines(null), setWho(thread.pid))} data-testid="plaza-mail-row" data-unread={thread.unread}>
+            <button key={thread.pid} type="button" className="plaza-mail-row" onClick={() => (setLines(null), setWhoName(thread.name), setWho(thread.pid))} data-testid="plaza-mail-row" data-unread={thread.unread}>
               <Face src={faces.get(thread.pid)} />
-              <span className="plaza-mail-last">{thread.last.text}</span>
+              <span className="plaza-mail-last">
+                {thread.name && <b className="plaza-chat-name">{thread.name}</b>}
+                {thread.last.text}
+              </span>
               {thread.unread > 0 && <span className="plaza-mail-badge">{thread.unread}</span>}
             </button>
           ))}
@@ -93,6 +98,9 @@ export function MailBox({ backend, room, faces, start, tick, canSend, onRead, on
           ←
         </button>
         <Face src={faces.get(who)} />
+        <span className="plaza-mail-name" data-testid="plaza-mail-name">
+          {names.get(who) ?? whoName}
+        </span>
         <button type="button" className="plaza-card-plain" onClick={() => setMenu(!menu)} aria-label="そのほか" data-testid="plaza-mail-more">
           ⋯
         </button>

@@ -285,7 +285,7 @@ describe('偽物の裏側（開発とテスト用）', () => {
     expect(await backend.mailSend('FAKEROOM', 'nobody', 'あ')).toBe('away');
     expect(await backend.mailSend('FAKEROOM', 'fake-0', 'あそぼう')).toBe('ok');
     expect((await backend.plazaPulse({ room: 'FAKEROOM', chatSince: 0 })).mail).toBe(1);
-    expect(await backend.mailList('FAKEROOM')).toEqual([{ pid: 'fake-0', last: { text: 'おてがみ ありがとう！', at: expect.any(Number), mine: false }, unread: 1, here: true }]);
+    expect(await backend.mailList('FAKEROOM')).toEqual([{ pid: 'fake-0', last: { text: 'おてがみ ありがとう！', at: expect.any(Number), mine: false }, unread: 1, here: true, name: 'みお' }]);
     expect((await backend.mailRead('FAKEROOM', 'fake-0')).lines.map((l) => [l.text, l.mine])).toEqual([['あそぼう', true], ['おてがみ ありがとう！', false]]);
     expect((await backend.plazaPulse({ room: 'FAKEROOM', chatSince: 0 })).mail).toBe(0);
     // うけとらない

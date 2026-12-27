@@ -237,6 +237,9 @@ export class MemoryStore implements CloudStore {
     if (change.movedTo !== undefined && user.movedTo !== change.movedTo) user.movedTo = change.movedTo;
     if (change.named && user.named !== true) user.named = true;
   }
+  async setUserNick(uid: string, nick: string): Promise<void> {
+    this.mustUser(uid).nick = nick;
+  }
   async putPushTarget(uid: string, target: PushTargetDoc): Promise<void> {
     let devices = this.pushTargets.get(uid);
     if (!devices) this.pushTargets.set(uid, (devices = new Map()));

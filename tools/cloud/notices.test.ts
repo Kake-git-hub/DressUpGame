@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { markHeartsSeen, noticesCall, noticesOf, pushIfQuiet } from './notices.ts';
-import { heartKey, plazaLeave, plazaPost, plazaPulse, plazaView, roomOpen } from './plaza.ts';
+import { heartKey, plazaLeave, plazaPost, plazaPulse, plazaView, roomBackground, roomOpen, setRoomBackground } from './plaza.ts';
 import { CHAT_GAP_MS, chatSend, giveHeart, LOOK_EVERY_MS, LOOK_MS, mailRead, mailSend, pidOf, plazaMute, roomOut, TELL_WAIT_MS } from './plazaChat.ts';
 import { ackJob, EXPIRE_MS, openJobs, runJob, sweep, syncMirror } from './studioCore.ts';
 import type { JobDoc } from './store.ts';
@@ -25,6 +25,15 @@ let clock: number;
 let room: string;
 
 const job = (id: string, extra: Partial<JobDoc> = {}): JobDoc => ({ id, dollId: 'doll', theme: 't', styleId: 's', done: true, candidates: [], tickets: 1, createdAt: clock, heartbeat: clock, ...extra });
+
+const quietShow = async (code: string) => {
+  for (const box of await store.listMailboxesIn(code, 100))
+    await store.changeMailbox(code, box.uid, (now) => {
+      const next = { ...now! };
+      delete next.showNew;
+      return next;
+    });
+};
 
 beforeEach(async () => {
   store = new MemoryStore();
@@ -47,6 +56,8 @@ beforeEach(async () => {
   room = (await roomOpen(deps, 'owner', named)).code!;
   for (const uid of ['owner', 'a', 'b']) await plazaPost(deps, uid, named, { dollId: 'doll', picture: WEBP, room });
   for (const uid of ['owner', 'a', 'b']) await store.createUser(uid, () => `CODE${uid}`, clock).catch(() => undefined);
+  // 出したときに付いた「ドールが変わった」の印（v0.103.0）は、外しておく
+  await quietShow(room);
 });
 
 describe('noticesOf', () => {
@@ -484,10 +495,73 @@ describe('コメント（チャット）', () => {
       await plazaPost(deps, 'c', named, { dollId: 'doll', picture: WEBP, room: codes[i] });
     }
     await plazaPost(deps, 'host10', named, { dollId: 'doll', picture: WEBP, room: codes[10] });
+    for (const code of codes) await quietShow(code);
     await say('host10', codes[10]);
     const { rooms, chats: news } = await noticesOf(deps, 'c');
     expect(news).toEqual([codes[10]]);
     expect(rooms).toEqual([codes[10], ...codes.slice(0, 9)]);
+  });
+});
+
+describe('ドール・背景が変わった知らせ（v0.103.0）', () => {
+  const chats = async (uid: string) => (await noticesOf(deps, uid)).chats;
+  const post = (uid: string) => plazaPost(deps, uid, named, { dollId: 'doll', picture: WEBP, room });
+  let sent: string[];
+  beforeEach(async () => {
+    sent = [];
+    deps.push = async (uid) => (sent.push(uid), []);
+    for (const uid of ['owner', 'a', 'b']) await store.putPushTarget(uid, { deviceId: 'd', token: 't', createdAt: clock });
+    clock += 1000;
+  });
+  it('ドールを出し直すと、ほかの子にだけ届く。ひろば を開くと消える', async () => {
+    expect((await post('a')).status).toBe('ok');
+    expect([await chats('a'), await chats('b'), await chats('owner')]).toEqual([[], [room], [room]]);
+    expect(sent.sort()).toEqual(['b', 'owner']);
+    await post('a'); // まだ見ていない間は、もう鳴らない
+    expect(sent).toHaveLength(2);
+    await plazaView(deps, 'b', room);
+    expect(await chats('b')).toEqual([]);
+  });
+  it('背景を置く・なしにする と、作った子の ほかに届く。もともと無い背景を なしにしても、届かない', async () => {
+    const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#fff' } }).png().toBuffer();
+    await roomBackground(deps, 'owner', null);
+    expect(await chats('a')).toEqual([]);
+    expect(await setRoomBackground(deps, room, png, 0.5)).toBe(true);
+    expect([await chats('owner'), await chats('a')]).toEqual([[], [room]]);
+    await plazaView(deps, 'a', room);
+    await roomBackground(deps, 'owner', null);
+    expect(await chats('a')).toEqual([room]);
+  });
+  it('見ている子には鳴らず、聞くと news。聞くだけでは消えず、読み直すと消える', async () => {
+    await plazaView(deps, 'b', room);
+    await post('a');
+    expect(sent).toEqual(['owner']);
+    clock += 1000;
+    expect((await plazaPulse(deps, 'b', { room, chatSince: 0 })).news).toBe(true);
+    expect(await chats('b')).toEqual([room]);
+    await plazaView(deps, 'b', room);
+    expect((await plazaPulse(deps, 'b', { room, chatSince: 0 })).news).toBeUndefined();
+    expect(await chats('b')).toEqual([]);
+  });
+  it('読んでいる途中で変わった分は、見たことにしない', async () => {
+    await post('a');
+    const pick = store.pickPlaza.bind(store);
+    store.pickPlaza = async (...args) => {
+      const docs = await pick(...args);
+      store.pickPlaza = pick;
+      clock += 5;
+      await post('a');
+      return docs;
+    };
+    await plazaView(deps, 'b', room);
+    expect(await chats('b')).toEqual([room]);
+  });
+  it('うけとらない にしている子・ドールを下げた子には、届かない', async () => {
+    await plazaMute(deps, 'b', { room, pid: pidOf((await store.getRoom(room))!, 'a') });
+    await plazaLeave(deps, 'owner', room);
+    await post('a');
+    expect([await chats('b'), await chats('owner')]).toEqual([[], []]);
+    expect(sent).toEqual([]);
   });
 });
 

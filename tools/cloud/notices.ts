@@ -18,7 +18,7 @@ export function unseenArrival(job: JobDoc): boolean {
   return job.done && unseenJob(job) && !job.hunt;
 }
 
-/** まだ見ていない もの。おてがみ・コメント・ハート・コラボ・服や写真ができた（さがしもの = hunt は、数えない） */
+/** まだ見ていない もの。おてがみ・コメント・ドールや背景の変わったこと・ハート・コラボ・服や写真ができた（さがしもの = hunt は、数えない） */
 export async function noticesOf(deps: CoreDeps, uid: string): Promise<WireNotices> {
   return (await noticesWithUser(deps, uid)).notices;
 }
@@ -38,8 +38,8 @@ async function noticesWithUser(deps: CoreDeps, uid: string): Promise<{ notices: 
   const collabJob = joined ? await store.getJob(joined.owner, joined.jobId) : null;
   const collab = collabJob !== null && !collabJob.seen;
   const arrivals = (await store.listJobs(uid)).some(unseenArrival);
-  // まだ見ていないコメントのある ひろば（ドールを下げた ひろば の分は、数えない）
-  const news = boxes.filter((box) => box.in && box.chatNew !== undefined).map((box) => box.room);
+  // まだ見ていない コメント か、ドール・背景の変わったこと のある ひろば（ドールを下げた ひろば の分は、数えない）
+  const news = boxes.filter((box) => box.in && (box.chatNew !== undefined || box.showNew !== undefined)).map((box) => box.room);
   // ひろば は、あるかを一度に確かめ、ある分の先頭 ROOMS_MAX 個（順は、コメントの来た ひろば → おてがみ の箱 → plazaRooms）
   const candidates = [...new Set([...news, ...boxes.map((box) => box.room), ...plazaRooms])];
   const found = await Promise.all(candidates.map((id) => store.getRoom(id)));

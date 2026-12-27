@@ -65,6 +65,39 @@ async function press(mine: boolean, want: string) {
 const type = (testId: string, text: string) => fireEvent.change(screen.getByTestId(testId), { target: { value: text } });
 const lineTexts = () => screen.queryAllByTestId('plaza-chat-line').map((el) => el.textContent?.replace('⋯', ''));
 
+// v0.103.0: ほかの子のドール・背景が変わったら、開いたままの ひろば も読み直す
+describe('ひろばを開いたまま、ドール・背景が変わる', () => {
+  it('news が返ったら、1 回だけ読み直して、新しいドールが出る（なまえ も）', async () => {
+    const { backend } = await open('FAKEROOM');
+    const before = canvas().plazaSpots().length;
+    const real = backend.plazaView.bind(backend);
+    const view = vi.spyOn(backend, 'plazaView').mockImplementation(async (room) => {
+      const got = await real(room);
+      return { ...got, dolls: [...got.dolls, { ...got.dolls[1], key: 'new-1', pid: 'new-1', name: 'ゆい' }] };
+    });
+    const pulse = backend.plazaPulse.bind(backend);
+    let told = false;
+    vi.spyOn(backend, 'plazaPulse').mockImplementation(async (input) => {
+      const got = await pulse(input);
+      if (told) return got;
+      told = true;
+      return { ...got, news: true };
+    });
+    await waitFor(() => expect(canvas().plazaSpots()).toHaveLength(before + 1), { timeout: 8000 });
+    expect(view).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('plaza-canvas')).toBeInTheDocument();
+  }, 12_000);
+  it('ひろばの なまえ が、上に出る', async () => {
+    await open('FAKEROOM');
+    expect(screen.getByTestId('plaza-host').textContent).toContain('みお');
+  });
+  it('ドールの札に、なまえ が出る', async () => {
+    await open('FAKEROOM');
+    await press(false, 'plaza-card-name');
+    expect(['みお', 'そら']).toContain(screen.getByTestId('plaza-card-name').textContent);
+  });
+});
+
 // v0.101.0: 通知を押して戻ると、アプリは先に知らせを聞く（まだ見ていない、が返る）。ひろばを開いたままなら、読んだあとに もう一度 聞き直さないと、アイコンの 1 が残る
 describe('ひろばを開いたまま、アプリを離れて戻る', () => {
   const NONE = { mail: false, hearts: false, collab: false, arrivals: false, rooms: [], chats: [] };
@@ -185,7 +218,7 @@ describe('チャット', () => {
     await waitFor(() => expect(Number(canvas().dataset.lines)).toBe(2));
     expect(Number(canvas().dataset.bubbles)).toBe(2);
     fireEvent.click(screen.getByTestId('plaza-chat-log-open'));
-    expect(lineTexts()).toEqual(['こんにちは', 'こんにちは！']);
+    expect(lineTexts()).toEqual(['こんにちは', 'みおこんにちは！']);
     expect(screen.getAllByTestId('plaza-chat-line').map((el) => el.dataset.mine)).toEqual(['1', '0']);
     // 2 回めは、札なし
     type('plaza-chat-input', 'またね');

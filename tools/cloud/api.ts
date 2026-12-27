@@ -14,6 +14,7 @@ import { cancelSub, checkout, purchase, shop, shopAck, subscribe, welcome } from
 import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 import { chatLog, chatRemove, chatSend, mailList, mailRead, mailSend, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
+import { setNick } from './nick.ts';
 import { noticesCall, pushOff, pushOn, pushState } from './notices.ts';
 import { plazaBig, plazaLeave, plazaPost, plazaPulse, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
 
@@ -172,6 +173,9 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       }
       return { user: await user(), api: SERVER_API, ...(given > 0 ? { welcome: given } : {}) };
     }
+    // なまえ（v0.103.0。ログインした人だけ）。長すぎる名前は、中で断る（refused）
+    case 'setNick':
+      return { ...(await setNick(deps, uid, caller, str(d.nick, 200))), user: await user() };
     case 'offer':
       // 合い言葉は、匿名の利用者（2 台めの端末）だけ。アカウントのチケットと服を、合い言葉で持ち出させない
       if (!caller.anonymous) throw refused('この利用者は、引き継ぎの合い言葉をもらえません');

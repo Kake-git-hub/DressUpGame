@@ -306,6 +306,9 @@ export class FirestoreStore implements CloudStore {
       if (Object.keys(patch).length > 0) tx.update(ref, patch);
     });
   }
+  async setUserNick(uid: string, nick: string): Promise<void> {
+    await this.setUserField(uid, { nick });
+  }
   private pushDevices(uid: string) {
     return this.db.collection('pushTargets').doc(docId(uid)).collection('devices');
   }

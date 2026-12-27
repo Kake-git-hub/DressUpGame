@@ -32,6 +32,30 @@ export function rememberRoom(storage: Pick<Storage, 'getItem' | 'setItem'>, type
   write(storage, [code, ...readRooms(storage).filter((c) => c !== code)]);
 }
 
+// ひろば を作った子の なまえ（v0.103.0。入ったときに覚える。一覧で「○○の ひろば」と出す）
+const HOST_KEY = 'dressup_plaza_hosts';
+export function readHosts(storage: Pick<Storage, 'getItem'>): Record<string, string> {
+  try {
+    const saved: unknown = JSON.parse(storage.getItem(HOST_KEY) ?? '{}');
+    if (typeof saved !== 'object' || saved === null || Array.isArray(saved)) return {};
+    return Object.fromEntries(Object.entries(saved).filter((row): row is [string, string] => typeof row[1] === 'string' && row[1] !== ''));
+  } catch {
+    return {};
+  }
+}
+// 覚えるのは、端末の一覧にある ひろば の分だけ（一覧から外れた分は、ここで落とす）
+export function rememberHost(storage: Pick<Storage, 'getItem' | 'setItem'>, typed: string, host: string): void {
+  const code = tidyCode(typed);
+  if (!code) return;
+  const keep = new Set([...readRooms(storage), code]);
+  const next = Object.fromEntries(Object.entries({ ...readHosts(storage), [code]: host }).filter(([room]) => keep.has(room)));
+  try {
+    storage.setItem(HOST_KEY, JSON.stringify(next));
+  } catch {
+    // 覚えられなくても、動く
+  }
+}
+
 export function forgetRoom(storage: Pick<Storage, 'getItem' | 'setItem'>, typed: string): void {
   const code = tidyCode(typed);
   write(storage, readRooms(storage).filter((c) => c !== code));

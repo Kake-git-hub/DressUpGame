@@ -46,6 +46,7 @@ export interface FakeOptions {
   payResult?: 'paid' | 'cancel' | 'slow';
   welcome?: number;
   anonymous?: boolean;
+  askNick?: boolean;
   fakeLots?: { count: number; daysLeft: number }[];
   partner?: { claimAfterMs?: number; chooseMs?: number; acceptAfterMs?: number; refuse?: string; cancelAfterMs?: number };
 }

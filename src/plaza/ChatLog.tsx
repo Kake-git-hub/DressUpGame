@@ -1,5 +1,5 @@
 /**
- * ひろばの チャットの一覧（v0.96.0）: さいきんの言葉。1 件ごとに、言った子のドールの小さい絵と、言葉。自分の言葉は右寄せ。
+ * ひろばの チャットの一覧（v0.96.0）: さいきんの言葉。1 件ごとに、言った子のドールの小さい絵と なまえ と、言葉。自分の言葉は右寄せ。
  * ほかの子の言葉の ⋯ に、つうほう・うけとらない・（作った子だけ）けす
  */
 import { useEffect, useRef, useState } from 'react';
@@ -33,7 +33,14 @@ export function ChatLog({ lines, faces, owner, onReport, onMute, onRemove, onClo
           return (
             <div key={line.id} className={line.mine ? 'plaza-chat-line plaza-chat-mine' : 'plaza-chat-line'} data-testid="plaza-chat-line" data-mine={line.mine ? '1' : '0'}>
               {!line.mine && (face ? <img className="plaza-chat-face" src={face} alt="" draggable={false} /> : <span className="plaza-chat-face plaza-chat-noface">🧸</span>)}
-              <p className="plaza-chat-text">{line.text}</p>
+              <p className="plaza-chat-text">
+                {!line.mine && line.name && (
+                  <span className="plaza-chat-name" data-testid="plaza-chat-name">
+                    {line.name}
+                  </span>
+                )}
+                {line.text}
+              </p>
               {(!line.mine || owner) && (
                 <button type="button" className="plaza-chat-more" onClick={() => setOpen(open === line.id ? null : line.id)} aria-label="そのほか" data-testid="plaza-chat-more">
                   ⋯

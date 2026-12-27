@@ -266,6 +266,9 @@ test.describe('ホーム画面に追加の案内（まだアプリとして開�
 
 // ── 遊べない間は、ホームのボタンを押せない（v0.94.0）──
 const FAKE_APP = `${APP}&studio=fake`;
+const shot = async (page: import('@playwright/test').Page, name: string) => {
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, `${name}.png`) });
+};
 const CLOUD_BUTTONS = ['home-create', 'home-closet', 'home-album', 'home-plaza', 'home-tickets', 'home-account'];
 
 test('素材を読めないとき: どのボタンも押せず、「インターネットに つないでね」。「もういちど」で読めたら、押せる', async ({ page }) => {
@@ -377,4 +380,49 @@ test('おしらせが 無ければ、ひろばに ● は出ない', async ({ pa
   await expect(page.getByTestId('home-plaza')).toBeEnabled({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   await expect(page.getByTestId('home-plaza-dot')).toHaveCount(0);
+});
+
+// ── なまえ（v0.103.0）──
+test.describe('なまえを きめる', () => {
+  const start = (page: import('@playwright/test').Page, google: boolean) =>
+    page.addInitScript((g) => {
+      localStorage.setItem('dressup_cloud_used', '1');
+      localStorage.setItem('dressup_fake_options', JSON.stringify({ askNick: true }));
+      if (!localStorage.getItem('dressup_fake_account')) localStorage.setItem('dressup_fake_account', JSON.stringify({ google: g }));
+    }, google);
+
+  test('前からログインしている人は、次に開いたときに聞かれる。決めたら、次からは出ない。アカウントの窓で変えられる', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await start(page, true);
+    await page.goto(FAKE_APP);
+    await expect(page.getByTestId('nick-ask')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('nick-close')).toHaveCount(0); // 決めるまで、閉じられない
+    await expect(page.getByTestId('nick-save')).toBeDisabled();
+    await page.getByTestId('nick-input').fill('あいうえおかきくけこさ');
+    await expect(page.getByTestId('nick-save')).toBeDisabled();
+    await page.getByTestId('nick-input').fill('ゆい');
+    await shot(page, 'nick-ask');
+    await page.getByTestId('nick-save').click();
+    await expect(page.getByTestId('nick-ask')).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId('home-plaza')).toBeEnabled({ timeout: 30_000 });
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId('nick-ask')).toHaveCount(0);
+    await page.getByTestId('home-account').click();
+    await expect(page.getByTestId('account-nick')).toHaveText('ゆい');
+    await page.getByTestId('account-nick-change').click();
+    await expect(page.getByTestId('nick-input')).toHaveValue('ゆい');
+    await page.getByTestId('nick-input').fill('ゆいこ');
+    await shot(page, 'nick-change');
+    await page.getByTestId('nick-save').click();
+    await expect(page.getByTestId('account-nick')).toHaveText('ゆいこ');
+  });
+
+  test('ログインしていない人には、聞かない', async ({ page }) => {
+    await start(page, false);
+    await page.goto(FAKE_APP);
+    await expect(page.getByTestId('home-plaza')).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(2000);
+    await expect(page.getByTestId('nick-ask')).toHaveCount(0);
+  });
 });

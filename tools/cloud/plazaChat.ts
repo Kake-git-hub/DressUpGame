@@ -2,15 +2,17 @@
  * ひろばの言葉（v0.96.0）: フレンドひろば の チャット・おてがみ（2 人だけ）・ドールへのハートと、その見守り。
  *
  * - 読める・送れるのは、その ひろば にドールを出している利用者だけ（= Google でログイン済み）。その印が mailbox（in）
- * - だれの言葉かは、pid（その ひろば での印。uid には戻せない）で返す。uid・名前・利用者コードは返さない
+ * - だれの言葉かは、pid（その ひろば での印。uid には戻せない）で返す。uid・Google の名前・利用者コードは返さない（出すのは、その人が決めた なまえ = nick だけ。v0.103.0）
  * - 言葉の中身では、断らない（v0.102.0。形だけ ととのえる = plazaWords.ts）。守りは、上限・うけとらない・つうほう・作った子の「けす」「だす」・作者の画面
  * - コメント（チャット）は、見ていない子に知らせる（v0.101.0。tellChat）。mailbox の chatNew = まだ見ていない、lookAt = さいごに見ていた時刻
+ * - ドール・背景が変わったときも、同じ道で知らせる（v0.103.0。tellShow）。mailbox の showNew
  * - 聞くのは、plazaPulse に乗せる（talkPulse）。ひろば の記録と mailbox を 1 回ずつ読み、新しい言葉があるときだけ chat を読む
  */
 import { createHash } from 'node:crypto';
 import { CHAT_LOG_MAX, CHAT_MAX, MAIL_MAX } from '../../src/cloud/wire.ts';
 import type { TalkStatus, WireChatLine, WireMailLine, WireMailThread, WirePlazaPulse, WireTalk } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
+import { nicksOf } from './nick.ts';
 import { pushIfQuiet } from './notices.ts';
 import { HEART_GAP_MS, heartKey, overLimit, plazaLeave, roomCode } from './plaza.ts';
 import { tidyText } from './plazaWords.ts';
@@ -95,21 +97,25 @@ export async function talkLeave(deps: CoreDeps, roomId: string, uid: string): Pr
     if (!now?.in) return null;
     const next: MailboxDoc = { ...now, in: false };
     delete next.chatNew;
+    delete next.showNew;
     delete next.lookAt;
     return next;
   });
 }
 // その ひろば を見ている: 見ている印を書き、upTo（この時刻）までのコメントを見たことにする。
+// shown = この時刻までに変わったドール・背景を見た（plazaView が、読みはじめた時刻を渡す。聞くだけでは、見たことにならない）。
 // 変わらなければ書かない（聞くたびに呼ばれる）。失敗は飲み込む（ひろばは、そのまま見られる）
-export async function lookRoom(deps: CoreDeps, box: MailboxDoc, upTo: number): Promise<void> {
+export async function lookRoom(deps: CoreDeps, box: MailboxDoc, upTo: number, shown = -Infinity): Promise<void> {
   const now = deps.now();
   const seen = (b: MailboxDoc) => b.chatNew !== undefined && b.chatNew <= upTo;
-  if (!seen(box) && (box.lookAt ?? -Infinity) + LOOK_EVERY_MS > now) return;
+  const saw = (b: MailboxDoc) => b.showNew !== undefined && b.showNew <= shown;
+  if (!seen(box) && !saw(box) && (box.lookAt ?? -Infinity) + LOOK_EVERY_MS > now) return;
   await deps.store
     .changeMailbox(box.room, box.uid, (current) => {
       if (!current?.in) return null;
       const next: MailboxDoc = { ...current, lookAt: now };
       if (seen(current)) delete next.chatNew;
+      if (saw(current)) delete next.showNew;
       return next;
     })
     .catch(() => undefined);
@@ -150,10 +156,11 @@ function paceOf(box: MailboxDoc, text: string, now: number): 'fast' | 'same' | n
 }
 // コメントを、ひろばにいる ほかの子に知らせる: まだ見ていない の印を付けて、見ていない子には送る（見るまで 1 回だけ。pushIfQuiet の決まり）。
 // 書いた子を うけとらない にしている子には、印も付けない。失敗は記録だけ（コメントは、もう送れている）
-async function tellChat(deps: CoreDeps, room: RoomDoc, from: string, at: number): Promise<void> {
+const tellChat = (deps: CoreDeps, room: RoomDoc, from: string, at: number) => tellRoom(deps, room, from, (box) => (box.chatNew === undefined ? { ...box, chatNew: at } : null));
+async function tellRoom(deps: CoreDeps, room: RoomDoc, from: string, mark: (box: MailboxDoc) => MailboxDoc | null): Promise<void> {
   const failed = (error: unknown) => console.warn('chat-tell-failed', error);
   const tell = async (box: MailboxDoc) => {
-    if (box.chatNew === undefined) await deps.store.changeMailbox(room.id, box.uid, (now) => (now?.in && now.chatNew === undefined ? { ...now, chatNew: at } : null));
+    if (mark(box)) await deps.store.changeMailbox(room.id, box.uid, (now) => (now?.in ? mark(now) : null));
     if ((box.lookAt ?? -Infinity) + LOOK_MS <= deps.now()) await pushIfQuiet(deps, box.uid);
   };
   try {
@@ -164,6 +171,15 @@ async function tellChat(deps: CoreDeps, room: RoomDoc, from: string, at: number)
     failed(error);
   }
 }
+// 知らせ終えるのを待つのは TELL_WAIT_MS まで（通知の送り先が遅くても、もとの操作を待たせない。送るのは、そのまま続く）
+async function notLong(telling: Promise<void>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([telling, new Promise<void>((resolve) => (timer = setTimeout(resolve, TELL_WAIT_MS)))]);
+  clearTimeout(timer);
+}
+// ドールを出した・出し直した（from = その子）、背景が変わった（from = 作った子）と、ひろばにいる ほかの子に知らせる（v0.103.0）。
+// 印は、いつも新しい時刻にする（読んでいる途中で変わった分を、見たことにしないように）
+export const tellShow = (deps: CoreDeps, room: RoomDoc, from: string, at: number): Promise<void> => notLong(tellRoom(deps, room, from, (box) => ({ ...box, showNew: Math.max(box.showNew ?? 0, at) })));
 const paced = (box: MailboxDoc, text: string, now: number): MailboxDoc => ({ ...box, sayAt: now, at: now, same: { text, n: box.same?.text === text ? box.same.n + 1 : 1 } });
 
 export async function chatSend(deps: CoreDeps, uid: string, caller: Caller, input: { room: string; text: string }): Promise<WireTalk> {
@@ -182,14 +198,17 @@ export async function chatSend(deps: CoreDeps, uid: string, caller: Caller, inpu
   await deps.store.addChat({ room: room.id, uid, text, at: now });
   // 聞く印（chatAt）は、いつも前より大きく（同時に送っても・時計が戻っても、戻らない。聞く側は、これが進んだときだけ、記録を読む）
   await deps.store.updateRoom(room.id, (r) => ({ ...r, chatAt: Math.max((r.chatAt ?? 0) + 1, now) })).catch(() => undefined);
-  // 送り終えるのを待つのは TELL_WAIT_MS まで（通知の送り先が遅くても、書いた子を待たせない。送るのは、そのまま続く）
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([tellChat(deps, room, uid, now), new Promise<void>((resolve) => (timer = setTimeout(resolve, TELL_WAIT_MS)))]);
-  clearTimeout(timer);
+  await notLong(tellChat(deps, room, uid, now));
   return { status: 'ok' };
 }
 
-const lineOf = (room: RoomDoc, uid: string, doc: ChatDoc): WireChatLine => ({ id: doc.id, pid: pidOf(room, doc.uid), text: doc.text, at: doc.at, ...(doc.uid === uid ? { mine: true as const } : {}) });
+const linesOf = async (deps: CoreDeps, room: RoomDoc, uid: string, docs: ChatDoc[]): Promise<WireChatLine[]> => {
+  const names = await nicksOf(deps, docs.map((doc) => doc.uid));
+  return docs.map((doc) => {
+    const name = names.get(doc.uid);
+    return { id: doc.id, pid: pidOf(room, doc.uid), text: doc.text, at: doc.at, ...(doc.uid === uid ? { mine: true as const } : {}), ...(name ? { name } : {}) };
+  });
+};
 const heard = (box: MailboxDoc, docs: ChatDoc[]) => (box.muted?.length ? docs.filter((doc) => !box.muted!.includes(doc.uid)) : docs);
 
 // さいきんの言葉（CHAT_LOG_MAX 件）。読めない人には、空
@@ -198,23 +217,25 @@ export async function chatLog(deps: CoreDeps, uid: string, typed: string): Promi
   const box = room ? await memberOf(deps, room, uid) : null;
   if (!room || !box) return { lines: [] };
   const docs = await deps.store.listChat(room.id, deps.now() - CHAT_DAYS * DAY_MS, CHAT_LOG_MAX);
-  return { lines: heard(box, docs).map((doc) => lineOf(room, uid, doc)) };
+  return { lines: await linesOf(deps, room, uid, heard(box, docs)) };
 }
 
 // 聞く（plazaPulse から。chatSince を付けて聞いたときだけ）: 読める人にだけ、新しい言葉と、読んでいない おてがみ の数
-export async function talkPulse(deps: CoreDeps, uid: string, room: RoomDoc, chatSince: number): Promise<Pick<WirePlazaPulse, 'chat' | 'mail' | 'chatOff' | 'chatAt'>> {
+export async function talkPulse(deps: CoreDeps, uid: string, room: RoomDoc, chatSince: number): Promise<Pick<WirePlazaPulse, 'chat' | 'mail' | 'chatOff' | 'chatAt' | 'news'>> {
   if (isOut(room, uid)) return {};
   const box = await deps.store.getMailbox(room.id, uid);
   if (!box?.in) return {};
   // 見たことにするのは、この返事（と、これまでの返事）に入る分まで
   await lookRoom(deps, box, room.chatAt ?? 0);
   const mail = Object.values(box.unread ?? {}).reduce((sum, n) => sum + n, 0);
-  if (room.chatOff) return { chat: [], mail, chatOff: true, chatAt: room.chatAt ?? 0 };
+  // 開いてから、ドール・背景が変わった（アプリが読み直すと、plazaView が印を消す）
+  const news = box.showNew !== undefined ? { news: true as const } : {};
+  if (room.chatOff) return { chat: [], mail, chatOff: true, chatAt: room.chatAt ?? 0, ...news };
   // chatAt = 次に聞くときの chatSince（うけとらない相手の言葉だけ・消された言葉だけのときも、進む）。
   // 読むときは、少し前から（書きこみの遅れで、取りこぼさないように。端末は、同じ id を 1 回だけ出す）
   const chatAt = room.chatAt ?? 0;
   const docs = chatAt > chatSince ? await deps.store.listChat(room.id, chatSince - CHAT_OVERLAP_MS, PULSE_CHAT_MAX) : [];
-  return { chat: heard(box, docs).map((doc) => lineOf(room, uid, doc)), mail, chatAt };
+  return { chat: await linesOf(deps, room, uid, heard(box, docs)), mail, chatAt, ...news };
 }
 
 // 作った子: 1 件を消す
@@ -265,7 +286,13 @@ export async function mailList(deps: CoreDeps, uid: string, typed: string): Prom
   const box = room ? await deps.store.getMailbox(room.id, uid) : null;
   if (!room || !box) return { threads: [] };
   const rows = Object.entries(box.last ?? {}).sort((a, b) => b[1].at - a[1].at).slice(0, THREADS_MAX);
-  const threads = await Promise.all(rows.map(async ([other, last]) => ({ pid: pidOf(room, other), last, unread: box.unread?.[other] ?? 0, here: await hereOf(deps, room, other) })));
+  const names = await nicksOf(deps, rows.map(([other]) => other));
+  const threads = await Promise.all(
+    rows.map(async ([other, last]) => {
+      const name = names.get(other);
+      return { pid: pidOf(room, other), last, unread: box.unread?.[other] ?? 0, here: await hereOf(deps, room, other), ...(name ? { name } : {}) };
+    }),
+  );
   return { threads };
 }
 

@@ -9,16 +9,17 @@ import { looksLikeCollab, showCode, tidyCode } from './plazaLink';
 export interface PlazaLobbyProps {
   backend: StudioBackend;
   rooms: string[]; // 端末が覚えている ひろば（新しい順）
-  newRooms?: string[]; // まだ見ていないコメントのある ひろば（● を付ける。v0.101.0）
+  hosts?: Record<string, string>; // あいことば → 作った子の なまえ（覚えている分。v0.103.0）
+  newRooms?: string[]; // まだ見ていない コメント か、ドール・背景の変わったこと のある ひろば（● を付ける。v0.101.0）
   onRoom: (code: string) => void;
   onLogin: () => void;
   onClose: () => void;
 }
 
-// まだ見ていないコメントがある印
+// まだ見ていない ことがある印
 const NewDot = () => <span className="plaza-lobby-dot" data-testid="plaza-lobby-dot" role="img" aria-label="あたらしい おしらせが あるよ" />;
 
-export function PlazaLobby({ backend, rooms, newRooms = [], onRoom, onLogin, onClose }: PlazaLobbyProps) {
+export function PlazaLobby({ backend, rooms, hosts = {}, newRooms = [], onRoom, onLogin, onClose }: PlazaLobbyProps) {
   // ひろば が使えるか（null = まだ聞いている。false = サーバーが古い）。mine = 自分の作った ひろば
   const [canRoom, setCanRoom] = useState<boolean | null>(null);
   const [mine, setMine] = useState<string | null>(null);
@@ -101,7 +102,8 @@ export function PlazaLobby({ backend, rooms, newRooms = [], onRoom, onLogin, onC
                 <p>はいったことの ある ひろば</p>
                 {others.map((code) => (
                   <button type="button" key={code} onClick={() => onRoom(code)} data-testid="plaza-lobby-room">
-                    👭 {showCode(code)}
+                    👭 {hosts[code] ? `${hosts[code]}の ひろば` : showCode(code)}
+                    {hosts[code] && <small className="plaza-lobby-code-small">{showCode(code)}</small>}
                     {newRooms.includes(code) && <NewDot />}
                   </button>
                 ))}

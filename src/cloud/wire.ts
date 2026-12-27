@@ -44,10 +44,14 @@ import type { SetRef, StudioUser } from './backend';
 //   32 = ひろばの大きい絵（op: 'plazaBig'。plazaPost に big、plazaView のドールに big の印。ドールを押したときだけ、大きい絵を 1 枚取る。v0.95.0）
 //   34 = 新着の知らせ（op: 'pushOn'・'pushOff'・'pushState'・'notices'。v0.97.0）
 //   35 = サブスク（op: 'subscribe'・'subCancel'。shop の返事に plan・sub。毎月チケットが届く。v0.100.0）
-export const SERVER_API = 35;
+//   36 = なまえ（op: 'setNick'。ログインした人が決める。利用者の nick。ひろば のドール・言葉・ひろば の作った子、コラボ の相手に、名前が付く。v0.103.0）
+export const SERVER_API = 36;
+// なまえ（op: 'setNick'）が使える版と、字数
+export const NICK_API = 36;
+export const NICK_MAX = 10;
 // 新着の知らせ（op: 'pushOn'・'pushOff'・'pushState'・'notices'）が使える版
 export const NOTICE_API = 34;
-// まだ見ていない もの（rooms = 入っている フレンドひろば の あいことば。chats = そのうち、まだ見ていないコメントのある ひろば。v0.101.0 から。古いサーバーは返さない）
+// まだ見ていない もの（rooms = 入っている フレンドひろば の あいことば。chats = そのうち、まだ見ていない コメント か、ドール・背景の変わったこと（v0.103.0）のある ひろば。v0.101.0 から。古いサーバーは返さない）
 export interface WireNotices {
   mail: boolean;
   hearts: boolean;
@@ -375,7 +379,8 @@ export interface WireCollabOpen {
 }
 // 自分のリンク: open = まだ使われていない、joined = 使われた（jobId = 自分の仕事。その結果を見るまで）。無ければ null
 // failed = 使われたが、コラボの写真を作れなかった（v0.96.9）。同じ写真・お題で、さそい直せるように、出した写真と お題を返す（さそい直す・とりけす・期限まで）
-export type WireCollabMine = { status: 'open'; code: string; short?: string; itemIds: string[] } | { status: 'joined'; jobId: string } | { status: 'failed'; code: string; itemIds: string[]; style: WireCollabStyle } | null;
+// name（v0.103.0）= あいての なまえ（決めていなければ、無い）
+export type WireCollabMine = { status: 'open'; code: string; short?: string; itemIds: string[] } | { status: 'joined'; jobId: string; name?: string } | { status: 'failed'; code: string; itemIds: string[]; style: WireCollabStyle } | null;
 // さそった人が決めた お題（v0.90.0）。pose = ポーズ（決めていなければ friends）、poseText = じゆうに の文、look = 絵のふんいき（そのまま なら無い）
 export interface WireCollabStyle {
   pose: GroupPoseId;
@@ -388,6 +393,7 @@ export interface WireCollabView {
   code?: string;
   photos?: { thumb: string; thumbType: string }[]; // base64。頼みに large: true があれば、サムネイルではなく、もとの絵
   style?: WireCollabStyle;
+  name?: string; // さそった人の なまえ（v0.103.0）
 }
 // 参加した返事。jobId = 自分の側の「写しの仕事」
 export interface WireCollabJoin {
@@ -606,6 +612,7 @@ export interface WirePlazaDoll {
   mine?: true;
   pid?: string; // フレンドひろば での、その人の印（おてがみ の あて先。出し直しても変わらない。v0.96.0）
   hearts?: number; // もらったハートの数（v0.96.0）
+  name?: string; // その人の なまえ（決めていなければ、無い。v0.103.0）
 }
 // 自分の絵があれば、先頭
 // status（フレンドひろば だけ）: gone = その あいことば の ひろば は無い ／ limit = 無い あいことば を、打ちすぎた。
@@ -618,6 +625,7 @@ export interface WirePlazaView {
   status?: 'gone' | 'limit';
   dolls: WirePlazaDoll[];
   owner?: true;
+  host?: string; // 作った人の なまえ（v0.103.0）
   stage?: WireStage;
   // v0.96.0: now = サーバーの時刻。talk = 呼んだ人は、言葉を読める・送れる。chatOff = 作った人が おはなし を切った。out = 呼んだ人は、この ひろば から出された
   now?: number;
@@ -635,6 +643,7 @@ export interface WirePlazaPulse {
   mail?: number;
   chatAt?: number; // 次に聞くときの chatSince（言葉の記録が、ここまで進んだ）
   chatOff?: true;
+  news?: true; // 開いてから、ほかの子のドールか、背景が変わった（読み直してもらう。v0.103.0）
 }
 // ひろばの言葉（v0.96.0）。断りかた: guest = ログインが要る ／ nodoll = ドールを出していない ／ off = おはなし が切ってある ／ limit = 1 日の上限 ／ fast = 続けて送りすぎ ／ same = 同じ言葉の くり返し
 // refused = 出された・形がおかしい ／ gone = ひろば が無い ／ wait = 返事を待つ（おてがみ）／ away = 相手が いない（おてがみ）
@@ -649,6 +658,7 @@ export interface WireChatLine {
   text: string;
   at: number;
   mine?: true;
+  name?: string; // 言った人の なまえ（v0.103.0）
 }
 // おてがみ の相手 1 人。here = いま、その ひろば にドールを出している（送れる）
 export interface WireMailThread {
@@ -656,6 +666,7 @@ export interface WireMailThread {
   last: { text: string; at: number; mine: boolean };
   unread: number;
   here: boolean;
+  name?: string; // 相手の なまえ（v0.103.0）
 }
 export interface WireMailLine {
   text: string;

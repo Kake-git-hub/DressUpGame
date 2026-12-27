@@ -8,7 +8,7 @@
 import { makePhotoSprite } from './plaza/sprite';
 import { clearPlaza, readPlazaCode, showCode } from './plaza/plazaLink';
 import type { PlazaStart } from './plaza';
-import { forgetRoom, mergeRooms, postDests, readRooms } from './plaza/rooms';
+import { forgetRoom, mergeRooms, postDests, readHosts, readRooms } from './plaza/rooms';
 import { useNotices } from './notify/useNotices';
 import { pushOnHere, refreshPush } from './notify/push';
 import { Component, Suspense, lazy, useCallback, useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -165,6 +165,8 @@ const START_ON_HOME = startsOnHome(window.location.search);
 const HomeScreen = lazy(() => import('./home/HomeScreen'));
 type HomeBlock = 'loading' | 'offline' | 'server';
 // ログインの結果の知らせ（Google から戻って来たあとだけ。出すときに読み込む）
+// なまえを決める札（ログインしているのに、まだ決めていない人にだけ。v0.103.0）
+const NickAsk = lazy(() => import('./home/NickAsk'));
 const LoginNotice = lazy(() => import('./home/LoginNotice'));
 // 読み込み直しの前に置かれた知らせの文（キーは、cloud/account.ts の NOTICE_KEY と同じ。account.ts は、ここでは読み込まない）。
 // 1 回だけ読んで消す（開発用の設定で 2 回描かれても、消えないように、モジュールで 1 回）
@@ -571,6 +573,21 @@ function App() {
   );
 
   const cloud = useSessionState(session);
+  // なまえ（v0.103.0）: ログインしているのに、まだ決めていない（空）なら、ホームで聞く。前からログインしている人にも、次に開いてつながったときに出る。
+  // 端末で結び付けたすぐあとは、つなぎ役の利用者に まだ印が無いので、1 回だけ聞き直す（返事は onUser で届く）
+  const nick = cloud?.user?.nick;
+  const nickAsked = useRef(false);
+  const cloudOn = cloud?.status === 'ready';
+  useEffect(() => {
+    if (!session || !cloudOn || !accountName || nick !== undefined || nickAsked.current) return;
+    nickAsked.current = true;
+    void session.backend.signIn().catch(() => undefined);
+  }, [session, cloudOn, accountName, nick]);
+  const nickLayer = session && nick === '' && (
+    <Suspense fallback={null}>
+      <NickAsk backend={session.backend} onDone={() => undefined} />
+    </Suspense>
+  );
   // 新着の知らせ（v0.97.0）: まだ見ていない もの を聞き、アイコンのバッジを合わせる。
   // noticeNudge = 見た の操作（ひろば・アルバムを閉じた・届いた演出を閉じた・ひろばを読めた・おてがみ を読んだ・コラボの「あいてが選んだ」を見た）のあとに 1 足して、聞き直してもらう
   const [noticeNudge, setNoticeNudge] = useState(0);
@@ -579,7 +596,7 @@ function App() {
   // ホームの「クローゼット」の ●: 新しい服がある・作っている途中
   const dots = cloud ? homeDots(cloud.newItemIds, cloud.jobs, poseIds) : { closet: false, album: false };
   const closetDot = dots.closet;
-  // アルバムの ● には、コラボ（あいてが選んだ）も入れる。ひろばの ● は、おてがみ か ハート か コメント（v0.101.0）
+  // アルバムの ● には、コラボ（あいてが選んだ）も入れる。ひろばの ● は、おてがみ か ハート か、ひろば の中のこと（コメント v0.101.0・ドールや背景が変わった v0.103.0）
   const albumDot = dots.album || notices?.collab === true;
   const plazaDot = notices?.mail === true || notices?.hearts === true || (notices?.chats.length ?? 0) > 0;
   // 別の端末で入った フレンドひろば を、端末の一覧に足す
@@ -1404,6 +1421,7 @@ function App() {
       setPlazaBusy(false);
     }
   };
+  const plazaHosts = plazaSheet ? readHosts(localStorage) : {};
   const plazaSheetLayer = plazaSheet && STUDIO_MODE && (
     <div className="plaza-sheet-overlay plaza-sheet-top" onClick={() => !plazaBusy && setPlazaSheet(false)} data-testid="plaza-sheet">
       <div className="plaza-sheet close-x-host" onClick={(e) => e.stopPropagation()}>
@@ -1450,7 +1468,8 @@ function App() {
               </button>
               {dests.rooms.map((code) => (
                 <button type="button" className="plaza-dest" key={code} aria-pressed={dests.picked === code} onClick={() => setPlazaTarget(code)} disabled={plazaBusy} data-testid="plaza-dest" data-room={code}>
-                  👭 {showCode(code)}
+                  👭 {plazaHosts[code] ? `${plazaHosts[code]}の ひろば` : showCode(code)}
+                  {plazaHosts[code] && <small>{showCode(code)}</small>}
                 </button>
               ))}
             </div>
@@ -1652,6 +1671,7 @@ function App() {
         {giftLayer}
         {collabLayer}
         {revealLayer}
+        {nickLayer}
         {noticeLayer}
         {studioGuide}
       </div>
