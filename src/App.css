@@ -1848,6 +1848,11 @@ textarea {
   font-weight: 700;
   cursor: pointer;
 }
+.plaza-dest small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}
 .plaza-dest[aria-pressed='true'] {
   border-color: #ff69b4;
   background: #fff0f7;

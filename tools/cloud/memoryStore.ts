@@ -34,7 +34,6 @@ export class MemoryStore implements CloudStore {
   readonly plaza = new Map<string, PlazaDoc>();
   readonly rooms = new Map<string, RoomDoc>();
   readonly roomDolls = new Map<string, Map<string, PlazaDoc>>();
-  plazaStage: { at: number; horizon: number } | null = null;
   readonly chats = new Map<string, ChatDoc>();
   readonly mails = new Map<string, MailDoc>();
   readonly mailboxes = new Map<string, MailboxDoc>(); // `${room}/${uid}`
@@ -608,12 +607,6 @@ export class MemoryStore implements CloudStore {
     if (user.room && user.room !== roomId && this.rooms.has(user.room)) return user.room;
     user.room = roomId;
     return roomId;
-  }
-  async getPlazaStage(): Promise<{ at: number; horizon: number } | null> {
-    return this.plazaStage ? { ...this.plazaStage } : null;
-  }
-  async setPlazaStage(stage: { at: number; horizon: number } | null): Promise<void> {
-    this.plazaStage = stage ? { ...stage } : null;
   }
   async listPlaza(max: number, before?: number, room?: string): Promise<PlazaDoc[]> {
     return [...this.dollsOf(room).values()].filter((d) => before === undefined || d.createdAt < before).sort((a, b) => b.createdAt - a.createdAt).slice(0, max).map(clone);

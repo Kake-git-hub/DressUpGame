@@ -181,10 +181,9 @@ interface State {
   welcomed?: boolean; // ようこその枚数を、もう知らせた
   outfits?: UserOutfit[]; // じぶんのセット
   sharesTaken?: string[]; // もらった「くばる」の印
-  plaza?: string; // ひろばに出した、自分のドールの絵（data URL）
   room?: { bg?: { at: number; horizon: number; color: string } }; // 自分の作った フレンドひろば（あいことばは、いつも FAKEMINE）
-  plazaBig?: string; // ひろばに出した、自分のドールの大きい絵
-  roomDolls?: Record<string, string>; // フレンドひろば に出した、自分のドールの絵（あいことば → data URL）
+  roomDolls?: Record<string, string>; // ひろばに出した、自分のドールの絵（あいことば → data URL）
+  roomBigs?: Record<string, string>; // その、大きい絵（v0.95.0）
   collab?: { code: string; itemIds: string[]; at: number; jobId?: string; style?: WireCollabStyle }; // 自分のコラボのリンク（1 本）。style = お題（作れなかったとき、さそい直すため）
   collabsJoined?: string[]; // 参加したコラボの印
 }
@@ -192,7 +191,7 @@ interface State {
 // ひろばの、にせの ほかの子（色ちがいの、かんたんな人形の絵）
 export const FAKE_MY_HEART = 'fake-mine';
 export const FAKE_MY_PID = 'fake-me';
-const FAKE_PLAZA_COLORS = ['#ff8fb8', '#7fb8ff', '#ffd166'];
+const FAKE_PLAZA_COLORS = ['#ff8fb8', '#7fb8ff'];
 // scale = 絵の大きさの倍率（大きい絵は 3 倍）
 const fakePlazaDoll = (color: string, scale = 1) =>
   'data:image/svg+xml,' +
@@ -631,7 +630,6 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     if (place === FAKE_MY_ROOM && talk.chatOff) return 'off';
     const tidy = text.replace(/\s+/g, ' ').trim();
     if (tidy === '' || [...tidy].length > max) return 'refused';
-    if (tidy.includes('ばか')) return 'word';
     return { place, text: tidy };
   };
   const plazaOld = () => {
@@ -1259,68 +1257,50 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       advanceTrade(trade);
       if (trade.status !== 'done' && trade.status !== 'cancelled') Object.assign(trade, { status: 'cancelled', reason: 'cancel' });
     },
-    // ひろば: ほかの子は、いつも にせの 3 体。自分のドールは、端末に覚える
-    async canPlaza() {
-      online();
-      return !options.oldServer;
-    },
+    // ひろば: FAKEROOM には、いつも にせの 2 体。自分のドールは、端末に覚える
     async plazaPost(input) {
       online();
       plazaOld();
       if ((await account.prepare()).kind === 'guest') return 'guest';
-      if (input.room !== undefined) {
-        const code = fakeRoomCode(input.room);
-        if (!roomExists(code)) return 'gone';
-        state.roomDolls = { ...state.roomDolls, [code]: input.picture };
-      } else {
-        state.plaza = input.picture;
-        if (input.big !== undefined && !options.oldServer) state.plazaBig = input.big;
-        else delete state.plazaBig;
-      }
+      const code = fakeRoomCode(input.room);
+      if (!roomExists(code)) return 'gone';
+      state.roomDolls = { ...state.roomDolls, [code]: input.picture };
+      state.roomBigs = input.big !== undefined ? { ...state.roomBigs, [code]: input.big } : withoutRoom(state.roomBigs, code);
       save();
       return 'ok';
     },
     async plazaLeave(room) {
       online();
       plazaOld();
-      if (room !== undefined) {
-        state.roomDolls = withoutRoom(state.roomDolls, fakeRoomCode(room));
-      } else {
-        delete state.plaza;
-        delete state.plazaBig;
-      }
+      state.roomDolls = withoutRoom(state.roomDolls, fakeRoomCode(room));
+      state.roomBigs = withoutRoom(state.roomBigs, fakeRoomCode(room));
       save();
     },
     async plazaView(room) {
       online();
       plazaOld();
-      const place = room === undefined ? '' : fakeRoomCode(room);
+      const code = fakeRoomCode(room);
       const heartsOf = (key: string) => {
-        const n = talk.hearts.get(`${place}/${key}`);
+        const n = talk.hearts.get(`${code}/${key}`);
         return n ? { hearts: n } : {};
       };
-      const fakes = (colors: string[]) =>
-        colors
-          .map((color, i) => ({ picture: fakePlazaDoll(color), mine: false, key: `fake-${i}`, ...(options.oldServer ? {} : { big: true as const }), ...(room !== undefined && !options.oldServer ? { pid: `fake-${i}` } : {}), ...heartsOf(`fake-${i}`) }))
-          .filter((doll) => !talk.out.has(`${place}/${doll.key}`));
-      if (room === undefined) {
-        const others = fakes(FAKE_PLAZA_COLORS);
-        return { status: 'ok', owner: false, stage: null, dolls: state.plaza ? [{ picture: state.plaza, mine: true, key: FAKE_MY_HEART, ...(state.plazaBig ? { big: true as const } : {}) }, ...others] : others };
-      }
-      const code = fakeRoomCode(room);
+      const fakes = () =>
+        FAKE_PLAZA_COLORS
+          .map((color, i) => ({ picture: fakePlazaDoll(color), mine: false, key: `fake-${i}`, big: true as const, pid: `fake-${i}`, ...heartsOf(`fake-${i}`) }))
+          .filter((doll) => !talk.out.has(`${code}/${doll.key}`));
       if (!roomExists(code)) return { status: 'gone', owner: false, stage: null, dolls: [] };
       // 開いた = コメントを見た（本物の裏側と同じ。v0.101.0）
       noticeNow = { ...noticeNow, chats: noticeNow.chats.filter((c) => c !== code) };
       const mine = state.roomDolls?.[code];
-      const others = code === FAKE_FRIEND_ROOM ? fakes(FAKE_PLAZA_COLORS.slice(0, 2)) : [];
+      const others = code === FAKE_FRIEND_ROOM ? fakes() : [];
       const bg = code === FAKE_MY_ROOM ? state.room?.bg : { at: 1, horizon: PLAZA_BG_HORIZON };
-      return { status: 'ok', owner: code === FAKE_MY_ROOM, stage: bg ? { at: bg.at, horizon: bg.horizon } : null, dolls: mine ? [{ picture: mine, mine: true, key: FAKE_MY_HEART, ...(options.oldServer ? {} : { pid: FAKE_MY_PID }) }, ...others] : others, now: talkNow(), ...(mine && !options.oldServer ? { talk: true } : {}), ...(code === FAKE_MY_ROOM && talk.chatOff ? { chatOff: true } : {}) };
+      return { status: 'ok', owner: code === FAKE_MY_ROOM, stage: bg ? { at: bg.at, horizon: bg.horizon } : null, dolls: mine ? [{ picture: mine, mine: true, key: FAKE_MY_HEART, ...(state.roomBigs?.[code] ? { big: true as const } : {}), pid: FAKE_MY_PID }, ...others] : others, now: talkNow(), ...(mine ? { talk: true } : {}), ...(code === FAKE_MY_ROOM && talk.chatOff ? { chatOff: true } : {}) };
     },
-    // にせの子は、いつも大きい絵がある（3 倍の大きさ）。自分のは、みんなの ひろば に出した分だけ
+    // にせの子は、いつも大きい絵がある（3 倍の大きさ）。自分のは、付けて出したときだけ
     async plazaBig(key, room) {
       online();
       if (options.oldServer) return null;
-      if (key === FAKE_MY_HEART) return room === undefined ? (state.plazaBig ?? null) : null;
+      if (key === FAKE_MY_HEART) return state.roomBigs?.[fakeRoomCode(room)] ?? null;
       const color = FAKE_PLAZA_COLORS[Number(key.replace('fake-', ''))];
       return color ? fakePlazaDoll(color, 3) : null;
     },
@@ -1332,8 +1312,8 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       const at = Date.now();
       if (options.oldServer || input.bye) return { now: at, hearts: [] };
-      const place = input.room === undefined ? '' : fakeRoomCode(input.room);
-      const out = place === '' ? !!state.plaza : !!state.roomDolls?.[place];
+      const place = fakeRoomCode(input.room);
+      const out = !!state.roomDolls?.[place];
       // ドールに贈る（自分のドールには贈れない）
       if (input.heartTo !== undefined && out && input.heartTo !== FAKE_MY_HEART) {
         const n = (talk.hearts.get(`${place}/${input.heartTo}`) ?? 0) + 1;
@@ -1343,11 +1323,11 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       if (input.heart && out) {
         fakeHearts.push({ key: FAKE_MY_HEART, at, place });
         // にせの子がいる ひろば では、1 体めが、少しあとに返す
-        if (place === '' || place === FAKE_FRIEND_ROOM) fakeHearts.push({ key: 'fake-0', at: at + 1, place });
+        if (place === FAKE_FRIEND_ROOM) fakeHearts.push({ key: 'fake-0', at: at + 1, place });
       }
       const since = input.since ?? at - 4000;
       const hearts = fakeHearts.filter((h) => h.place === place && h.at > since).map(({ key, at: when, n }) => ({ key, at: when, ...(n !== undefined ? { n } : {}) }));
-      if (input.chatSince === undefined || place === '' || !out) return { now: at, hearts };
+      if (input.chatSince === undefined || !out) return { now: at, hearts };
       const since2 = input.chatSince;
       noticeNow = { ...noticeNow, chats: noticeNow.chats.filter((c) => c !== place) }; // 聞いた = 見た
       const chat = talk.chat.filter((l) => l.place === place && l.at > since2 && !talk.muted.has(l.pid)).map(({ id, pid, text, at: when, mine }) => ({ id, pid, text, at: when, mine }));
@@ -1438,7 +1418,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     },
     async plazaStage(room) {
       online();
-      if (options.oldServer || room === undefined) return null;
+      if (options.oldServer) return null;
       const code = fakeRoomCode(room);
       if (code === FAKE_FRIEND_ROOM) return fakeStage('#bfe6ff', PLAZA_BG_HORIZON);
       const bg = code === FAKE_MY_ROOM ? state.room?.bg : undefined;
@@ -1469,6 +1449,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       plazaOld();
       delete state.room;
       state.roomDolls = withoutRoom(state.roomDolls, FAKE_MY_ROOM);
+      state.roomBigs = withoutRoom(state.roomBigs, FAKE_MY_ROOM);
       save();
     },
     async roomBackground(itemId) {

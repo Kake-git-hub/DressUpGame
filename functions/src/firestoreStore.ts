@@ -49,7 +49,7 @@ export class FirestoreStore implements CloudStore {
   private collab(id: string): DocumentReference {
     return this.db.collection('collabs').doc(docId(id));
   }
-  // みんなのひろば = plaza/{uid}。フレンドひろば = rooms/{あいことば}/dolls/{uid}
+  // ドール = rooms/{あいことば}/dolls/{uid}。plaza/{uid} は、v0.102.0 で無くした 共通の ひろば の残り
   private plazaAll(room?: string) {
     return room === undefined ? this.db.collection('plaza') : this.roomDoc(room).collection('dolls');
   }
@@ -784,16 +784,6 @@ export class FirestoreStore implements CloudStore {
       tx.update(ref, { room: roomId });
       return roomId;
     });
-  }
-  async getPlazaStage(): Promise<{ at: number; horizon: number } | null> {
-    const snap = await this.db.collection('system').doc('plaza').get();
-    const data = snap.exists ? (snap.data() as { at?: unknown; horizon?: unknown }) : null;
-    return data && typeof data.at === 'number' && typeof data.horizon === 'number' ? { at: data.at, horizon: data.horizon } : null;
-  }
-  async setPlazaStage(stage: { at: number; horizon: number } | null): Promise<void> {
-    const ref = this.db.collection('system').doc('plaza');
-    if (stage) await ref.set(stage);
-    else await ref.delete();
   }
   async pickPlaza(from: number, max: number, room?: string): Promise<PlazaDoc[]> {
     const snap = await this.plazaAll(room).where('rand', '>=', from).orderBy('rand', 'asc').limit(max).get();

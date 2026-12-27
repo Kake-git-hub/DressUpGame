@@ -35,13 +35,13 @@ const loadImage = async (): Promise<PlazaPicture> => ({ image: document.createEl
 type Spot = { x: number; y: number; mine: boolean };
 const canvas = () => screen.getByTestId('plaza-canvas') as HTMLCanvasElement & { plazaSpots: () => Spot[] };
 
-// room = 'FAKEROOM'（ともだちの ひろば。にせの子 2 体）・'FAKEMINE'（自分の ひろば）・undefined（みんなのひろば）。post = 自分のドールを出しておく
-async function open(room: string | undefined, { post = true, old = false }: { post?: boolean; old?: boolean } = {}) {
+// room = 'FAKEROOM'（ともだちの ひろば。にせの子 2 体）・'FAKEMINE'（自分の ひろば）。post = 自分のドールを出しておく
+async function open(room: string, { post = true, old = false }: { post?: boolean; old?: boolean } = {}) {
   const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 0, planMs: 0 });
   await backend.account.prepare();
   await backend.account.loginWithPopup('link');
   if (room === 'FAKEMINE') await backend.roomOpen();
-  if (post) expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,MINE', ...(room ? { room } : {}) })).toBe('ok');
+  if (post) expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/png;base64,MINE', room })).toBe('ok');
   if (old) vi.spyOn(backend, 'canChat').mockResolvedValue(false);
   const onSeen = vi.fn();
   const props = { backend, room, onClose: () => undefined, loadImage, loadBackdrop: loadImage, onSeen };
@@ -111,14 +111,12 @@ describe('ひろばを開いたまま、アプリを離れて戻る', () => {
     cleanup();
     expect(byes()).toHaveLength(2);
   });
-  it('言葉を読めない子（ドールを出していない・みんなの ひろば）は、知らせない', async () => {
-    for (const room of ['FAKEROOM', undefined]) {
-      const { backend } = await open(room, { post: room === undefined });
-      const pulse = vi.spyOn(backend, 'plazaPulse');
-      show('hidden');
-      cleanup();
-      expect(pulse.mock.calls.some(([input]) => input.bye)).toBe(false);
-    }
+  it('言葉を読めない子（ドールを出していない）は、知らせない', async () => {
+    const { backend } = await open('FAKEROOM', { post: false });
+    const pulse = vi.spyOn(backend, 'plazaPulse');
+    show('hidden');
+    cleanup();
+    expect(pulse.mock.calls.some(([input]) => input.bye)).toBe(false);
   });
   it('離れていなければ、聞くたびには聞き直さない', async () => {
     const { backend, onSeen } = await open('FAKEROOM');
@@ -154,15 +152,6 @@ describe('ドールの札と、ドールへのハート', () => {
     await waitFor(() => expect(screen.queryByTestId('plaza-card-heart')).toBeNull());
     expect(screen.queryByTestId('plaza-card-mail')).toBeNull();
     expect(screen.queryByTestId('plaza-card-more')).toBeNull();
-  });
-  it('みんなのひろば の札には、ハートと おおきく みる だけ（おてがみ・⋯ は出ない）', async () => {
-    await open(undefined);
-    await press(false, 'plaza-card-heart');
-    expect(screen.getByTestId('plaza-card-zoom')).toBeInTheDocument();
-    expect(screen.queryByTestId('plaza-card-mail')).toBeNull();
-    expect(screen.queryByTestId('plaza-card-more')).toBeNull();
-    expect(screen.queryByTestId('plaza-chat-bar')).toBeNull();
-    expect(screen.queryByTestId('plaza-chat-hint')).toBeNull();
   });
   it('ドールを出していない子が ハートを押すと、ひとこと出す', async () => {
     await open('FAKEROOM', { post: false });
@@ -213,13 +202,14 @@ describe('チャット', () => {
     expect(send).not.toHaveBeenCalled();
     expect((screen.getByTestId('plaza-chat-input') as HTMLInputElement).value).toBe('こんにちは');
   });
-  it('送れない言葉は、わけを出して、欄に残す', async () => {
+  it('送れなかったら、わけを出して、欄に残す', async () => {
     localStorage.setItem('dressup_plaza_rules', '1');
-    await open('FAKEROOM');
-    type('plaza-chat-input', 'ばか');
+    const { backend } = await open('FAKEROOM');
+    vi.spyOn(backend, 'chatSend').mockResolvedValue('fast');
+    type('plaza-chat-input', 'やあ');
     fireEvent.click(screen.getByTestId('plaza-chat-send'));
-    await waitFor(() => expect(screen.getByTestId('plaza-chat-error').textContent).toBe('その ことばは おくれないよ'));
-    expect((screen.getByTestId('plaza-chat-input') as HTMLInputElement).value).toBe('ばか');
+    await waitFor(() => expect(screen.getByTestId('plaza-chat-error').textContent).toBe('すこし まってから おくってね'));
+    expect((screen.getByTestId('plaza-chat-input') as HTMLInputElement).value).toBe('やあ');
   });
   it('ドールを出していない子には、欄のかわりに ひとこと', async () => {
     await open('FAKEROOM', { post: false });
@@ -287,7 +277,7 @@ describe('見た の知らせ（v0.97.0。ひろばを開いたまま アプリ�
     const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 0, planMs: 0 });
     vi.spyOn(backend, 'plazaView').mockRejectedValue(new Error('x'));
     const onSeen = vi.fn();
-    render(<PlazaScreen backend={backend} onClose={() => undefined} loadImage={loadImage} loadBackdrop={loadImage} onSeen={onSeen} />);
+    render(<PlazaScreen backend={backend} room="FAKEROOM" onClose={() => undefined} loadImage={loadImage} loadBackdrop={loadImage} onSeen={onSeen} />);
     await waitFor(() => expect(canvas().dataset.ready).toBe('1'));
     expect(onSeen).not.toHaveBeenCalled();
   });

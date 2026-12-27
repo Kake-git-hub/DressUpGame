@@ -72,12 +72,6 @@ describe('pid', () => {
     expect(view.talk).toBe(true);
     expect(view.now).toBe(clock);
   });
-  it('みんなのひろば のドールには、付かない', async () => {
-    await plazaPost(deps, 'a', named, { dollId: 'doll', picture: WEBP });
-    const view = await plazaView(deps, 'a');
-    expect(view.dolls[0].pid).toBeUndefined();
-    expect(view.talk).toBeUndefined();
-  });
 });
 
 describe('チャット: 送る', () => {
@@ -95,13 +89,18 @@ describe('チャット: 送る', () => {
     expect(await say('a', 'あ')).toBe('nodoll');
     expect(await texts('b')).toEqual([]);
   });
-  it('空・長すぎは refused、送れない言葉は word', async () => {
+  it('空・長すぎは refused', async () => {
     expect(await say('a', '   ')).toBe('refused');
     expect(await say('a', 'あ'.repeat(61))).toBe('refused');
     expect(await say('a', 'あ'.repeat(60))).toBe('ok');
-    expect(await say('a', 'ばか')).toBe('word');
-    expect(await say('a', '090-1234-5678')).toBe('word');
     expect((await texts('b')).length).toBe(1);
+  });
+  it('v0.102.0: 言葉の中身では、断らない（チャット・おてがみ。前に断っていた言葉・数字・URL も、そのまま届く）', async () => {
+    const said = ['ばか', '090-1234-5678', 'https://example.com', 'LINE教えて'];
+    for (const text of said) expect(await say('a', text), text).toBe('ok');
+    expect(await texts('b')).toEqual(said);
+    expect(await write('a', 'b', '電話番号は？')).toBe('ok');
+    expect((await mailRead(deps, 'b', { room, with: await pid('a') })).lines.map((l) => l.text)).toEqual(['電話番号は？']);
   });
   it('2 秒より短い間は fast。同じ言葉は、3 回続けては送れない', async () => {
     expect(await say('a', 'いち')).toBe('ok');
@@ -252,14 +251,6 @@ describe('ドールへのハート', () => {
     await plazaPulse(deps, 'a', { room, heartTo: k });
     expect((await store.getPlaza('b', room))?.hearts).toBe(1);
   });
-  it('みんなのひろば でも贈れる', async () => {
-    await plazaPost(deps, 'a', named, { dollId: 'doll', picture: WEBP });
-    await plazaPost(deps, 'b', named, { dollId: 'doll', picture: WEBP });
-    const k = (await plazaView(deps, 'a')).dolls.find((d) => !d.mine)!.key!;
-    later();
-    await plazaPulse(deps, 'a', { heartTo: k });
-    expect((await store.getPlaza('b'))?.hearts).toBe(1);
-  });
   it('1 日の上限をこえると、増えない', async () => {
     const k = await key('a', 'b');
     for (let i = 0; i < GIVE_PER_DAY + 3; i++) {
@@ -288,11 +279,10 @@ describe('おてがみ', () => {
     for (let i = 0; i < MAIL_AHEAD + 2; i++) expect(await write('a', 'b', `また${i}`)).toBe('ok');
     for (let i = 0; i < MAIL_AHEAD + 2; i++) expect(await write('b', 'a', `はい${i}`)).toBe('ok');
   });
-  it('自分あて・知らない pid・送れない言葉・長すぎ', async () => {
+  it('自分あて・知らない pid・長すぎ', async () => {
     expect(await write('a', 'a', 'じぶん')).toBe('refused');
     later();
     expect((await mailSend(deps, 'a', named, { room, to: 'nobody', text: 'あ' })).status).toBe('away');
-    expect(await write('a', 'b', 'らいんおしえて')).toBe('word');
     expect(await write('a', 'b', 'あ'.repeat(101))).toBe('refused');
     expect(await write('a', 'b', 'あ'.repeat(100))).toBe('ok');
   });

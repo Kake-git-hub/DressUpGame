@@ -34,7 +34,7 @@ import { headHide, isFaceCategory } from '../../src/pipeline/headHide.ts';
 import type { DollTemplate } from './processGenerated.ts';
 import { alphaToPng, pngToRgba, renderSilhouette, rgbaToPng } from './silhouette.ts';
 import { findStyle } from '../../src/studio/stylePresets.ts';
-import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_BG_HORIZON } from '../../src/cloud/wire.ts';
+import { BACKGROUND_CATEGORY } from '../../src/cloud/wire.ts';
 
 const run = promisify(execFile);
 
@@ -67,7 +67,6 @@ export interface StudioOptions {
 
 // アプリのサーバーを待つ上限
 const CLOUD_TIMEOUT_MS = 60_000;
-const STAGE_PICTURE_MAX = 1024; // みんなのひろばの背景として送る絵の、長い辺
 
 // 公開されている素材の取り込みの結果。
 // state: updated = 取り込んだ / latest = もう最新 / blocked = 新しいものがあるが取り込めない / offline = 確かめられない / no-repo = git の作業フォルダでない
@@ -490,15 +489,7 @@ export class StudioApi {
         if (typeof b.code !== 'string' || typeof b.id !== 'string' || typeof b.toCode !== 'string' || !b.toCode.trim()) throw new HttpError(400, 'code と id と toCode を指定してください');
         return json(await this.cloud({ op: 'move', userCode: b.code, id: b.id, toCode: b.toCode }));
       }
-      // ひろば（v0.89.0）: 投稿の一覧・消す（その利用者を、ひろばに出せなくする）・もどす
-      case 'GET /api/cloud/plaza': {
-        // before = 続きを読むとき、前の回の最後の投稿の時刻
-        const text = req.query.get('before');
-        if (text === null) return json(await this.cloud({ op: 'plaza' }));
-        const before = text.trim() === '' ? NaN : Number(text);
-        if (!Number.isFinite(before)) throw new HttpError(400, 'before は、数で指定してください');
-        return json(await this.cloud({ op: 'plaza', before }));
-      }
+      // ひろば（v0.89.0）: 消す（その利用者を、ひろばに出せなくする）・もどす
       case 'POST /api/cloud/plaza/remove':
       case 'POST /api/cloud/plaza/unblock': {
         const b = this.body<{ code: string }>(req);
@@ -535,25 +526,6 @@ export class StudioApi {
         const b = this.body<{ id: string }>(req);
         if (typeof b.id !== 'string' || !b.id.trim()) throw new HttpError(400, 'id を指定してください');
         return json(await this.cloud({ op: 'reportDone', id: b.id.trim() }));
-      }
-      // みんなのひろば の背景（v0.92.0）: いまの背景を読む／スタジオの背景から置く（id = null で外す）
-      case 'GET /api/cloud/plaza/stage':
-        return json(await this.cloud({ op: 'plazaStage' }));
-      case 'POST /api/cloud/plaza/stage': {
-        const b = this.body<{ id: string | null; plaza?: boolean }>(req);
-        if (b.id === null) return json(await this.cloud({ op: 'plazaStageSet', picture: null }));
-        if (typeof b.id !== 'string' || !b.id) throw new HttpError(400, 'id を指定してください');
-        const manifest = await this.store.read();
-        const bg = [...manifest.backgrounds, ...manifest.dolls.flatMap((d) => d.backgrounds)].find((x) => x.id === b.id);
-        if (!bg) throw new HttpError(404, `背景「${b.id}」がありません`);
-        let data: Buffer;
-        try {
-          data = await sharp(path.join(this.store.dir, bg.file)).resize(STAGE_PICTURE_MAX, STAGE_PICTURE_MAX, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
-        } catch {
-          throw new HttpError(422, '背景の絵を読めませんでした');
-        }
-        // ひろば用に作った絵は、地平線が まん中。ふつうの背景は、地面が 下 1/4
-        return json(await this.cloud({ op: 'plazaStageSet', picture: `data:image/webp;base64,${data.toString('base64')}`, horizon: b.plaza === true ? PLAZA_BG_HORIZON : GAME_BG_HORIZON }));
       }
       case 'POST /api/cloud/tickets': {
         // 利用者に、チケットを配る

@@ -46,3 +46,10 @@ export function mergeRooms(storage: Pick<Storage, 'getItem' | 'setItem'>, codes:
   if (merged.length !== mine.length) write(storage, merged);
   return merged;
 }
+
+// 「ひろばに だす」の出す先（v0.102.0）: rooms = 端末の一覧から、自分の作った ひろば（mine）を除いた分（「じぶんの ひろば」は、いつも別に出す）。
+// picked = 選んでいる出す先（null = じぶんの ひろば。一覧に無い ひろば を選んでいたら、null に戻す）
+export function postDests(rooms: string[], mine: string | null | undefined, picked: string | null): { rooms: string[]; picked: string | null } {
+  const others = rooms.filter((code) => code !== mine);
+  return { rooms: others, picked: picked !== null && others.includes(picked) ? picked : null };
+}

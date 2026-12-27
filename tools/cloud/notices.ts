@@ -30,7 +30,7 @@ async function noticesWithUser(deps: CoreDeps, uid: string): Promise<{ notices: 
   const boxes = await store.listMailboxesOf(uid, 50);
   const plazaRooms = user?.plazaRooms ?? [];
   const mail = boxes.some((box) => Object.values(box.unread ?? {}).reduce((sum, n) => sum + n, 0) > 0);
-  const plazas = [await store.getPlaza(uid), ...(await Promise.all(plazaRooms.map((room) => store.getPlaza(uid, room))))];
+  const plazas = await Promise.all(plazaRooms.map((room) => store.getPlaza(uid, room)));
   const hearts = plazas.some((plaza) => plaza !== null && (plaza.hearts ?? 0) > (plaza.heartsSeen ?? plaza.hearts ?? 0));
   const collabDoc = user?.collab ? await store.getCollab(user.collab) : null;
   // その仕事の結果を、もう見ていれば（ack）、コラボも見た（古い記録・この版より前に見た分が、ずっと残らないように）

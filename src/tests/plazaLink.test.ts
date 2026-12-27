@@ -3,7 +3,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { looksLikeCollab, plazaShareText, plazaUrl, readPlazaCode, tidyCode, withoutPlaza } from '../plaza/plazaLink';
-import { ROOMS_MAX, forgetRoom, readRooms, rememberRoom } from '../plaza/rooms';
+import { ROOMS_MAX, forgetRoom, postDests, readRooms, rememberRoom } from '../plaza/rooms';
 
 describe('ひろばのリンク', () => {
   it('plazaUrl: ゲームの URL に、あいことばを付ける（LINE は、いつものブラウザで開く）', () => {
@@ -50,5 +50,16 @@ describe('端末が覚える ひろば', () => {
     expect(readRooms(localStorage)).toEqual([]);
     localStorage.setItem('dressup_plaza_rooms', JSON.stringify(['AAAA2222', 5, '<x>']));
     expect(readRooms(localStorage)).toEqual(['AAAA2222']);
+  });
+});
+
+describe('「ひろばに だす」の出す先（v0.102.0）', () => {
+  it('一覧から、じぶんの ひろば の分を除く（「じぶんの ひろば」と 2 つ並ばないように）', () => {
+    expect(postDests(['AAAA2222', 'MINE2222', 'BBBB2222'], 'MINE2222', null)).toEqual({ rooms: ['AAAA2222', 'BBBB2222'], picked: null });
+    expect(postDests(['AAAA2222'], null, 'AAAA2222')).toEqual({ rooms: ['AAAA2222'], picked: 'AAAA2222' });
+  });
+  it('選んでいたのが じぶんの ひろば だった・一覧から消えた ときは、じぶんの ひろば（null）', () => {
+    expect(postDests(['MINE2222'], 'MINE2222', 'MINE2222')).toEqual({ rooms: [], picked: null });
+    expect(postDests(['AAAA2222'], undefined, 'GONE2222')).toEqual({ rooms: ['AAAA2222'], picked: null });
   });
 });

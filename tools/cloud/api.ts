@@ -294,18 +294,23 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     case 'collabJoin':
       return await collabJoin(deps, uid, str(d.code, 200), idList(d.itemIds));
     // ひろば（着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める。v0.89.0）。断るときも、返事の status で返す
+    // v0.102.0: 共通の ひろば（room なし）は無くした。古いアプリからは、出せない・だれもいない・背景なし、と答える（自分のドールを下げることだけは、できる）
     case 'plazaPost':
-      return await plazaPost(deps, uid, caller, { dollId: str(d.dollId, 200), picture: str(d.picture, 400_000), ...(typeof d.big === 'string' && d.big.length <= 1_000_000 ? { big: d.big } : {}), ...(d.room === undefined ? {} : { room: str(d.room, 40) }) });
+      if (d.room === undefined) return { status: 'refused' };
+      return await plazaPost(deps, uid, caller, { dollId: str(d.dollId, 200), picture: str(d.picture, 400_000), ...(typeof d.big === 'string' && d.big.length <= 1_000_000 ? { big: d.big } : {}), room: str(d.room, 40) });
     case 'plazaLeave':
       await plazaLeave(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
       return { ok: true };
     case 'plazaView':
-      return await plazaView(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
+      if (d.room === undefined) return { dolls: [], now: deps.now() };
+      return await plazaView(deps, uid, str(d.room, 40));
     // ハート（v0.94.0）: heart = 自分のドールから出す。返事は、さいきん ハートを出したドール
     case 'plazaBig':
-      return await plazaBig(deps, { key: str(d.key, 40), ...(d.room === undefined ? {} : { room: str(d.room, 40) }) });
+      if (d.room === undefined) return {};
+      return await plazaBig(deps, { key: str(d.key, 40), room: str(d.room, 40) });
     case 'plazaPulse':
-      return await plazaPulse(deps, uid, { ...(d.room === undefined ? {} : { room: str(d.room, 40) }), heart: d.heart === true, ...(typeof d.since === 'number' ? { since: d.since } : {}), ...(typeof d.heartTo === 'string' ? { heartTo: str(d.heartTo, 40) } : {}), ...(typeof d.chatSince === 'number' ? { chatSince: d.chatSince } : {}), ...(d.bye === true ? { bye: true } : {}) });
+      if (d.room === undefined) return { now: deps.now(), hearts: [] };
+      return await plazaPulse(deps, uid, { room: str(d.room, 40), heart: d.heart === true, ...(typeof d.since === 'number' ? { since: d.since } : {}), ...(typeof d.heartTo === 'string' ? { heartTo: str(d.heartTo, 40) } : {}), ...(typeof d.chatSince === 'number' ? { chatSince: d.chatSince } : {}), ...(d.bye === true ? { bye: true } : {}) });
     // ひろばの言葉（v0.96.0。フレンドひろば だけ）。長すぎる言葉は、中で断る（refused）
     case 'chatSend':
       return await chatSend(deps, uid, caller, { room: str(d.room, 40), text: str(d.text, 2000) });
@@ -344,7 +349,8 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return await noticesCall(deps, uid);
     // フレンドひろば（あいことばで入る ひろば。1 人 1 つ作れる。v0.92.0）。room = あいことば
     case 'plazaStage':
-      return await plazaStage(deps, uid, d.room === undefined ? undefined : str(d.room, 40));
+      if (d.room === undefined) return {};
+      return await plazaStage(deps, uid, str(d.room, 40));
     case 'roomOpen':
       return await roomOpen(deps, uid, caller);
     case 'roomMine':

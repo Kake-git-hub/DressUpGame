@@ -35,7 +35,7 @@ export interface PlazaPicture {
 
 export interface PlazaScreenProps {
   backend: StudioBackend;
-  room?: string; // フレンドひろば の あいことば（無ければ、みんなのひろば。v0.92.0）
+  room: string; // その ひろば の あいことば（v0.92.0。共通の ひろば は、v0.102.0 で無くした）
   refresh?: number; // 変わると、読み直す（背景を変えたあと）
   onClose: () => void;
   loadImage?: (src: string) => Promise<PlazaPicture>; // テスト用（jsdom は絵を読めない）
@@ -236,7 +236,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   };
   // ひろばの言葉（v0.96.0）
   const [canChat, setCanChat] = useState(false); // サーバーが、言葉に対応している
-  const [talk, setTalk] = useState(false); // 言葉を読める・送れる（フレンドひろば で、自分のドールがある）
+  const [talk, setTalk] = useState(false); // 言葉を読める・送れる（自分のドールがある）
   const [chatOff, setChatOff] = useState(false); // 作った子が、おはなし を切った
   const [out, setOut] = useState(false); // この ひろば から、出された
   const [lines, setLines] = useState<PlazaChatLine[]>([]);
@@ -256,12 +256,12 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const [outAsk, setOutAsk] = useState<Doll | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const gaveRef = useRef(0);
-  const talkOn = canChat && talk && room !== undefined;
+  const talkOn = canChat && talk;
   const talkOnRef = useRef(talkOn);
   talkOnRef.current = talkOn;
   // v0.96.5: ひろばを開いたら、さいごの言葉の吹き出しを また出す（閉じた分も、入り直せば出る。入ったまま読み直したときは、出さない）。一覧も、ここで そろう
   useEffect(() => {
-    if (!talkOn || !ready || room === undefined) return;
+    if (!talkOn || !ready) return;
     let alive = true;
     backend.chatLog(room).then(
       (log) => {
@@ -508,7 +508,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   playRef.current = play;
 
   // 聞くときに付ける物（言葉を読める人は、言葉も聞く）
-  const pulseArgs = () => ({ ...(room !== undefined ? { room } : {}), ...(sinceRef.current !== undefined ? { since: sinceRef.current } : {}), ...(talkOnRef.current ? { chatSince: chatSinceRef.current } : {}) });
+  const pulseArgs = () => ({ room, ...(sinceRef.current !== undefined ? { since: sinceRef.current } : {}), ...(talkOnRef.current ? { chatSince: chatSinceRef.current } : {}) });
   const argsRef = useRef(pulseArgs);
   argsRef.current = pulseArgs;
   // すぐ聞く（自分が送った・読んだあと）
@@ -572,7 +572,6 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   // 見るのをやめた（アプリを離れた・ひろばを閉じた）と知らせる: すぐあとの返事から、通知で届くように（v0.101.0）。
   // 知らせられなくても、サーバーは 20 秒で「見ていない」とみなす
   useEffect(() => {
-    if (room === undefined) return;
     const bye = () => {
       if (talkOnRef.current) backend.plazaPulse({ room, bye: true }).catch(() => undefined);
     };
@@ -650,7 +649,6 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   };
   // チャットを送る: 送れたら、自分のドールの上に すぐ吹き出しを出して、聞き直す
   const say = async (text: string) => {
-    if (room === undefined) return 'refused' as const;
     const status = await backend.chatSend(room, text);
     if (status === 'ok') {
       const me = dollsRef.current.find((d) => d.mine);
@@ -665,7 +663,6 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   // 一覧を開く: さいきんの言葉を読む
   const openLog = () => {
     setLogOpen(true);
-    if (room === undefined) return;
     backend.chatLog(room).then(
       (log) => {
         // サーバーの一覧に そろえる（作った子が消した言葉・出された子の言葉を、ここで落とす）
@@ -681,7 +678,6 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   };
   // うけとらない: その子の言葉を、手元からも消す
   const mute = (pid: string) => {
-    if (room === undefined) return;
     mutedRef.current.add(pid);
     bubblesRef.current.delete(pid);
     dropLines((line) => line.pid !== pid);
@@ -693,7 +689,6 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   };
   // つうほう: チャットの 1 件か、その子との おてがみ
   const report = (what: { chat: string } | { mail: string }) => {
-    if (room === undefined) return;
     setCard(null);
     backend.plazaReport(room, what).then(
       (status) => setNote(status === 'ok' ? 'つうほう したよ。おしえてくれて ありがとう' : status === 'limit' ? 'きょうは ここまで。また あした' : 'つうほう できる ことばが ないよ'),
@@ -707,7 +702,6 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   };
   // 作った子: チャットの 1 件を消す・ひろばから出す・おはなし の入り切り
   const removeLine = (line: PlazaChatLine) => {
-    if (room === undefined) return;
     dropLines((l) => l.id !== line.id);
     backend.chatRemove(room, line.id).catch(() => setNote(FAIL_TEXT));
   };
@@ -777,7 +771,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     const now = Date.now();
     if (now - sentRef.current < HEART_SEND_GAP_MS) return;
     sentRef.current = now;
-    backend.plazaPulse({ ...(room !== undefined ? { room } : {}), heart: true, ...(sinceRef.current !== undefined ? { since: sinceRef.current } : {}) }).then(
+    backend.plazaPulse({ room, heart: true, ...(sinceRef.current !== undefined ? { since: sinceRef.current } : {}) }).then(
       (pulse) => playRef.current(pulse),
       () => undefined,
     );
@@ -805,27 +799,25 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     }
   };
 
-  // 下の チャットの場所を出すか（フレンドひろば で、サーバーが対応していて、出されていない）
-  const chatArea = room !== undefined && canChat && state === 'ok' && ready && !out;
+  // 下の チャットの場所を出すか（サーバーが対応していて、出されていない）
+  const chatArea = canChat && state === 'ok' && ready && !out;
 
   return (
     <div className="plaza-screen" data-testid="plaza-screen" data-chat={chatArea ? '1' : '0'}>
       <canvas ref={canvasRef} className="plaza-canvas" data-testid="plaza-canvas" data-ready={ready ? '1' : '0'} data-dolls={count} data-mine={mine ? '1' : '0'} data-stage={staged === null ? '0' : '1'} data-horizon={staged ?? HORIZON} data-hearts={hearts} data-bubbles={bubbles} data-lines={lines.length} onPointerDown={tap} />
       <CloseX onClick={onClose} testId="plaza-close" home />
-      {((room !== undefined && state === 'ok') || mine) && (
+      {state === 'ok' && (
         <div className="plaza-room-bar" data-testid="plaza-bar">
           {/* あいことば: 押すと、あいことばだけをコピーして、共有の窓を開く（v0.94.0。「おくる」のボタンは、これに まとめた） */}
-          {room !== undefined && state === 'ok' && (
-            <button type="button" className="plaza-room-code" onClick={onShare} aria-label={`あいことば ${showCode(room)} を コピーする・おくる`} data-testid="plaza-room-code">
-              🔑 {showCode(room)}
-            </button>
-          )}
-          {room !== undefined && state === 'ok' && owner && onBackground && (
+          <button type="button" className="plaza-room-code" onClick={onShare} aria-label={`あいことば ${showCode(room)} を コピーする・おくる`} data-testid="plaza-room-code">
+            🔑 {showCode(room)}
+          </button>
+          {owner && onBackground && (
             <button type="button" onClick={onBackground} data-testid="plaza-bg">
               🖼 はいけい
             </button>
           )}
-          {room !== undefined && state === 'ok' && owner && onCloseRoom && (
+          {owner && onCloseRoom && (
             <button type="button" onClick={onCloseRoom} data-testid="plaza-room-close">
               🚪 とじる
             </button>
@@ -835,12 +827,12 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
               🧸 ドールを けす
             </button>
           )}
-          {room !== undefined && state === 'ok' && owner && canChat && (
+          {owner && canChat && (
             <button type="button" onClick={() => void toggleChat()} aria-pressed={!chatOff} data-testid="plaza-chat-toggle">
               💬 おはなし {chatOff ? 'なし' : 'あり'}
             </button>
           )}
-          {(talkOn || (canChat && box && room !== undefined)) && state === 'ok' && (
+          {(talkOn || (canChat && box)) && (
             <button type="button" onClick={() => setMail({ start: null })} aria-label={`おてがみ ${mailCount}`} data-testid="plaza-mail-open">
               ✉{mailCount > 0 && <span className="plaza-mail-badge" data-testid="plaza-mail-count">{mailCount}</span>}
             </button>
@@ -911,12 +903,12 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
           onZoom={() => (openZoom(card.doll), setCard(null))}
           onMute={talkOn && card.doll.pid ? () => mute(card.doll.pid!) : undefined}
           onReport={talkOn && card.doll.pid ? () => reportDoll(card.doll.pid!) : undefined}
-          onOut={owner && canChat && room !== undefined && card.doll.pid ? () => (setOutAsk(card.doll), setCard(null)) : undefined}
+          onOut={owner && canChat && card.doll.pid ? () => (setOutAsk(card.doll), setCard(null)) : undefined}
           onClose={() => setCard(null)}
         />
       )}
-      {logOpen && room !== undefined && <ChatLog lines={lines} faces={faces} owner={owner} onReport={(line) => report({ chat: line.id })} onMute={(line) => mute(line.pid)} onRemove={removeLine} onClose={() => setLogOpen(false)} />}
-      {mail && room !== undefined && (
+      {logOpen && <ChatLog lines={lines} faces={faces} owner={owner} onReport={(line) => report({ chat: line.id })} onMute={(line) => mute(line.pid)} onRemove={removeLine} onClose={() => setLogOpen(false)} />}
+      {mail && (
         <MailBox
           backend={backend}
           room={room}

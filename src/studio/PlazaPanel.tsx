@@ -1,26 +1,17 @@
 /**
- * PC スタジオの「ひろば」（v0.89.0）: 利用者が ひろばに出したドールの一覧。困った投稿は「消す」（その利用者は、ひろばに出せなくなる）。
- * 止めた利用者は、「もどす」で、また出せるようにする
- * v0.92.0: みんなのひろば の背景を、スタジオの背景から置く。フレンドひろば の一覧・のぞく・消す
+ * PC スタジオの「ひろば」（v0.89.0）: 止めた利用者（ひろばに出せない）は、「もどす」で、また出せるようにする
+ * v0.92.0: フレンドひろば の一覧・のぞく・消す
  * v0.96.0: つうほう の一覧（済み・相手を消す）、「のぞく」に その ひろば の チャット
+ * v0.102.0: 共通の ひろば を無くしたので、その投稿の一覧と背景も無い。「この人を消す」は、「のぞく」のドールの下
  */
 import { useState } from 'react';
 import { api } from './api';
-import type { CloudPlazaPost, CloudPlazaStage, CloudReport, CloudRoom, CloudRoomLook, CloudUser } from './api';
+import type { CloudReport, CloudRoom, CloudRoomLook, CloudUser } from './api';
 
 const when = (at: number) => new Date(at).toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export interface StageChoice {
-  id: string;
-  name: string;
-}
-
-export function PlazaPanel({ users, backgrounds = [], onChanged }: { users: CloudUser[]; backgrounds?: StageChoice[]; onChanged: () => void | Promise<void> }) {
-  // みんなのひろば の背景
-  const [stage, setStage] = useState<CloudPlazaStage | null>(null);
-  const [pick, setPick] = useState('');
-  const [wide, setWide] = useState(false); // ひろば用に作った絵（地平線が まん中）
+export function PlazaPanel({ users, onChanged }: { users: CloudUser[]; onChanged: () => void | Promise<void> }) {
   // フレンドひろば
   const [rooms, setRooms] = useState<CloudRoom[] | null>(null);
   const [moreRooms, setMoreRooms] = useState(false);
@@ -28,57 +19,11 @@ export function PlazaPanel({ users, backgrounds = [], onChanged }: { users: Clou
   // つうほう（v0.96.0）
   const [reports, setReports] = useState<CloudReport[] | null>(null);
   const [moreReports, setMoreReports] = useState(false);
-  const [posts, setPosts] = useState<CloudPlazaPost[] | null>(null);
-  const [more, setMore] = useState(false); // まだ古い投稿がある
-  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const mailOf = (code: string) => users.find((u) => u.userCode === code)?.account.email;
   const blocked = users.filter((u) => u.plazaBlocked);
 
-  const load = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const page = await api.cloudPlaza();
-      setPosts(page.posts);
-      setMore(page.more === true);
-    } catch (e) {
-      setError(`読めませんでした: ${reason(e)}`);
-    } finally {
-      setLoading(false);
-    }
-  };
-  // 続き（いま出ている いちばん古い投稿より、古い投稿）
-  const loadMore = async () => {
-    const last = posts?.at(-1);
-    if (!last) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const page = await api.cloudPlaza(last.createdAt);
-      setPosts((list) => [...(list ?? []), ...page.posts.filter((p) => !list?.some((x) => x.userCode === p.userCode))]);
-      setMore(page.more === true);
-    } catch (e) {
-      setError(`読めませんでした: ${reason(e)}`);
-    } finally {
-      setLoading(false);
-    }
-  };
-  const remove = async (post: CloudPlazaPost) => {
-    if (!window.confirm(`${post.userCode} の投稿を、ひろばから消します。この人は、「もどす」まで、ひろばに出せなくなります。よいですか？`)) return;
-    setBusy(post.userCode);
-    setError(null);
-    try {
-      await api.cloudPlazaRemove(post.userCode);
-      setPosts((list) => list?.filter((p) => p.userCode !== post.userCode) ?? null);
-      await onChanged();
-    } catch (e) {
-      setError(`消せませんでした: ${reason(e)}`);
-    } finally {
-      setBusy(null);
-    }
-  };
   const unblock = async (code: string) => {
     setBusy(code);
     setError(null);
@@ -92,7 +37,6 @@ export function PlazaPanel({ users, backgrounds = [], onChanged }: { users: Clou
     }
   };
 
-  const picked = backgrounds.find((b) => b.id === pick) ?? backgrounds[0];
   const work = async (label: string, failed: string, run: () => Promise<void>) => {
     setBusy(label);
     setError(null);
@@ -104,12 +48,16 @@ export function PlazaPanel({ users, backgrounds = [], onChanged }: { users: Clou
       setBusy(null);
     }
   };
-  const loadStage = () => work('stage', '読めませんでした', async () => setStage(await api.cloudPlazaStage()));
-  const putStage = (id: string | null) =>
-    work('stage', id === null ? '外せませんでした' : '置けませんでした', async () => {
-      await api.cloudPlazaStageSet(id, id !== null && wide);
-      setStage(await api.cloudPlazaStage());
+  // のぞいている ひろば から、その人のドールを外す（消したあと）
+  const dropDolls = (userCode: string) => setLooking((now) => now && { ...now, look: { ...now.look, dolls: now.look.dolls.filter((d) => d.userCode !== userCode) } });
+  const removeUser = async (userCode: string) => {
+    if (!window.confirm(`${userCode} を、ひろばから消します。この人は、「もどす」まで、ひろばに出せなくなります（どの ひろば のドールも、チャット・おてがみ も、作った ひろば も消えます）。よいですか？`)) return;
+    await work(`doll:${userCode}`, '消せませんでした', async () => {
+      await api.cloudPlazaRemove(userCode);
+      dropDolls(userCode);
+      await onChanged();
     });
+  };
   const loadRooms = () =>
     work('rooms', '読めませんでした', async () => {
       const page = await api.cloudRooms();
@@ -154,12 +102,12 @@ export function PlazaPanel({ users, backgrounds = [], onChanged }: { users: Clou
       await api.cloudReportDone(id);
       setReports((list) => list?.filter((r) => r.id !== id) ?? null);
     });
-  // つうほう の相手を、ひろばから消す（投稿の「消す」と同じ。つうほう は、「済み」まで残す）
+  // つうほう の相手を、ひろばから消す（「この人を消す」と同じ。つうほう は、「済み」まで残す）
   const removeReported = async (report: CloudReport) => {
     if (!window.confirm(`${report.aboutCode} を、ひろばから消します。この人は、「もどす」まで、ひろばに出せなくなります（チャット・おてがみ も消えます）。よいですか？`)) return;
     await work(`remove:${report.id}`, '消せませんでした', async () => {
       await api.cloudPlazaRemove(report.aboutCode);
-      setPosts((list) => list?.filter((p) => p.userCode !== report.aboutCode) ?? null);
+      dropDolls(report.aboutCode);
       await onChanged();
     });
   };
@@ -167,7 +115,7 @@ export function PlazaPanel({ users, backgrounds = [], onChanged }: { users: Clou
   return (
     <section data-testid="plaza-admin">
       <h2>ひろば</h2>
-      <p className="hint">利用者が、ひろばに出したドールです（1 人 1 体。30 日で消えます）。「消す」と、その人は、ひろばに出せなくなります。</p>
+      <p className="hint">ひろばに出せなくした人は、ここに出ます。「もどす」と、また出せるようになります。</p>
       {error && (
         <p className="error" data-testid="plaza-admin-error">
           {error}
@@ -185,76 +133,6 @@ export function PlazaPanel({ users, backgrounds = [], onChanged }: { users: Clou
           ))}
         </ul>
       )}
-      <button disabled={loading} onClick={() => void load()} data-testid="plaza-admin-open">
-        {loading ? '読んでいます…' : posts ? '読み直す' : 'ひろばの投稿を見る'}
-      </button>
-      {posts && posts.length === 0 && (
-        <p className="hint" data-testid="plaza-admin-empty">
-          投稿は、ありません。
-        </p>
-      )}
-      {posts && posts.length > 0 && (
-        <div className="thumbs" data-testid="plaza-admin-posts">
-          {posts.map((post) => (
-            <figure key={post.userCode} data-testid="plaza-admin-post">
-              <img src={post.picture} alt="" style={{ height: 160, width: 'auto', objectFit: 'contain' }} />
-              <figcaption>
-                <code>{post.userCode}</code>
-                <br />
-                {mailOf(post.userCode) ?? ''}
-                <br />
-                {when(post.createdAt)}
-                <br />
-                <button disabled={busy !== null} onClick={() => void remove(post)} data-testid="plaza-admin-remove">
-                  {busy === post.userCode ? '消しています…' : '消す'}
-                </button>
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-      )}
-      {posts && more && (
-        <button disabled={loading} onClick={() => void loadMore()} data-testid="plaza-admin-more">
-          {loading ? '読んでいます…' : 'もっと見る'}
-        </button>
-      )}
-      <h3>みんなのひろば の背景</h3>
-      <p className="hint">スタジオの背景から 1 枚えらんで、みんなのひろば に置きます。「自動生成」で「ひろば用」に作った絵なら、印を付けてください（ドールの歩く範囲が、絵に合います）。</p>
-      <button disabled={busy !== null} onClick={() => void loadStage()} data-testid="plaza-admin-stage-open">
-        {busy === 'stage' ? '読んでいます…' : stage ? '読み直す' : 'いまの背景を見る'}
-      </button>
-      {stage && !stage.picture && (
-        <p className="hint" data-testid="plaza-admin-stage-none">
-          背景は、ありません（そら と しばふ の絵で出ます）。
-        </p>
-      )}
-      {stage?.picture && (
-        <p>
-          <img src={stage.picture} alt="" style={{ height: 160, width: 'auto' }} data-testid="plaza-admin-stage-now" />{' '}
-          <button disabled={busy !== null} onClick={() => void putStage(null)} data-testid="plaza-admin-stage-clear">
-            外す
-          </button>
-        </p>
-      )}
-      {stage && (backgrounds.length === 0 ? (
-        <p className="hint">スタジオに、背景がありません。</p>
-      ) : (
-        <p>
-          <select value={picked?.id ?? ''} onChange={(e) => setPick(e.target.value)} data-testid="plaza-admin-stage-pick">
-            {backgrounds.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>{' '}
-          <label>
-            <input type="checkbox" checked={wide} onChange={(e) => setWide(e.target.checked)} data-testid="plaza-admin-stage-wide" /> ひろば用に作った絵
-          </label>{' '}
-          <button disabled={busy !== null || !picked} onClick={() => picked && void putStage(picked.id)} data-testid="plaza-admin-stage-set">
-            この背景を置く
-          </button>
-        </p>
-      ))}
       <h3>フレンドひろば</h3>
       <p className="hint">利用者が作った、あいことば で入る ひろば です（30 日 だれも来なければ、消えます）。「消す」と、作った人は、ひろばに出せなく・作れなくなります。</p>
       <button disabled={busy !== null} onClick={() => void loadRooms()} data-testid="plaza-admin-rooms-open">
@@ -286,7 +164,13 @@ export function PlazaPanel({ users, backgrounds = [], onChanged }: { users: Clou
                       <figcaption>
                         <code>{doll.userCode}</code>
                         <br />
+                        {mailOf(doll.userCode) ?? ''}
+                        <br />
                         {when(doll.createdAt)}
+                        <br />
+                        <button disabled={busy !== null} onClick={() => void removeUser(doll.userCode)} data-testid="plaza-admin-remove">
+                          {busy === `doll:${doll.userCode}` ? '消しています…' : 'この人を消す'}
+                        </button>
                       </figcaption>
                     </figure>
                   ))}

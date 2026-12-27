@@ -274,8 +274,8 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
         </div>
       )}
     </section>
-    {/* ひろば（v0.89.0）: 投稿の一覧・消す・もどす。消す・もどす のあとは、利用者の一覧を読み直す（止めた印が変わる） */}
-    {users && <PlazaPanel users={users} backgrounds={[...manifest.backgrounds, ...manifest.dolls.flatMap((d) => d.backgrounds)]} onChanged={() => setAttempt((n) => n + 1)} />}
+    {/* ひろば（v0.89.0）: フレンドひろば の一覧・つうほう・消す・もどす。消す・もどす のあとは、利用者の一覧を読み直す（止めた印が変わる） */}
+    {users && <PlazaPanel users={users} onChanged={() => setAttempt((n) => n + 1)} />}
     </>
   );
 }

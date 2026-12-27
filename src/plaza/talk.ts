@@ -11,7 +11,6 @@ const TALK_TEXT: Record<Exclude<TalkStatus, 'ok'>, string> = {
   limit: 'きょうは ここまで。また あした',
   fast: 'すこし まってから おくってね',
   same: 'おなじ ことばは つづけて おくれないよ',
-  word: 'その ことばは おくれないよ',
   refused: 'おくれなかったよ',
   gone: 'この ひろばは、もう ないよ',
   wait: 'おへんじが くるまで まってね',

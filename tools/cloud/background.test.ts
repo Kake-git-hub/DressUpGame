@@ -598,7 +598,7 @@ describe('ひろば用の背景（v0.92.0）', () => {
     expect((await store.getJob('u1', jobId))?.plaza).toBe(true);
     expect(await runJob(deps, 'u1', jobId)).toBe('done');
     expect((await store.getRoom(room!))?.bg).toEqual({ at: clock, horizon: PLAZA_BG_HORIZON });
-    expect((await plazaStage(deps, 'u2', room)).picture).toMatch(/^data:image\/webp/);
+    expect((await plazaStage(deps, 'u2', room!)).picture).toMatch(/^data:image\/webp/);
     const items = await store.listItems('u1');
     expect(items).toHaveLength(1);
     expect(items[0].item.category).toBe(BACKGROUND_CATEGORY);

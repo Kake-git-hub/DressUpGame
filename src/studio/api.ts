@@ -28,13 +28,6 @@ export interface CloudUser {
   movedTo?: string;
   plazaBlocked?: true; // ひろばに出せない（作者が、投稿を消した）
 }
-// ひろばの投稿（picture = 絵の data URL）
-export interface CloudPlazaPost {
-  userCode: string;
-  dollId: string;
-  createdAt: number;
-  picture: string;
-}
 // フレンドひろば（v0.92.0）。code = あいことば、userCode = 作った人
 export interface CloudRoom {
   code: string;
@@ -58,11 +51,6 @@ export interface CloudReport {
   byCode: string;
   aboutCode: string;
   lines: { fromCode: string; text: string; at: number }[];
-}
-// みんなのひろば の背景（無ければ、空）
-export interface CloudPlazaStage {
-  stage?: { at: number; horizon: number };
-  picture?: string;
 }
 // 利用者が作った服・背景・写真（AdminItem）
 export interface CloudItem {
@@ -236,9 +224,7 @@ export const api = {
   cloudGive: (kind: 'item' | 'background', id: string, toCode: string, dollId?: string) => send<{ name: string; already: boolean }>('POST', '/cloud/give', { kind, id, toCode, dollId }),
   // 利用者に、チケットを配る（返事は、入った先の利用者コードと、配ったあとの枚数）
   cloudTickets: (code: string, count: number) => send<{ userCode: string; tickets: number }>('POST', '/cloud/tickets', { code, count }),
-  // ひろば: 投稿の一覧・消す（その利用者を、出せなくする）・もどす
-  // 1 回に 30 件。more = まだ古い投稿がある（before に、最後の投稿の createdAt を入れて、続きを読む）
-  cloudPlaza: (before?: number) => get<{ posts: CloudPlazaPost[]; more?: boolean }>(before === undefined ? '/cloud/plaza' : `/cloud/plaza?${q({ before: String(before) })}`),
+  // ひろば: 消す（その利用者を、出せなくする）・もどす
   cloudPlazaRemove: (code: string) => send<{ ok: true }>('POST', '/cloud/plaza/remove', { code }),
   cloudPlazaUnblock: (code: string) => send<{ ok: true }>('POST', '/cloud/plaza/unblock', { code }),
   // フレンドひろば（v0.92.0）: 一覧（1 回に 20 件。続きは before に、最後の createdAt）・のぞく・消す（作った人は、ひろばに出せなくなる）
@@ -248,9 +234,6 @@ export const api = {
   // つうほう（v0.96.0）: 一覧（1 回に 30 件。続きは before に、最後の at）・済み（一覧から消す）
   cloudReports: (before?: number) => get<{ reports: CloudReport[]; more?: boolean }>(before === undefined ? '/cloud/reports' : `/cloud/reports?${q({ before: String(before) })}`),
   cloudReportDone: (id: string) => send<{ ok: true }>('POST', '/cloud/reports/done', { id }),
-  // みんなのひろば の背景: いまの絵／スタジオの背景から置く（id = null で外す。plaza = ひろば用に作った絵）
-  cloudPlazaStage: () => get<CloudPlazaStage>('/cloud/plaza/stage'),
-  cloudPlazaStageSet: (id: string | null, plaza: boolean) => send<{ ok: true }>('POST', '/cloud/plaza/stage', id === null ? { id } : { id, plaza }),
   cloudImageUrl: (code: string, id: string, size: 'thumb' | 'full' = 'thumb') => `${API_BASE}/cloud/image?${q({ code, id, size })}`,
   // 公開されている素材（ほかの PC やクラウドから公開された分）を取り込む
   sync: () => send<SyncResult>('POST', '/sync', {}),

@@ -1,25 +1,27 @@
 /**
- * E2Eテスト: ひろば（v0.89.0）と、フレンドひろば（v0.92.0）。みんなのドールが歩き回るのを眺める・自分のドールを出す・けす。
+ * E2Eテスト: ひろば（v0.89.0）。あいことばの ひろば（v0.92.0）で、ドールが歩き回るのを眺める・自分のドールを出す・けす。
+ * v0.102.0: 共通の ひろば は無い。「ひろばに だす」は、じぶんの ひろば が基本（無ければ、出すときに作る）
  * v0.94.0: 出すのは、アルバムの写真のドール（まわりの白を切り抜く）。画面を押すとハート。「ドールを けす」は、上のメニュー。
- * 裏側は、端末の中だけで動く偽物（ほかの子は、いつも にせの 3 体）
+ * 裏側は、端末の中だけで動く偽物（ともだちの ひろば FAKEROOM に、にせの子が 2 体。自分の ひろば は FAKEMINE）
  */
 import { test, expect, type Page } from '@playwright/test';
 import { FAKE, dismissReveal, fakeState, openHome, play, wear } from './helpers';
 
 // Google でログインした利用者として始める（偽物の裏側の印）
 const asGoogle = (page: Page) => page.addInitScript(() => localStorage.setItem('dressup_fake_account', JSON.stringify({ google: true })));
-// 偽物の裏側が覚えている、自分のドールの絵
-const myPicture = async (page: Page) => ((await fakeState(page)) as unknown as { plaza?: string } | null)?.plaza;
+// 偽物の裏側が覚えている、じぶんの ひろば に出した自分のドールの絵
+const myPicture = async (page: Page) => ((await fakeState(page)) as unknown as { roomDolls?: Record<string, string> } | null)?.roomDolls?.FAKEMINE;
 const canvas = (page: Page) => page.getByTestId('plaza-canvas');
 // ひろばが出て、ドールを読み終えるまで待つ
 async function plazaReady(page: Page) {
   await expect(page.getByTestId('plaza-screen')).toBeVisible({ timeout: 60_000 });
   await expect(canvas(page)).toHaveAttribute('data-ready', '1', { timeout: 30_000 });
 }
-// ホーム → ⛲ ひろば → いりぐち → みんなの ひろば
-async function openPublic(page: Page) {
+// ホーム → ⛲ ひろば → いりぐち → あいことばを打って、ともだちの ひろば
+async function openFriend(page: Page) {
   await page.getByTestId('home-plaza').click();
-  await page.getByTestId('plaza-lobby-public').click({ timeout: 60_000 });
+  await page.getByTestId('plaza-lobby-code').fill('fake-room', { timeout: 60_000 });
+  await page.getByTestId('plaza-lobby-enter').click();
 }
 // ホーム → ⛲ ひろば → いりぐち → じぶんの ひろば（無ければ、作る）
 async function openMine(page: Page) {
@@ -43,9 +45,9 @@ async function toSheet(page: Page) {
 
 test('ログインなしで、ひろばを眺められる', async ({ page }) => {
   await openHome(page);
-  await openPublic(page);
+  await openFriend(page);
   await plazaReady(page);
-  await expect(canvas(page)).toHaveAttribute('data-dolls', '3');
+  await expect(canvas(page)).toHaveAttribute('data-dolls', '2');
   await expect(canvas(page)).toHaveAttribute('data-mine', '0');
   await expect(page.getByTestId('plaza-leave')).toHaveCount(0);
   await expect(page.getByTestId('plaza-error')).toHaveCount(0);
@@ -63,15 +65,22 @@ test('ログインなしで、ひろばを眺められる', async ({ page }) => 
   await expect(page.getByTestId('home-screen')).toBeVisible();
 });
 
-test('ログインして、アルバムの写真を「ひろばに だす」→ 自分のドールが出る → 画面を押すとハート → 上の「ドールを けす」で消える', async ({ page }) => {
+test('ログインして、アルバムの写真を「ひろばに だす」→ じぶんの ひろばが できて、自分のドールが出る → 画面を押すとハート → 上の「ドールを けす」で消える', async ({ page }) => {
   await asGoogle(page);
   await openHome(page);
   await toSheet(page);
   await expect(page.getByTestId('plaza-login')).toHaveCount(0);
+  // 出す先は、じぶんの ひろば が基本。まだ無いので、「あたらしく つくる」と出る
+  const dest = page.getByTestId('plaza-dest');
+  await expect(dest).toHaveCount(1);
+  await expect(dest).toHaveAttribute('aria-pressed', 'true');
+  await expect(dest).toContainText('じぶんの ひろば');
+  await expect(dest).toContainText('あたらしく つくる');
   await page.getByTestId('plaza-post').click();
   await plazaReady(page);
+  await expect(page.getByTestId('plaza-room-code')).toContainText('FAKE-MINE');
   await expect(canvas(page)).toHaveAttribute('data-mine', '1');
-  await expect(canvas(page)).toHaveAttribute('data-dolls', '4');
+  await expect(canvas(page)).toHaveAttribute('data-dolls', '1');
   // 送った絵は、写真の白い紙を切り抜いて、余白を落として、高さ 384px まで・200KB まで
   const picture = (await myPicture(page))!;
   expect(picture).toMatch(/^data:image\/(webp|png);base64,/);
@@ -93,7 +102,7 @@ test('ログインして、アルバムの写真を「ひろばに だす」→ 
   );
   expect(size.h).toBeLessThanOrEqual(384);
   // 大きい絵（v0.95.0）: 写真のドールが、歩く絵より はっきり大きいときだけ付ける（テストの写真は 512px と小さいので、付かないこともある）。付くなら、高さ 1024px まで
-  const big = ((await fakeState(page)) as unknown as { plazaBig?: string }).plazaBig;
+  const big = ((await fakeState(page)) as unknown as { roomBigs?: Record<string, string> }).roomBigs?.FAKEMINE;
   if (big !== undefined) {
     const bigHeight = await page.evaluate((src) => new Promise<number>((resolve) => { const image = new Image(); image.onload = () => resolve(image.naturalHeight); image.src = src; }), big);
     expect(bigHeight).toBeGreaterThanOrEqual(size.h * 1.25);
@@ -105,13 +114,12 @@ test('ログインして、アルバムの写真を「ひろばに だす」→ 
   expect(picture.length * 0.75).toBeLessThanOrEqual(200_000);
   // 閉じて開き直しても、自分のドールがいる
   await page.getByTestId('plaza-close').click();
-  await openPublic(page);
-  await plazaReady(page);
+  await openMine(page);
   await expect(canvas(page)).toHaveAttribute('data-mine', '1');
-  // 画面を押すと、自分のドールからハートが出る。にせの 1 体めが、お返しのハートを出す（数秒おきに聞いて、届く）
+  // 画面を押すと、自分のドールからハートが出る
   await expect(canvas(page)).toHaveAttribute('data-hearts', '0');
-  await canvas(page).click({ position: { x: 300, y: 150 } });
-  await expect(canvas(page)).toHaveAttribute('data-hearts', '2', { timeout: 15_000 });
+  await canvas(page).click({ position: { x: 300, y: 250 } });
+  await expect(canvas(page)).toHaveAttribute('data-hearts', '1');
   // ドールを けす（上のメニュー。🏠 と重ならない）
   const leave = page.getByTestId('plaza-leave');
   await expect(leave).toHaveText(/ドールを けす/);
@@ -121,7 +129,7 @@ test('ログインして、アルバムの写真を「ひろばに だす」→ 
   expect(leaveBox.x + leaveBox.width).toBeLessThanOrEqual(homeBox.x);
   await leave.click();
   await expect(canvas(page)).toHaveAttribute('data-mine', '0');
-  await expect(canvas(page)).toHaveAttribute('data-dolls', '3');
+  await expect(canvas(page)).toHaveAttribute('data-dolls', '0');
   await expect(page.getByTestId('plaza-leave')).toHaveCount(0);
   expect(await myPicture(page)).toBeUndefined();
 });
@@ -163,7 +171,7 @@ const otherSpots = (page: Page) =>
 
 test('ほかの子のドールを押すと札が出て、「おおきく みる」で その絵が大きく出る。押すと閉じる（ハートは出ない）', async ({ page }) => {
   await openHome(page);
-  await openPublic(page);
+  await openFriend(page);
   await plazaReady(page);
   // ドールは歩いているので、場所を聞いて すぐ押す（外れたら、もう一度）
   await expect(async () => {
@@ -185,7 +193,7 @@ test('ほかの子のドールを押すと札が出て、「おおきく みる�
 // v0.94.1: 指で押したとき（タッチ）。押した直後の「クリック」で、大きい絵が すぐ閉じていた
 test('ほかの子のドールを押すと、大きい絵は、あとから くっきりした絵（べつに取った絵）に入れ替わる（v0.95.0）', async ({ page }) => {
   await openHome(page);
-  await openPublic(page);
+  await openFriend(page);
   await plazaReady(page);
   await expect(async () => {
     const [spot] = await otherSpots(page);
@@ -204,7 +212,7 @@ test.describe('指で押す', () => {
   test.use({ hasTouch: true });
   test('ほかの子のドールを指で押すと、大きい絵が出たままになる。もう一度 押すと閉じる', async ({ page }) => {
     await openHome(page);
-    await openPublic(page);
+    await openFriend(page);
     await plazaReady(page);
     const box = (await canvas(page).boundingBox())!;
     await expect(async () => {
@@ -226,18 +234,18 @@ test.describe('指で押す', () => {
 
 test('ドールを出していない人が ひろばを押すと、ひとこと出る（ハートは出ない）', async ({ page }) => {
   await openHome(page);
-  await openPublic(page);
+  await openFriend(page);
   await plazaReady(page);
   await canvas(page).click({ position: { x: 300, y: 150 } });
   await expect(page.getByTestId('plaza-hint')).toBeVisible();
   await expect(canvas(page)).toHaveAttribute('data-hearts', '0');
 });
 
-test('サーバーが古いとき: ひろばは知らせを出して、✕ で閉じられる', async ({ page }) => {
+test('サーバーが古いとき: いりぐちは「いまは つかえないよ」と知らせて、🏠 で閉じられる', async ({ page }) => {
   await openHome(page, { oldServer: true });
-  await openPublic(page);
-  await expect(page.getByTestId('plaza-error')).toBeVisible({ timeout: 60_000 });
-  await page.getByTestId('plaza-close').click();
+  await page.getByTestId('home-plaza').click();
+  await expect(page.getByTestId('plaza-lobby-old')).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId('plaza-lobby-close').click();
   await expect(page.getByTestId('home-screen')).toBeVisible();
 });
 
@@ -274,7 +282,7 @@ test('ホームへ戻る 🏠 は、画面の上の あけておく高さ（時�
   await openHome(page);
   // ホーム画面から開いた iPhone と同じ印（上を 24px 以上あける）
   await page.evaluate(() => document.documentElement.classList.add('standalone'));
-  await openPublic(page);
+  await openFriend(page);
   await plazaReady(page);
   const box = (await page.getByTestId('plaza-close').boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(24 + 8);
@@ -316,9 +324,7 @@ test('ログインなしでは、ひろばを作れない（ログインの案�
 
 test('あいことばを打って、ともだちの ひろばに入る（背景つき）。次からは、いりぐちに並ぶ', async ({ page }) => {
   await openHome(page);
-  await page.getByTestId('home-plaza').click();
-  await page.getByTestId('plaza-lobby-code').fill('fake-room', { timeout: 60_000 });
-  await page.getByTestId('plaza-lobby-enter').click();
+  await openFriend(page);
   await plazaReady(page);
   await expect(canvas(page)).toHaveAttribute('data-dolls', '2');
   await expect(canvas(page)).toHaveAttribute('data-stage', '1');
@@ -349,19 +355,26 @@ test('無い あいことば は、知らせが出て、🏠 で戻れる', asyn
   await expect(page.getByTestId('plaza-lobby-room')).toHaveCount(0);
 });
 
-test('ひろばに だす: 出す先に、じぶんの ひろばを選ぶ → その ひろばに、自分のドールが出る', async ({ page }) => {
+test('ひろばに だす: 出す先に、ともだちの ひろばを選ぶ → その ひろばに、自分のドールが出る。ハートを出すと、にせの子が お返しをする', async ({ page }) => {
   await asGoogle(page);
   await openHome(page);
   await openMine(page);
   await page.getByTestId('plaza-close').click();
+  await openFriend(page);
+  await plazaReady(page);
+  await page.getByTestId('plaza-close').click();
   await toSheet(page);
-  await expect(page.getByTestId('plaza-dest')).toHaveCount(2);
-  await page.locator('[data-testid="plaza-dest"][data-room="FAKEMINE"]').click();
+  // じぶんの ひろば は 1 つだけ出る（もうあるので、「あたらしく つくる」は出ない）
+  await expect(page.getByTestId('plaza-dest')).toHaveText([/^🏡 じぶんの ひろば$/, /FAKE-ROOM/]);
+  await page.locator('[data-testid="plaza-dest"][data-room="FAKEROOM"]').click();
   await page.getByTestId('plaza-post').click();
   await plazaReady(page);
-  await expect(page.getByTestId('plaza-room-code')).toContainText('FAKE-MINE');
+  await expect(page.getByTestId('plaza-room-code')).toContainText('FAKE-ROOM');
   await expect(canvas(page)).toHaveAttribute('data-mine', '1');
-  expect(await myPicture(page)).toBeUndefined(); // みんなの ひろば には、出ていない
+  await expect(canvas(page)).toHaveAttribute('data-dolls', '3');
+  expect(await myPicture(page)).toBeUndefined(); // じぶんの ひろば には、出ていない
+  await canvas(page).click({ position: { x: 300, y: 150 } });
+  await expect(canvas(page)).toHaveAttribute('data-hearts', '2', { timeout: 15_000 });
 });
 
 test('じぶんの ひろばの「はいけい」: あたらしく つくる（チケット 1 枚）→ できたら敷かれる。「なし」で外れる。「とじる」で、いりぐちへ', async ({ page }) => {
@@ -406,7 +419,7 @@ test('じぶんの ひろばの「はいけい」: あたらしく つくる（�
   await expect(page.getByTestId('plaza-lobby-mine')).toContainText('つくる');
 });
 
-test('古いサーバーでは、出す先に フレンドひろば が出ない（覚えていても）', async ({ page }) => {
+test('古いサーバーでは、「ひろばに だす」の札に「いまは つかえないよ」と出る', async ({ page }) => {
   await asGoogle(page);
   await page.addInitScript(() => localStorage.setItem('dressup_plaza_rooms', JSON.stringify(['FAKEROOM'])));
   // 写真は、いまのサーバーで撮っておく（古いサーバーには、「そのまま」が無い）。そのあと、サーバーを古くして開き直す
@@ -418,6 +431,7 @@ test('古いサーバーでは、出す先に フレンドひろば が出ない
   await page.getByTestId('home-album').click();
   await page.getByTestId('album-item').first().click({ timeout: 60_000 });
   await page.getByTestId('album-plaza').click();
-  await expect(page.getByTestId('plaza-post')).toBeVisible();
+  await expect(page.getByTestId('plaza-post-old')).toBeVisible();
+  await expect(page.getByTestId('plaza-post')).toHaveCount(0);
   await expect(page.getByTestId('plaza-dest')).toHaveCount(0);
 });

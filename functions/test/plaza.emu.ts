@@ -40,7 +40,7 @@ describe('ひろばの読み書き（Firestore）', () => {
     expect(await store.getPlaza(doc('b', 0, 0).uid)).toBeNull();
   });
 
-  it('大きい絵の印（key）で探す（v0.95.0）: みんなのひろば と フレンドひろば は、別', async () => {
+  it('大きい絵の印（key）で探す（v0.95.0）: room なし（前の 共通の ひろば）と あいことばの ひろば は、別', async () => {
     const key = `key-${run}`;
     const room = `BIG${run}`.toUpperCase().slice(0, 8).padEnd(8, 'X');
     await store.putPlaza({ ...doc('big', 0.3, 4000), big: 'webp', key });
@@ -75,16 +75,12 @@ describe('ひろばの読み書き（Firestore）', () => {
     await store.putPlaza(doc('y', 0.6, 20), id);
     expect(mine(await store.pickPlaza(0.5, 10, id))).toEqual(['y']);
     expect(mine(await store.listPlaza(10, undefined, id))).toEqual(['y', 'x']);
-    expect(await store.getPlaza(doc('x', 0, 0).uid)).toBeNull(); // みんなのひろば とは、別
+    expect(await store.getPlaza(doc('x', 0, 0).uid)).toBeNull(); // room なし（前の 共通の ひろば）とは、別
     expect((await store.listRooms(1000)).some((r) => r.id === id)).toBe(true);
     expect((await store.listRoomsIdleBefore(600, 1000)).some((r) => r.id === id)).toBe(true);
     await store.deleteRoom(id);
     expect(await store.getRoom(id)).toBeNull();
     expect(await store.pickPlaza(0, 10, id)).toEqual([]);
-    await store.setPlazaStage({ at: 7, horizon: 0.75 });
-    expect(await store.getPlazaStage()).toEqual({ at: 7, horizon: 0.75 });
-    await store.setPlazaStage(null);
-    expect(await store.getPlazaStage()).toBeNull();
   });
 
   it('入っている ひろば は、同時に足しても、どちらも残る。作った ひろば は、同時に決めても 1 つ', async () => {

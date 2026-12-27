@@ -8,7 +8,7 @@
 import { makePhotoSprite } from './plaza/sprite';
 import { clearPlaza, readPlazaCode, showCode } from './plaza/plazaLink';
 import type { PlazaStart } from './plaza';
-import { forgetRoom, mergeRooms, readRooms } from './plaza/rooms';
+import { forgetRoom, mergeRooms, postDests, readRooms } from './plaza/rooms';
 import { useNotices } from './notify/useNotices';
 import { pushOnHere, refreshPush } from './notify/push';
 import { Component, Suspense, lazy, useCallback, useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -344,11 +344,14 @@ function App() {
   const [poseOpen, setPoseOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
   // ひろば（v0.89.0）: 画面（ホームの上に重ねる）と、遊ぶ画面の「ひろばに だす」の札
-  // v0.92.0: plazaStart = 開く場所（いりぐち・みんなの ひろば・フレンドひろば）。plazaRooms = 出す先に選べる フレンドひろば（端末が覚えている分）。plazaTarget = 選んだ出す先（null = みんなの ひろば）
+  // v0.92.0: plazaStart = 開く場所（いりぐち・あいことばの ひろば）。plazaRooms = 出す先に選べる ひろば（端末が覚えている分）。plazaTarget = 選んだ出す先（null = じぶんの ひろば。v0.102.0）
+  // plazaMine = 自分の作った ひろば の あいことば（undefined = まだ分からない、null = まだ作っていない）。plazaOld = サーバーが古くて、出せない
   const [plazaOpen, setPlazaOpen] = useState(PLAZA_CODE !== null);
   const [plazaStart, setPlazaStart] = useState<PlazaStart>(PLAZA_CODE ? { kind: 'room', code: PLAZA_CODE } : { kind: 'lobby' });
   const [plazaRooms, setPlazaRooms] = useState<string[]>([]);
   const [plazaTarget, setPlazaTarget] = useState<string | null>(null);
+  const [plazaMine, setPlazaMine] = useState<string | null | undefined>(undefined);
+  const [plazaOld, setPlazaOld] = useState(false);
   const [plazaGone, setPlazaGone] = useState(false);
   useEffect(() => {
     if (PLAZA_CODE) clearPlaza();
@@ -468,18 +471,21 @@ function App() {
   // 開発用の設定（StrictMode）で 2 回走っても、証明を使うのは 1 回（completeRedirect と finishRedirect の守り）。
   // 1 回めが取り消されても、知らせの文は失わない（2 回めは、同じ受け取りの結果を受ける。取り消しに関わらず、文は入れる）
   const [session, setSession] = useState<CloudSession | null>(null);
-  // 「ひろばに だす」の札: 裏側が古くて フレンドひろば を使えないときは、出す先に出さない（みんなの ひろば だけ）
+  // 「ひろばに だす」の札: 自分の ひろば が もうあるかを聞く（まだなら「あたらしく つくる」と添える）。裏側が古ければ、出せないと知らせる
   useEffect(() => {
     if (!plazaSheet || !session) return;
     let alive = true;
-    void session.backend.canRoom().then(
-      (can) => {
-        if (!alive || can) return;
-        setPlazaRooms([]);
-        setPlazaTarget(null);
-      },
-      () => undefined,
-    );
+    void (async () => {
+      try {
+        const can = await session.backend.canRoom();
+        if (alive) setPlazaOld(!can);
+        if (!can) return;
+        const { code } = await session.backend.roomMine();
+        if (alive) setPlazaMine(code);
+      } catch {
+        // 聞けなくても、出すことは ためせる（だめなら、そのときに知らせる）
+      }
+    })();
     return () => {
       alive = false;
     };
@@ -1253,10 +1259,8 @@ function App() {
     setPlazaError(false);
     setPlazaGone(false);
     setPlazaScene(false);
-    // 出す先: 端末が覚えている フレンドひろば（選んでいた ひろば を忘れていたら、みんなの ひろば に戻す）
-    const rooms = readRooms(localStorage);
-    setPlazaRooms(rooms);
-    if (plazaTarget && !rooms.includes(plazaTarget)) setPlazaTarget(null);
+    // 出す先: じぶんの ひろば と、端末が覚えている ひろば
+    setPlazaRooms(readRooms(localStorage));
     setPlazaSheet(true);
   };
   // アルバム（ホームから開く。ホームの上に重ねる）
@@ -1347,14 +1351,15 @@ function App() {
       </Suspense>
     </StudioBoundary>
   );
-  // 「ひろばに だす」（v0.94.0 から、アルバムの写真）: 写真のドールを切り抜いて送る。出せたら、ひろばを開く
+  // 「ひろばに だす」（v0.94.0 から、アルバムの写真）: 写真のドールを切り抜いて送る。出せたら、ひろばを開く。
+  // 出す先が じぶんの ひろば なら、切り抜けてから、その ひろば を開いてもらう（まだ無ければ、ここで作る。v0.102.0）
+  const dests = postDests(plazaRooms, plazaMine, plazaTarget);
   const postToPlaza = async () => {
     if (!session || !plazaSource || plazaBusy) return;
     setPlazaBusy(true);
     setPlazaError(false);
     setPlazaGone(false);
     setPlazaScene(false);
-    const room = plazaTarget ?? undefined;
     try {
       // 写真から、ドールを切り抜く（まわりが白い写真だけ。景色の写った写真は、出せない）
       const sprite = await makePhotoSprite(plazaSource.picture);
@@ -1363,16 +1368,26 @@ function App() {
         return;
       }
       if (sprite.status !== 'ok') throw new Error('no picture');
-      const status = await session.backend.plazaPost({ dollId: plazaSource.dollId, picture: sprite.picture, ...(sprite.big ? { big: sprite.big } : {}), ...(room ? { room } : {}) });
+      let room = dests.picked;
+      if (room === null) {
+        const opened = await session.backend.roomOpen();
+        if (opened.status === 'guest') {
+          setGuest(true); // ログインの案内に切り替わる
+          return;
+        }
+        if (opened.status !== 'ok' || !opened.code) throw new Error(opened.status);
+        room = opened.code;
+        setPlazaMine(room);
+      }
+      const status = await session.backend.plazaPost({ dollId: plazaSource.dollId, picture: sprite.picture, ...(sprite.big ? { big: sprite.big } : {}), room });
       if (status === 'guest') {
         setGuest(true); // ログインの案内に切り替わる
         return;
       }
-      if (status === 'gone' && room) {
+      if (status === 'gone') {
         // その ひろば は、もう無い: 忘れて、選び直してもらう
         forgetRoom(localStorage, room);
         setPlazaRooms(readRooms(localStorage));
-        setPlazaTarget(null);
         setPlazaGone(true);
         return;
       }
@@ -1381,7 +1396,7 @@ function App() {
       // アルバムは閉じる（ひろばの 🏠 で、ホームへ戻る）
       setAlbumOpen(false);
       setOnHome(true);
-      setPlazaStart(room ? { kind: 'room', code: room } : { kind: 'public' });
+      setPlazaStart({ kind: 'room', code: room });
       setPlazaOpen(true);
     } catch {
       setPlazaError(true);
@@ -1417,6 +1432,10 @@ function App() {
           >
             Google で ログイン
           </button>
+        ) : plazaOld ? (
+          <p className="plaza-sheet-error" data-testid="plaza-post-old">
+            いまは つかえないよ
+          </p>
         ) : (
           <>
             {plazaGone && (
@@ -1424,18 +1443,17 @@ function App() {
                 その ひろばは、もう ないよ
               </p>
             )}
-            {plazaRooms.length > 0 && (
-              <div className="plaza-dests" role="group" aria-label="だす ばしょ">
-                <button type="button" className="plaza-dest" aria-pressed={plazaTarget === null} onClick={() => setPlazaTarget(null)} disabled={plazaBusy} data-testid="plaza-dest" data-room="">
-                  🌍 みんなの ひろば
+            <div className="plaza-dests" role="group" aria-label="だす ばしょ">
+              <button type="button" className="plaza-dest" aria-pressed={dests.picked === null} onClick={() => setPlazaTarget(null)} disabled={plazaBusy} data-testid="plaza-dest" data-room="">
+                🏡 じぶんの ひろば
+                {plazaMine === null && <small>あたらしく つくる</small>}
+              </button>
+              {dests.rooms.map((code) => (
+                <button type="button" className="plaza-dest" key={code} aria-pressed={dests.picked === code} onClick={() => setPlazaTarget(code)} disabled={plazaBusy} data-testid="plaza-dest" data-room={code}>
+                  👭 {showCode(code)}
                 </button>
-                {plazaRooms.map((code) => (
-                  <button type="button" className="plaza-dest" key={code} aria-pressed={plazaTarget === code} onClick={() => setPlazaTarget(code)} disabled={plazaBusy} data-testid="plaza-dest" data-room={code}>
-                    👭 {showCode(code)}
-                  </button>
-                ))}
-              </div>
-            )}
+              ))}
+            </div>
             <button type="button" className="plaza-sheet-button" onClick={() => void postToPlaza()} disabled={!session || !plazaSource || plazaBusy} data-testid="plaza-post">
               ⛲ ひろばに だす
             </button>

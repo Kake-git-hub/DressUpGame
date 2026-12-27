@@ -59,11 +59,13 @@ test('チャット: はじめに きまりの札。送ると、自分と にせ�
   await expect(page.getByTestId('plaza-chat-line')).toHaveCount(2);
   await expect(page.getByTestId('plaza-chat-line').first()).toContainText('こんにちは');
   await page.screenshot({ path: 'test-results/plaza-chat-log.png' });
-  // 送れない言葉
+  // 言葉の中身では、断られない（v0.102.0）
   await page.getByTestId('plaza-chat-log-close').click();
-  await page.getByTestId('plaza-chat-input').fill('ばか');
+  await page.getByTestId('plaza-chat-input').fill('ばか 090-1234-5678');
   await page.getByTestId('plaza-chat-input').press('Enter');
-  await expect(page.getByTestId('plaza-chat-error')).toHaveText('その ことばは おくれないよ');
+  await expect(canvas(page)).toHaveAttribute('data-lines', '4', { timeout: 10_000 });
+  await expect(page.getByTestId('plaza-chat-error')).toHaveCount(0);
+  await expect(page.getByTestId('plaza-chat-input')).toHaveValue('');
 });
 
 test('ドールを押して ハートを贈ると、もらった数が増える', async ({ page }) => {

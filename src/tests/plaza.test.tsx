@@ -37,7 +37,7 @@ function setup(dolls: PlazaDoll[] | Error, extra: Extra = {}) {
   const leave = vi.spyOn(backend, 'plazaLeave').mockResolvedValue(undefined);
   if (extra.heart === false) vi.spyOn(backend, 'canHeart').mockResolvedValue(false);
   const onClose = vi.fn();
-  const props = { backend, onClose, loadImage, loadBackdrop, room: extra.room, onShare: extra.onShare, onBackground: extra.onBackground, onCloseRoom: extra.onCloseRoom, onGone: extra.onGone };
+  const props = { backend, onClose, loadImage, loadBackdrop, room: extra.room ?? 'ABCD2345', onShare: extra.onShare, onBackground: extra.onBackground, onCloseRoom: extra.onCloseRoom, onGone: extra.onGone };
   const utils = render(<PlazaScreen {...props} refresh={extra.refresh} />);
   const again = (refresh: number) => utils.rerender(<PlazaScreen {...props} refresh={refresh} />);
   const canvas = () => screen.getByTestId('plaza-canvas');
@@ -76,11 +76,11 @@ describe('ひろばの画面', () => {
     expect(screen.queryByTestId('plaza-leave')).toBeNull();
   });
 
-  it('自分が出ていないときは「ドールを けす」が無い（上のメニューも出ない）', async () => {
+  it('自分が出ていないときは「ドールを けす」が無い', async () => {
     const { canvas } = setup([doll('a')]);
     await waitFor(() => expect(canvas().dataset.ready).toBe('1'));
     expect(screen.queryByTestId('plaza-leave')).toBeNull();
-    expect(screen.queryByTestId('plaza-bar')).toBeNull();
+    expect(screen.getByTestId('plaza-bar')).toContainElement(screen.getByTestId('plaza-room-code'));
   });
 
   it('「ドールを けす」は、上のメニューにある。押すと plazaLeave を呼び、自分が消える', async () => {
@@ -132,7 +132,7 @@ describe('ひろばのハート（v0.94.0）', () => {
     fireEvent.pointerDown(canvas());
     expect(Number(canvas().dataset.hearts)).toBe(before + 1);
     expect(pulse).toHaveBeenCalledTimes(1);
-    expect(pulse).toHaveBeenCalledWith({ heart: true });
+    expect(pulse).toHaveBeenCalledWith({ room: 'ABCD2345', heart: true });
   });
 
   it('ほかの子のハートは、返事から そのドールに出す（自分の分・知らないドールの分は、出さない。同じハートは 1 回だけ）', async () => {
@@ -170,7 +170,7 @@ describe('ひろばのハート（v0.94.0）', () => {
   });
 });
 
-describe('ひろばの背景と、フレンドひろば', () => {
+describe('ひろばの背景と、あいことば', () => {
   it('背景が無ければ、絵を取りに行かない（地平線は、いつもの位置）', async () => {
     const { canvas, stage } = setup([doll('a')]);
     await waitFor(() => expect(canvas().dataset.ready).toBe('1'));
@@ -181,7 +181,7 @@ describe('ひろばの背景と、フレンドひろば', () => {
   it('背景があれば、絵を取って敷く。地平線は、絵に合わせる', async () => {
     const { canvas, stage } = setup([doll('a')], { stage: { at: 7, horizon: 0.5 } });
     await waitFor(() => expect(canvas().dataset.stage).toBe('1'));
-    expect(stage).toHaveBeenCalledWith(undefined, 7);
+    expect(stage).toHaveBeenCalledWith('ABCD2345', 7);
     expect(canvas().dataset.horizon).toBe('0.5');
   });
 
@@ -192,19 +192,13 @@ describe('ひろばの背景と、フレンドひろば', () => {
     expect(screen.queryByTestId('plaza-error')).toBeNull();
   });
 
-  it('フレンドひろば: あいことばが出る。room を付けて読む・やめる', async () => {
+  it('あいことばが出る。room を付けて読む・やめる', async () => {
     const { view, leave, canvas } = setup([doll('me', true)], { room: 'ABCD2345' });
     await waitFor(() => expect(canvas().dataset.ready).toBe('1'));
     expect(view).toHaveBeenCalledWith('ABCD2345');
     expect(screen.getByTestId('plaza-room-code').textContent).toContain('ABCD-2345');
     fireEvent.click(screen.getByTestId('plaza-leave'));
     await waitFor(() => expect(leave).toHaveBeenCalledWith('ABCD2345'));
-  });
-
-  it('みんなのひろば には、あいことば・作った子のボタンは出ない', async () => {
-    const { canvas } = setup([doll('a')], { onShare: vi.fn(), onBackground: vi.fn(), onCloseRoom: vi.fn() });
-    await waitFor(() => expect(canvas().dataset.ready).toBe('1'));
-    for (const id of ['plaza-room-code', 'plaza-bg', 'plaza-room-close']) expect(screen.queryByTestId(id)).toBeNull();
   });
 
   it('あいことばは、だれでも押せる（コピー・共有）。作った子にだけ、「はいけい」「とじる」が出る', async () => {

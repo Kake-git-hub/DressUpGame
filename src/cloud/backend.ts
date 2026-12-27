@@ -257,24 +257,23 @@ export interface StudioBackend {
   // もらう。ok なら、itemId の服が、自分の服に増えている（refresh で届く）
   shareTake(code: string): Promise<ShareTaken>;
 
-  // ---- ひろば（v0.89.0。着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める）。サーバーが PLAZA_API 未満なら BackendError('old-server') ----
-  canPlaza(): Promise<boolean>;
+  // ---- ひろば（v0.89.0。着せ替えたドールの絵を 1 人 1 体だけ出して、みんなで眺める）。サーバーが ROOM_API 未満なら BackendError('old-server') ----
   // 出す（出し直すと、入れ替わる）。picture = 背景なしの絵の data URL。guest = ログインが要る、limit = 今日の回数の上限、refused = 受け取れない
-  // room = フレンドひろば の あいことば（無ければ、みんなのひろば）。gone = その ひろば は、もう無い
+  // room = その ひろば の あいことば（v0.102.0 から、いつも要る。共通の ひろば は無くした）。gone = その ひろば は、もう無い
   // big = 大きい絵（v0.95.0。ドールを押した人だけが、あとから取る。古いサーバーは、捨てる）
-  plazaPost(input: { dollId: string; picture: string; big?: string; room?: string }): Promise<PlazaPostStatus>;
+  plazaPost(input: { dollId: string; picture: string; big?: string; room: string }): Promise<PlazaPostStatus>;
   // 自分のドールを、ひろばから下げる
-  plazaLeave(room?: string): Promise<void>;
+  plazaLeave(room: string): Promise<void>;
   // ひろばのドール（自分のドールがあれば先頭。ほかは、開くたびに選び直される）と、背景の印
-  plazaView(room?: string): Promise<PlazaView>;
+  plazaView(room: string): Promise<PlazaView>;
   // 大きい絵（v0.95.0。data URL）。key = plazaView のドールの key。無い・古いサーバーなら null
-  plazaBig(key: string, room?: string): Promise<string | null>;
+  plazaBig(key: string, room: string): Promise<string | null>;
   // ハート（v0.94.0）が使えるサーバーか（HEART_API 以上）
   canHeart(): Promise<boolean>;
   // heart = 自分のドールからハートを出す。since = 前の返事の now あたり（これより新しいハートを返す）。使えないサーバーなら、空
   // v0.96.0: heartTo = そのドール（key）にハートを贈る。chatSince = フレンドひろば の言葉も聞く（これより新しい言葉）
   // bye = その ひろば を見るのをやめた（すぐあとのコメントから、通知で知らせてもらう。v0.101.0）
-  plazaPulse(input: { room?: string; heart?: boolean; heartTo?: string; since?: number; chatSince?: number; bye?: true }): Promise<PlazaPulse>;
+  plazaPulse(input: { room: string; heart?: boolean; heartTo?: string; since?: number; chatSince?: number; bye?: true }): Promise<PlazaPulse>;
   // ---- ひろばの言葉（v0.96.0。フレンドひろば の チャット・おてがみ。ドールを出している子だけ）。サーバーが CHAT_API 未満なら、canChat が false（呼ぶと BackendError('old-server')）----
   canChat(): Promise<boolean>;
   chatSend(room: string, text: string): Promise<TalkStatus>;
@@ -289,7 +288,7 @@ export interface StudioBackend {
   roomChat(on: boolean): Promise<void>; // 作った子: おはなし の入り切り
   roomOut(pid: string): Promise<void>; // 作った子: ひろばから出す
   // 背景の絵（data URL。無ければ null）。at = plazaView の stage.at（同じ絵は、取り直さない）
-  plazaStage(room: string | undefined, at: number): Promise<string | null>;
+  plazaStage(room: string, at: number): Promise<string | null>;
 
   // ---- フレンドひろば（v0.92.0。あいことばで入る ひろば。1 人 1 つ作れる）。サーバーが ROOM_API 未満なら BackendError('old-server') ----
   canRoom(): Promise<boolean>;

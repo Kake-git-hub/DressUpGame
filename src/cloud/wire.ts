@@ -71,10 +71,9 @@ export const ROOM_CODE_LENGTH = 8;
 export const PLAZA_HORIZON = 0.46; // 背景なし（画面の高さに対して）
 export const PLAZA_BG_HORIZON = 0.48; // ひろば用に作った絵（絵の高さに対して。v0.99.5 で 0.58 から。床の奥の端は、絵の まん中か、少し上）
 export const GAME_BG_HORIZON = 0.75; // ふつうの「はいけい」（絵の高さに対して）
-// ひろば（v0.89.0）に要るサーバーの版。ほかの子の数・絵の高さ・絵の大きさ（バイト）の上限
-export const PLAZA_API = 28;
 // コラボのコード（数字 4 けた。リンクの代わり）・参加の画面のお題と大きい写真（v0.90.0）に要るサーバーの版
 export const COLLAB_CODE_API = 29;
+// ひろば（v0.89.0）: ほかの子の数・絵の高さ・絵の大きさ（バイト）の上限
 export const PLAZA_OTHERS_MAX = 20;
 export const PLAZA_SPRITE_HEIGHT = 384;
 export const PLAZA_SPRITE_WIDTH = 768; // 絵の幅の上限（すその広いドレスでも、高さの 2 倍まで）
@@ -638,8 +637,8 @@ export interface WirePlazaPulse {
   chatOff?: true;
 }
 // ひろばの言葉（v0.96.0）。断りかた: guest = ログインが要る ／ nodoll = ドールを出していない ／ off = おはなし が切ってある ／ limit = 1 日の上限 ／ fast = 続けて送りすぎ ／ same = 同じ言葉の くり返し
-// word = 送れない言葉 ／ refused = 出された・形がおかしい ／ gone = ひろば が無い ／ wait = 返事を待つ（おてがみ）／ away = 相手が いない（おてがみ）
-export type TalkStatus = 'ok' | 'guest' | 'nodoll' | 'off' | 'limit' | 'fast' | 'same' | 'word' | 'refused' | 'gone' | 'wait' | 'away';
+// refused = 出された・形がおかしい ／ gone = ひろば が無い ／ wait = 返事を待つ（おてがみ）／ away = 相手が いない（おてがみ）
+export type TalkStatus = 'ok' | 'guest' | 'nodoll' | 'off' | 'limit' | 'fast' | 'same' | 'refused' | 'gone' | 'wait' | 'away';
 export interface WireTalk {
   status: TalkStatus;
 }

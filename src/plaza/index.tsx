@@ -1,6 +1,6 @@
 /**
  * ひろば（ホームのボタン・「ひろばに だす」・あいことばのリンクから開く。開いたときに読み込む）。
- * v0.92.0: いりぐち → みんなの ひろば／フレンドひろば。作った子の「はいけい」「とじる」も、ここ
+ * v0.92.0: いりぐち → あいことばの ひろば。作った子の「はいけい」「とじる」も、ここ（共通の ひろば は、v0.102.0 で無くした）
  * v0.94.0: あいことばは、押すとコピー・共有（あいことばだけ。リンクは付けない）
  */
 import { useEffect, useState } from 'react';
@@ -16,7 +16,7 @@ import { plazaShareText } from './plazaLink';
 import { forgetRoom, readRooms, rememberRoom } from './rooms';
 import './plaza.css';
 
-export type PlazaStart = { kind: 'lobby' } | { kind: 'public' } | { kind: 'room'; code: string };
+export type PlazaStart = { kind: 'lobby' } | { kind: 'room'; code: string };
 export interface PlazaRootProps {
   backend: StudioBackend;
   start: PlazaStart;
@@ -48,7 +48,6 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
   const [busy, setBusy] = useState(false);
   // 背景を作っている仕事（できた・できなかった、が決まるまで見る）
   const [making, setMaking] = useState<string | null>(null);
-  const room = at.kind === 'room' ? at.code : undefined;
 
   // リンクから開いた ひろば も、覚える（裏側が古くて、フレンドひろば を使えないときは、覚えない）
   useEffect(() => {
@@ -124,22 +123,23 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
     }
   };
 
-  if (at.kind === 'lobby') return <PlazaLobby backend={backend} rooms={rooms} newRooms={newRooms} onPublic={() => setAt({ kind: 'public' })} onRoom={enter} onLogin={onLogin} onClose={onClose} />;
+  if (at.kind === 'lobby') return <PlazaLobby backend={backend} rooms={rooms} newRooms={newRooms} onRoom={enter} onLogin={onLogin} onClose={onClose} />;
+  const room = at.code;
 
   return (
     <>
       <PlazaScreen
-        key={room ?? ''}
+        key={room}
         backend={backend}
         room={room}
         refresh={refresh}
         onClose={onClose}
         loadImage={loadImage}
         loadBackdrop={loadBackdrop}
-        onGone={room ? () => forget(room) : undefined}
-        onShare={room ? () => void share(room) : undefined}
-        onBackground={room ? () => setSheet('bg') : undefined}
-        onCloseRoom={room ? () => setSheet('close') : undefined}
+        onGone={() => forget(room)}
+        onShare={() => void share(room)}
+        onBackground={() => setSheet('bg')}
+        onCloseRoom={() => setSheet('close')}
         onSeen={onSeen}
       />
       {note && (
@@ -148,7 +148,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
           {note}
         </button>
       )}
-      {room && sheet === 'bg' && (
+      {sheet === 'bg' && (
         <PlazaBackground
           backend={backend}
           backgrounds={backgrounds}
@@ -164,7 +164,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
           }}
         />
       )}
-      {room && sheet === 'make' && maker && (
+      {sheet === 'make' && maker && (
         // ひろばの部品（知らせ・ボタン）より上に、画面いっぱいで重ねる
         <div className="plaza-maker">
           {maker((jobId) => {
@@ -176,7 +176,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
           })}
         </div>
       )}
-      {room && sheet === 'close' && (
+      {sheet === 'close' && (
         <div className="plaza-sheet-overlay plaza-over" data-testid="plaza-close-sheet">
           <div className="plaza-sheet">
             <p className="plaza-close-text">この ひろばを とじる？<br />みんなの ドールも、きえるよ</p>

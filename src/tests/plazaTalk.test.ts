@@ -8,7 +8,7 @@ const line = (id: string, at: number) => ({ id, pid: 'p', text: id, at, mine: fa
 describe('talkText', () => {
   it('ok は文なし。ほかは、ひらがなの文', () => {
     expect(talkText('ok')).toBeNull();
-    expect(talkText('word')).toBe('その ことばは おくれないよ');
+    expect(talkText('fast')).toBe('すこし まってから おくってね');
     expect(talkText('wait')).toBe('おへんじが くるまで まってね');
   });
 });

@@ -8,7 +8,7 @@ import { BACKGROUND_CATEGORY, GAME_BG_HORIZON, PLAZA_BG_HORIZON, ROOM_CODE_LENGT
 import { handleAdmin } from './adminApi.ts';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
-import { ADMIN_ROOM_PAGE, PLAZA_DAYS, PLAZA_ROOMS_MAX, ROOM_MISS_PER_DAY, ROOM_OPEN_PER_DAY, plazaLeave, plazaPost, plazaRemove, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen, roomSweep, setPlazaStagePicture, setRoomBackground } from './plaza.ts';
+import { ADMIN_ROOM_PAGE, PLAZA_DAYS, PLAZA_ROOMS_MAX, ROOM_MISS_PER_DAY, ROOM_OPEN_PER_DAY, plazaLeave, plazaPost, plazaRemove, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen, roomSweep, setRoomBackground } from './plaza.ts';
 import type { ItemDoc } from './store.ts';
 import { sweep } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
@@ -42,7 +42,7 @@ const open = async (uid: string) => {
   expect(answer.status).toBe('ok');
   return answer.code!;
 };
-const post = (uid: string, room?: string) => plazaPost(deps, uid, named, { dollId: 'doll', picture: SPRITE, ...(room ? { room } : {}) });
+const post = (uid: string, room: string) => plazaPost(deps, uid, named, { dollId: 'doll', picture: SPRITE, room });
 // 手持ちの「はいけい」を 1 枚持たせる
 async function background(uid: string, id = 'my:bg1', category = BACKGROUND_CATEGORY): Promise<ItemDoc> {
   const path = `users/${uid}/items/${id}/background.webp`;
@@ -94,7 +94,6 @@ describe('フレンドひろば: 出す・見る', () => {
     expect((await post('u1', a)).status).toBe('ok');
     expect((await post('u3', a)).status).toBe('ok');
     expect((await post('u3', b)).status).toBe('ok');
-    expect((await post('u4')).status).toBe('ok');
     const viewA = await plazaView(deps, 'u1', a);
     expect(viewA.dolls).toHaveLength(2);
     expect(viewA.dolls[0].mine).toBe(true);
@@ -102,7 +101,6 @@ describe('フレンドひろば: 出す・見る', () => {
     const viewB = await plazaView(deps, 'u9', b);
     expect(viewB.dolls).toHaveLength(1);
     expect(viewB.owner).toBeUndefined();
-    expect((await plazaView(deps, 'u9')).dolls).toHaveLength(1); // みんなのひろば
     expect((await store.getUser('u3'))?.plazaRooms).toEqual([a, b]);
   });
 
@@ -125,13 +123,15 @@ describe('フレンドひろば: 出す・見る', () => {
 
   it('やめる: その ひろば のドールだけ消える', async () => {
     const code = await open('u1');
+    lot = 0.5;
+    const other = await open('u3');
     await post('u2', code);
-    await post('u2');
+    await post('u2', other);
     await plazaLeave(deps, 'u2', code);
     expect((await plazaView(deps, 'u2', code)).dolls).toHaveLength(0);
-    expect((await plazaView(deps, 'u2')).dolls).toHaveLength(1);
-    expect((await store.getUser('u2'))?.plazaRooms).toBeUndefined();
-    expect([...files.files.keys()].filter((k) => k.startsWith('rooms/'))).toEqual([]);
+    expect((await plazaView(deps, 'u2', other)).dolls).toHaveLength(1);
+    expect((await store.getUser('u2'))?.plazaRooms).toEqual([other]);
+    expect([...files.files.keys()].filter((k) => k.startsWith(`rooms/${code}/`))).toEqual([]);
   });
 
   it('30 日たったドールは、見えなくなって、消える。出すと、ひろばの lastAt が進む', async () => {
@@ -257,15 +257,6 @@ describe('フレンドひろば: 背景', () => {
     expect(await plazaStage(deps, 'u2', 'ZZZZZZZZ')).toEqual({});
   });
 
-  it('みんなのひろばの背景: 置くと plazaView に stage が付き、plazaStage で絵が取れる。外せる', async () => {
-    expect((await plazaView(deps, 'u1')).stage).toBeUndefined();
-    await setPlazaStagePicture(deps, SCENE, PLAZA_BG_HORIZON);
-    expect((await plazaView(deps, 'u1')).stage).toEqual({ at: clock, horizon: PLAZA_BG_HORIZON });
-    expect((await plazaStage(deps, 'u1')).picture).toMatch(/^data:image\/webp;base64,/);
-    await setPlazaStagePicture(deps, null, 0);
-    expect((await plazaView(deps, 'u1')).stage).toBeUndefined();
-    expect(await plazaStage(deps, 'u1')).toEqual({});
-  });
 });
 
 describe('フレンドひろば: とじる・掃除・作者が消す', () => {
@@ -300,13 +291,11 @@ describe('フレンドひろば: とじる・掃除・作者が消す', () => {
     const mine = await open('u1');
     lot = 0.5;
     const other = await open('u2');
-    await post('u1');
     await post('u1', other);
     await post('u3', mine);
     await plazaRemove(deps, 'u1');
     expect(await store.getRoom(mine)).toBeNull();
     expect(await store.getPlaza('u1', other)).toBeNull();
-    expect(await store.getPlaza('u1')).toBeNull();
     expect((await store.getUser('u1'))?.plazaBlocked).toBe(true);
     expect(await post('u1', other)).toEqual({ status: 'refused' });
     expect([...files.files.keys()].filter((k) => k.includes('u1') || k.startsWith(`rooms/${mine}/`))).toEqual([]);
@@ -387,18 +376,5 @@ describe('フレンドひろば: 作者の呼び出し（handleAdmin）', () => 
     expect((await store.getUser('u1'))?.plazaBlocked).toBe(true);
     expect(await roomOpen(deps, 'u1', named)).toEqual({ status: 'refused' });
     await expect(admin({ op: 'roomRemove', code })).rejects.toMatchObject({ code: 'refused' });
-  });
-
-  it('plazaStageSet / plazaStage: みんなのひろばの背景を、置く・見る・外す', async () => {
-    const picture = `data:image/png;base64,${SCENE.toString('base64')}`;
-    expect(await admin({ op: 'plazaStage' })).toEqual({});
-    expect(await admin({ op: 'plazaStageSet', picture, horizon: 0.5 })).toEqual({ ok: true });
-    const now = await admin<{ stage?: { at: number; horizon: number }; picture?: string }>({ op: 'plazaStage' });
-    expect(now.stage).toEqual({ at: clock, horizon: 0.5 });
-    expect(now.picture).toMatch(/^data:image\/webp/);
-    expect((await plazaView(deps, 'u1')).stage).toEqual({ at: clock, horizon: 0.5 });
-    for (const bad of [{ picture, horizon: 2 }, { picture: 'data:text/plain;base64,AAAA', horizon: 0.5 }, { picture: 'data:image/png;base64,AAAA', horizon: 0.5 }, { horizon: 0.5 }]) await expect(admin({ op: 'plazaStageSet', ...bad })).rejects.toMatchObject({ code: 'refused' });
-    expect(await admin({ op: 'plazaStageSet', picture: null })).toEqual({ ok: true });
-    expect(await admin({ op: 'plazaStage' })).toEqual({});
   });
 });

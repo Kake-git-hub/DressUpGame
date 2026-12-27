@@ -3,7 +3,7 @@
  *
  * - 読める・送れるのは、その ひろば にドールを出している利用者だけ（= Google でログイン済み）。その印が mailbox（in）
  * - だれの言葉かは、pid（その ひろば での印。uid には戻せない）で返す。uid・名前・利用者コードは返さない
- * - 言葉は、サーバーが点検する（plazaWords.ts）。上限・うけとらない・つうほう・作った子の「けす」「だす」・作者の画面
+ * - 言葉の中身では、断らない（v0.102.0。形だけ ととのえる = plazaWords.ts）。守りは、上限・うけとらない・つうほう・作った子の「けす」「だす」・作者の画面
  * - コメント（チャット）は、見ていない子に知らせる（v0.101.0。tellChat）。mailbox の chatNew = まだ見ていない、lookAt = さいごに見ていた時刻
  * - 聞くのは、plazaPulse に乗せる（talkPulse）。ひろば の記録と mailbox を 1 回ずつ読み、新しい言葉があるときだけ chat を読む
  */
@@ -13,7 +13,7 @@ import type { TalkStatus, WireChatLine, WireMailLine, WireMailThread, WirePlazaP
 import type { Caller } from './api.ts';
 import { pushIfQuiet } from './notices.ts';
 import { HEART_GAP_MS, heartKey, overLimit, plazaLeave, roomCode } from './plaza.ts';
-import { badText, tidyText } from './plazaWords.ts';
+import { tidyText } from './plazaWords.ts';
 import type { ChatDoc, MailboxDoc, PlazaDoc, RoomDoc } from './store.ts';
 import type { CoreDeps } from './studioCore.ts';
 
@@ -138,7 +138,6 @@ async function gate(deps: CoreDeps, uid: string, caller: Caller, typed: string, 
   if (room.chatOff) return { status: 'off' };
   const text = tidyText(raw, max);
   if (text === null) return { status: 'refused' };
-  if (badText(text)) return { status: 'word' };
   const pace = paceOf(box, text, deps.now());
   if (pace) return { status: pace };
   return { room, box, text };
@@ -347,8 +346,8 @@ export async function roomOut(deps: CoreDeps, uid: string, pid: string): Promise
   await deps.store.deleteChatBy(room.id, target);
 }
 
-// ── ドールへのハート（みんなのひろば でも）: 贈る人も、その ひろば にドールを出していること。自分には贈れない ──
-export async function giveHeart(deps: CoreDeps, uid: string, key: string, room?: string): Promise<void> {
+// ── ドールへのハート: 贈る人も、その ひろば にドールを出していること。自分には贈れない ──
+export async function giveHeart(deps: CoreDeps, uid: string, key: string, room: string): Promise<void> {
   if (!(await deps.store.getPlaza(uid, room))) return;
   let target: PlazaDoc | null = await deps.store.findPlazaByKey(key, room);
   // 古い記録（key が書かれていないドール）

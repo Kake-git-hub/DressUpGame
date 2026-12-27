@@ -1,5 +1,5 @@
 /**
- * ひろばの いりぐち（v0.92.0）: みんなの ひろば／じぶんの ひろば（作る・入る）／入ったことのある ひろば／あいことばで はいる
+ * ひろばの いりぐち（v0.92.0）: じぶんの ひろば（作る・入る）／入ったことのある ひろば／あいことばで はいる
  */
 import { useEffect, useState } from 'react';
 import type { StudioBackend } from '../cloud/backend';
@@ -10,7 +10,6 @@ export interface PlazaLobbyProps {
   backend: StudioBackend;
   rooms: string[]; // 端末が覚えている ひろば（新しい順）
   newRooms?: string[]; // まだ見ていないコメントのある ひろば（● を付ける。v0.101.0）
-  onPublic: () => void;
   onRoom: (code: string) => void;
   onLogin: () => void;
   onClose: () => void;
@@ -19,9 +18,9 @@ export interface PlazaLobbyProps {
 // まだ見ていないコメントがある印
 const NewDot = () => <span className="plaza-lobby-dot" data-testid="plaza-lobby-dot" role="img" aria-label="あたらしい おしらせが あるよ" />;
 
-export function PlazaLobby({ backend, rooms, newRooms = [], onPublic, onRoom, onLogin, onClose }: PlazaLobbyProps) {
-  // フレンドひろば が使えるか（古いサーバーでは、みんなの ひろば だけ）。mine = 自分の作った ひろば
-  const [canRoom, setCanRoom] = useState(false);
+export function PlazaLobby({ backend, rooms, newRooms = [], onRoom, onLogin, onClose }: PlazaLobbyProps) {
+  // ひろば が使えるか（null = まだ聞いている。false = サーバーが古い）。mine = 自分の作った ひろば
+  const [canRoom, setCanRoom] = useState<boolean | null>(null);
   const [mine, setMine] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,12 +31,14 @@ export function PlazaLobby({ backend, rooms, newRooms = [], onPublic, onRoom, on
     let alive = true;
     (async () => {
       try {
-        if (!(await backend.canRoom())) return;
-        if (alive) setCanRoom(true);
+        const can = await backend.canRoom();
+        if (alive) setCanRoom(can);
+        if (!can) return;
         const room = await backend.roomMine();
         if (alive) setMine(room.code);
       } catch {
-        // 読めなくても、みんなの ひろば には入れる
+        // 聞けなくても、作る・入る は ためせる（だめなら、そのときに知らせる）
+        if (alive) setCanRoom(true);
       }
     })();
     return () => {
@@ -75,9 +76,12 @@ export function PlazaLobby({ backend, rooms, newRooms = [], onPublic, onRoom, on
       <div className="plaza-lobby close-x-host">
         <CloseX onClick={onClose} testId="plaza-lobby-close" home />
         <h2>⛲ ひろば</h2>
-        <button type="button" className="plaza-lobby-main" onClick={onPublic} data-testid="plaza-lobby-public">
-          🌍 みんなの ひろば
-        </button>
+        {canRoom === null && <p data-testid="plaza-lobby-loading">よみこみちゅう…</p>}
+        {canRoom === false && (
+          <p className="plaza-lobby-error" data-testid="plaza-lobby-old">
+            いまは つかえないよ
+          </p>
+        )}
         {canRoom && (
           <>
             <button type="button" className="plaza-lobby-main" onClick={() => void openMine()} disabled={busy} data-testid="plaza-lobby-mine">

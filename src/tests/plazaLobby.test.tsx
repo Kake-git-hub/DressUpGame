@@ -55,15 +55,31 @@ async function intoMine(extra: Partial<PlazaRootProps> = {}, fake: Partial<Param
 }
 
 describe('ひろばの いりぐち', () => {
-  it('「みんなの ひろば」で、みんなのひろばが開く。🏠 で閉じる', async () => {
-    const { onClose, ready, canvas } = await setup();
-    expect(screen.getByTestId('plaza-lobby')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('plaza-lobby-public'));
-    await ready();
-    expect(canvas().dataset.dolls).toBe('3');
-    expect(screen.queryByTestId('plaza-room-code')).toBeNull();
+  it('v0.102.0: 共通の ひろば（みんなの ひろば）は無い。じぶんの ひろば と、あいことば だけ', async () => {
+    await setup();
+    expect(await screen.findByTestId('plaza-lobby-mine')).toBeInTheDocument();
+    expect(screen.getByTestId('plaza-lobby-code')).toBeInTheDocument();
+    expect(screen.queryByTestId('plaza-lobby-public')).toBeNull();
+    expect(screen.getByTestId('plaza-lobby').textContent).not.toContain('みんなの');
+  });
+
+  it('ひろばの 🏠 で閉じる', async () => {
+    const { onClose } = await intoMine();
     fireEvent.click(screen.getByTestId('plaza-close'));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('つながるまでは「よみこみちゅう…」。確かめられなくても、作る・入る は出す', async () => {
+    const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 0, planMs: 0 });
+    let fail: () => void = () => undefined;
+    vi.spyOn(backend, 'canRoom').mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(new Error('offline')))));
+    await setup({ backend });
+    expect(screen.getByTestId('plaza-lobby-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('plaza-lobby-mine')).toBeNull();
+    fail();
+    expect(await screen.findByTestId('plaza-lobby-mine')).toBeInTheDocument();
+    expect(screen.getByTestId('plaza-lobby-code')).toBeInTheDocument();
+    expect(screen.queryByTestId('plaza-lobby-loading')).toBeNull();
   });
 
   it('いりぐちの 🏠 で閉じる', async () => {
@@ -149,11 +165,11 @@ describe('ひろばの いりぐち', () => {
     expect(readRooms(localStorage)).toEqual([]);
   });
 
-  it('古いサーバーでは、みんなの ひろば だけ', async () => {
+  it('古いサーバーでは、「いまは つかえないよ」だけ', async () => {
     const backend = createFakeBackend({ image: async () => new Blob(['x']), delayMs: 0, planMs: 0, oldServer: true });
     render(<PlazaRoot backend={backend} start={{ kind: 'lobby' }} onClose={() => undefined} onLogin={() => undefined} backgrounds={[]} />);
-    expect(await screen.findByTestId('plaza-lobby-public')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByTestId('plaza-lobby-mine')).toBeNull());
+    expect((await screen.findByTestId('plaza-lobby-old')).textContent).toContain('いまは つかえないよ');
+    expect(screen.queryByTestId('plaza-lobby-mine')).toBeNull();
     expect(screen.queryByTestId('plaza-lobby-code')).toBeNull();
   });
 });

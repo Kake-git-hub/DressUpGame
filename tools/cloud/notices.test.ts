@@ -224,18 +224,17 @@ describe('pushIfQuiet と 送る所', () => {
     await giveHeart(deps, 'a', heartKey((await store.getPlaza('owner', room))!), room);
     expect(sent).toEqual(['owner:d1']);
   });
-  it('plazaView: 自分のドールの heartsSeen を hearts に（フレンドひろば・みんなのひろば）', async () => {
+  it('plazaView: 自分のドールの heartsSeen を hearts に', async () => {
     const doc = (await store.getPlaza('a', room))!;
     await store.putPlaza({ ...doc, hearts: 3, heartsSeen: 1 }, room);
     expect((await noticesOf(deps, 'a')).hearts).toBe(true);
     await plazaView(deps, 'a', room);
     expect((await store.getPlaza('a', room))?.heartsSeen).toBe(3);
     expect((await noticesOf(deps, 'a')).hearts).toBe(false);
-    await plazaPost(deps, 'a', named, { dollId: 'doll', picture: WEBP });
-    const pub = (await store.getPlaza('a'))!;
-    await store.putPlaza({ ...pub, hearts: 2, heartsSeen: 0 });
-    await plazaView(deps, 'a');
-    expect((await store.getPlaza('a'))?.heartsSeen).toBe(2);
+  });
+  it('共通の ひろば（v0.102.0 で無くした）に残っているドールのハートは、数えない（開けないので、● が消せなくなる）', async () => {
+    await store.putPlaza({ uid: 'a', dollId: 'doll', type: 'webp', createdAt: clock, rand: 0, hearts: 2, heartsSeen: 0 });
+    expect((await noticesOf(deps, 'a')).hearts).toBe(false);
   });
   it('plazaPulse: 見ている間に来たハートも、見たことにする', async () => {
     await plazaView(deps, 'a', room);

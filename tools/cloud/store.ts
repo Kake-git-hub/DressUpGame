@@ -420,7 +420,7 @@ export interface CloudStore {
   findCollabCode(code: string, now: number): Promise<string | null>;
   freeCollabCode(code: string, collabId: string): Promise<void>;
   // ── ひろば（v0.89.0）──
-  // room = フレンドひろば の あいことば（無ければ、みんなのひろば）
+  // room = その ひろば の あいことば（無ければ、v0.102.0 で無くした 共通の ひろば に残ったドール。30 日で消える）
   putPlaza(doc: PlazaDoc, room?: string): Promise<void>;
   getPlaza(uid: string, room?: string): Promise<PlazaDoc | null>;
   deletePlaza(uid: string, room?: string): Promise<void>; // 無くても、失敗しない
@@ -454,9 +454,6 @@ export interface CloudStore {
   changeUserPlazaRooms(uid: string, change: (now: string[]) => string[]): Promise<string[]>;
   // 利用者の ひろば を、ひと続きで決める: もう ひろば（記録のある物）を持っていれば、その ID を返す。無ければ roomId を書いて、それを返す
   claimUserRoom(uid: string, roomId: string): Promise<string>;
-  // みんなのひろばの背景の印（絵は、置き場の plaza-stage/background）
-  getPlazaStage(): Promise<{ at: number; horizon: number } | null>;
-  setPlazaStage(stage: { at: number; horizon: number } | null): Promise<void>;
   // createdAt < before の投稿を、古い順に max 件
   listPlazaBefore(before: number, max: number): Promise<PlazaDoc[]>;
   // ひろばに出せない印を、付け外しする。利用者がいなければ CloudError('refused')

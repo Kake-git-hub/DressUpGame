@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 describe('ひろばごとの記録', () => {
-  it('ドールは、ひろばごとに分かれる（みんなのひろば とも、別）', async () => {
+  it('ドールは、ひろばごとに分かれる（前の 共通の ひろば = room なし とも、別）', async () => {
     await store.putPlaza(doll('a', 0.1, 1));
     await store.putPlaza(doll('a', 0.2, 2), 'R1');
     await store.putPlaza(doll('b', 0.3, 3), 'R1');
@@ -52,7 +52,7 @@ describe('ひろばごとの記録', () => {
     await store.deleteRoom('R1'); // 無くても、失敗しない
   });
 
-  it('利用者の印（作った ひろば・入っている ひろば）と、みんなのひろばの背景', async () => {
+  it('利用者の印（作った ひろば・入っている ひろば）', async () => {
     await store.createUser('u1', () => 'AAAA2222', 1);
     await store.setUserRoom('u1', 'R1');
     await store.setUserPlazaRooms('u1', ['R1', 'R2']);
@@ -63,11 +63,6 @@ describe('ひろばごとの記録', () => {
     expect(user?.room).toBeUndefined();
     expect(user?.plazaRooms).toBeUndefined();
     await expect(store.setUserRoom('nobody', 'R1')).rejects.toMatchObject({ code: 'refused' });
-    expect(await store.getPlazaStage()).toBeNull();
-    await store.setPlazaStage({ at: 5, horizon: 0.75 });
-    expect(await store.getPlazaStage()).toEqual({ at: 5, horizon: 0.75 });
-    await store.setPlazaStage(null);
-    expect(await store.getPlazaStage()).toBeNull();
   });
 
   it('入っている ひろば を、ひと続きで変える。作った ひろば は、先に決まった物が勝つ（消えていたら、入れかえる）', async () => {

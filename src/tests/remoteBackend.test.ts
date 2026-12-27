@@ -307,16 +307,10 @@ describe('本物の裏側', () => {
     expect(calls.slice(-3)).toEqual([{ op: 'shareOpen', itemId: 'my:a' }, { op: 'shareView', code: 'c1' }, { op: 'shareTake', code: 'c1' }]);
   });
 
-  it('ひろば: 版 28 以上のサーバーにだけ送る。mine の無い行は mine: false', async () => {
-    const old = createRemoteBackend(fakeServer(27).transport);
-    expect(await old.canPlaza()).toBe(false);
-    for (const call of [() => old.plazaPost({ dollId: 'd', picture: 'p' }), () => old.plazaLeave(), () => old.plazaView()]) await expect(call()).rejects.toMatchObject({ code: 'old-server' });
+  it('ひろば: 版 30 より前のサーバーには、送らない', async () => {
     const calls: unknown[] = [];
     const answers: Record<string, unknown> = {
       signIn: { api: 29, user: { userCode: 'ABCD2345', tickets: 0, admin: false } },
-      plazaPost: { status: 'limit' },
-      plazaLeave: { ok: true },
-      plazaView: { dolls: [{ picture: 'data:image/webp;base64,AAAA', mine: true }, { picture: 'data:image/png;base64,BBBB' }] },
     };
     const backend = createRemoteBackend({
       ...fakeServer(28).transport,
@@ -325,27 +319,13 @@ describe('本物の裏側', () => {
         return answers[String(data.op)] as T;
       },
     });
-    expect(await backend.canPlaza()).toBe(true);
-    expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/webp;base64,AAAA' })).toBe('limit');
-    await backend.plazaLeave();
-    expect(await backend.plazaView()).toEqual({
-      status: 'ok',
-      owner: false,
-      stage: null,
-      dolls: [
-        { picture: 'data:image/webp;base64,AAAA', mine: true },
-        { picture: 'data:image/png;base64,BBBB', mine: false },
-      ],
-    });
-    expect(calls.slice(-3)).toEqual([{ op: 'plazaPost', dollId: 'd', picture: 'data:image/webp;base64,AAAA' }, { op: 'plazaLeave' }, { op: 'plazaView' }]);
-    // 版 28 のサーバーには、フレンドひろば の呼び出しを送らない
     expect(await backend.canRoom()).toBe(false);
     for (const call of [() => backend.roomOpen(), () => backend.roomMine(), () => backend.roomClose(), () => backend.roomBackground(null), () => backend.plazaView('ABCD2345'), () => backend.plazaPost({ dollId: 'd', picture: 'p', room: 'ABCD2345' }), () => backend.plazaLeave('ABCD2345')]) await expect(call()).rejects.toMatchObject({ code: 'old-server' });
-    expect(await backend.plazaStage(undefined, 5)).toBeNull();
+    expect(await backend.plazaStage('ABCD2345', 5)).toBeNull();
     await expect(backend.startJob({ dollId: 'd', theme: 'うみ', styleId: 'anime', target: { kind: 'background', plaza: true } })).rejects.toMatchObject({ code: 'old-server' });
     // 版 30 までのサーバーには、ハートを送らない（空の返事）
     expect(await backend.canHeart()).toBe(false);
-    expect((await backend.plazaPulse({ heart: true })).hearts).toEqual([]);
+    expect((await backend.plazaPulse({ room: 'ABCD2345', heart: true })).hearts).toEqual([]);
     expect(calls.some((c) => (c as { op?: string }).op === 'plazaPulse')).toBe(false);
   });
 
@@ -364,13 +344,13 @@ describe('本物の裏側', () => {
       },
     });
     expect(await backend.canHeart()).toBe(true);
-    expect((await backend.plazaView()).dolls).toEqual([
+    expect((await backend.plazaView('ROOM2345')).dolls).toEqual([
       { picture: 'data:image/webp;base64,AAAA', mine: true, key: 'k-me' },
       { picture: 'data:image/png;base64,BBBB', mine: false, key: 'k-a' },
     ]);
     expect(await backend.plazaPulse({ heart: true, since: 1000, room: 'ROOM2345' })).toEqual({ now: 5000, hearts: [{ key: 'k-a', at: 4000 }] });
-    expect(await backend.plazaPulse({})).toEqual({ now: 5000, hearts: [{ key: 'k-a', at: 4000 }] });
-    expect(calls.slice(-2)).toEqual([{ op: 'plazaPulse', room: 'ROOM2345', heart: true, since: 1000 }, { op: 'plazaPulse' }]);
+    expect(await backend.plazaPulse({ room: 'ROOM2345' })).toEqual({ now: 5000, hearts: [{ key: 'k-a', at: 4000 }] });
+    expect(calls.slice(-2)).toEqual([{ op: 'plazaPulse', room: 'ROOM2345', heart: true, since: 1000 }, { op: 'plazaPulse', room: 'ROOM2345' }]);
     await backend.plazaPulse({ room: 'ROOM2345', bye: true });
     expect(calls.at(-1)).toEqual({ op: 'plazaPulse', room: 'ROOM2345', bye: true });
   });
@@ -380,7 +360,7 @@ describe('本物の裏側', () => {
     const answers: Record<string, unknown> = {
       plazaView: { dolls: [{ picture: 'data:image/webp;base64,AAAA', mine: true, key: 'k-me', pid: 'p-me', hearts: 3 }], now: 123, talk: true, box: true, chatOff: true },
       plazaPulse: { now: 5000, hearts: [{ key: 'k-a', at: 4000, n: 2 }], chat: [{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500 }, { id: 5 }, { id: 'c2', pid: 'p-me', text: 'うん', at: 4600, mine: true }], mail: 2, chatAt: 4600 },
-      chatSend: { status: 'word' },
+      chatSend: { status: 'fast' },
       chatLog: { lines: [{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500 }] },
       mailSend: { status: 'nonsense' },
       mailList: { threads: [{ pid: 'p-a', last: { text: 'て', at: 9, mine: false }, unread: 1, here: true }, { pid: 3 }] },
@@ -400,7 +380,7 @@ describe('本物の裏側', () => {
     expect(await backend.plazaView('ROOM2345')).toMatchObject({ dolls: [{ pid: 'p-me', hearts: 3 }], now: 123, talk: true, box: true, chatOff: true });
     expect(await backend.plazaPulse({ room: 'ROOM2345', heartTo: 'k-a', chatSince: 100 })).toEqual({ now: 5000, hearts: [{ key: 'k-a', at: 4000, n: 2 }], chat: [{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500, mine: false }, { id: 'c2', pid: 'p-me', text: 'うん', at: 4600, mine: true }], mail: 2, chatAt: 4600 });
     expect(calls.at(-1)).toEqual({ op: 'plazaPulse', room: 'ROOM2345', heartTo: 'k-a', chatSince: 100 });
-    expect(await backend.chatSend('ROOM2345', 'x')).toBe('word');
+    expect(await backend.chatSend('ROOM2345', 'x')).toBe('fast');
     expect(calls.at(-1)).toEqual({ op: 'chatSend', room: 'ROOM2345', text: 'x' });
     expect(await backend.chatLog('ROOM2345')).toEqual([{ id: 'c1', pid: 'p-a', text: 'やあ', at: 4500, mine: false }]);
     expect(await backend.mailSend('ROOM2345', 'p-a', 'x')).toBe('refused');
@@ -440,20 +420,20 @@ describe('本物の裏側', () => {
         },
       });
     const backend = make(32);
-    expect((await backend.plazaView()).dolls).toEqual([
+    expect((await backend.plazaView('ROOM2345')).dolls).toEqual([
       { picture: 'data:image/webp;base64,AAAA', mine: false, key: 'k-a', big: true },
       { picture: 'data:image/png;base64,BBBB', mine: false, key: 'k-b' },
     ]);
-    expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/webp;base64,AAAA', big: 'data:image/webp;base64,BIGG' })).toBe('ok');
-    expect(calls.at(-1)).toEqual({ op: 'plazaPost', dollId: 'd', picture: 'data:image/webp;base64,AAAA', big: 'data:image/webp;base64,BIGG' });
+    expect(await backend.plazaPost({ dollId: 'd', picture: 'data:image/webp;base64,AAAA', big: 'data:image/webp;base64,BIGG', room: 'ROOM2345' })).toBe('ok');
+    expect(calls.at(-1)).toEqual({ op: 'plazaPost', dollId: 'd', picture: 'data:image/webp;base64,AAAA', big: 'data:image/webp;base64,BIGG', room: 'ROOM2345' });
     expect(await backend.plazaBig('k-a', 'ROOM2345')).toBe('data:image/webp;base64,BIGG');
     expect(calls.at(-1)).toEqual({ op: 'plazaBig', key: 'k-a', room: 'ROOM2345' });
     answers.plazaBig = {};
-    expect(await backend.plazaBig('k-b')).toBeNull();
+    expect(await backend.plazaBig('k-b', 'ROOM2345')).toBeNull();
     // 古いサーバーには、聞かない
     const old = make(31);
     calls.length = 0;
-    expect(await old.plazaBig('k-a')).toBeNull();
+    expect(await old.plazaBig('k-a', 'ROOM2345')).toBeNull();
     expect(calls.some((c) => c.op === 'plazaBig')).toBe(false);
   });
 
@@ -493,8 +473,7 @@ describe('本物の裏側', () => {
     expect(await backend.plazaStage('ROOM2345', 7)).toBe('data:image/webp;base64,CCCC');
     expect(calls.filter((c) => c.op === 'plazaStage')).toEqual([{ op: 'plazaStage', room: 'ROOM2345' }]);
     await backend.plazaStage('ROOM2345', 8);
-    await backend.plazaStage(undefined, 8);
-    expect(calls.filter((c) => c.op === 'plazaStage')).toEqual([{ op: 'plazaStage', room: 'ROOM2345' }, { op: 'plazaStage', room: 'ROOM2345' }, { op: 'plazaStage' }]);
+    expect(calls.filter((c) => c.op === 'plazaStage')).toEqual([{ op: 'plazaStage', room: 'ROOM2345' }, { op: 'plazaStage', room: 'ROOM2345' }]);
     answers.plazaStage = {};
     expect(await backend.plazaStage('OTHER234', 1)).toBeNull();
     // ひろば用の背景
