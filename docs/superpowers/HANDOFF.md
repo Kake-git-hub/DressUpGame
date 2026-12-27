@@ -9,7 +9,7 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-CB. v0.101.0: ひろばのコメントの知らせ（2026-12-26。いちばん新しい。**まだ公開していない**。作業ブランチ `claude/vigilant-franklin-2husnv`）
+## 0-CB. v0.101.0: ひろばのコメントの知らせ（2026-12-27。**公開済み**。作者の言葉「公開して」。作業ブランチ `claude/vigilant-franklin-2husnv`）
 
 - **作者の頼み**: 「ひろばで誰かがコメントしたら通知が来るようにして」→ 案に「その内容で作り始めて」。設計 `docs/superpowers/specs/2026-12-26-chat-notice-design.md`、計画 `docs/superpowers/plans/2026-12-26-chat-notice.md`。
 - **決めたこと**: 新着の知らせ（0-BS）の 5 つめ。フレンドひろば にドールを出している ほかの子へ、見るまで 1 回だけ。見ている子・書いた子を うけとらない にしている子 には送らない。文は、いままでと同じ（だれが・何を は出さない）。
