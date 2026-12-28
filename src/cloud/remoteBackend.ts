@@ -636,7 +636,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       try {
         if (!(await atLeast(NOTICE_API))) return none;
         const a = (await transport.call<Partial<Record<keyof WireNotices, unknown>> | null>({ op: 'notices' })) ?? {};
-        return { mail: a.mail === true, hearts: a.hearts === true, collab: a.collab === true, arrivals: a.arrivals === true, rooms: codes(a.rooms), chats: codes(a.chats) };
+        return { mail: a.mail === true, hearts: a.hearts === true, collab: a.collab === true, arrivals: a.arrivals === true, rooms: codes(a.rooms), chats: codes(a.chats), ...(typeof a.hosts === 'object' && a.hosts !== null ? { hosts: Object.fromEntries(Object.entries(a.hosts).filter((row): row is [string, string] => typeof row[1] === 'string' && row[1] !== '')) } : {}) };
       } catch {
         return none;
       }

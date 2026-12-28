@@ -66,6 +66,9 @@ it('ひろば: ドール・作った子・チャット・おてがみ に名前�
   clock += CHAT_GAP_MS;
   await call('a', { op: 'mailSend', room, to: view.dolls[0].pid, text: 'こんにちは' });
   expect((await call<{ threads: WireMailThread[] }>('b', { op: 'mailList', room })).threads).toMatchObject([{ name: 'ゆい' }]);
+  // 一覧を「○○の ひろば」で出すための なまえ（v0.103.1）。ドールを出している ひろば の分だけ
+  expect(await call('b', { op: 'notices' })).toMatchObject({ rooms: [room], hosts: { [room]: 'ゆい' } });
+  expect(await call('d', { op: 'notices' })).not.toHaveProperty('hosts');
   // 変えたら、すぐ変わる
   await call('a', { op: 'setNick', nick: 'ゆいこ' });
   expect((await call<WirePlazaView>('b', { op: 'plazaView', room })).host).toBe('ゆいこ');

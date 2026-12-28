@@ -4,7 +4,8 @@
 import { useEffect, useState } from 'react';
 import type { StudioBackend } from '../cloud/backend';
 import { CloseX } from '../components/CloseX';
-import { looksLikeCollab, showCode, tidyCode } from './plazaLink';
+import { looksLikeCollab, tidyCode } from './plazaLink';
+import { roomTitles } from './rooms';
 
 export interface PlazaLobbyProps {
   backend: StudioBackend;
@@ -100,10 +101,10 @@ export function PlazaLobby({ backend, rooms, hosts = {}, newRooms = [], onRoom, 
             {others.length > 0 && (
               <div className="plaza-lobby-rooms">
                 <p>はいったことの ある ひろば</p>
-                {others.map((code) => (
+                {roomTitles(others, hosts).map(({ code, title, mark }) => (
                   <button type="button" key={code} onClick={() => onRoom(code)} data-testid="plaza-lobby-room">
-                    👭 {hosts[code] ? `${hosts[code]}の ひろば` : showCode(code)}
-                    {hosts[code] && <small className="plaza-lobby-code-small">{showCode(code)}</small>}
+                    👭 {title}
+                    {mark && <small className="plaza-lobby-code-small">{mark}</small>}
                     {newRooms.includes(code) && <NewDot />}
                   </button>
                 ))}

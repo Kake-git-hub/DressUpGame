@@ -20,6 +20,7 @@ import { BUBBLE_FONT, addBubble, bubbleAt, bubbleBox, bubbleLines, layoutBubbles
 import type { Bubble, BubbleBox } from './talk';
 import { fitsPlaza } from './sprite';
 import { showCode } from './plazaLink';
+import { FRIEND_ROOM } from './rooms';
 import { backdropBox, screenHorizon } from './stage';
 import { HEART_HOT_MS, HEART_OVERLAP_MS, HEART_POLL_MS, HEART_SEND_GAP_MS, pollDelay, freshHearts, heartLook, newBurst, stepHearts } from './hearts';
 import type { Burst, Heart } from './hearts';
@@ -853,15 +854,15 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       <CloseX onClick={onClose} testId="plaza-close" home />
       {state === 'ok' && (
         <div className="plaza-room-bar" data-testid="plaza-bar">
-          {/* あいことば: 押すと、あいことばだけをコピーして、共有の窓を開く（v0.94.0。「おくる」のボタンは、これに まとめた） */}
-          <button type="button" className="plaza-room-code" onClick={onShare} aria-label={`あいことば ${showCode(room)} を コピーする・おくる`} data-testid="plaza-room-code">
-            🔑 {showCode(room)}
-          </button>
-          {host && (
+          {ready && (
             <span className="plaza-room-host" data-testid="plaza-host">
-              {host}の ひろば
+              {host ? `${host}の ひろば` : owner ? 'じぶんの ひろば' : FRIEND_ROOM}
             </span>
           )}
+          {/* あいことば: 字は出さない（v0.103.1）。押すと、あいことばだけをコピーして、共有の窓を開く（v0.94.0。「おくる」のボタンは、これに まとめた） */}
+          <button type="button" className="plaza-room-code" onClick={onShare} aria-label={`あいことば ${showCode(room)} を コピーする・おくる`} data-testid="plaza-room-code">
+            🔑 あいことば
+          </button>
           {owner && onBackground && (
             <button type="button" onClick={onBackground} data-testid="plaza-bg">
               🖼 はいけい

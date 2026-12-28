@@ -6,9 +6,9 @@
  * ドール・服・背景の画像は、別リポジトリ（DressUpGame-content）から配信されたものを読む。
  */
 import { makePhotoSprite } from './plaza/sprite';
-import { clearPlaza, readPlazaCode, showCode } from './plaza/plazaLink';
+import { clearPlaza, readPlazaCode } from './plaza/plazaLink';
 import type { PlazaStart } from './plaza';
-import { forgetRoom, mergeRooms, postDests, readHosts, readRooms } from './plaza/rooms';
+import { forgetRoom, mergeRooms, postDests, readHosts, readRooms, rememberHosts, roomTitles } from './plaza/rooms';
 import { useNotices } from './notify/useNotices';
 import { pushOnHere, refreshPush } from './notify/push';
 import { Component, Suspense, lazy, useCallback, useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -604,6 +604,11 @@ function App() {
   useEffect(() => {
     if (noticeRooms) setPlazaRooms(mergeRooms(localStorage, noticeRooms.split(',')));
   }, [noticeRooms]);
+  // ひろば を作った子の なまえ を覚える（一覧を、あいことばでなく「○○の ひろば」で出す。v0.103.1）
+  const noticeHosts = notices?.hosts ? JSON.stringify(notices.hosts) : '';
+  useEffect(() => {
+    if (noticeHosts) rememberHosts(localStorage, JSON.parse(noticeHosts) as Record<string, string>);
+  }, [noticeHosts]);
   // 知らせがオンの端末: つながったら 1 回、宛先を取り直す（ときどき入れ替わる・端末の設定で許可が外された）
   const pushRefreshed = useRef(false);
   const cloudReady = cloud?.status === 'ready';
@@ -1466,10 +1471,10 @@ function App() {
                 🏡 じぶんの ひろば
                 {plazaMine === null && <small>あたらしく つくる</small>}
               </button>
-              {dests.rooms.map((code) => (
+              {roomTitles(dests.rooms, plazaHosts).map(({ code, title, mark }) => (
                 <button type="button" className="plaza-dest" key={code} aria-pressed={dests.picked === code} onClick={() => setPlazaTarget(code)} disabled={plazaBusy} data-testid="plaza-dest" data-room={code}>
-                  👭 {plazaHosts[code] ? `${plazaHosts[code]}の ひろば` : showCode(code)}
-                  {plazaHosts[code] && <small>{showCode(code)}</small>}
+                  👭 {title}
+                  {mark && <small>{mark}</small>}
                 </button>
               ))}
             </div>

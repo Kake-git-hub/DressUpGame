@@ -1009,6 +1009,10 @@ describe('知らせ（notices・pushOn・pushOff・pushState）', () => {
     const s = setup(34, { notices: { mail: true, hearts: false, collab: false, arrivals: false, rooms: ['abc'] } });
     expect(await s.backend.notices()).toEqual({ ...EMPTY, mail: true, rooms: ['abc'] });
   });
+  it('notices の hosts は、文字のなまえ だけ通す（v0.103.1）', async () => {
+    const s = setup(36, { notices: { ...EMPTY, rooms: ['abc'], hosts: { abc: 'ゆい', x: 3, y: '' } } });
+    expect(await s.backend.notices()).toEqual({ ...EMPTY, rooms: ['abc'], hosts: { abc: 'ゆい' } });
+  });
   it('notices の答えが壊れていても整える: 真偽は true だけ、rooms・chats は文字列だけ', async () => {
     const s = setup(34, { notices: { mail: 1, hearts: 'true', collab: true, rooms: ['a', 3, null, 'b', {}], chats: [1, 'b'] } });
     expect(await s.backend.notices()).toEqual({ mail: false, hearts: false, collab: true, arrivals: false, rooms: ['a', 'b'], chats: ['b'] });

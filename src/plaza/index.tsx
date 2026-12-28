@@ -12,7 +12,7 @@ import type { PlazaBackgroundChoice } from './PlazaBackground';
 import { PlazaLobby } from './PlazaLobby';
 import { PlazaScreen } from './PlazaScreen';
 import type { PlazaPicture } from './PlazaScreen';
-import { plazaShareText } from './plazaLink';
+import { plazaShareText, showCode } from './plazaLink';
 import { forgetRoom, readHosts, readRooms, rememberHost, rememberRoom } from './rooms';
 import './plaza.css';
 
@@ -98,7 +98,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
   const share = async (code: string) => {
     const text = plazaShareText(code);
     const copied = await copyText(text);
-    setNote(copied ? 'あいことばを コピーしたよ' : `${CODE_NOTE}${text}`);
+    setNote(copied ? `${CODE_NOTE}${showCode(code)}（コピーしたよ）` : `${CODE_NOTE}${text}`);
     if (typeof navigator.share !== 'function') return;
     try {
       await navigator.share({ text });

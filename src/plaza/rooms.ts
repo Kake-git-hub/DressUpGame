@@ -1,9 +1,10 @@
 /**
  * 端末が覚える フレンドひろば（v0.92.0）: 入ったことのある ひろば の あいことば（新しい順。ROOMS_MAX 個まで）
  */
-import { tidyCode } from './plazaLink';
+import { showCode, tidyCode } from './plazaLink';
 
 export const ROOMS_MAX = 10;
+export const FRIEND_ROOM = 'ともだちの ひろば'; // 作った子の なまえ が分からないときの名前
 const KEY = 'dressup_plaza_rooms';
 
 export function readRooms(storage: Pick<Storage, 'getItem'>): string[] {
@@ -46,14 +47,27 @@ export function readHosts(storage: Pick<Storage, 'getItem'>): Record<string, str
 // 覚えるのは、端末の一覧にある ひろば の分だけ（一覧から外れた分は、ここで落とす）
 export function rememberHost(storage: Pick<Storage, 'getItem' | 'setItem'>, typed: string, host: string): void {
   const code = tidyCode(typed);
-  if (!code) return;
-  const keep = new Set([...readRooms(storage), code]);
-  const next = Object.fromEntries(Object.entries({ ...readHosts(storage), [code]: host }).filter(([room]) => keep.has(room)));
+  if (code) rememberHosts(storage, { [code]: host });
+}
+// 知らせ（notices の hosts）で分かった分を、まとめて覚える（v0.103.1。まだ開いていない ひろば も、名前で出せるように）
+export function rememberHosts(storage: Pick<Storage, 'getItem' | 'setItem'>, hosts: Record<string, string>): void {
+  const keep = new Set([...readRooms(storage), ...Object.keys(hosts)]);
+  const next = Object.fromEntries(Object.entries({ ...readHosts(storage), ...hosts }).filter(([room]) => keep.has(room)));
   try {
     storage.setItem(HOST_KEY, JSON.stringify(next));
   } catch {
     // 覚えられなくても、動く
   }
+}
+
+// 一覧に出す名前（v0.103.1）: 「○○の ひろば」。なまえを知らなければ「ともだちの ひろば」。あいことばは、出さない。
+// 同じ名前が 2 つ以上あるときだけ、見分けられるように、あいことばを mark に入れる
+export function roomTitles(codes: string[], hosts: Record<string, string>): { code: string; title: string; mark?: string }[] {
+  const titleOf = (code: string) => (hosts[code] ? `${hosts[code]}の ひろば` : FRIEND_ROOM);
+  return codes.map((code) => {
+    const title = titleOf(code);
+    return { code, title, ...(codes.some((other) => other !== code && titleOf(other) === title) ? { mark: showCode(code) } : {}) };
+  });
 }
 
 export function forgetRoom(storage: Pick<Storage, 'getItem' | 'setItem'>, typed: string): void {

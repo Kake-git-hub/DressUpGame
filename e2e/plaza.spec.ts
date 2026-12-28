@@ -78,7 +78,7 @@ test('ログインして、アルバムの写真を「ひろばに だす」→ 
   await expect(dest).toContainText('あたらしく つくる');
   await page.getByTestId('plaza-post').click();
   await plazaReady(page);
-  await expect(page.getByTestId('plaza-room-code')).toContainText('FAKE-MINE');
+  await expect(page.getByTestId('plaza-room-code')).toHaveText('🔑 あいことば');
   await expect(canvas(page)).toHaveAttribute('data-mine', '1');
   await expect(canvas(page)).toHaveAttribute('data-dolls', '1');
   // 送った絵は、写真の白い紙を切り抜いて、余白を落として、高さ 384px まで・200KB まで
@@ -301,7 +301,7 @@ test('じぶんの ひろばを つくる → あいことばのボタンが出�
   });
   await openHome(page);
   await openMine(page);
-  await expect(page.getByTestId('plaza-room-code')).toContainText('FAKE-MINE');
+  await expect(page.getByTestId('plaza-room-code')).toHaveText('🔑 あいことば');
   await expect(canvas(page)).toHaveAttribute('data-dolls', '0');
   // あいことばと、作った子のボタンは、上の あけておく高さより下・画面の中
   const bar = (await page.getByTestId('plaza-room-code').boundingBox())!;
@@ -331,13 +331,13 @@ test('あいことばを打って、ともだちの ひろばに入る（背景�
   await expect(page.getByTestId('plaza-bg')).toHaveCount(0);
   await page.getByTestId('plaza-close').click();
   await page.getByTestId('home-plaza').click();
-  await expect(page.getByTestId('plaza-lobby-room')).toContainText('FAKE-ROOM');
+  await expect(page.getByTestId('plaza-lobby-room')).toHaveText('👭 みおの ひろば');
 });
 
 test('あいことばのリンク（?plaza=）を開くと、その ひろば が開く。URL からは消える', async ({ page }) => {
   await openHome(page, {}, `${FAKE}&plaza=FAKEROOM&openExternalBrowser=1`);
   await plazaReady(page);
-  await expect(page.getByTestId('plaza-room-code')).toContainText('FAKE-ROOM');
+  await expect(page.getByTestId('plaza-host')).toHaveText('みおの ひろば');
   expect(page.url()).not.toContain('plaza=');
   await page.getByTestId('plaza-close').click();
   await expect(page.getByTestId('home-screen')).toBeVisible();
@@ -365,11 +365,11 @@ test('ひろばに だす: 出す先に、ともだちの ひろばを選ぶ →
   await page.getByTestId('plaza-close').click();
   await toSheet(page);
   // じぶんの ひろば は 1 つだけ出る（もうあるので、「あたらしく つくる」は出ない）
-  await expect(page.getByTestId('plaza-dest')).toHaveText([/^🏡 じぶんの ひろば$/, /FAKE-ROOM/]);
+  await expect(page.getByTestId('plaza-dest')).toHaveText([/^🏡 じぶんの ひろば$/, '👭 みおの ひろば']);
   await page.locator('[data-testid="plaza-dest"][data-room="FAKEROOM"]').click();
   await page.getByTestId('plaza-post').click();
   await plazaReady(page);
-  await expect(page.getByTestId('plaza-room-code')).toContainText('FAKE-ROOM');
+  await expect(page.getByTestId('plaza-host')).toHaveText('みおの ひろば');
   await expect(canvas(page)).toHaveAttribute('data-mine', '1');
   await expect(canvas(page)).toHaveAttribute('data-dolls', '3');
   expect(await myPicture(page)).toBeUndefined(); // じぶんの ひろば には、出ていない

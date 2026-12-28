@@ -8,7 +8,7 @@ import { BACKGROUND_CATEGORY } from '../cloud/wire';
 import PlazaRoot from '../plaza';
 import type { PlazaRootProps } from '../plaza';
 import type { PlazaPicture } from '../plaza/PlazaScreen';
-import { readHosts, readRooms, rememberRoom } from '../plaza/rooms';
+import { readHosts, readRooms, rememberHosts, rememberRoom, roomTitles } from '../plaza/rooms';
 
 afterEach(() => {
   cleanup();
@@ -55,17 +55,17 @@ async function intoMine(extra: Partial<PlazaRootProps> = {}, fake: Partial<Param
 }
 
 describe('ひろばの いりぐち', () => {
-  it('v0.103.0: 一度開いた ひろば は、作った子の なまえ で出る。まだ知らない ひろば は、あいことば', async () => {
+  it('v0.103.0: 一度開いた ひろば は、作った子の なまえ で出る。まだ知らない ひろば は「ともだちの ひろば」（あいことばは出さない。v0.103.1）', async () => {
     rememberRoom(localStorage, 'FAKEROOM');
     const { ready } = await setup();
     const row = await screen.findByTestId('plaza-lobby-room');
-    expect(row.textContent).not.toContain('みお');
+    expect(row.textContent).toBe('👭 ともだちの ひろば');
     fireEvent.click(row);
     await ready();
     await waitFor(() => expect(readHosts(localStorage)).toEqual({ FAKEROOM: 'みお' }));
     cleanup();
     await setup();
-    expect((await screen.findByTestId('plaza-lobby-room')).textContent).toContain('みおの ひろば');
+    expect((await screen.findByTestId('plaza-lobby-room')).textContent).toBe('👭 みおの ひろば');
   });
   it('v0.102.0: 共通の ひろば（みんなの ひろば）は無い。じぶんの ひろば と、あいことば だけ', async () => {
     await setup();
@@ -112,7 +112,7 @@ describe('ひろばの いりぐち', () => {
 
   it('作ると、じぶんの ひろばに入る（あいことばが出て、端末が覚える）', async () => {
     await intoMine();
-    expect(screen.getByTestId('plaza-room-code').textContent).toContain('FAKE-MINE');
+    expect(screen.getByTestId('plaza-room-code').textContent).toBe('🔑 あいことば');
     expect(readRooms(localStorage)).toEqual(['FAKEMINE']);
     expect(screen.getByTestId('plaza-bg')).toBeInTheDocument();
   });
@@ -135,10 +135,21 @@ describe('ひろばの いりぐち', () => {
     rememberRoom(localStorage, 'FAKEROOM');
     await setup();
     const rooms = await screen.findAllByTestId('plaza-lobby-room');
-    expect(rooms.map((r) => r.textContent)).toEqual([expect.stringContaining('FAKE-ROOM'), expect.stringContaining('GONE-2222')]);
+    expect(rooms.map((r) => r.textContent)).toEqual(['👭 ともだちの ひろばFAKE-ROOM', '👭 ともだちの ひろばGONE-2222'] /* 同じ名前のときだけ、あいことばで見分ける */);
     fireEvent.click(rooms[1]);
     expect(await screen.findByTestId('plaza-gone')).toBeInTheDocument();
     expect(readRooms(localStorage)).toEqual(['FAKEROOM']);
+  });
+
+  it('知らせで届いた なまえ を覚えると、開く前から「○○の ひろば」。同じ なまえ が 2 つなら、あいことばも添える（v0.103.1）', () => {
+    rememberRoom(localStorage, 'ABCD2345');
+    rememberHosts(localStorage, { ABCD2345: 'ゆい', FAKEROOM: 'みお' });
+    expect(roomTitles(['ABCD2345', 'FAKEROOM', 'WXYZ6789'], readHosts(localStorage))).toEqual([
+      { code: 'ABCD2345', title: 'ゆいの ひろば' },
+      { code: 'FAKEROOM', title: 'みおの ひろば' },
+      { code: 'WXYZ6789', title: 'ともだちの ひろば' },
+    ]);
+    expect(roomTitles(['ABCD2345', 'FAKEROOM'], { ABCD2345: 'ゆい', FAKEROOM: 'ゆい' }).map((r) => r.mark)).toEqual(['ABCD-2345', 'FAKE-ROOM']);
   });
 
   it('まだ見ていないコメントのある ひろば に ● が付く。端末が覚えていない ひろば も並ぶ', async () => {
@@ -147,9 +158,9 @@ describe('ひろばの いりぐち', () => {
     await setup({ newRooms: ['FAKEROOM', 'WXYZ6789'] });
     const rooms = await screen.findAllByTestId('plaza-lobby-room');
     expect(rooms.map((r) => [r.textContent, r.querySelector('[data-testid="plaza-lobby-dot"]') !== null])).toEqual([
-      ['👭 FAKE-ROOM', true],
-      ['👭 ABCD-2345', false],
-      ['👭 WXYZ-6789', true],
+      ['👭 ともだちの ひろばFAKE-ROOM', true],
+      ['👭 ともだちの ひろばABCD-2345', false],
+      ['👭 ともだちの ひろばWXYZ-6789', true],
     ]);
     expect(within(rooms[0]).getByTestId('plaza-lobby-dot')).toHaveAttribute('aria-label', 'あたらしい おしらせが あるよ');
     expect(screen.getAllByTestId('plaza-lobby-dot')).toHaveLength(2);
@@ -168,7 +179,7 @@ describe('ひろばの いりぐち', () => {
     const { ready } = await setup({ start: { kind: 'room', code: 'FAKEROOM' } });
     await ready();
     expect(screen.queryByTestId('plaza-lobby')).toBeNull();
-    expect(screen.getByTestId('plaza-room-code').textContent).toContain('FAKE-ROOM');
+    expect(screen.getByTestId('plaza-room-code').textContent).toBe('🔑 あいことば');
   });
 
   it('古いサーバーで、リンクから開いたら、「いまは つかえないよ」と知らせて、覚えない', async () => {
@@ -198,7 +209,7 @@ describe('じぶんの ひろば', () => {
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
     expect(share.mock.calls[0][0]).toEqual({ text: 'ひろば:FAKE-MINE' });
     expect(write.mock.calls).toEqual([['ひろば:FAKE-MINE']]);
-    expect((await screen.findByTestId('plaza-note')).textContent).toContain('コピー');
+    expect((await screen.findByTestId('plaza-note')).textContent).toBe('あいことば: FAKE-MINE（コピーしたよ）');
     // 共有メニューの無い端末: コピーだけ
     Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
     fireEvent.click(screen.getByTestId('plaza-room-code'));
@@ -264,12 +275,12 @@ describe('じぶんの ひろば', () => {
     await intoMine();
     fireEvent.click(screen.getByTestId('plaza-room-code'));
     await screen.findByTestId('plaza-note');
-    await waitFor(() => expect(screen.queryByTestId('plaza-note')).toBeNull(), { timeout: 4000 });
+    await waitFor(() => expect(screen.queryByTestId('plaza-note')).toBeNull(), { timeout: 9500 }); // あいことばを読めるように、長め（v0.103.1）
     // 押しても消える
     fireEvent.click(screen.getByTestId('plaza-room-code'));
     fireEvent.click(await screen.findByTestId('plaza-note'));
     expect(screen.queryByTestId('plaza-note')).toBeNull();
-  });
+  }, 15_000);
 
   it('背景が できなかったら、「つくっているよ」を消す（チケットは戻る）', async () => {
     const { backend, onJob } = await intoMine({}, { failCategories: [BACKGROUND_CATEGORY] });

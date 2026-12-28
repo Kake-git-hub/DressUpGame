@@ -196,7 +196,7 @@ describe('ひろばの背景と、あいことば', () => {
     const { view, leave, canvas } = setup([doll('me', true)], { room: 'ABCD2345' });
     await waitFor(() => expect(canvas().dataset.ready).toBe('1'));
     expect(view).toHaveBeenCalledWith('ABCD2345');
-    expect(screen.getByTestId('plaza-room-code').textContent).toContain('ABCD-2345');
+    expect(screen.getByTestId('plaza-room-code').textContent).toBe('🔑 あいことば');
     fireEvent.click(screen.getByTestId('plaza-leave'));
     await waitFor(() => expect(leave).toHaveBeenCalledWith('ABCD2345'));
   });

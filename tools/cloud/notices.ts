@@ -1,4 +1,5 @@
 // 新着の知らせ（v0.97.0）: 「まだ見ていない」を数える・知らせの宛先（端末ごとの通知の宛先）
+import { nicksOf } from './nick.ts';
 import type { WireNotices } from '../../src/cloud/wire.ts';
 import type { JobDoc, UserDoc } from './store.ts';
 import type { CoreDeps } from './studioCore.ts';
@@ -24,7 +25,7 @@ export async function noticesOf(deps: CoreDeps, uid: string): Promise<WireNotice
 }
 
 // noticesOf と、そのとき読んだ利用者（noticesCall が、印を外すかを見る。読み直さない）
-async function noticesWithUser(deps: CoreDeps, uid: string): Promise<{ notices: WireNotices; user: UserDoc | null }> {
+async function noticesWithUser(deps: CoreDeps, uid: string): Promise<{ notices: WireNotices; user: UserDoc | null; owners: Map<string, string> }> {
   const { store } = deps;
   const user = await store.getUser(uid);
   const boxes = await store.listMailboxesOf(uid, 50);
@@ -44,7 +45,7 @@ async function noticesWithUser(deps: CoreDeps, uid: string): Promise<{ notices: 
   const candidates = [...new Set([...news, ...boxes.map((box) => box.room), ...plazaRooms])];
   const found = await Promise.all(candidates.map((id) => store.getRoom(id)));
   const alive = candidates.filter((_, i) => found[i] !== null);
-  return { notices: { mail, hearts, collab, arrivals, rooms: alive.slice(0, ROOMS_MAX), chats: alive.filter((room) => news.includes(room)) }, user };
+  return { notices: { mail, hearts, collab, arrivals, rooms: alive.slice(0, ROOMS_MAX), chats: alive.filter((room) => news.includes(room)) }, user, owners: new Map(found.flatMap((room) => (room ? [[room.id, room.uid] as const] : []))) };
 }
 
 const anyOf = (n: WireNotices) => n.mail || n.hearts || n.collab || n.arrivals || n.chats.length > 0;
@@ -79,9 +80,13 @@ export async function markHeartsSeen(deps: CoreDeps, uid: string, room?: string)
  * 印が立っているときだけ書く（つなぐ・戻る たびに呼ばれるので、変わらないのに 利用者の記録を書かない）
  */
 export async function noticesCall(deps: CoreDeps, uid: string): Promise<WireNotices> {
-  const { notices, user } = await noticesWithUser(deps, uid);
+  const { notices, user, owners } = await noticesWithUser(deps, uid);
   if (!anyOf(notices) && user?.pushed) await deps.store.setUserPushed(uid, false);
-  return notices;
+  // 一覧に「○○の ひろば」と出すための なまえ（返すのは、この人がもう知っている ひろば の分だけ。v0.103.1）
+  const rooms = [...new Set([...notices.rooms, ...notices.chats])];
+  const names = await nicksOf(deps, rooms.map((room) => owners.get(room)!));
+  const hosts = Object.fromEntries(rooms.flatMap((room) => (names.has(owners.get(room)!) ? [[room, names.get(owners.get(room)!)!]] : [])));
+  return { ...notices, ...(Object.keys(hosts).length > 0 ? { hosts } : {}) };
 }
 
 export async function pushOn(deps: CoreDeps, uid: string, input: { deviceId: string; token: string }): Promise<void> {

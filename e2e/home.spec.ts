@@ -364,7 +364,7 @@ test('ひろばの コメントの おしらせ（fake）: ホームの ● → 
   const rooms = page.getByTestId('plaza-lobby-room');
   await expect(rooms).toHaveCount(2);
   await expect(page.getByTestId('plaza-lobby-dot')).toHaveCount(1);
-  const news = rooms.filter({ hasText: 'FAKE-ROOM' });
+  const news = rooms.filter({ hasText: 'FAKE-ROOM' /* どちらも なまえが無いので、あいことばで見分ける */ });
   await expect(news.getByTestId('plaza-lobby-dot')).toBeVisible();
   await news.click();
   await expect(page.getByTestId('plaza-canvas')).toHaveAttribute('data-ready', '1');

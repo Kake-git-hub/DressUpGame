@@ -59,6 +59,7 @@ export interface WireNotices {
   arrivals: boolean;
   rooms: string[];
   chats: string[];
+  hosts?: Record<string, string>; // rooms・chats の ひろば を作った子の なまえ（決めている分だけ。v0.103.1）
 }
 // ひろばの言葉（チャット・おてがみ・ドールへのハート）が使える版
 export const CHAT_API = 33;
