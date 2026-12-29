@@ -166,7 +166,7 @@ test('ならび: 新しい服が先。一覧でドラッグすると入れ替わ
 });
 
 test('スマホ（タッチ）: 長押しで持ち上がって、ドラッグで並べ替わる。短いタップは、今までどおり服を開く', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'dressup_guide_seen', value: '["play","worn","adjust","studio"]' }, { name: 'dressup_install_hint', value: '{"closed":0,"done":true}' }] }] } });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [{ origin: 'http://localhost:4173', localStorage: [{ name: 'dressup_guide_seen', value: '["play","worn","adjust","studio"]' }, { name: 'dressup_install_hint', value: '{"closed":0,"done":true}' }, { name: 'dressup_push_off', value: '1' }] }] } });
   const page = await context.newPage();
   await openHome(page);
   await makeItems(page, ['うみ', 'やま']);
