@@ -1,6 +1,6 @@
 // 新着の知らせ（v0.97.0）: 「まだ見ていない」を数える・知らせの宛先（端末ごとの通知の宛先）
 import { nicksOf } from './nick.ts';
-import type { WireNotices } from '../../src/cloud/wire.ts';
+import type { WireNotices, WirePushTest } from '../../src/cloud/wire.ts';
 import type { JobDoc, UserDoc } from './store.ts';
 import type { CoreDeps } from './studioCore.ts';
 
@@ -62,9 +62,10 @@ export async function pushIfQuiet(deps: CoreDeps, uid: string): Promise<void> {
     if (targets.length === 0) return;
     if ((await store.getUser(uid))?.pushed) return;
     if (!anyOf(await noticesOf(deps, uid))) return;
-    const gone = await push(uid, targets);
+    const { sent, gone } = await push(uid, targets);
     for (const deviceId of gone) await store.deletePushTarget(uid, deviceId);
-    await store.setUserPushed(uid, true);
+    // 1 つも届けられなかったら、印を立てない（立てると、全部見るまで、次の知らせも出なくなる。v0.103.2）
+    if (sent > 0) await store.setUserPushed(uid, true);
   } catch (error) {
     console.warn('push-failed', error);
   }
@@ -90,7 +91,24 @@ export async function noticesCall(deps: CoreDeps, uid: string): Promise<WireNoti
 }
 
 export async function pushOn(deps: CoreDeps, uid: string, input: { deviceId: string; token: string }): Promise<void> {
+  const before = (await deps.store.listPushTargets(uid)).find((t) => t.deviceId === input.deviceId);
+  // 新しい宛先（オンにし直した・入れ替わった）には、まだ何も届いていない: 「送った」印を外して、次の知らせから出るように（v0.103.2）
+  if (before?.token !== input.token && (await deps.store.getUser(uid))?.pushed) await deps.store.setUserPushed(uid, false);
   await deps.store.putPushTarget(uid, { deviceId: input.deviceId, token: input.token, createdAt: deps.now() });
+}
+
+/** ためしに、この端末へ 1 件送る（v0.103.2。印 pushed は見ない・立てない）。none = 宛先が無い（もう届かない宛先は消す）、failed = 送れなかった（error = わけ） */
+export async function pushTest(deps: CoreDeps, uid: string, deviceId: string): Promise<WirePushTest> {
+  const target = (await deps.store.listPushTargets(uid)).find((t) => t.deviceId === deviceId);
+  if (!target) return { status: 'none' };
+  if (!deps.push) return { status: 'failed', error: 'no-push' };
+  const { sent, gone, error } = await deps.push(uid, [target]);
+  if (sent > 0) return { status: 'sent' };
+  if (gone.length > 0) {
+    await deps.store.deletePushTarget(uid, deviceId);
+    return { status: 'none' };
+  }
+  return { status: 'failed', error: error ?? 'unknown' };
 }
 
 export async function pushOff(deps: CoreDeps, uid: string, deviceId: string): Promise<void> {

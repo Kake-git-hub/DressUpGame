@@ -15,7 +15,7 @@ import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 import { chatLog, chatRemove, chatSend, mailList, mailRead, mailSend, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
 import { setNick } from './nick.ts';
-import { noticesCall, pushOff, pushOn, pushState } from './notices.ts';
+import { noticesCall, pushOff, pushOn, pushState, pushTest } from './notices.ts';
 import { plazaBig, plazaLeave, plazaPost, plazaPulse, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
 
 
@@ -347,6 +347,8 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     case 'pushOff':
       await pushOff(deps, uid, str(d.deviceId, 64));
       return { ok: true };
+    case 'pushTest':
+      return await pushTest(deps, uid, str(d.deviceId, 64));
     case 'pushState':
       return await pushState(deps, uid, str(d.deviceId, 64));
     case 'notices':

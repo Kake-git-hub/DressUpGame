@@ -829,6 +829,9 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async pushOff(deviceId) {
       pushDevices.delete(deviceId);
     },
+    async pushTest(deviceId) {
+      return { status: pushDevices.has(deviceId) ? 'sent' : 'none' };
+    },
     async pushState(deviceId) {
       return pushDevices.has(deviceId);
     },

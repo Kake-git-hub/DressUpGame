@@ -23,22 +23,23 @@ function errorCode(e: unknown): string {
   return typeof code === 'string' ? code : 'unknown';
 }
 
-/** 宛先ごとに送り、無効と返った宛先の deviceId を返す。一時的な失敗は記録だけして投げない */
+/** 宛先ごとに送り、届けられた数と、無効と返った宛先の deviceId と、ほかの失敗のわけを返す。一時的な失敗は記録だけして投げない */
 export function createFcmPush(send: PushSender = sendWithFcm): NonNullable<CoreDeps['push']> {
   return async (_uid, targets) => {
     const results = await Promise.all(
-      targets.map(async (t): Promise<string | null> => {
+      targets.map(async (t): Promise<{ gone?: string; error?: string }> => {
         try {
           await send({ token: t.token, data: { badge: '1' }, webpush: { headers: { Urgency: 'high', TTL: String(TTL_SECONDS) } } });
-          return null;
+          return {};
         } catch (e) {
           const code = errorCode(e);
-          if (DEAD_TOKEN_CODES.has(code)) return t.deviceId;
+          if (DEAD_TOKEN_CODES.has(code)) return { gone: t.deviceId };
           console.warn('push-send-failed', code);
-          return null;
+          return { error: code };
         }
       }),
     );
-    return results.filter((id): id is string => id !== null);
+    const error = results.find((r) => r.error)?.error;
+    return { sent: results.filter((r) => !r.gone && !r.error).length, gone: results.flatMap((r) => r.gone ?? []), ...(error ? { error } : {}) };
   };
 }

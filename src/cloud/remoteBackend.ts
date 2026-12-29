@@ -8,7 +8,7 @@
  */
 import { BIG_API, CHAT_API, HEART_API, NOTICE_API, ROOM_API, NICK_API } from './wire';
 import { vapidKey } from './firebaseConfig';
-import type { TalkStatus, WireNotices, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
+import type { TalkStatus, WireNotices, WirePushTest, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
 import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
@@ -652,6 +652,9 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     async pushOff(deviceId) {
       if (!(await atLeast(NOTICE_API))) return;
       await transport.call({ op: 'pushOff', deviceId });
+    },
+    async pushTest(deviceId) {
+      return transport.call<WirePushTest>({ op: 'pushTest', deviceId });
     },
     async pushState(deviceId) {
       if (!(await atLeast(NOTICE_API))) return false;

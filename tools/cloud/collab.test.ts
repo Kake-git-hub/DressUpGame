@@ -445,7 +445,7 @@ describe('新着の知らせ（v0.97.0）', () => {
     sent = [];
     deps.push = async (uid) => {
       sent.push(uid);
-      return [];
+      return { sent: 1, gone: [] };
     };
     for (const uid of ['A', 'B']) {
       await signIn(deps, uid);

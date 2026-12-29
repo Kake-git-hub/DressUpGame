@@ -61,6 +61,11 @@ export interface WireNotices {
   chats: string[];
   hosts?: Record<string, string>; // rooms・chats の ひろば を作った子の なまえ（決めている分だけ。v0.103.1）
 }
+// ためしに送った結果（op: 'pushTest'。v0.103.2）
+export interface WirePushTest {
+  status: 'sent' | 'none' | 'failed';
+  error?: string;
+}
 // ひろばの言葉（チャット・おてがみ・ドールへのハート）が使える版
 export const CHAT_API = 33;
 export const CHAT_MAX = 60; // チャット 1 件の字数

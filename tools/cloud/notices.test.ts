@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
-import { markHeartsSeen, noticesCall, noticesOf, pushIfQuiet } from './notices.ts';
+import { markHeartsSeen, noticesCall, noticesOf, pushIfQuiet, pushOn, pushTest } from './notices.ts';
 import { heartKey, plazaLeave, plazaPost, plazaPulse, plazaView, roomBackground, roomOpen, setRoomBackground } from './plaza.ts';
 import { CHAT_GAP_MS, chatSend, giveHeart, LOOK_EVERY_MS, LOOK_MS, mailRead, mailSend, pidOf, plazaMute, roomOut, TELL_WAIT_MS } from './plazaChat.ts';
 import { ackJob, EXPIRE_MS, openJobs, runJob, sweep, syncMirror } from './studioCore.ts';
@@ -189,7 +189,7 @@ describe('pushIfQuiet と 送る所', () => {
     deps.push = async (uid, targets) => {
       if (fail) throw new Error('boom');
       sent.push(`${uid}:${targets.map((t) => t.deviceId).join(',')}`);
-      return gone;
+      return { sent: targets.filter((t) => !gone.includes(t.deviceId)).length, gone };
     };
   });
   afterEach(() => vi.restoreAllMocks());
@@ -223,6 +223,36 @@ describe('pushIfQuiet と 送る所', () => {
     delete deps.push;
     expect(await send('a', 'b', 'やあ')).toBe('ok');
     expect((await store.getUser('b'))?.pushed).toBeUndefined();
+  });
+  it('届けられなかったら印を立てない: 宛先を取り直したら、次はまた送る（v0.103.2）', async () => {
+    await target('b');
+    gone = ['d1'];
+    await send('a', 'b', 'やあ');
+    expect((await store.getUser('b'))?.pushed).toBeUndefined();
+    expect(await store.listPushTargets('b')).toEqual([]);
+    gone = [];
+    await target('b');
+    await send('a', 'b', 'いる？');
+    expect([sent.length, (await store.getUser('b'))?.pushed]).toEqual([2, true]);
+  });
+  it('宛先が新しくなったら、前の「送った」印を外す。同じ宛先の取り直しでは、そのまま（v0.103.2）', async () => {
+    await pushOn(deps, 'b', { deviceId: 'd1', token: 't1' });
+    await store.setUserPushed('b', true);
+    await pushOn(deps, 'b', { deviceId: 'd1', token: 't1' });
+    expect((await store.getUser('b'))?.pushed).toBe(true);
+    await pushOn(deps, 'b', { deviceId: 'd1', token: 't2' });
+    expect((await store.getUser('b'))?.pushed).toBeUndefined();
+  });
+  it('ためしに送る: まだ見ていない が無くても・印が立っていても送る。宛先なし・失敗のわけ も返す（v0.103.2）', async () => {
+    expect(await pushTest(deps, 'b', 'd1')).toEqual({ status: 'none' });
+    await target('b');
+    await store.setUserPushed('b', true);
+    expect(await pushTest(deps, 'b', 'd1')).toEqual({ status: 'sent' });
+    deps.push = async () => ({ sent: 0, gone: [], error: 'messaging/x' });
+    expect(await pushTest(deps, 'b', 'd1')).toEqual({ status: 'failed', error: 'messaging/x' });
+    deps.push = async () => ({ sent: 0, gone: ['d1'] });
+    expect(await pushTest(deps, 'b', 'd1')).toEqual({ status: 'none' });
+    expect(await store.listPushTargets('b')).toEqual([]);
   });
   it('まだ見ていない が無ければ、送らない（rooms は見ない）', async () => {
     await target('b');
@@ -334,7 +364,7 @@ describe('コメント（チャット）', () => {
     sent = [];
     deps.push = async (uid) => {
       sent.push(uid);
-      return [];
+      return { sent: 1, gone: [] };
     };
     for (const uid of ['owner', 'a', 'b']) await store.putPushTarget(uid, { deviceId: 'd', token: `t-${uid}`, createdAt: clock });
   });
@@ -509,7 +539,7 @@ describe('ドール・背景が変わった知らせ（v0.103.0）', () => {
   let sent: string[];
   beforeEach(async () => {
     sent = [];
-    deps.push = async (uid) => (sent.push(uid), []);
+    deps.push = async (uid) => (sent.push(uid), { sent: 1, gone: [] });
     for (const uid of ['owner', 'a', 'b']) await store.putPushTarget(uid, { deviceId: 'd', token: 't', createdAt: clock });
     clock += 1000;
   });

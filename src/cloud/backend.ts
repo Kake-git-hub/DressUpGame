@@ -4,7 +4,7 @@
  * アプリは、裏側をこの形としてだけ知る。本物は Firebase（段階 E3）、テストと開発は端末の中だけで動く偽物（fakeBackend.ts）。
  * チケットの残り・生成・保存は、どれも裏側が決める（アプリの側では増減しない）。
  */
-import type { PlazaPostStatus, RoomOpenStatus, TalkStatus, WireNotices } from './wire';
+import type { PlazaPostStatus, RoomOpenStatus, TalkStatus, WireNotices, WirePushTest } from './wire';
 import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
@@ -346,6 +346,8 @@ export interface StudioBackend {
   pushOff(deviceId: string): Promise<void>;
   // この端末が知らせを受ける宛先を持っているか。古いサーバーは false
   pushState(deviceId: string): Promise<boolean>;
+  // ためしに、この端末へ 1 件送ってもらう（v0.103.2）
+  pushTest(deviceId: string): Promise<WirePushTest>;
 }
 
 // 配った結果: 相手の利用者コード（アカウントへ移った人なら、移った先）と、配ったあとの枚数

@@ -52,6 +52,12 @@ export interface PublicContent {
   assets: DollAssets;
 }
 
+// 知らせを送った結果: sent = 受け取ってもらえた数、gone = もう届かない宛先（端末の印）、error = 送れなかったわけ（さいしょの 1 つ）
+export interface PushResult {
+  sent: number;
+  gone: string[];
+  error?: string;
+}
 export interface CoreDeps {
   store: CloudStore;
   pay?: PayDeps; // 支払い（無ければ、売らない・ようこそ 0）
@@ -73,7 +79,7 @@ export interface CoreDeps {
   // ぶんせき: uid ごとの、ログインの方法とメールアドレス（本物は Firebase Authentication。無ければ「調べられなかった」）
   accounts?: (uids: string[]) => Promise<Map<string, WireStatsAccount>>;
   // 新着の知らせを、その人の宛先へ送る（本物は FCM。無ければ送らない）。返り値 = もう届かない宛先の deviceId
-  push?: (uid: string, targets: PushTargetDoc[]) => Promise<string[]>;
+  push?: (uid: string, targets: PushTargetDoc[]) => Promise<PushResult>;
 }
 
 export interface UserView {

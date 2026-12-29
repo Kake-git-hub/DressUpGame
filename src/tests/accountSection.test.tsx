@@ -9,6 +9,7 @@ import { ADOPT_KEY, ADMIN_NOTE, LOGIN_MESSAGES, NOTICE_KEY } from '../cloud/acco
 import type { AccountInfo, LoginResult, StudioAccount } from '../cloud/account';
 import { BackendError } from '../cloud/backend';
 import type { AdoptAnswer, MyItem, StudioUser } from '../cloud/backend';
+import type { WirePushTest } from '../cloud/wire';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
 import { ACKED_KEY, NEW_KEY } from '../cloud/session';
@@ -77,6 +78,7 @@ function setup(options: Setup = {}) {
     offerHandoff: vi.fn(options.offer ?? (async () => 'word-1')),
     adopt: vi.fn(options.adopt ?? (async (): Promise<AdoptAnswer> => ({ status: 'done', tickets: 3, items: 1 }))),
     pushState: vi.fn(async () => options.pushState ?? false),
+    pushTest: vi.fn(async (): Promise<WirePushTest> => ({ status: 'sent' })),
     pushOn: vi.fn(options.pushOn ?? (async () => 'enabled' as const)),
     pushOff: vi.fn(options.pushOff ?? (async () => undefined)),
   };
@@ -516,6 +518,26 @@ describe('「🔔 おしらせを うけとる」', () => {
     await waitFor(() => expect(pushSwitch().checked).toBe(true));
     expect(screen.getByTestId('account-push-label').textContent).toBe('🔔 おしらせを うけとる');
     expect(backend.pushState).toHaveBeenCalledTimes(1);
+  });
+
+  it('ためしに おくる: オンのときだけ出る。送れた・宛先なし・失敗のわけ・許可なし を、文で出す（v0.103.2）', async () => {
+    pushDevice('granted');
+    const { backend } = setup({ pushState: true });
+    fireEvent.click(await screen.findByTestId('account-push-test'));
+    await waitFor(() => expect(pushMessage()).toContain('おくったよ'));
+    backend.pushTest.mockResolvedValueOnce({ status: 'none' });
+    fireEvent.click(screen.getByTestId('account-push-test'));
+    await waitFor(() => expect(pushMessage()).toContain('オフに して'));
+    backend.pushTest.mockResolvedValueOnce({ status: 'failed', error: 'messaging/x' });
+    fireEvent.click(screen.getByTestId('account-push-test'));
+    await waitFor(() => expect(pushMessage()).toBe('おくれなかったよ（messaging/x）'));
+    pushDevice('denied');
+    fireEvent.click(screen.getByTestId('account-push-test'));
+    expect(pushMessage()).toContain('せっていで');
+    expect(backend.pushTest).toHaveBeenCalledTimes(3);
+    cleanup();
+    setup();
+    expect(screen.queryByTestId('account-push-test')).toBeNull();
   });
 
   it('押すと、その場で（待たずに）Notification.requestPermission を、何よりも先に呼ぶ。許可・enabled →「おしらせを うけとるよ」・オン・dressup_push_on', async () => {

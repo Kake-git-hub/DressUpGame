@@ -17,8 +17,9 @@ import type { LoginIntent } from '../cloud/googleRedirect';
 import { NickAsk } from '../home/NickAsk';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
-import { devicePlatform, disablePush, enablePush, isPushEnabled, markPushOn, pushOnHere } from '../notify/push';
+import { deviceId, devicePlatform, disablePush, enablePush, isPushEnabled, markPushOn, pushOnHere } from '../notify/push';
 import type { EnableResult } from '../notify/push';
+import type { WirePushTest } from '../cloud/wire';
 
 interface Props {
   session: CloudSession;
@@ -38,6 +39,7 @@ const TEXT = {
   logoutFailed: 'ログアウトできませんでした。少し待ってから、もう一度ためしてください',
   logoutOffline: 'ログアウトできませんでした。インターネットを確かめて、もう一度ためしてください',
   push: '🔔 おしらせを うけとる',
+  pushTest: 'ためしに おくる',
 };
 
 // オンにした結果の文（unsupported は、iPhone の Safari と、ほかで分ける）
@@ -48,6 +50,9 @@ const PUSH_TEXT = {
   unsupported: 'この たんまつでは つかえないよ',
   failed: 'サーバーに つながらないよ。すこし まってから、ためしてね', // サーバーに書けなかった（ホームの「つながらない」と同じ文）
 };
+// ためしに送った結果の文（v0.103.2）。送れなかったわけ（error）は、作者に伝えられるように、そのまま添える
+const testText = (result: WirePushTest): string =>
+  result.status === 'sent' ? 'おくったよ。つうちが でるか みてね（すこし かかるよ）' : result.status === 'none' ? 'この たんまつの とうろくが きれているよ。いちど オフに して、また オンに してね' : `おくれなかったよ（${result.error ?? 'unknown'}）`;
 const pushText = (result: EnableResult): string => (result === 'unsupported' ? (devicePlatform() === 'iphone-browser' ? PUSH_TEXT.iphone : PUSH_TEXT.unsupported) : PUSH_TEXT[result]);
 
 const safeStorage = (pick: () => Storage): Storage | null => {
@@ -101,6 +106,22 @@ export function Account({ session, library, reload = () => window.location.reloa
       alive = false;
     };
   }, [session]);
+
+  // ためしに送る: 許可・宛先・サーバーのどこで止まっているかを、その場で分かるようにする
+  const testPush = () => {
+    if (pushBusy) return;
+    if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') return setPushMessage(PUSH_TEXT.denied);
+    setPushBusy(true);
+    setPushMessage(null);
+    void session.backend
+      .pushTest(deviceId())
+      .then(testText, () => PUSH_TEXT.failed)
+      .then((text) => {
+        if (!mounted.current) return;
+        setPushMessage(text);
+        setPushBusy(false);
+      });
+  };
 
   // 押したその場で enablePush を呼ぶ（許可の確認は、タップの直後でないと出せない端末がある）。待つのは、そのあと
   const togglePush = () => {
@@ -335,6 +356,11 @@ export function Account({ session, library, reload = () => window.location.reloa
           <input type="checkbox" checked={pushOn} onChange={togglePush} disabled={pushBusy} data-testid="account-push" />
           <span data-testid="account-push-label">{TEXT.push}</span>
         </label>
+        {pushOn && (
+          <button type="button" onClick={testPush} disabled={pushBusy} data-testid="account-push-test">
+            {TEXT.pushTest}
+          </button>
+        )}
         {pushMessage && (
           <p className="studio-hint" role="status" data-testid="account-push-message">
             {pushMessage}
