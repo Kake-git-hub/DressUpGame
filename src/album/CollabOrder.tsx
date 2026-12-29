@@ -29,6 +29,8 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, init
   const state = useSyncExternalStore(session.subscribe, session.getState);
   const [canStyle, setCanStyle] = useState<boolean | null>(null);
   const [canLook, setCanLook] = useState(false);
+  const [canSecret, setCanSecret] = useState<boolean | null>(null); // お題を ひみつに できるサーバーか（null = まだ分からない）
+  const [secret, setSecret] = useState(initial?.secret === true); // お題を、あいてに見せない（はじめは、見せる。v0.106.0）
   const [guest, setGuest] = useState(false);
   const [choosing, setChoosing] = useState(!!initial);
   // 札に無いポーズ（前の版の friends など）は、はじめの おまかせ にする
@@ -53,6 +55,10 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, init
       (ok) => alive && setCanLook(ok),
       () => undefined,
     );
+    session.backend.canCollabSecret().then(
+      (ok) => alive && setCanSecret(ok),
+      () => alive && setCanSecret(false),
+    );
     session.backend.account.prepare().then(
       (info) => alive && setGuest(info.kind === 'guest'),
       () => undefined,
@@ -63,7 +69,7 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, init
   }, [session, ready]);
 
   const enough = picked.length >= 1 && picked.length <= COLLAB_MAX_EACH;
-  const canMake = Boolean(enough && ready && user && canStyle !== null && (user.admin || user.tickets >= 1) && !busy);
+  const canMake = Boolean(enough && ready && user && canStyle !== null && canSecret !== null && (user.admin || user.tickets >= 1) && !busy);
   const said = poseText.trim();
   const styleReady = pose !== 'custom' || (said.length >= 1 && said.length <= POSE_TEXT_MAX);
 
@@ -73,7 +79,7 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, init
     setBusy(true);
     setProblem(null);
     const itemIds = [...picked];
-    const style = { ...(canStyle ? { pose, ...(pose === 'custom' ? { poseText: said } : {}) } : {}), ...(canLook && look !== 'same' ? { look } : {}) };
+    const style = { ...(canStyle ? { pose, ...(pose === 'custom' ? { poseText: said } : {}) } : {}), ...(canLook && look !== 'same' ? { look } : {}), ...(canSecret && secret ? { secret: true as const } : {}) };
     try {
       const answer = await session.backend.collabOpen({ itemIds, ...style });
       if (answer.status === 'ok') return onOpened(answer.code, answer.short, itemIds);
@@ -145,9 +151,21 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, init
           canMake={canMake && styleReady}
           makeLabel="🤝 コードを つくる"
           note={
-            <p className="album-collab-note" data-testid="album-collab-note">
-              {COLLAB_ORDER_TEXT.note}
-            </p>
+            <>
+              {canSecret && (
+                <div className="album-collab-secret" role="group" aria-label="あいてに おだいを">
+                  <span>あいてに おだいを</span>
+                  {[false, true].map((hide) => (
+                    <button key={String(hide)} type="button" aria-pressed={secret === hide} onClick={() => setSecret(hide)} data-testid="album-collab-secret" data-secret={hide}>
+                      {hide ? '🤫 ひみつに する' : '👀 みせる'}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <p className="album-collab-note" data-testid="album-collab-note">
+                {COLLAB_ORDER_TEXT.note}
+              </p>
+            </>
           }
         />
       )}

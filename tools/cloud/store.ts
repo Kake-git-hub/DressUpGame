@@ -277,6 +277,7 @@ export interface CollabDoc {
   uid: string;
   itemIds: string[];
   style: Pick<NonNullable<JobDoc['group']>, 'pose' | 'theme' | 'look'>;
+  secret?: true; // お題（style）を、さそわれた人に見せない（v0.106.0）
   createdAt: number;
   status: 'open' | 'joined' | 'cancelled';
   short?: string; // 相手に伝えるコード（数字 4 けた。collabCodes/{コード} が、この印を指す。v0.90.0）

@@ -106,6 +106,34 @@ describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側�
     expect(screen.getByTestId('collab-invite').querySelectorAll('.collab-photo').length).toBe(2);
   });
 
+  it('お題を あいてに見せるか（v0.106.0）: はじめは「みせる」（secret を送らない）。「ひみつに する」なら secret。古いサーバーでは出ない', async () => {
+    const start = async () => {
+      await invite();
+      await screen.findByTestId('album-collab-bar');
+      fireEvent.click(tile('my:p1'));
+      await waitFor(() => expect(screen.getByTestId('album-collab-make').hasAttribute('disabled')).toBe(false));
+      fireEvent.click(screen.getByTestId('album-collab-make'));
+    };
+    const pressed = () => screen.getAllByTestId('album-collab-secret').map((b) => [b.textContent, b.getAttribute('aria-pressed')]);
+    const first = album(three());
+    const open = vi.spyOn(first.backend, 'collabOpen').mockResolvedValue({ status: 'limit' });
+    await start();
+    expect(pressed()).toEqual([['👀 みせる', 'true'], ['🤫 ひみつに する', 'false']]);
+    fireEvent.click(screen.getByTestId('album-collab-style-make'));
+    await screen.findByTestId('album-collab-problem');
+    fireEvent.click(screen.getByTestId('album-collab-make'));
+    fireEvent.click(screen.getAllByTestId('album-collab-secret')[1]);
+    expect(pressed().map((p) => p[1])).toEqual(['false', 'true']);
+    fireEvent.click(screen.getByTestId('album-collab-style-make'));
+    await waitFor(() => expect(open.mock.calls.length).toBe(2));
+    expect(open.mock.calls.map(([input]) => input.secret)).toEqual([undefined, true]);
+    first.unmount();
+    localStorage.clear();
+    album(three(), { noCollabSecret: true });
+    await start();
+    expect([screen.queryAllByTestId('album-collab-secret').length, !!screen.getByTestId('album-collab-note')]).toEqual([0, true]);
+  });
+
   it('断られたら、帯に理由を出して、選んだまま', async () => {
     const { backend } = album(three());
     const open = vi.spyOn(backend, 'collabOpen');
@@ -175,7 +203,7 @@ describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側�
 
   it('作れなかったコラボ（v0.96.9）: 札に「つくれなかったよ」の行。押すと、同じ写真（まだある分）と お題で、ポーズの札が開く → そのまま collabOpen', async () => {
     const { backend } = album(three());
-    vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'failed', code: 'OLD', itemIds: ['my:p3', 'my:gone', 'my:p1'], style: { pose: 'custom', poseText: 'うみで ジャンプ', look: 'crayon' } });
+    vi.spyOn(backend, 'collabMine').mockResolvedValue({ status: 'failed', code: 'OLD', itemIds: ['my:p3', 'my:gone', 'my:p1'], style: { pose: 'custom', poseText: 'うみで ジャンプ', look: 'crayon', secret: true } });
     const open = vi.spyOn(backend, 'collabOpen').mockResolvedValue({ status: 'ok', code: 'NEW', short: '0421' });
     vi.spyOn(backend, 'canPhotoLook').mockResolvedValue(true);
     fireEvent.click(await screen.findByTestId('album-collab'));
@@ -186,7 +214,7 @@ describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側�
     expect([tile('my:p3').getAttribute('aria-pressed'), tile('my:p1').getAttribute('aria-pressed'), tile('my:p2').getAttribute('aria-pressed'), (screen.getByTestId('album-collab-pose-text') as HTMLTextAreaElement).value]).toEqual(['true', 'true', 'false', 'うみで ジャンプ']);
     fireEvent.click(screen.getByTestId('album-collab-style-make'));
     await screen.findByTestId('collab-invite');
-    expect(open.mock.calls).toEqual([[{ itemIds: ['my:p3', 'my:p1'], pose: 'custom', poseText: 'うみで ジャンプ', look: 'crayon' }]]);
+    expect(open.mock.calls).toEqual([[{ itemIds: ['my:p3', 'my:p1'], pose: 'custom', poseText: 'うみで ジャンプ', look: 'crayon', secret: true }]]);
   });
   it('作れなかったコラボがあるときの「さそう」も、同じ写真と お題で始まる（札に無いポーズは おまかせ）', async () => {
     const { backend } = album(three());
@@ -383,6 +411,12 @@ describe('コラボ: リンクを開いた窓（さそわれた側）', () => {
     const old = join(three());
     vi.spyOn(old.backend, 'collabView').mockResolvedValue({ status: 'ok', photos: [blob('a')] });
     await screen.findByTestId('collab-join-photos');
+    expect(screen.queryByTestId('collab-join-style')).toBeNull();
+  });
+
+  it('お題が ひみつ なら「おだい: ひみつ」だけ。ふんいきも出さない（v0.106.0）', async () => {
+    join(three(), 'FAKESECRET');
+    expect((await screen.findByTestId('collab-join-secret')).textContent).toBe('おだい: ひみつ（できてからの おたのしみ）');
     expect(screen.queryByTestId('collab-join-style')).toBeNull();
   });
 

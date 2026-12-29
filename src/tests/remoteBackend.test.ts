@@ -486,6 +486,7 @@ describe('本物の裏側', () => {
     const old = createRemoteBackend(fakeServer(25).transport);
     expect(await old.canCollab()).toBe(false);
     expect([await createRemoteBackend(fakeServer(28).transport).canCollabCode(), await createRemoteBackend(fakeServer(29).transport).canCollabCode()]).toEqual([false, true]);
+    expect([await createRemoteBackend(fakeServer(36).transport).canCollabSecret(), await createRemoteBackend(fakeServer(37).transport).canCollabSecret()]).toEqual([false, true]);
     for (const call of [() => old.collabOpen({ itemIds: ['my:a'] }), () => old.collabMine(), () => old.collabCancel('c'), () => old.collabView('c'), () => old.collabJoin('c', ['my:a'])]) await expect(call()).rejects.toMatchObject({ code: 'old-server' });
     const calls: unknown[] = [];
     const answers: Record<string, unknown> = {
@@ -510,6 +511,9 @@ describe('本物の裏側', () => {
     await backend.collabCancel('c1');
     const view = await backend.collabView('c1');
     expect([view.status, view.photos?.length, view.photos?.[0] instanceof Blob, view.code, view.style]).toEqual(['ok', 1, true, 'c1', { pose: 'custom', poseText: 'てを つなぐ' }]);
+    answers.collabView = { status: 'ok', code: 'c1', photos: [], secret: true };
+    expect(await backend.collabView('c1')).toEqual({ status: 'ok', code: 'c1', photos: [], secret: true });
+    calls.pop();
     expect(await backend.collabJoin('c1', ['my:b'])).toEqual({ status: 'ok', jobId: 'm1' });
     expect(calls.slice(-5)).toEqual([{ op: 'collabOpen', itemIds: ['my:a'], pose: 'peace' }, { op: 'collabMine' }, { op: 'collabCancel', code: 'c1' }, { op: 'collabView', code: 'c1', large: true }, { op: 'collabJoin', code: 'c1', itemIds: ['my:b'] }]);
     answers.collabJoin = { status: 'no-tickets' };

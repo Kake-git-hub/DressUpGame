@@ -45,7 +45,8 @@ import type { SetRef, StudioUser } from './backend';
 //   34 = 新着の知らせ（op: 'pushOn'・'pushOff'・'pushState'・'notices'。v0.97.0）
 //   35 = サブスク（op: 'subscribe'・'subCancel'。shop の返事に plan・sub。毎月チケットが届く。v0.100.0）
 //   36 = なまえ（op: 'setNick'。ログインした人が決める。利用者の nick。ひろば のドール・言葉・ひろば の作った子、コラボ の相手に、名前が付く。v0.103.0）
-export const SERVER_API = 36;
+//   37 = コラボの お題を ひみつに（collabOpen に secret。collabView は、お題（style）の代わりに secret を返す。v0.106.0）
+export const SERVER_API = 37;
 // なまえ（op: 'setNick'）が使える版と、字数
 export const NICK_API = 36;
 export const NICK_MAX = 10;
@@ -83,6 +84,8 @@ export const PLAZA_BG_HORIZON = 0.48; // ひろば用に作った絵（絵の高
 export const GAME_BG_HORIZON = 0.75; // ふつうの「はいけい」（絵の高さに対して）
 // コラボのコード（数字 4 けた。リンクの代わり）・参加の画面のお題と大きい写真（v0.90.0）に要るサーバーの版
 export const COLLAB_CODE_API = 29;
+// コラボの お題を、あいてに見せない（secret。v0.106.0）が使える版
+export const COLLAB_SECRET_API = 37;
 // ひろば（v0.89.0）: ほかの子の数・絵の高さ・絵の大きさ（バイト）の上限
 export const PLAZA_OTHERS_MAX = 20;
 export const PLAZA_SPRITE_HEIGHT = 384;
@@ -392,13 +395,15 @@ export interface WireCollabStyle {
   pose: GroupPoseId;
   poseText?: string;
   look?: PhotoLookId;
+  secret?: true; // あいてに見せない（v0.106.0。さそった人にだけ返す = さそい直すため）
 }
 // リンクの中身（さそった人の写真と、お題。さそった人のことは、入れない）。code = 長い印（4 けたのコードで聞かれたときも、参加は、これで頼む）
 export interface WireCollabView {
   status: CollabStatus;
   code?: string;
   photos?: { thumb: string; thumbType: string }[]; // base64。頼みに large: true があれば、サムネイルではなく、もとの絵
-  style?: WireCollabStyle;
+  style?: WireCollabStyle; // secret なら、無い
+  secret?: true; // さそった人が、お題を ひみつ にした（v0.106.0）
   name?: string; // さそった人の なまえ（v0.103.0）
 }
 // 参加した返事。jobId = 自分の側の「写しの仕事」

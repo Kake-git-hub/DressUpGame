@@ -128,6 +128,13 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
           </span>
         ))}
       </div>
+      {view.secret && (
+        <p className="collab-style" data-testid="collab-join-secret">
+          <span>
+            おだい: <b>ひみつ</b>（できてからの おたのしみ）
+          </span>
+        </p>
+      )}
       {style && (
         <p className="collab-style" data-testid="collab-join-style">
           <span>

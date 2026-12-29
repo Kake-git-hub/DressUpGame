@@ -635,6 +635,41 @@
   border-radius: 999px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
 }
+.album-collab-secret {
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 8px;
+  font-size: clamp(14px, 3.6vmin, 18px);
+  font-weight: bold;
+  color: #6d6275;
+}
+.album-collab-secret button {
+  min-height: 44px;
+  padding: 4px 14px;
+  font: inherit;
+  color: #6d6275;
+  background: #fff;
+  border: 2px solid #e2d8ea;
+  border-radius: 999px;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.album-collab-secret button[aria-pressed='true'] {
+  color: #c25e00;
+  background: #ffe8d1;
+  border-color: #f57c00;
+}
+@media (max-width: 560px) {
+  /* 2 つのボタンが、段ちがいに ならないように、見出しは 1 行 */
+  .album-collab-secret > span {
+    flex-basis: 100%;
+    text-align: center;
+  }
+}
 .album-collab-note {
   margin: 10px 0 0;
   font-size: clamp(14px, 3.6vmin, 18px);

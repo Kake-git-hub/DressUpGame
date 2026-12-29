@@ -101,7 +101,7 @@ async function joined(a = 1, b = 1, t = 2) {
 
 describe('コラボの印', () => {
   it('版と数', () => {
-    expect([SERVER_API, COLLAB_CODE_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([36, 29, 26, 2, 'files/collab.webp', 7, 30, 30, 300_000]);
+    expect([SERVER_API, COLLAB_CODE_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([37, 29, 26, 2, 'files/collab.webp', 7, 30, 30, 300_000]);
   });
 });
 
@@ -172,6 +172,25 @@ describe('コード（数字 4 けた。v0.90.0）', () => {
     expect((await collabView(deps, 'B', code)).style).toEqual({ pose: 'peace', look: 'crayon' });
     expect(await collabView(deps, 'A', '4321')).toEqual({ status: 'self' });
     expect(await collabView(deps, 'B', '9999')).toEqual({ status: 'unknown' });
+  });
+  it('お題を ひみつに（v0.106.0）: B には、お題を返さず、印だけ。作る仕事には お題が入る。作れなかったら、A には お題と印を返す。何も言わなければ 見せる', async () => {
+    const mine = await ready('A', 1, 2);
+    const theirs = await ready('B', 1, 0);
+    const call = (uid: string, data: Record<string, unknown>) => handleCall(deps, uid, data) as Promise<Record<string, unknown>>;
+    const { code } = (await call('A', { op: 'collabOpen', itemIds: mine, pose: 'custom', poseText: 'てを つなぐ', look: 'crayon', secret: true })) as { code: string };
+    for (const word of ['0000', code]) {
+      const view = await call('B', { op: 'collabView', code: word });
+      expect([view.status, view.secret, 'style' in view, JSON.stringify(view).includes('てを つなぐ')]).toEqual(['ok', true, false, false]);
+    }
+    failImages = true;
+    const answer = (await call('B', { op: 'collabJoin', code, itemIds: theirs })) as unknown as WireCollabJoin;
+    const job = (await aJob('A'))!;
+    expect([answer.status, job.group?.pose, job.group?.look]).toEqual(['ok', { id: 'custom', text: 'てを つなぐ' }, 'crayon']);
+    expect(JSON.stringify(await call('B', { op: 'jobs' }))).not.toContain('てを つなぐ');
+    await runJob(deps, 'A', job.id);
+    expect(await collabMine(deps, 'A')).toMatchObject({ status: 'failed', style: { pose: 'custom', poseText: 'てを つなぐ', look: 'crayon', secret: true } });
+    await call('A', { op: 'collabOpen', itemIds: mine, pose: 'peace' });
+    expect(await call('B', { op: 'collabView', code: '0000' })).toMatchObject({ status: 'ok', style: { pose: 'peace' } });
   });
   it('お題: 何も決めなければ なかよく。じゆうに は文。おまかせ は おまかせ', async () => {
     const mine = await ready('A', 1, 1);

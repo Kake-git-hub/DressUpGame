@@ -135,6 +135,33 @@ test('さそわれた: アルバム → コラボ → コードを いれる。�
   await expect(page.getByTestId('collab-join-message')).toHaveText('この コラボは もう つかわれたよ');
 });
 
+test('お題を あいてに見せるか（v0.106.0）: はじめは「みせる」。「ひみつに する」を選べる（スマホの縦でも収まる）。ひみつの さそいは「おだい: ひみつ」', async ({ page }) => {
+  await toAlbum(page, { tickets: 2 });
+  await page.setViewportSize({ width: 360, height: 640 });
+  await invite(page);
+  await page.getByTestId('album-item').first().click();
+  await page.getByTestId('album-collab-make').click();
+  const show = page.locator('[data-testid="album-collab-secret"][data-secret="false"]');
+  const hide = page.locator('[data-testid="album-collab-secret"][data-secret="true"]');
+  await expect(show).toHaveAttribute('aria-pressed', 'true');
+  await hide.scrollIntoViewIfNeeded();
+  await hide.click();
+  await expect(hide).toHaveAttribute('aria-pressed', 'true');
+  await expect(show).toHaveAttribute('aria-pressed', 'false');
+  await inside(page, 'album-collab-secret', 360, 640);
+  await shot(page, 'secret-style');
+  await page.getByTestId('album-collab-style-make').click();
+  await expect(page.getByTestId('collab-code')).toHaveText('1234');
+  await page.getByTestId('collab-invite-close').click();
+  await page.getByTestId('album-collab').click();
+  await page.getByTestId('album-collab-enter').click();
+  await page.getByTestId('collab-code-input').fill('5555');
+  await page.getByTestId('collab-code-go').click();
+  await expect(page.getByTestId('collab-join-secret')).toHaveText('おだい: ひみつ（できてからの おたのしみ）');
+  await expect(page.getByTestId('collab-join-style')).toHaveCount(0);
+  await shot(page, 'secret-join');
+});
+
 test('さそわれた（古いリンク）: リンクを開く → あいての写真と、自分の写真 → 選んで「つくる」（チケットは使わない）→ 届く → アルバムに 🤝。読み込み直しても、また出ない', async ({ page }) => {
   await toAlbum(page, { tickets: 1 });
   await page.goto(`${FAKE}&collab=FAKECOLLAB`);
