@@ -169,3 +169,45 @@ export function markPushOn(on: boolean): void {
     // 覚えられなくても、この場の動きは続ける
   }
 }
+
+/** この端末で、自分で知らせをオフにした印（'1'）。無ければ、オンが基本（v0.104.0） */
+const PUSH_OFF_KEY = 'dressup_push_off'
+
+export function pushOffHere(): boolean {
+  try {
+    return localStorage.getItem(PUSH_OFF_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function markPushOff(off: boolean): void {
+  try {
+    if (off) localStorage.setItem(PUSH_OFF_KEY, '1')
+    else localStorage.removeItem(PUSH_OFF_KEY)
+  } catch {
+    // 覚えられなくても、この場の動きは続ける
+  }
+}
+
+/**
+ * 知らせは、オンが基本（v0.104.0）。つながったら 1 回呼ぶ。自分でオフにした端末では、何もしない。投げない。
+ * 許可がもうあれば、だまって宛先を書く（宛先がサーバーから消えていても、入れ直す）。
+ * まだ聞いていなければ 'ask'（許可の確認は、押したその場でしか出せないので、ホームの札で押してもらう）。断られていたら、宛先を消すだけ。
+ */
+export async function defaultPush(backend: StudioBackend): Promise<'ask' | 'done'> {
+  try {
+    if (pushOffHere() || !canPush()) return 'done'
+    if (Notification.permission === 'denied') {
+      await refreshPush(backend)
+      return 'done'
+    }
+    const registration = await readyRegistration()
+    if (!registration) return 'done'
+    if (Notification.permission !== 'granted') return 'ask'
+    if ((await backend.pushOn(deviceId(), registration)) === 'enabled') markPushOn(true)
+  } catch {
+    // 入れられなくても、アプリの動きは止めない（次に開いたとき、また ためす）
+  }
+  return 'done'
+}

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StudioBackend } from '../cloud/backend'
-import { deviceId, devicePlatform, disablePush, enablePush, isPushEnabled, refreshPush, syncBadge } from '../notify/push'
+import { defaultPush, deviceId, devicePlatform, disablePush, enablePush, isPushEnabled, markPushOff, pushOnHere, refreshPush, syncBadge } from '../notify/push'
 
 /** 通知が使える端末のふり。permission は許可の答え */
 function supportedDevice(permission: NotificationPermission = 'granted', registered = true) {
@@ -190,5 +190,37 @@ describe('refreshPush', () => {
     supportedDevice()
     const backend = fakeBackend({ pushState: vi.fn(async () => { throw new Error('x') }) })
     await expect(refreshPush(backend)).resolves.toBeUndefined()
+  })
+})
+
+describe('defaultPush（知らせは、オンが基本。v0.104.0）', () => {
+  afterEach(() => localStorage.clear())
+  it('許可がもうあれば、サーバーに宛先が無くても、だまって入れる', async () => {
+    const { registration } = supportedDevice('granted')
+    const backend = fakeBackend({ pushState: vi.fn(async () => false) })
+    expect(await defaultPush(backend)).toBe('done')
+    expect(backend.pushOn).toHaveBeenCalledWith(deviceId(), registration)
+    expect(pushOnHere()).toBe(true)
+  })
+  it('まだ聞いていなければ ask（ここでは、許可の確認を出さない・宛先も書かない）', async () => {
+    supportedDevice('default')
+    const backend = fakeBackend()
+    expect(await defaultPush(backend)).toBe('ask')
+    expect(backend.pushOn).not.toHaveBeenCalled()
+  })
+  it('自分でオフにした端末・断られた端末では、オンにしない', async () => {
+    supportedDevice('granted')
+    markPushOff(true)
+    const backend = fakeBackend()
+    expect(await defaultPush(backend)).toBe('done')
+    markPushOff(false)
+    supportedDevice('denied')
+    expect(await defaultPush(backend)).toBe('done')
+    expect(backend.pushOn).not.toHaveBeenCalled()
+  })
+  it('受けられない端末・サーバーの失敗でも、投げない', async () => {
+    expect(await defaultPush(fakeBackend())).toBe('done')
+    supportedDevice('granted')
+    expect(await defaultPush(fakeBackend({ pushOn: vi.fn(async () => { throw new Error('x') }) }))).toBe('done')
   })
 })

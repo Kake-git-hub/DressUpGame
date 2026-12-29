@@ -17,7 +17,7 @@ import type { LoginIntent } from '../cloud/googleRedirect';
 import { NickAsk } from '../home/NickAsk';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
-import { deviceId, devicePlatform, disablePush, enablePush, isPushEnabled, markPushOn, pushOnHere } from '../notify/push';
+import { deviceId, devicePlatform, disablePush, enablePush, isPushEnabled, markPushOff, markPushOn, pushOnHere } from '../notify/push';
 import type { EnableResult } from '../notify/push';
 import type { WirePushTest } from '../cloud/wire';
 
@@ -129,6 +129,7 @@ export function Account({ session, library, reload = () => window.location.reloa
     if (pushOn) {
       setPushBusy(true);
       setPushMessage(null);
+      markPushOff(true); // 自分でオフにした: 次に開いても、勝手にオンにしない（v0.104.0）
       void disablePush(session.backend).then(() => {
         markPushOn(false);
         if (!mounted.current) return;
@@ -142,7 +143,10 @@ export function Account({ session, library, reload = () => window.location.reloa
     setPushMessage(null);
     void started.then(
       (result) => {
-        if (result === 'enabled') markPushOn(true);
+        if (result === 'enabled') {
+          markPushOn(true);
+          markPushOff(false);
+        }
         if (!mounted.current) return;
         setPushOn(result === 'enabled');
         setPushMessage(pushText(result));

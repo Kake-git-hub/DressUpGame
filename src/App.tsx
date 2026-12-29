@@ -10,7 +10,7 @@ import { clearPlaza, readPlazaCode } from './plaza/plazaLink';
 import type { PlazaStart } from './plaza';
 import { forgetRoom, mergeRooms, postDests, readHosts, readRooms, rememberHosts, roomTitles } from './plaza/rooms';
 import { useNotices } from './notify/useNotices';
-import { pushOnHere, refreshPush } from './notify/push';
+import { defaultPush, pushOnHere } from './notify/push';
 import { Component, Suspense, lazy, useCallback, useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { AvatarCanvas, DressUpMenu, ItemAdjustPanel, DragPreviewLayer, EquipFlash } from './components';
@@ -167,6 +167,7 @@ type HomeBlock = 'loading' | 'offline' | 'server';
 // ログインの結果の知らせ（Google から戻って来たあとだけ。出すときに読み込む）
 // なまえを決める札（ログインしているのに、まだ決めていない人にだけ。v0.103.0）
 const NickAsk = lazy(() => import('./home/NickAsk'));
+const PushAsk = lazy(() => import('./home/PushAsk'));
 const LoginNotice = lazy(() => import('./home/LoginNotice'));
 // 読み込み直しの前に置かれた知らせの文（キーは、cloud/account.ts の NOTICE_KEY と同じ。account.ts は、ここでは読み込まない）。
 // 1 回だけ読んで消す（開発用の設定で 2 回描かれても、消えないように、モジュールで 1 回）
@@ -609,14 +610,21 @@ function App() {
   useEffect(() => {
     if (noticeHosts) rememberHosts(localStorage, JSON.parse(noticeHosts) as Record<string, string>);
   }, [noticeHosts]);
-  // 知らせがオンの端末: つながったら 1 回、宛先を取り直す（ときどき入れ替わる・端末の設定で許可が外された）
+  // 知らせは、オンが基本（v0.104.0）: つながったら 1 回、宛先を入れる・取り直す。端末の許可を まだ聞いていなければ、ホームに札を出す
   const pushRefreshed = useRef(false);
+  const [pushAsk, setPushAsk] = useState(false);
   const cloudReady = cloud?.status === 'ready';
   useEffect(() => {
-    if (!session || !cloudReady || pushRefreshed.current || !pushOnHere()) return;
+    if (!session || !cloudReady || pushRefreshed.current) return;
     pushRefreshed.current = true;
-    void refreshPush(session.backend);
+    void defaultPush(session.backend).then((next) => setPushAsk(next === 'ask'));
   }, [session, cloudReady]);
+  // なまえの札が出ている間は、待つ
+  const pushLayer = session && pushAsk && nick !== '' && (
+    <Suspense fallback={null}>
+      <PushAsk backend={session.backend} onDone={() => setPushAsk(false)} />
+    </Suspense>
+  );
 
   // 配信された素材の一覧を読み込む
   useEffect(() => {
@@ -1677,6 +1685,7 @@ function App() {
         {collabLayer}
         {revealLayer}
         {nickLayer}
+        {pushLayer}
         {noticeLayer}
         {studioGuide}
       </div>

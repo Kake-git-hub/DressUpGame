@@ -426,3 +426,46 @@ test.describe('なまえを きめる', () => {
     await expect(page.getByTestId('nick-ask')).toHaveCount(0);
   });
 });
+
+// ── おしらせは、オンが基本（v0.104.0）──
+test('まだ聞いていない端末: ホームに札 → うけとる → オン。自分でオフにしたら、開き直してもオフのまま', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    localStorage.setItem('dressup_cloud_used', '1');
+    if (!localStorage.getItem('e2e_fresh')) {
+      localStorage.setItem('e2e_fresh', '1');
+      localStorage.removeItem('dressup_push_off');
+    }
+    // 端末の許可（にせもの。押すと許可される）
+    class FakeNotification {
+      static get permission() {
+        return localStorage.getItem('e2e_permission') ?? 'default';
+      }
+      static async requestPermission() {
+        localStorage.setItem('e2e_permission', 'granted');
+        return 'granted';
+      }
+    }
+    Object.defineProperty(window, 'Notification', { configurable: true, value: FakeNotification });
+  });
+  await page.goto(FAKE_APP);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  await page.reload();
+  await expect(page.getByTestId('push-ask')).toBeVisible({ timeout: 30_000 });
+  await shot(page, 'push-ask');
+  await page.getByTestId('push-ask-yes').click();
+  await expect(page.getByTestId('push-ask')).toHaveCount(0);
+  await page.reload();
+  // 許可ずみ: 札は出ず、だまってオン
+  await page.getByTestId('home-account').click({ timeout: 30_000 });
+  await expect(page.getByTestId('account-push')).toBeChecked();
+  await expect(page.getByTestId('push-ask')).toHaveCount(0);
+  await page.getByTestId('account-push').click();
+  await expect(page.getByTestId('account-push')).not.toBeChecked();
+  await page.reload();
+  await expect(page.getByTestId('home-account')).toBeEnabled({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  await page.getByTestId('home-account').click();
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('account-push')).not.toBeChecked();
+});
