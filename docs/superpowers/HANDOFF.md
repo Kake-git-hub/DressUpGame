@@ -9,7 +9,7 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-CG. v0.104.0: おしらせは、オンが基本（2026-12-29。作業ブランチ `claude/gifted-archimedes-mfyafl`。**公開待ち**）
+## 0-CG. v0.104.0: おしらせは、オンが基本（2026-12-29。作業ブランチ `claude/gifted-archimedes-mfyafl`。**公開済み**。作者の言葉「v0.104.0 を公開する」）
 
 - **作者の頼み**: 「お知らせはデフォルトでチェックにして。今使っている人も強制にチェック入れるようにアップデートして」。
 - `defaultPush`（`src/notify/push.ts`）を、つながったら 1 回呼ぶ。許可ずみ → だまって宛先を入れる。未回答 → ホームに `PushAsk`（許可の確認は、押したその場でしか出せない）。断られている → 何もしない。
