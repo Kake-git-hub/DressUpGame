@@ -9,7 +9,7 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-CE. v0.103.1: ひろばを「○○の ひろば」で出す（2026-12-28。作業ブランチ `claude/gifted-archimedes-mfyafl`。**公開待ち**）
+## 0-CE. v0.103.1: ひろばを「○○の ひろば」で出す（2026-12-28。作業ブランチ `claude/gifted-archimedes-mfyafl`。**公開済み**。作者の言葉「こうかいして」）
 
 - **作者の頼み**: 「ひろばもコードではなく〇〇のひろばとして」。
 - 名前は `roomTitles`（`src/plaza/rooms.ts`）。分からなければ「ともだちの ひろば」、同じ名前が並ぶときだけ あいことばを添える **（こちらの案）**。
