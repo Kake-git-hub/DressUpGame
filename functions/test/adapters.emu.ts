@@ -168,6 +168,17 @@ describe('Firestore の置き場', () => {
     expect((await store.getUser(u))!.tickets).toBe(2);
   });
 
+  it('作者への連絡の印: 同時に 5 回でも、取れるのは 1 回。間があく・戻すと、また取れる', async () => {
+    const kind = `test-${run}`;
+    const got = await Promise.all(Array.from({ length: 5 }, () => store.claimAlert(kind, 1000, 100)));
+    expect(got.filter(Boolean)).toHaveLength(1);
+    expect(await store.claimAlert(kind, 1099, 100)).toBe(false);
+    expect(await store.claimAlert(kind, 1100, 100)).toBe(true);
+    await store.releaseAlert(kind);
+    expect(await store.claimAlert(kind, 1101, 100)).toBe(true);
+    await store.releaseAlert(kind);
+  });
+
   it('1 日の上限: 同時に 9 枚たのんでも、上限の 4 枚まで', async () => {
     const day = `2099-01-${run}`;
     const results = await Promise.all(Array.from({ length: 9 }, () => store.spendImage(day, 4).then(() => 'ok', code)));

@@ -1,4 +1,4 @@
-// 新着の知らせを FCM で送る本体（CoreDeps.push）。中身は badge '1' だけ（題名は Service Worker 側の固定文。だれから・何がは載せない）。
+// 新着の知らせを FCM で送る本体（CoreDeps.push）。中身は badge '1' だけ。作者への連絡のときだけ、わけの印 alert も付ける（題名は Service Worker 側の固定文。だれから・何がは載せない）。
 import { getMessaging, type TokenMessage } from 'firebase-admin/messaging';
 import type { CoreDeps } from '../../tools/cloud/studioCore.ts';
 
@@ -25,11 +25,11 @@ function errorCode(e: unknown): string {
 
 /** 宛先ごとに送り、届けられた数と、無効と返った宛先の deviceId と、ほかの失敗のわけを返す。一時的な失敗は記録だけして投げない */
 export function createFcmPush(send: PushSender = sendWithFcm): NonNullable<CoreDeps['push']> {
-  return async (_uid, targets) => {
+  return async (_uid, targets, alert) => {
     const results = await Promise.all(
       targets.map(async (t): Promise<{ gone?: string; error?: string }> => {
         try {
-          await send({ token: t.token, data: { badge: '1' }, webpush: { headers: { Urgency: 'high', TTL: String(TTL_SECONDS) } } });
+          await send({ token: t.token, data: { badge: '1', ...(alert ? { alert } : {}) }, webpush: { headers: { Urgency: 'high', TTL: String(TTL_SECONDS) } } });
           return {};
         } catch (e) {
           const code = errorCode(e);

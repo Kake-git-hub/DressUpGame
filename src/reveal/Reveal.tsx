@@ -76,7 +76,7 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
             <p className="reveal-failed" data-testid="reveal-failed">
               {failed.noRefund ? failed.note || 'つくれなかったよ' : `${arrived ? `${failed.label}は つくれなかったよ。` : `${failed.label}: `}チケットは もどしたよ`}
             </p>
-            {/* 理由（サーバーの知らせ。大人向けの文のまま、小さく） */}
+            {/* 理由・案内（くわしい理由は、サーバーが子ども向けの案内に替えて返す。tools/cloud/failureLog.ts の publicNotes） */}
             {failed.note && !failed.noRefund && (
               <p className="reveal-reason" data-testid="reveal-reason">
                 {failed.note}

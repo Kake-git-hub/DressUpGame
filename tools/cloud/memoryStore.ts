@@ -720,6 +720,16 @@ export class MemoryStore implements CloudStore {
   async listAiUsage(): Promise<{ day: string; counts: Record<string, number> }[]> {
     return [...this.aiUsage.entries()].map(([day, counts]) => ({ day, counts: { ...counts } }));
   }
+  private readonly alerts = new Map<string, number>();
+  async claimAlert(kind: string, now: number, gapMs: number): Promise<boolean> {
+    const at = this.alerts.get(kind);
+    if (at !== undefined && now - at < gapMs) return false;
+    this.alerts.set(kind, now);
+    return true;
+  }
+  async releaseAlert(kind: string): Promise<void> {
+    this.alerts.delete(kind);
+  }
   async addFailure(doc: FailureDoc): Promise<void> {
     this.failures.set(doc.id, clone(doc));
   }

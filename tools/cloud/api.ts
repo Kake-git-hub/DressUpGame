@@ -14,6 +14,7 @@ import { cancelSub, checkout, purchase, shop, shopAck, subscribe, welcome } from
 import { collabCancel, collabJoin, collabMine, collabOpen, collabView, albumMore, deleteOutfit, listOutfits, saveOutfit, isHunt, isHuntJob, ackJob, adoptUser, deleteItem, drainAdopted, listItems, offerHandoff, openJobs, orderItems, PHOTO_MAX_BYTES, savePhoto, signIn, startJob, tendJob, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, giveTickets, shareOpen, shareTake, shareView } from './studioCore.ts';
 import type { CoreDeps, Target, UserView } from './studioCore.ts';
 import { chatLog, chatRemove, chatSend, mailList, mailRead, mailSend, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
+import { publicNotes } from './failureLog.ts';
 import { setNick } from './nick.ts';
 import { noticesCall, pushOff, pushOn, pushState, pushTest } from './notices.ts';
 import { plazaBig, plazaLeave, plazaPost, plazaPulse, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
@@ -41,7 +42,7 @@ const jobView = (job: JobDoc): JobView => {
         name: c.name,
         categoryId: c.categoryId,
         status: c.status === 'done' ? ('working' as const) : (c.status as CandidateView['status']),
-        notes: c.notes,
+        notes: c.status === 'failed' ? publicNotes(c.notes) : c.notes,
         ...(c.itemId ? { itemId: c.itemId } : {}),
       })),
   };

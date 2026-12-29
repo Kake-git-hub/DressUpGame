@@ -27,6 +27,11 @@ describe('createGemini', () => {
     expect(key).toMatchObject({ status: 500, retryable: false });
     const limit = await createGemini('k', 'm', reply(429, {})).generate({ prompt: 'x', images: [] }).catch((e: AiError) => e);
     expect(limit).toMatchObject({ status: 429, retryable: false });
+    // 作者が手を打つまで直らないわけ（trouble）。ふつうの利用制限には付かない
+    expect(key).toMatchObject({ trouble: 'key' });
+    expect((limit as AiError).trouble).toBeUndefined();
+    for (const ai of [createGemini('k', 'm', reply(402, {})).generate({ prompt: 'x', images: [] }), createGeminiText('k', 'm', reply(402, {})).json({ system: '', prompt: 'x', schema: {} })])
+      expect(await ai.catch((e: AiError) => e)).toMatchObject({ status: 402, trouble: 'credit' });
   });
   it('月の上限額に達したときは、待っても直らないことが分かる文にする', async () => {
     const cap = await createGemini('k', 'm', reply(429, { error: { message: 'Your project has exceeded its monthly spending cap. Please go to AI Studio at https://ai.studio/spend to manage your project spend cap.', code: 'too_many_requests' } }))
@@ -34,6 +39,7 @@ describe('createGemini', () => {
       .catch((e: AiError) => e);
     expect(cap).toMatchObject({ status: 429, retryable: false });
     expect((cap as AiError).message).toMatch(/月の上限額/);
+    expect(cap).toMatchObject({ trouble: 'cap' });
     expect((cap as AiError).message).not.toMatch(/少し待って/);
   });
   it('内容の決まりで断られたときは、書き直しの対象として印を付ける', async () => {
@@ -93,6 +99,7 @@ describe('createGeminiText（文章の AI を Gemini で）', () => {
     expect((limit as AiError).message).toMatch(/少し待って/);
     const cap = await call(429, { error: { message: 'exceeded its monthly spending cap' } });
     expect((cap as AiError).message).toMatch(/月の上限額/);
+    expect(cap).toMatchObject({ trouble: 'cap' });
     expect(await call(400, { error: { message: 'Request blocked due to prohibited content' } })).toMatchObject({ status: 422 });
     const other = await call(500, { error: { message: 'boom' } });
     expect((other as AiError).message).toMatch(/500/);

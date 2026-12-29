@@ -18,7 +18,7 @@ import { findMainColors, joinMainColors, mainColorsLines } from '../../src/cloud
 import { encodeMask, MemoryWriter } from '../content/encode.ts';
 import { swapHide, swapKind } from '../../src/pipeline/swapKind.ts';
 import { encodeItemImages } from '../content/manifestEdit.ts';
-import type { AiClients, ImageAi, TextAi } from '../studio/ai.ts';
+import type { AiClients, AiTrouble, ImageAi, TextAi } from '../studio/ai.ts';
 import type { DollAssets } from '../studio/dollAssets.ts';
 import { describeItem, generateBackground, generateCandidate, MAX_COMMENT, planBackgrounds, planItems, planSet, withComment } from '../studio/generate.ts';
 import { axesFor, drawAlways, dollLines, drawHints, levelOf, measureTheme, MEASURE_TIMEOUT_MS, widthKind, widthLines } from '../studio/themeWidth.ts';
@@ -36,6 +36,7 @@ import { cleanTheme, generateHunt, HUNT_NAME } from './hunt.ts';
 import { drawHuntLots, pickHuntTheme } from './huntLots.ts';
 import { AiTally, kindOf } from './aiUsage.ts';
 import { failureError, recordAi } from './failureLog.ts';
+import { alertOwner } from './ownerAlert.ts';
 import type { CallLog } from './failureLog.ts';
 import type { StatsKind } from '../../src/cloud/wire.ts';
 import { customGroupPose, customGroupTheme, generateGroup, groupOmakaseLine, GROUP_POSE_PROMPTS, GROUP_THEME_PROMPTS, pickGroupVariant, recentGroupVariants } from './group.ts';
@@ -78,8 +79,8 @@ export interface CoreDeps {
   measureTimeoutMs?: number; // テーマを測るのを待つ上限（既定 8 秒）
   // ぶんせき: uid ごとの、ログインの方法とメールアドレス（本物は Firebase Authentication。無ければ「調べられなかった」）
   accounts?: (uids: string[]) => Promise<Map<string, WireStatsAccount>>;
-  // 新着の知らせを、その人の宛先へ送る（本物は FCM。無ければ送らない）。返り値 = もう届かない宛先の deviceId
-  push?: (uid: string, targets: PushTargetDoc[]) => Promise<PushResult>;
+  // 新着の知らせを、その人の宛先へ送る（本物は FCM。無ければ送らない）。返り値 = もう届かない宛先の deviceId。alert = 作者への連絡のわけ（ownerAlert.ts）
+  push?: (uid: string, targets: PushTargetDoc[], alert?: AiTrouble) => Promise<PushResult>;
 }
 
 export interface UserView {
@@ -1082,6 +1083,7 @@ async function advanceJob(deps: CoreDeps, uid: string, jobId: string, found: Job
           calls: log.calls,
         };
         await deps.store.addFailure(doc).catch(() => undefined);
+        if (log.trouble) await alertOwner(deps, log.trouble);
       };
       // 画像を 1 枚作る前: 利用者ごとの上限（1 人が、みんなの分を使い切らないように。管理者にはかけない）と、サーバー全体の上限。
       // 上限をかけない人の分も、ぶんせきのために数える
@@ -1164,6 +1166,7 @@ async function advanceJob(deps: CoreDeps, uid: string, jobId: string, found: Job
         let ok = false;
         let savedId: string | null = null;
         log.calls = [];
+        delete log.trouble;
         // 前の回が、服を保存したまま止まっていたら（落ちた・結果を書けなかった）、その服を片付ける
         await reap(c.index, (c.tries ?? 1) - 1);
         try {

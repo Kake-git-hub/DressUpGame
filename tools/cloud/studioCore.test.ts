@@ -8,6 +8,9 @@ import { ContentStore } from '../content/manifestEdit.ts';
 import type { ImageAi, TextAi } from '../studio/ai.ts';
 import { AiError } from '../studio/ai.ts';
 import { DollAssets } from '../studio/dollAssets.ts';
+import { handleCall } from './api.ts';
+import { FIXING_NOTE } from './failureLog.ts';
+import { ALERT_GAP_MS } from './ownerAlert.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CloudError } from './store.ts';
 import { ackJob, adoptUser, deleteItem, deleteOutfit, listOutfits, saveOutfit, drain, drainAdopted, EXPIRE_MS, QUEUE_WAIT_MS, REQUEUE_MS, listItems, normalizePhoto, offerHandoff, openJobs, orderItems, recentDescriptions, runJob, settleRefunds, signIn, startJob, sweep, tendJob, TRADE_CODE_MS, TRADE_CLAIMED_MS, TRADE_JOINED_MS, TRADE_OPEN_MS, TRADE_PER_DAY, tradeAccept, tradeCancel, tradeClaim, tradeCode, tradeJoin, tradeOpen, tradeView, updateItem, workJob, shareOpen, shareTake, shareView, SHARE_PER_DAY, SHARE_TAKERS_MAX, SHARE_TAKE_PER_DAY } from './studioCore.ts';
@@ -181,6 +184,44 @@ describe('生成を始める', () => {
     await runJob(deps, 'u1', jobId);
     expect((await signIn(deps, 'u1')).tickets).toBe(3);
   });
+  it('月の上限額: 管理者の端末へ、わけを付けて 1 回だけ知らせる。利用者には、案内の文だけを返す（v0.105.0）', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await userWith('u1', 3);
+    deps.adminCodes = ['NOBODY', (await signIn(deps, 'boss')).userCode];
+    await store.putPushTarget('boss', { deviceId: 'd', token: 't', createdAt: clock });
+    const sent: unknown[] = [];
+    let reach = 0;
+    deps.push = async (uid, targets, alert) => {
+      sent.push([uid, targets.length, alert]);
+      return { sent: reach, gone: [] };
+    };
+    const capped = async () => Promise.reject(new AiError('Gemini API の月の上限額に達しています。（https://ai.studio/spend）', 429, false, false, 'cap'));
+    const fail = async () => {
+      const { jobId } = await startJob(deps, 'u1', oneTop());
+      await runJob(deps, 'u1', jobId);
+      return jobId;
+    };
+    // 企画（文の AI）でつまずく。届かなかったら、次の失敗で、また送る
+    deps.ai = { image: fakeImage, text: { json: capped } };
+    await fail();
+    reach = 1;
+    const jobId = await fail();
+    // 絵の AI でつまずく。もう知らせてあるので、送らない
+    deps.ai = { image: { generate: capped }, text: fakeText };
+    await fail();
+    expect(sent).toEqual([['boss', 1, 'cap'], ['boss', 1, 'cap']]);
+    clock += ALERT_GAP_MS;
+    const drawn = await fail();
+    expect(sent).toHaveLength(3);
+    // 利用者への返事には、くわしい理由が無い。記録には残る
+    for (const id of [jobId, drawn]) {
+      const { job } = (await handleCall(deps, 'u1', { op: 'job', jobId: id })) as { job: { candidates: { notes: string[] }[] } };
+      expect(job.candidates[0].notes).toEqual([FIXING_NOTE]);
+    }
+    expect((await store.listFailures(1))[0].error).toMatch(/月の上限額/);
+    expect((await signIn(deps, 'u1')).tickets).toBe(3);
+    quiet.mockRestore();
+  }, 60_000);
   it('同時に 2 回進めても、企画は 1 回しか作らない', async () => {
     await userWith('u1', 1);
     const plans: string[] = [];

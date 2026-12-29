@@ -6,15 +6,21 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 
+// 作者が手を打つまで直らないわけ（作者の端末へ知らせる。tools/cloud/ownerAlert.ts）
+//   cap = 月の上限額、credit = 前払いの残高切れ、key = キーが使えない
+export type AiTrouble = 'cap' | 'credit' | 'key';
+
 export class AiError extends Error {
   readonly status: number;
   readonly retryable: boolean; // 同じ依頼をもう一度出す意味があるか（画像が返らなかった、など）
   readonly blocked: boolean; // 内容の決まりで断られた（説明文を書き直せば通るかもしれない）
-  constructor(message: string, status = 502, retryable = false, blocked = false) {
+  readonly trouble?: AiTrouble;
+  constructor(message: string, status = 502, retryable = false, blocked = false, trouble?: AiTrouble) {
     super(message);
     this.status = status;
     this.retryable = retryable;
     this.blocked = blocked;
+    if (trouble) this.trouble = trouble;
   }
 }
 
@@ -174,11 +180,12 @@ export function createGemini(apiKey: string, model: string, fetchImpl: typeof fe
         if (response.status === 429) {
           // 月の上限額は、待っても直らない（AI Studio の「Spend」で上限を変える）
           if (/spend(ing)? cap/i.test(json.error?.message ?? '')) {
-            throw new AiError('Gemini API の月の上限額に達しています。Google AI Studio の「Spend」（https://ai.studio/spend）で上限を確かめてください', 429);
+            throw new AiError('Gemini API の月の上限額に達しています。Google AI Studio の「Spend」（https://ai.studio/spend）で上限を確かめてください', 429, false, false, 'cap');
           }
           throw new AiError('Gemini API の利用制限に達しました。少し待ってからやり直してください', 429);
         }
-        if (response.status === 401 || response.status === 403) throw new AiError('Gemini API のキーが正しくありません（GEMINI_API_KEY）', 500);
+        if (response.status === 402) throw new AiError('Gemini API の残高がなくなりました。Google AI Studio の「Billing」（https://aistudio.google.com/billing）で足してください', 402, false, false, 'credit');
+        if (response.status === 401 || response.status === 403) throw new AiError('Gemini API のキーが正しくありません（GEMINI_API_KEY）', 500, false, false, 'key');
         const detail = json.error?.message ?? '';
         if (response.status === 400 && /prohibited|blocked|safety|policy/i.test(detail)) {
           throw new AiError(`Gemini API が内容の決まりにより断りました（${detail}）`, 422, false, true);
@@ -266,11 +273,12 @@ export function createGeminiText(apiKey: string, model: string, fetchImpl: typeo
         const detail = json.error?.message ?? '';
         if (response.status === 429) {
           if (/spend(ing)? cap/i.test(detail)) {
-            throw new AiError('Gemini API の月の上限額に達しています。Google AI Studio の「Spend」（https://ai.studio/spend）で上限を確かめてください', 429);
+            throw new AiError('Gemini API の月の上限額に達しています。Google AI Studio の「Spend」（https://ai.studio/spend）で上限を確かめてください', 429, false, false, 'cap');
           }
           throw new AiError('Gemini API の利用制限に達しました。少し待ってからやり直してください', 429);
         }
-        if (response.status === 401 || response.status === 403) throw new AiError('Gemini API のキーが正しくありません（GEMINI_API_KEY）', 500);
+        if (response.status === 402) throw new AiError('Gemini API の残高がなくなりました。Google AI Studio の「Billing」（https://aistudio.google.com/billing）で足してください', 402, false, false, 'credit');
+        if (response.status === 401 || response.status === 403) throw new AiError('Gemini API のキーが正しくありません（GEMINI_API_KEY）', 500, false, false, 'key');
         if (response.status === 400 && /prohibited|blocked|safety|policy/i.test(detail)) {
           throw new AiError('Gemini API がこの依頼を受け付けませんでした。テーマを変えてみてください', 422);
         }

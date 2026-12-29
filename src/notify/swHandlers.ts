@@ -5,6 +5,21 @@
 /** 通知の題名（固定）。本文なし。だれから・何が、は載せない */
 export const NOTICE_TITLE = 'あたらしい おしらせが あるよ';
 
+/** 作者への連絡（管理者の端末にだけ届く。わけの印は tools/studio/ai.ts の AiTrouble）。知らない印は、ふつうの知らせとして出す */
+export const ALERT_TITLE = '【かんり】AI で つくれなく なっています';
+const ALERT_BODY = new Map([
+  ['cap', 'Gemini API の月の上限額に達しました。ai.studio/spend で上限を上げてください'],
+  ['credit', 'Gemini API の残高がなくなりました。aistudio.google.com/billing で足してください'],
+  ['key', 'Gemini API のキーが使えません。サーバーの GEMINI_API_KEY を確かめてください'],
+]);
+function alertFromPush(data: PushData): string | undefined {
+  try {
+    return ALERT_BODY.get((data?.json() as { data?: { alert?: string } } | null)?.data?.alert ?? '');
+  } catch {
+    return undefined;
+  }
+}
+
 /** 通知を押して開く先 */
 const OPEN_URL = '/DressUpGame/';
 
@@ -52,7 +67,8 @@ export async function handlePush(scope: WorkerScope, data: PushData): Promise<vo
   }
   const jobs: Promise<unknown>[] = [];
   if (badge) {
-    jobs.push(scope.registration.showNotification(NOTICE_TITLE, { silent: true, tag: 'n' }));
+    const alert = alertFromPush(data);
+    jobs.push(alert ? scope.registration.showNotification(ALERT_TITLE, { body: alert, tag: 'alert' }) : scope.registration.showNotification(NOTICE_TITLE, { silent: true, tag: 'n' }));
     if (typeof nav.setAppBadge === 'function') jobs.push(nav.setAppBadge(1));
   } else if (typeof nav.clearAppBadge === 'function') {
     jobs.push(nav.clearAppBadge());

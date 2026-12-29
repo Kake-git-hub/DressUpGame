@@ -9,6 +9,7 @@
  *   userCodes/{利用者コード}    利用者コード → uid（重ならないようにするため）
  *   system/ai-{日付}            その日の AI の使用量（トークン。種類 × 段階ごと。ぶんせきで読む）
  *   system/usage-{日付}         その日に作った画像の枚数（usage-{日付}:{uid} = その人の分。ぶんせきでも読む）
+ *   system/alert-{わけ}         作者へ連絡した時刻（同じわけで、続けて送らない）
  *   system/trade-{日付}-{uid}   その人がその日に始めた交換の回数
  *   handoffs/{合い言葉}         引き継ぎの合い言葉（元の uid・時刻・使った人）
  *   trades/{id}                 交換（双方の uid・服・状態・読み取りの印）
@@ -951,6 +952,18 @@ export class FirestoreStore implements CloudStore {
       day: decodeURIComponent(doc.id.slice('ai-'.length)),
       counts: Object.fromEntries(Object.entries(doc.data()).flatMap(([key, value]) => (typeof value === 'number' ? [[key, value]] : []))),
     }));
+  }
+  async claimAlert(kind: string, now: number, gapMs: number): Promise<boolean> {
+    return this.db.runTransaction(async (tx) => {
+      const ref = this.db.collection('system').doc(`alert-${docId(kind)}`);
+      const at = (await tx.get(ref)).data()?.at as unknown;
+      if (typeof at === 'number' && now - at < gapMs) return false;
+      tx.set(ref, { at: now });
+      return true;
+    });
+  }
+  async releaseAlert(kind: string): Promise<void> {
+    await this.db.collection('system').doc(`alert-${docId(kind)}`).delete();
   }
   async addFailure(doc: FailureDoc): Promise<void> {
     // failures/{id}（同じ品目の同じ回は、同じ名前。やり直しで書いても 1 件）

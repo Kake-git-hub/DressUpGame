@@ -534,6 +534,9 @@ export interface CloudStore {
   addAiUsage(day: string, adds: Record<string, number>): Promise<void>;
   // できなかった品目の記録（調べもの用）。足す・新しい順に limit 件まで読む
   addFailure(doc: FailureDoc): Promise<void>;
+  // 作者への連絡の印（system/alert-{わけ}）。前の連絡から gapMs たっていれば、いまの時刻を書いて true（同時に呼ばれても、true は 1 つ）
+  claimAlert(kind: string, now: number, gapMs: number): Promise<boolean>;
+  releaseAlert(kind: string): Promise<void>;
   listFailures(limit: number): Promise<FailureDoc[]>;
   listAiUsage(): Promise<{ day: string; counts: Record<string, number> }[]>;
   // 支払い（limit 件まで）

@@ -15,6 +15,11 @@ describe('createFcmPush', () => {
     expect(send).toHaveBeenCalledWith({ token: 'tok-a', data: { badge: '1' }, webpush: { headers: { Urgency: 'high', TTL: '86400' } } });
     expect(send).toHaveBeenCalledWith({ token: 'tok-b', data: { badge: '1' }, webpush: { headers: { Urgency: 'high', TTL: '86400' } } });
   });
+  it('作者への連絡には、わけの印 alert を付ける', async () => {
+    const send = vi.fn(async () => 'id');
+    await createFcmPush(send)('u1', [target('a')], 'cap');
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ data: { badge: '1', alert: 'cap' } }));
+  });
   it('registration-token-not-registered・invalid-argument → その deviceId を返す（errorInfo.code でも同じ）', async () => {
     const send = vi.fn(async (m: { token: string }) => {
       if (m.token === 'tok-a') throw dead('messaging/registration-token-not-registered');

@@ -544,7 +544,7 @@ export interface WireFailure {
   pose?: { id: string; variant?: number; text?: string; look?: string };
   group?: { count: number; pose?: { id: string; variant?: number; text?: string }; theme?: { id: string; text?: string }; look?: string };
   description?: string; // 企画の説明文（服・背景）
-  error: string; // 利用者に出た「作れませんでした」の理由
+  error: string; // 「作れませんでした」のくわしい理由（利用者には、案内の文だけを出す。v0.105.0）
   calls: WireFailureCall[];
 }
 export interface WireStats {
