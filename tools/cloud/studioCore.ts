@@ -2042,7 +2042,7 @@ const freeShort = (deps: CoreDeps, collab: CollabDoc | null | undefined) => (col
 const longCode = async (deps: CoreDeps, code: string) => (isShortCode(code) ? ((await deps.store.findCollabCode(code, deps.now())) ?? code) : code);
 const collabStyle = (collab: CollabDoc): WireCollabStyle => {
   const { pose, look } = collab.style;
-  return { pose: pose?.id ?? 'friends', ...(pose?.id === 'custom' ? { poseText: pose.text ?? '' } : {}), ...(look ? { look } : {}), ...(collab.secret ? { secret: true } : {}) };
+  return { pose: pose?.id ?? 'friends', ...(pose?.id === 'custom' ? { poseText: pose.text ?? '' } : {}), ...(look ? { look } : {}), ...(collab.secret ? { secret: true } : {}), ...(collab.hidePhotos ? { hidePhotos: true } : {}) };
 };
 export const COLLAB_FAILED = 'コラボしゃしんを つくれませんでした';
 export const COLLAB_NOT_DELIVERED = 'しゃしんを うけとれませんでした';
@@ -2092,7 +2092,7 @@ function collabStatus(collab: CollabDoc | null, owner: string, uid: string, now:
 }
 
 // リンクを作る（チケットは、まだ引かない）。前のリンクが開いていれば、使えなくして、新しいものに替える
-export async function collabOpen(deps: CoreDeps, uid: string, input: { itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string; secret?: boolean }): Promise<WireCollabOpen> {
+export async function collabOpen(deps: CoreDeps, uid: string, input: { itemIds: string[]; pose?: string; poseText?: string; theme?: string; themeText?: string; look?: string; secret?: boolean; hidePhotos?: boolean }): Promise<WireCollabOpen> {
   const user = await signIn(deps, uid);
   const recent = input.pose === 'random' ? recentGroupVariants(await deps.store.listJobs(uid).catch(() => [])) : [];
   const style = groupStyle(input, deps.random ?? Math.random, recent);
@@ -2109,7 +2109,7 @@ export async function collabOpen(deps: CoreDeps, uid: string, input: { itemIds: 
   const base = { id: deps.newWord().slice(0, 24), createdAt: deps.now() };
   const short = await takeShort(deps, base);
   if (!short) return { status: 'busy' };
-  const collab: CollabDoc = { ...base, uid, itemIds: [...input.itemIds], style, ...(input.secret ? { secret: true } : {}), status: 'open', short };
+  const collab: CollabDoc = { ...base, uid, itemIds: [...input.itemIds], style, ...(input.secret ? { secret: true } : {}), ...(input.hidePhotos ? { hidePhotos: true } : {}), status: 'open', short };
   try {
     await deps.store.putCollab(collab);
     await deps.store.setUserCollab(uid, collab.id);
@@ -2172,13 +2172,14 @@ export async function collabView(deps: CoreDeps, uid: string, code: string, larg
   const items = await collabPhotos(deps, owner, collab.itemIds);
   if (!items) return { status: 'gone' };
   const photos: NonNullable<WireCollabView['photos']> = [];
-  for (const item of items) {
+  // 写真が ひみつ なら、1 枚も返さない（何枚あるかも。v0.107.0）
+  for (const item of collab.hidePhotos ? [] : items) {
     const file = large ? item.item.image.file : item.item.thumb;
     const data = await deps.files.get(item.paths[file] ?? '');
     photos.push({ thumb: data ? data.toString('base64') : '', thumbType: THUMB_TYPES[file.split('.').pop()?.toLowerCase() ?? ''] ?? 'image/webp' });
   }
   const name = await nickOf(deps, owner);
-  return { status, code: collab.id, photos, ...(collab.secret ? { secret: true } : { style: collabStyle(collab) }), ...(name ? { name } : {}) };
+  return { status, code: collab.id, photos, ...(collab.hidePhotos ? { hidePhotos: true } : {}), ...(collab.secret ? { secret: true } : { style: collabStyle({ ...collab, hidePhotos: undefined }) }), ...(name ? { name } : {}) };
 }
 
 // 参加する: 確かめる（何も変えない）→ リンクを押さえる（先に押した 1 人だけ）→ A から 1 枚引いて、A の仕事を作る → B の写しの仕事を作る。

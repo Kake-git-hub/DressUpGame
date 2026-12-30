@@ -2,6 +2,7 @@
  * コラボの窓（v0.80.0）: さそわれた側に出す。v0.90.0 から、アルバムの「コラボ」→「コードを いれる」（code = null。はじめに、数字 4 けたを入れる段）。
  * 古いリンク（?collab=…）を開いた人にも出す（code = その印）。
  * さそった人の写真（大きく）と お題 → 自分のアルバムから 1〜2 枚選ぶ →「つくる」。チケットは使わない（さそった人が 1 枚）。
+ * 入れたコードは、「つくる」か「さんかしない」まで覚えておく（とじても のこる。v0.107.0）。「あそびに いって つくる」で、新しい写真を撮ってから もどれる
  * できた写真は、2 人のアルバムに届く（いつもの「届いた」の演出）。さそった人のことは、その人が決めた なまえ だけ出す（v0.103.0）。ひらがな中心
  */
 import { useEffect, useRef, useState } from 'react';
@@ -13,7 +14,7 @@ import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
 import { COLLAB_MAX_EACH, GROUP_POSE_NAMES, PHOTO_LOOK_NAMES } from '../cloud/wire';
 import type { CollabStatus } from '../cloud/wire';
-import { cleanShortCode, COLLAB_SHORT_LENGTH, looksLikePlaza } from './collabLink';
+import { cleanShortCode, COLLAB_SHORT_LENGTH, forgetInvited, looksLikePlaza, rememberInvited } from './collabLink';
 import { COLLAB_JOIN_TEXT } from './collabText';
 
 export interface CollabJoinProps {
@@ -21,6 +22,7 @@ export interface CollabJoinProps {
   session: CloudSession;
   library: Library;
   onClose: () => void;
+  onPlay?: () => void; // 「あそびに いって つくる」（遊ぶ画面へ。無ければ、出さない。v0.107.0）
   onLogin?: () => void; // ログインしていない人に出す「ログイン」（無ければ、出さない）
 }
 
@@ -31,7 +33,7 @@ const errorText = (error: unknown): string => {
   return code === 'old-server' ? COLLAB_JOIN_TEXT.old : code === 'offline' ? COLLAB_JOIN_TEXT.offline : COLLAB_JOIN_TEXT.other;
 };
 
-export function CollabJoin({ code: given, session, library, onClose, onLogin }: CollabJoinProps) {
+export function CollabJoin({ code: given, session, library, onClose, onPlay, onLogin }: CollabJoinProps) {
   const backend = session.backend;
   const [code, setCode] = useState<string | null>(given); // 見ているコード（null = 入れる段）
   const [typed, setTyped] = useState('');
@@ -73,6 +75,8 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
           setWrong(true);
           return;
         }
+        if (next.status === 'ok') rememberInvited(next.code ?? code);
+        else if (FINAL.has(next.status)) forgetInvited(code);
         setMine(all.filter((item) => isPoseItem(item) && !isGroupItem(item) && isMine(item, userCode)).sort((a, b) => b.order - a.order));
         setView(next);
       } catch (error) {
@@ -93,7 +97,9 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
     setBusy(true);
     setProblem(null);
     try {
-      const answer = await backend.collabJoin(view?.code ?? code, chosen); // 参加は、長い印で
+      const long = view?.code ?? code; // 参加は、長い印で
+      const answer = await backend.collabJoin(long, chosen);
+      if (answer.status === 'ok' || FINAL.has(answer.status)) forgetInvited(long);
       if (!alive.current) return;
       if (answer.status === 'ok') {
         // ここからは、いつもの「作りかけ → 届いた」
@@ -118,16 +124,37 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
     setProblem(null);
     setCode(typed);
   };
+  // さんかしない: 覚えたコードを忘れて、とじる（さそった人には、何も送らない。コードは、まだ使える）
+  const decline = () => {
+    if (code !== null) forgetInvited(view?.code ?? code);
+    onClose();
+  };
+  const declineButton = (
+    <button type="button" className="collab-revoke" onClick={decline} disabled={busy} data-testid="collab-join-decline">
+      さんかしない
+    </button>
+  );
+  const playButton = onPlay && (
+    <button type="button" className="trade-btn plain" onClick={onPlay} disabled={busy} data-testid="collab-join-play">
+      <span aria-hidden="true">👗</span> あそびに いって つくる
+    </button>
+  );
   const style = view?.style;
   const theirs = view?.photos && (
     <>
-      <div className="collab-photos big" data-testid="collab-join-photos" data-count={view.photos.length}>
+      {view.hidePhotos && (
+        <p className="collab-hidden" data-testid="collab-join-hidden">
+          <span aria-hidden="true">❓</span>
+          あいての しゃしんは ひみつ
+        </p>
+      )}
+      {view.photos.length > 0 && <div className="collab-photos big" data-testid="collab-join-photos" data-count={view.photos.length}>
         {view.photos.map((photo, index) => (
           <span key={index} className="collab-photo">
             <BlobImage blob={photo} alt="あいての しゃしん" />
           </span>
         ))}
-      </div>
+      </div>}
       {view.secret && (
         <p className="collab-style" data-testid="collab-join-secret">
           <span>
@@ -238,9 +265,13 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
         <p className="trade-big" data-testid="collab-join-empty">
           {COLLAB_JOIN_TEXT.empty}
         </p>
-        <button type="button" className="trade-btn plain" onClick={onClose} data-testid="collab-join-ok">
-          とじる
-        </button>
+        <div className="trade-row">
+          <button type="button" className="trade-btn plain" onClick={onClose} data-testid="collab-join-ok">
+            あとで
+          </button>
+          {playButton}
+        </div>
+        {declineButton}
       </>
     );
   } else {
@@ -267,6 +298,7 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
             </button>
           ))}
         </div>
+        {playButton}
         {problem && (
           <p className="trade-message" role="alert" data-testid="collab-join-message">
             {problem}
@@ -282,12 +314,13 @@ export function CollabJoin({ code: given, session, library, onClose, onLogin }: 
         )}
         <div className="trade-row">
           <button type="button" className="trade-btn plain" onClick={onClose} disabled={busy} data-testid="collab-join-no">
-            やめる
+            あとで
           </button>
           <button type="button" className="trade-btn" onClick={() => void make()} disabled={busy || chosen.length < 1} data-testid="collab-join-make">
             {busy ? 'おくっているよ…' : 'つくる（チケットは つかわないよ）'}
           </button>
         </div>
+        {declineButton}
       </>
     );
   }

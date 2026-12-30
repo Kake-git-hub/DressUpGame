@@ -669,6 +669,19 @@
     flex-basis: 100%;
     text-align: center;
   }
+  .album-collab-secret {
+    gap: 6px;
+    font-size: 13px;
+  }
+  /* 3 つを 1 列に（絵文字は、文の上） */
+  .album-collab-secret button {
+    flex: 1 1 0;
+    padding: 4px 2px;
+    border-radius: 14px;
+  }
+  .album-collab-secret button span {
+    display: block;
+  }
 }
 .album-collab-note {
   margin: 10px 0 0;

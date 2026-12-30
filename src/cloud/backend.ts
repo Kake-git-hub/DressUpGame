@@ -146,6 +146,7 @@ export interface CollabView {
   photos?: Blob[]; // さそった人の写真（v0.90.0 のサーバーからは、大きい絵。その前はサムネイル）
   style?: WireCollabStyle; // さそった人が決めた お題（v0.90.0）
   secret?: true; // お題は ひみつ（style は無い。v0.106.0）
+  hidePhotos?: true; // 写真は ひみつ（photos は空。v0.107.0）
   name?: string; // さそった人の なまえ（v0.103.0）
 }
 export type CollabJoined = { status: 'ok'; jobId: string } | { status: Exclude<CollabStatus, 'ok'> };
@@ -311,9 +312,11 @@ export interface StudioBackend {
   canCollabCode(): Promise<boolean>;
   // お題を、あいてに見せないで さそえるサーバーか（COLLAB_SECRET_API 以上。v0.106.0）
   canCollabSecret(): Promise<boolean>;
-  // secret = お題（ポーズ・画風）を、あいてに見せない
+  // 写真（キャラ）を、あいてに見せないで さそえるサーバーか（COLLAB_HIDE_API 以上。v0.107.0）
+  canCollabHide(): Promise<boolean>;
+  // secret = お題（ポーズ・画風）を、hidePhotos = 写真を、あいてに見せない
   // さそう: 自分の写真 1〜2 枚と、ポーズ・画風で、リンクの印を作る（チケットは、相手が参加した時に 1 枚）。前のリンクは、使えなくなる
-  collabOpen(input: { itemIds: string[]; pose?: GroupPoseId; poseText?: string; look?: PhotoLookId; secret?: true }): Promise<CollabOpened>;
+  collabOpen(input: { itemIds: string[]; pose?: GroupPoseId; poseText?: string; look?: PhotoLookId; secret?: true; hidePhotos?: true }): Promise<CollabOpened>;
   // 自分のリンク（まだ使われていない = open、使われて、結果をまだ見ていない = joined）
   collabMine(): Promise<CollabMine>;
   collabCancel(code: string): Promise<void>;

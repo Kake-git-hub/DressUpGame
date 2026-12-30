@@ -23,6 +23,7 @@ export interface RevealRootProps {
   onTryOn: (dollId: string, itemIds: string[]) => void;
   onOpenCloset: () => void;
   onOpenAlbum: () => void;
+  albumLabel?: string;
   onClose: () => void;
 }
 
@@ -30,7 +31,7 @@ export interface RevealRootProps {
 const ART = { deliver: deliverArt };
 const PHOTO_ART = { deliver: photoDeliverArt };
 
-export default function RevealRoot({ job, library, dolls, categoriesByDoll, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum, onClose }: RevealRootProps) {
+export default function RevealRoot({ job, library, dolls, categoriesByDoll, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum, albumLabel, onClose }: RevealRootProps) {
   const [items, setItems] = useState<MyItem[] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -53,6 +54,7 @@ export default function RevealRoot({ job, library, dolls, categoriesByDoll, art,
       onTryOn={() => onTryOn(job.dollId, ids)}
       onOpenCloset={onOpenCloset}
       onOpenAlbum={onOpenAlbum}
+      albumLabel={albumLabel}
       onClose={onClose}
     />
   );

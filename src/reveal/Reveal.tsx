@@ -16,12 +16,13 @@ export interface RevealProps {
   onTryOn: () => void;
   onOpenCloset: () => void;
   onOpenAlbum: () => void; // ポーズの絵が届いたとき: アルバムを開く
+  albumLabel?: string; // 「アルバムで みる」の代わりの文（コラボの途中は「コラボに もどる」。v0.107.0）
   onClose: () => void;
 }
 
 const stageSize = () => Math.max(150, Math.min(300, Math.floor(Math.min(window.innerWidth * 0.56, window.innerHeight * 0.4))));
 
-export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum, onClose }: RevealProps) {
+export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum, albumLabel = 'アルバムで みる', onClose }: RevealProps) {
   const layers = useItemLayers(view.items);
   const arrived = view.kind === 'arrived';
   useEffect(() => {
@@ -103,7 +104,7 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
           )}
           {arrived && view.pose && (
             <button type="button" className="primary" onClick={onOpenAlbum} data-testid="reveal-album">
-              アルバムで みる
+              {albumLabel}
             </button>
           )}
         </div>

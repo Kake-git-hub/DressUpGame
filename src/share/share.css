@@ -135,6 +135,26 @@ a.share-link-btn {
 .collab-photos.big .collab-photo canvas {
   object-fit: contain;
 }
+.collab-hidden {
+  margin: 0;
+  width: min(100%, 320px);
+  box-sizing: border-box;
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: clamp(16px, 4vmin, 20px);
+  font-weight: bold;
+  color: #6d6275;
+  background: #fff;
+  border: 3px dashed #ffd9b0;
+  border-radius: 18px;
+}
+.collab-hidden span {
+  font-size: 48px;
+  line-height: 1.1;
+}
 .collab-style {
   margin: 0;
   display: flex;

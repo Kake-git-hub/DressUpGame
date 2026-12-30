@@ -38,7 +38,7 @@ import { bootsAtStart, markStudioUsed, readStudioMode, unlockByWord } from './ap
 import { clearPayReturn, readPayReturn } from './appStudio/payReturn';
 import type { PayReturn } from './appStudio/payReturn';
 import { clearGift, giftUrl, inAppBrowser, pendingGift, readGiftCode, rememberGift } from './share/shareLink';
-import { clearCollab, collabUrl, pendingCollab, readCollabCode, rememberCollab } from './collab/collabLink';
+import { clearCollab, collabUrl, invitedCode, pendingCollab, readCollabCode, rememberCollab } from './collab/collabLink';
 import { PayNotice } from './appStudio/PayNotice';
 import { clearReturn, hasReturn } from './cloud/googleRedirect';
 import type { CloudSession, SessionState } from './cloud/session';
@@ -346,6 +346,26 @@ function App() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [poseOpen, setPoseOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
+  // コラボの参加の途中（v0.107.0）: collabPlay = 「あそびに いって つくる」で遊ぶ画面へ来た（「コラボに もどる」を出す）。collabBack = もどって、アルバムの上に参加の窓を出す
+  const [collabPlay, setCollabPlay] = useState(false);
+  const [collabBack, setCollabBack] = useState(false);
+  if (collabBack && !albumOpen) setCollabBack(false);
+  const goCollabPlay = () => {
+    setCollabCode(null);
+    setAlbumOpen(false);
+    setCollabPlay(true);
+    setOnHome(false);
+  };
+  // アルバムを開く。コラボの途中なら、参加の窓まで もどる
+  const openAlbumFromPlay = () => {
+    setOnHome(true);
+    setAlbumOpen(true);
+    if (collabPlay) {
+      setCollabPlay(false);
+      if (invitedCode()) setCollabBack(true);
+    }
+  };
+  const backLabel = collabPlay ? 'コラボに もどる' : undefined;
   // ひろば（v0.89.0）: 画面（ホームの上に重ねる）と、遊ぶ画面の「ひろばに だす」の札
   // v0.92.0: plazaStart = 開く場所（いりぐち・あいことばの ひろば）。plazaRooms = 出す先に選べる ひろば（端末が覚えている分）。plazaTarget = 選んだ出す先（null = じぶんの ひろば。v0.102.0）
   // plazaMine = 自分の作った ひろば の あいことば（undefined = まだ分からない、null = まだ作っていない）。plazaOld = サーバーが古くて、出せない
@@ -1205,9 +1225,9 @@ function App() {
           setTicketsOpen(false);
           setClosetOpen(false);
           setPoseOpen(false);
-          setOnHome(true);
-          setAlbumOpen(true);
+          openAlbumFromPlay();
         }}
+        albumLabel={backLabel}
         onClose={closeReveal}
       />
     </Suspense>
@@ -1233,9 +1253,9 @@ function App() {
           onSaveAsIs={() => void handleScreenshot()}
           onOpenAlbum={() => {
             setPoseOpen(false);
-            setOnHome(true);
-            setAlbumOpen(true);
+            openAlbumFromPlay();
           }}
+          albumLabel={backLabel}
           onLogin={() => {
             setPoseOpen(false);
             setOnHome(true);
@@ -1299,6 +1319,9 @@ function App() {
       <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
         {session ? (
           <AlbumRoot
+            key={collabBack ? 'collab' : 'album'}
+            openInvited={collabBack}
+            onCollabPlay={goCollabPlay}
             session={session}
             library={library}
             onClose={() => setAlbumOpen(false)}
@@ -1566,6 +1589,7 @@ function App() {
             session={session}
             library={library}
             onClose={() => setCollabCode(null)}
+            onPlay={goCollabPlay}
             onLogin={
               guest
                 ? () => {
@@ -1789,6 +1813,12 @@ function App() {
           </section>
         )}
 
+        {/* コラボの さそいの途中: 写真を撮ったら（撮らなくても）、参加の窓に もどれる（v0.107.0） */}
+        {collabPlay && !isAdjustingItem && (
+          <button type="button" className="collab-back" onClick={openAlbumFromPlay} data-testid="collab-back">
+            <span aria-hidden="true">🤝</span> コラボに もどる
+          </button>
+        )}
         {/* 横: 右のボタンの列（ホーム・調整・写真・リセット）。上から下まで等間隔の 4 つの決まった場所に置く
             （リセットが出たり消えたりしても、ほかのボタンは動かない）。調整中は非表示 */}
         {/* 縦: ホームへの ✕ は、画面の右上（v0.58.0。横は、右の列のいちばん上） */}

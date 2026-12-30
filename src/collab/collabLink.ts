@@ -60,6 +60,32 @@ export function pendingCollab(): string | null {
   }
 }
 
+// さそわれている コラボ（v0.107.0）: 一度コードを入れたら、参加するか、さんかしない を選ぶまで、端末に覚える（サーバーの長い印。4 けたのコードは、使い回されるので）
+const INVITED_KEY = 'dressup_collab_invited';
+export function invitedCode(): string | null {
+  try {
+    const code = localStorage.getItem(INVITED_KEY) ?? '';
+    return CODE_RE.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+export function rememberInvited(code: string): void {
+  try {
+    localStorage.setItem(INVITED_KEY, code);
+  } catch {
+    // 覚えられなくても、動く
+  }
+}
+// 忘れる（そのコードを覚えているときだけ。べつの さそいは、消さない）
+export function forgetInvited(code: string): void {
+  try {
+    if (localStorage.getItem(INVITED_KEY) === code) localStorage.removeItem(INVITED_KEY);
+  } catch {
+    // 忘れられなくても、動く
+  }
+}
+
 // ひろばの あいことば を、まちがえて貼ったか（「ひろば:ABCD-2345」）
 export const looksLikePlaza = (text: string) => /ひろば\s*[:：]/.test(text);
 

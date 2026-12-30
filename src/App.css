@@ -1569,6 +1569,25 @@ textarea {
   cursor: pointer;
   touch-action: manipulation;
 }
+.collab-back {
+  position: fixed;
+  top: calc(var(--top-inset, 0px) + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  min-height: 48px;
+  padding: 6px 18px;
+  font-size: 17px;
+  font-weight: bold;
+  color: #fff;
+  background: linear-gradient(135deg, #ff6b9d 0%, #ff9f43 100%);
+  border: 3px solid #fff;
+  border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
 .play-close-portrait {
   position: fixed;
   top: calc(var(--top-inset, 0px) + 14px);

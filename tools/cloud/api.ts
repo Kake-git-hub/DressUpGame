@@ -287,7 +287,7 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     // コラボ（べつの利用者 2 人の写真で、集合写真を 1 枚。v0.80.0）。断るときも、返事の status で返す
     case 'collabOpen': {
       const opt = (value: unknown) => (value === undefined ? undefined : str(value, 200));
-      return await collabOpen(deps, uid, { itemIds: idList(d.itemIds), pose: opt(d.pose), poseText: opt(d.poseText), theme: opt(d.theme), themeText: opt(d.themeText), look: opt(d.look), secret: d.secret === true });
+      return await collabOpen(deps, uid, { itemIds: idList(d.itemIds), pose: opt(d.pose), poseText: opt(d.poseText), theme: opt(d.theme), themeText: opt(d.themeText), look: opt(d.look), secret: d.secret === true, hidePhotos: d.hidePhotos === true });
     }
     case 'collabMine':
       return { collab: await collabMine(deps, uid) };

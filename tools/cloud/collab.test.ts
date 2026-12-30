@@ -101,7 +101,7 @@ async function joined(a = 1, b = 1, t = 2) {
 
 describe('コラボの印', () => {
   it('版と数', () => {
-    expect([SERVER_API, COLLAB_CODE_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([37, 29, 26, 2, 'files/collab.webp', 7, 30, 30, 300_000]);
+    expect([SERVER_API, COLLAB_CODE_API, COLLAB_API, COLLAB_MAX_EACH, COLLAB_FILE, COLLAB_DAYS, COLLAB_PER_DAY, COLLAB_JOIN_PER_DAY, COLLAB_REPAIR_MS]).toEqual([38, 29, 26, 2, 'files/collab.webp', 7, 30, 30, 300_000]);
   });
 });
 
@@ -191,6 +191,19 @@ describe('コード（数字 4 けた。v0.90.0）', () => {
     expect(await collabMine(deps, 'A')).toMatchObject({ status: 'failed', style: { pose: 'custom', poseText: 'てを つなぐ', look: 'crayon', secret: true } });
     await call('A', { op: 'collabOpen', itemIds: mine, pose: 'peace' });
     expect(await call('B', { op: 'collabView', code: '0000' })).toMatchObject({ status: 'ok', style: { pose: 'peace' } });
+  });
+  it('写真を ひみつに（v0.107.0）: B には、写真を 1 枚も返さず、お題と印だけ。できる写真には、A の写真も使う。作れなかったら、A には印を返す', async () => {
+    const mine = await ready('A', 2, 2);
+    const theirs = await ready('B', 1, 0);
+    const call = (uid: string, data: Record<string, unknown>) => handleCall(deps, uid, data) as Promise<Record<string, unknown>>;
+    const { code } = (await call('A', { op: 'collabOpen', itemIds: mine, pose: 'peace', hidePhotos: true })) as { code: string };
+    for (const large of [true, false]) expect(await call('B', { op: 'collabView', code: '0000', large })).toEqual({ status: 'ok', code, photos: [], hidePhotos: true, style: { pose: 'peace' } });
+    failImages = true;
+    expect((await collabJoin(deps, 'B', code, theirs)).status).toBe('ok');
+    const job = (await aJob('A'))!;
+    expect(job.group?.itemIds).toEqual(mine);
+    await runJob(deps, 'A', job.id);
+    expect(await collabMine(deps, 'A')).toMatchObject({ status: 'failed', style: { pose: 'peace', hidePhotos: true } });
   });
   it('お題: 何も決めなければ なかよく。じゆうに は文。おまかせ は おまかせ', async () => {
     const mine = await ready('A', 1, 1);

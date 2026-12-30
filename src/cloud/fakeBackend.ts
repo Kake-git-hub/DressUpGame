@@ -37,6 +37,7 @@ export interface FakeOptions {
   noShare?: boolean; // くばる が、サーバーが古い版のときの動き
   noCollab?: boolean; // コラボ が、サーバーが古い版のときの動き
   noCollabSecret?: boolean; // コラボの お題を ひみつに する が、サーバーが古い版のときの動き
+  noCollabHide?: boolean; // コラボの写真を ひみつに する が、サーバーが古い版のときの動き
   noCollabCode?: boolean; // コラボのコード（数字 4 けた）だけ、サーバーが古い版のときの動き
   collabJoinMs?: number; // コラボの「にせの あいて」が、こちらがリンクを作ってから、参加するまで（無ければ、参加しない）
   noTrade?: boolean; // 交換が、サーバーが古い版のときの動き（old-server）
@@ -688,15 +689,15 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     save();
     schedule(job.id);
   };
-  // 数字 4 けたのコード（v0.90.0）: 1111 = FAKECOLLAB、2222 = FAKEUSED、3333 = FAKEGONE、4444 = FAKENOTICKET、5555 = FAKESECRET（お題は ひみつ）、1234 = 自分のコード
-  const FAKE_SHORTS: Record<string, string> = { '1111': 'FAKECOLLAB', '2222': 'FAKEUSED', '3333': 'FAKEGONE', '4444': 'FAKENOTICKET', '5555': 'FAKESECRET', '1234': 'FAKEMINE' };
+  // 数字 4 けたのコード（v0.90.0）: 1111 = FAKECOLLAB、2222 = FAKEUSED、3333 = FAKEGONE、4444 = FAKENOTICKET、5555 = FAKESECRET（お題は ひみつ）、6666 = FAKEHIDDEN（写真は ひみつ）、1234 = 自分のコード
+  const FAKE_SHORTS: Record<string, string> = { '1111': 'FAKECOLLAB', '2222': 'FAKEUSED', '3333': 'FAKEGONE', '4444': 'FAKENOTICKET', '5555': 'FAKESECRET', '6666': 'FAKEHIDDEN', '1234': 'FAKEMINE' };
   const collabWord = (code: string): string => FAKE_SHORTS[code.trim()] ?? code.trim().toUpperCase();
   const collabStatusOf = (code: string): CollabStatus => {
     const word = collabWord(code);
     if (word === 'FAKEUSED' || (state.collabsJoined ?? []).includes(word)) return 'used';
     if (word === 'FAKEGONE') return 'gone';
     if (word === 'FAKEMINE') return 'self';
-    return word === 'FAKECOLLAB' || word === 'FAKENOTICKET' || word === 'FAKESECRET' ? 'ok' : 'unknown';
+    return word === 'FAKECOLLAB' || word === 'FAKENOTICKET' || word === 'FAKESECRET' || word === 'FAKEHIDDEN' ? 'ok' : 'unknown';
   };
   const partnerItem = (dollId: string, categoryId: string): SavedItem => {
     const id = `my:fake-trade-${++state.counter}`;
@@ -1541,13 +1542,17 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       return !(options.noCollab || options.noCollabSecret || options.oldServer);
     },
+    async canCollabHide() {
+      online();
+      return !(options.noCollab || options.noCollabSecret || options.noCollabHide || options.oldServer);
+    },
     async collabOpen(input) {
       online();
       collabOld();
       groupStyleOf(input);
       if (!collabPick(input.itemIds)) return { status: 'pick' };
       if (!state.user.admin && state.user.tickets < 1) return { status: 'no-tickets' };
-      state.collab = { code: 'FAKEMINE', itemIds: [...input.itemIds], at: Date.now(), style: { pose: input.pose ?? 'friends', ...(input.pose === 'custom' && input.poseText ? { poseText: input.poseText } : {}), ...(input.look && input.look !== 'same' ? { look: input.look } : {}), ...(input.secret ? { secret: true as const } : {}) } };
+      state.collab = { code: 'FAKEMINE', itemIds: [...input.itemIds], at: Date.now(), style: { pose: input.pose ?? 'friends', ...(input.pose === 'custom' && input.poseText ? { poseText: input.poseText } : {}), ...(input.look && input.look !== 'same' ? { look: input.look } : {}), ...(input.secret ? { secret: true as const } : {}), ...(input.hidePhotos ? { hidePhotos: true as const } : {}) } };
       save();
       return { status: 'ok', code: 'FAKEMINE', short: '1234' };
     },
@@ -1575,7 +1580,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       collabOld();
       const status = collabStatusOf(code);
-      return status === 'ok' ? { status, code: collabWord(code), photos: [await makePose(colorOf(3))], ...(collabWord(code) === 'FAKESECRET' ? { secret: true as const } : { style: { pose: 'peace' as const, look: 'crayon' as const } }), name: FAKE_NICKS[0] } : { status };
+      return status === 'ok' ? { status, code: collabWord(code), ...(collabWord(code) === 'FAKEHIDDEN' ? { photos: [], hidePhotos: true as const } : { photos: [await makePose(colorOf(3))] }), ...(collabWord(code) === 'FAKESECRET' ? { secret: true as const } : { style: { pose: 'peace' as const, look: 'crayon' as const } }), name: FAKE_NICKS[0] } : { status };
     },
     async collabJoin(code, itemIds) {
       online();

@@ -12,6 +12,7 @@ import { createSession } from '../cloud/session';
 import { COLLAB_FILE, GROUP_FILE } from '../cloud/wire';
 import { CollabInvite } from '../collab/CollabInvite';
 import { CollabJoin } from '../collab/CollabJoin';
+import { invitedCode, rememberInvited } from '../collab/collabLink';
 import { COLLAB_JOIN_TEXT, COLLAB_ORDER_TEXT } from '../collab/collabText';
 
 const blob = (text: string) => new Blob([text], { type: 'image/webp' });
@@ -106,7 +107,7 @@ describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側�
     expect(screen.getByTestId('collab-invite').querySelectorAll('.collab-photo').length).toBe(2);
   });
 
-  it('お題を あいてに見せるか（v0.106.0）: はじめは「みせる」（secret を送らない）。「ひみつに する」なら secret。古いサーバーでは出ない', async () => {
+  it('あいてに みせるもの（v0.106.0・v0.107.0）: はじめは「ぜんぶ」（印を送らない）。「しゃしんだけ」= secret、「おだいだけ」= hidePhotos。古いサーバーでは、できる分だけ', async () => {
     const start = async () => {
       await invite();
       await screen.findByTestId('album-collab-bar');
@@ -114,24 +115,29 @@ describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側�
       await waitFor(() => expect(screen.getByTestId('album-collab-make').hasAttribute('disabled')).toBe(false));
       fireEvent.click(screen.getByTestId('album-collab-make'));
     };
-    const pressed = () => screen.getAllByTestId('album-collab-secret').map((b) => [b.textContent, b.getAttribute('aria-pressed')]);
+    const shows = () => screen.queryAllByTestId('album-collab-show');
     const first = album(three());
     const open = vi.spyOn(first.backend, 'collabOpen').mockResolvedValue({ status: 'limit' });
     await start();
-    expect(pressed()).toEqual([['👀 みせる', 'true'], ['🤫 ひみつに する', 'false']]);
-    fireEvent.click(screen.getByTestId('album-collab-style-make'));
-    await screen.findByTestId('album-collab-problem');
-    fireEvent.click(screen.getByTestId('album-collab-make'));
-    fireEvent.click(screen.getAllByTestId('album-collab-secret')[1]);
-    expect(pressed().map((p) => p[1])).toEqual(['false', 'true']);
-    fireEvent.click(screen.getByTestId('album-collab-style-make'));
-    await waitFor(() => expect(open.mock.calls.length).toBe(2));
-    expect(open.mock.calls.map(([input]) => input.secret)).toEqual([undefined, true]);
+    expect(shows().map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['👀 ぜんぶ', 'true'], ['📝 おだいだけ', 'false'], ['📷 しゃしんだけ', 'false']]);
+    for (const [index, count] of [[0, 1], [1, 2], [2, 3]]) {
+      if (index > 0) fireEvent.click(screen.getByTestId('album-collab-make'));
+      fireEvent.click(shows()[index]);
+      expect(shows().map((b) => b.getAttribute('aria-pressed') === 'true')).toEqual([0, 1, 2].map((n) => n === index));
+      fireEvent.click(screen.getByTestId('album-collab-style-make'));
+      await waitFor(() => expect(open.mock.calls.length).toBe(count));
+      await waitFor(() => expect(screen.queryByTestId('album-collab-style-make')).toBeNull());
+      await waitFor(() => expect(screen.getByTestId('album-collab-make').hasAttribute('disabled')).toBe(false));
+    }
+    expect(open.mock.calls.map(([input]) => [input.secret, input.hidePhotos])).toEqual([[undefined, undefined], [undefined, true], [true, undefined]]);
     first.unmount();
-    localStorage.clear();
-    album(three(), { noCollabSecret: true });
-    await start();
-    expect([screen.queryAllByTestId('album-collab-secret').length, !!screen.getByTestId('album-collab-note')]).toEqual([0, true]);
+    for (const [option, ids] of [[{ noCollabHide: true }, ['all', 'photo']], [{ noCollabSecret: true }, []]] as const) {
+      localStorage.clear();
+      const old = album(three(), option);
+      await start();
+      expect([shows().map((b) => b.dataset.show), !!screen.getByTestId('album-collab-note')]).toEqual([ids, true]);
+      old.unmount();
+    }
   });
 
   it('断られたら、帯に理由を出して、選んだまま', async () => {
@@ -254,6 +260,27 @@ describe('コラボ: アルバムの入り口と、えらぶ帯（さそう側�
   });
 });
 
+describe('コラボ: さそいの つづき（v0.107.0）', () => {
+  it('覚えている さそいがあれば、札は「さそいの つづき」で、コードを入れずに開く。openInvited なら、アルバムを開いたら すぐ出る', async () => {
+    rememberInvited('FAKECOLLAB');
+    const first = album(three());
+    fireEvent.click(await screen.findByTestId('album-collab'));
+    expect(screen.getByTestId('album-collab-enter').textContent).toContain('さそいの つづき');
+    fireEvent.click(screen.getByTestId('album-collab-enter'));
+    await screen.findByTestId('collab-join-photos');
+    expect(screen.queryByTestId('collab-code-input')).toBeNull();
+    fireEvent.click(screen.getByTestId('collab-join-decline'));
+    fireEvent.click(screen.getByTestId('album-collab'));
+    expect(screen.getByTestId('album-collab-enter').textContent).toContain('コードを いれる');
+    first.unmount();
+    localStorage.clear();
+    rememberInvited('FAKECOLLAB');
+    const w = world(three());
+    render(<Album session={w.session} library={w.library} onClose={() => undefined} onLibraryChanged={() => undefined} canShare={false} openInvited />);
+    await screen.findByTestId('collab-join-photos');
+  });
+});
+
 describe('コラボ: 見た の知らせ（v0.97.0）', () => {
   it('札で collabMine が joined を返したら onSeen（open・無し では呼ばない）', async () => {
     const onSeen = vi.fn();
@@ -362,7 +389,7 @@ describe('コラボ: さそう画面', () => {
 });
 
 describe('コラボ: リンクを開いた窓（さそわれた側）', () => {
-  function join(items: MyItem[], code = 'FAKECOLLAB', fake: Parameters<typeof createFakeBackend>[0] = {}, props: { onLogin?: () => void } = {}) {
+  function join(items: MyItem[], code = 'FAKECOLLAB', fake: Parameters<typeof createFakeBackend>[0] = {}, props: { onLogin?: () => void; onPlay?: () => void } = {}) {
     const w = world(items, { tickets: 0, ...fake });
     const onClose = vi.fn();
     render(<CollabJoin code={code} session={w.session} library={w.library} onClose={onClose} {...props} />);
@@ -418,6 +445,52 @@ describe('コラボ: リンクを開いた窓（さそわれた側）', () => {
     join(three(), 'FAKESECRET');
     expect((await screen.findByTestId('collab-join-secret')).textContent).toBe('おだい: ひみつ（できてからの おたのしみ）');
     expect(screen.queryByTestId('collab-join-style')).toBeNull();
+  });
+
+  it('写真が ひみつ なら「あいての しゃしんは ひみつ」と お題。写真は出さない（v0.107.0）', async () => {
+    join(three(), 'FAKEHIDDEN');
+    expect((await screen.findByTestId('collab-join-hidden')).textContent).toContain('あいての しゃしんは ひみつ');
+    expect([screen.queryByTestId('collab-join-photos'), screen.getByTestId('collab-join-style').textContent, picks().length]).toEqual([null, 'おだい: みんなで ピースえの ふんいき: クレヨン', 3]);
+  });
+
+  it('コードを おぼえる（v0.107.0）: 見られたら覚える。「あとで」では残り、「さんかしない」・参加できた・もう使えない で忘れる。べつの さそいは消さない', async () => {
+    const first = join(three());
+    fireEvent.click(await screen.findByTestId('collab-join-no'));
+    expect([invitedCode(), first.onClose.mock.calls.length]).toEqual(['FAKECOLLAB', 1]);
+    fireEvent.click(screen.getByTestId('collab-join-decline'));
+    expect([invitedCode(), first.onClose.mock.calls.length]).toEqual([null, 2]);
+    cleanup();
+    const second = join(three());
+    const joined = vi.spyOn(second.backend, 'collabJoin').mockResolvedValueOnce({ status: 'no-tickets' }).mockResolvedValueOnce({ status: 'ok', jobId: 'm1' });
+    fireEvent.click((await screen.findAllByTestId('collab-join-pick'))[0]);
+    fireEvent.click(screen.getByTestId('collab-join-make'));
+    await screen.findByTestId('collab-join-message');
+    expect(invitedCode()).toBe('FAKECOLLAB'); // あいてのチケットが足りないだけなら、残る
+    await waitFor(() => expect(screen.getByTestId('collab-join-make').hasAttribute('disabled')).toBe(false));
+    fireEvent.click(screen.getByTestId('collab-join-make'));
+    await screen.findByTestId('collab-join-done');
+    expect([joined.mock.calls.length, invitedCode()]).toEqual([2, null]);
+    cleanup();
+    localStorage.clear();
+    rememberInvited('FAKEUSED');
+    join(three(), 'FAKEGONE');
+    await screen.findByTestId('collab-join-ok');
+    expect(invitedCode()).toBe('FAKEUSED');
+    cleanup();
+    join(three(), 'FAKEUSED');
+    await screen.findByTestId('collab-join-ok');
+    expect(invitedCode()).toBeNull();
+  });
+
+  it('「あそびに いって つくる」（v0.107.0）: 自分の写真が あっても 無くても出る。押すと onPlay で、コードは残る', async () => {
+    for (const items of [three(), []]) {
+      const onPlay = vi.fn();
+      join(items, 'FAKECOLLAB', {}, { onPlay });
+      fireEvent.click(await screen.findByTestId('collab-join-play'));
+      expect([onPlay.mock.calls.length, invitedCode()]).toEqual([1, 'FAKECOLLAB']);
+      cleanup();
+      localStorage.clear();
+    }
   });
 
   it('断り: 読めない・自分の・使われた・もうできない は、文と「とじる」だけ', async () => {

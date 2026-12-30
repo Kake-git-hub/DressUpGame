@@ -31,6 +31,7 @@ import { GroupOrder } from './GroupOrder';
 import { CollabOrder } from './CollabOrder';
 import { CollabInvite } from '../collab/CollabInvite';
 import { CollabJoin } from '../collab/CollabJoin';
+import { invitedCode } from '../collab/collabLink';
 import '../trade/trade.css';
 import '../share/share.css';
 import { CloseX } from '../components/CloseX';
@@ -50,6 +51,8 @@ export interface AlbumProps {
   onLogin?: () => void; // ログイン（ホームのアカウントの窓へ）
   onOrdered?: () => void; // 集合写真のチケットを切ったあとの OK（無ければ、選ぶのを終えて、アルバムに残る。v0.78.0 から、App は渡さない）
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）
+  onCollabPlay?: () => void; // コラボの参加の窓の「あそびに いって つくる」（v0.107.0）
+  openInvited?: boolean; // 開いたら、さそわれている コラボの窓を出す（遊ぶ画面から もどったとき。v0.107.0）
   onPlaza?: (item: MyItem) => void; // 「ひろばに だす」（v0.94.0。見ている写真のドールを、ひろばへ。無ければ、ボタンを出さない）
   onSeen?: () => void; // 見た の操作のあと（collabMine が joined を返した = あいてが選んだ を見た。知らせを聞き直してもらう。v0.97.0）
 }
@@ -73,7 +76,7 @@ const POST_HINT: Record<'x' | 'instagram', Record<PostResult, string>> = {
   instagram: { shared: 'URL を コピーしたよ。ストーリーズの リンクや キャプションに はりつけてね', cancelled: '', opened: 'しゃしんを ダウンロードして、URL を コピーしたよ。Instagram で、しゃしんを えらんで、はりつけてね' },
 };
 
-export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onLogin, onOrdered, art, onPlaza, onSeen }: AlbumProps) {
+export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onLogin, onOrdered, art, onPlaza, onSeen, onCollabPlay, openInvited = false }: AlbumProps) {
   const seenRef = useRef(onSeen);
   seenRef.current = onSeen;
 
@@ -94,7 +97,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   const [collabMenu, setCollabMenu] = useState(false); // 「さそう」「コードを いれる」の札（v0.90.0）
   // 札に出す「いま だしている コラボ」（v0.96.4）: undefined = 聞いている間・聞けなかった。null = 無い
   const [collabNow, setCollabNow] = useState<CollabMine | undefined>(undefined);
-  const [entering, setEntering] = useState<{ guest: boolean } | null>(null); // コードを入れて参加する窓
+  const [entering, setEntering] = useState<{ code: string | null } | null>(() => (openInvited ? { code: invitedCode() } : null)); // コードを入れて参加する窓（code = 覚えている さそい。無ければ、入れる段から）
+  const [enterGuest, setEnterGuest] = useState(false); // その窓に「ログイン」を出すか
   // さそい直し（v0.96.9）: 作れなかったコラボの お題（あれば、コラボの写真選びを、その お題で始める）
   const [retryStyle, setRetryStyle] = useState<WireCollabStyle | undefined>(undefined);
   const pickMax = picking === 'collab' ? COLLAB_MAX_EACH : GROUP_MAX;
@@ -211,12 +215,20 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
   // コードを入れて参加する（v0.90.0）。ログインしていない人には、窓の中に「ログイン」を出す
   const enterCollab = () => {
     setError(null);
-    setEntering({ guest: false });
+    setEntering({ code: invitedCode() });
+  };
+  const enteringNow = entering !== null;
+  useEffect(() => {
+    if (!enteringNow) return;
+    let alive = true;
     session.backend.account.prepare().then(
-      (info) => setEntering((cur) => cur && { guest: info.kind === 'guest' }),
+      (info) => alive && setEnterGuest(info.kind === 'guest'),
       () => undefined,
     );
-  };
+    return () => {
+      alive = false;
+    };
+  }, [session, enteringNow]);
 
   // まとめて消す: 消えた写真は、選んだ中からも外す
   const shownIds = useMemo(() => new Set(pictures.map((item) => item.id)), [pictures]);
@@ -708,7 +720,15 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                   <span aria-hidden="true">💌</span> さそう
                 </button>
                 <button type="button" className="trade-btn" onClick={() => (setCollabMenu(false), enterCollab())} data-testid="album-collab-enter">
-                  <span aria-hidden="true">🔢</span> コードを いれる
+                  {invitedCode() ? (
+                    <>
+                      <span aria-hidden="true">📩</span> さそいの つづき
+                    </>
+                  ) : (
+                    <>
+                      <span aria-hidden="true">🔢</span> コードを いれる
+                    </>
+                  )}
                 </button>
               </div>
               {pickable.size < 1 && (
@@ -788,7 +808,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
           </div>
         </div>
       )}
-      {entering && <CollabJoin code={null} session={session} library={library} onClose={() => setEntering(null)} onLogin={entering.guest ? onLogin : undefined} />}
+      {entering && <CollabJoin code={entering.code} session={session} library={library} onClose={() => setEntering(null)} onPlay={onCollabPlay} onLogin={enterGuest ? onLogin : undefined} />}
       {invite && <CollabInvite session={session} code={invite.code} short={invite.short} photos={pictures.filter((item) => invite.itemIds.includes(item.id))} onClose={() => setInvite(null)} onSeen={onSeen} />}
       {picking === 'group' && <GroupOrder session={session} picked={chosen} askAdult={askAdult} onLogin={onLogin} onCancel={stopPicking} onDone={() => { stopPicking(); onOrdered?.(); }} art={art} />}
 

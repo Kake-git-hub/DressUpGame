@@ -29,6 +29,7 @@ export interface PoseScreenProps {
   onSaveAsIs: () => void; // 端末への保存（アルバムに入れられないときの道）
   onOpenAlbum?: () => void; // 「そのまま」をアルバムに入れたあとの「アルバムで みる」
   onLogin: () => void; // ログイン（ホームのアカウントの窓へ）
+  albumLabel?: string; // 「アルバムで みる」の代わりの文（コラボの途中は「コラボに もどる」。v0.107.0）
   onClose: () => void;
   onOrdered?: () => void; // チケットを切ったあとの OK（アルバムへ。v0.78.0。無ければ onClose）
   art?: ShopArt; // 注文の演出の絵（写真屋さんとスタジオ）。無ければ、図形と絵文字
@@ -44,7 +45,7 @@ const noSubscribe = () => () => undefined;
 const getNoState = () => NO_STATE;
 const messageOf = (e: unknown) => (e instanceof BackendError || e instanceof Error ? e.message : String(e));
 
-export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, takePicture, onSaveAsIs, onOpenAlbum, onLogin, onClose, onOrdered, art }: PoseScreenProps) {
+export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, takePicture, onSaveAsIs, onOpenAlbum, albumLabel = 'アルバムで みる', onLogin, onClose, onOrdered, art }: PoseScreenProps) {
   const state = useSyncExternalStore(session ? session.subscribe : noSubscribe, session ? session.getState : getNoState);
   const [chosen, setChosen] = useState<PoseId | null>(null);
   const [text, setText] = useState('');
@@ -299,7 +300,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
               <div className="studio-row pose-asis-row">
                 {onOpenAlbum && (
                   <button type="button" className="primary" onClick={onOpenAlbum} data-testid="pose-asis-album">
-                    アルバムで みる
+                    {albumLabel}
                   </button>
                 )}
                 <button type="button" onClick={onClose} data-testid="pose-asis-ok">
