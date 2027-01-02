@@ -52,6 +52,7 @@ import type { SetRef, StudioUser } from './backend';
 //   41 = といあわせ・ようぼう（op: 'inquiry'。v0.112.0）
 export const SERVER_API = 41;
 // といあわせ・ようぼう の字数と返事。mail = メールアドレスの形がちがう、limit = 1 日の上限（ログインしていない人だけ）
+export const INQUIRY_API = 41;
 export const INQUIRY_MAX = 500;
 export interface WireInquiry {
   status: 'ok' | 'limit' | 'mail' | 'refused';

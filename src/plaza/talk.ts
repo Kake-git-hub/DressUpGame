@@ -113,12 +113,14 @@ export function cardSpot(x: number, top: number, w: number, h: number, cardW: nu
   return { left, top: Math.max(margin, place) };
 }
 
-// 言葉の一覧に、新しい分を足す（同じ id は 1 回だけ・古い順・max 件まで）。fresh = 足した分
+// 言葉の一覧に、新しい分を足す（同じ id は 1 回だけ・古い順・新しい max 件まで。それより古くても、一人ごとの さいごの言葉は残す = 吹き出しに出ている言葉は、一覧でも読める・消せる）。fresh = 足した分
 export function mergeLines(now: PlazaChatLine[], more: PlazaChatLine[], max: number): { lines: PlazaChatLine[]; fresh: PlazaChatLine[] } {
   const known = new Set(now.map((line) => line.id));
   const fresh = more.filter((line) => !known.has(line.id) && (known.add(line.id), true));
   if (fresh.length === 0) return { lines: now, fresh };
-  return { lines: [...now, ...fresh].sort((a, b) => a.at - b.at).slice(-max), fresh };
+  const all = [...now, ...fresh].sort((a, b) => a.at - b.at);
+  const last = new Map(all.map((line) => [line.pid, line.id]));
+  return { lines: all.filter((line, i) => i >= all.length - max || last.get(line.pid) === line.id), fresh };
 }
 
 // きまりの札を、もう見たか（端末が覚える）

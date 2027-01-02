@@ -6,7 +6,7 @@ import { handleAdmin } from './adminApi.ts';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { CHAT_LOG_MAX } from '../../src/cloud/wire.ts';
-import { plazaLeave, plazaPost, plazaPulse, plazaRemove, plazaView, roomClose, roomOpen } from './plaza.ts';
+import { plazaLeave, plazaPost, plazaPulse, plazaRemove, plazaView, roomClose, roomLook, roomOpen } from './plaza.ts';
 import { CHAT_GAP_MS, CHAT_PER_DAY, GIVE_PER_DAY, MAIL_AHEAD, MAIL_DAYS, OUT_MAX, REPORT_DAYS, chatLog, chatRemove, chatSend, chatSweep, mailList, mailRead, mailSend, pidOf, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
 import { REPORT_PER_DAY } from './report.ts';
 import type { CoreDeps } from './studioCore.ts';
@@ -448,6 +448,32 @@ describe('コメントの残し方（v0.112.0）', () => {
     await say('a', 'つぎ');
     expect((await texts('owner')).at(-1)).toBe('つぎ');
   }, 20_000);
+  it('作った子が、ほかの言葉を消しても・にぎやかな子を出しても、静かな子の さいごの言葉は残る。作者の「のぞく」にも出る', async () => {
+    await say('a', 'しずか');
+    await chatter(CHAT_LOG_MAX + 30);
+    const lines = (await chatLog(deps, 'owner', room)).lines;
+    await chatRemove(deps, 'owner', { room, id: lines.at(-1)!.id });
+    expect((await texts('owner'))[0]).toBe('しずか');
+    expect((await roomLook(deps, room))!.chat.some((line) => line.text === 'しずか')).toBe(true);
+    await roomOut(deps, 'owner', await pid('b'));
+    expect(await texts('owner')).toEqual(['しずか']);
+  }, 20_000);
+  it('あふれたあとで ドールを下げたら、また出しても、前の吹き出しは戻らない', async () => {
+    await say('a', 'しずか');
+    await chatter(CHAT_LOG_MAX + 30);
+    await plazaLeave(deps, 'a', room);
+    await plazaPost(deps, 'a', named, { dollId: 'doll', picture: WEBP, room });
+    expect(await texts('owner')).not.toContain('しずか');
+  }, 20_000);
+  it('書いている間に ひろばが消えたら、言葉だけを残さない', async () => {
+    const real = store.addChat.bind(store);
+    store.addChat = async (doc) => {
+      await roomClose(deps, 'owner');
+      return real(doc);
+    };
+    expect(await say('a', 'あ')).toBe('gone');
+    expect(store.chats.size).toBe(0);
+  });
   it('ひろばから出した子の さいごの言葉は、残さない', async () => {
     await say('a', 'いやなこと');
     await chatter(CHAT_LOG_MAX + 30);

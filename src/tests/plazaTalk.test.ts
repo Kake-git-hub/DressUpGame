@@ -102,6 +102,10 @@ describe('mergeLines', () => {
     expect(second.fresh.map((l) => l.id)).toEqual(['c']);
     expect(mergeLines(second.lines, [line('c', 3)], 2).lines).toBe(second.lines);
   });
+  it('あふれても、一人ごとの さいごの言葉は残る（v0.112.0）', () => {
+    const quiet = [1, 2].map((at) => ({ ...line(`q${at}`, at), pid: 'quiet' }));
+    expect(mergeLines(quiet, [line('a', 3), line('b', 4), line('c', 5)], 2).lines.map((l) => l.id)).toEqual(['q2', 'b', 'c']);
+  });
 });
 
 describe('きまりの札', () => {

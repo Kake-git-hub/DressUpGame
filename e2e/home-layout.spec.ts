@@ -9,6 +9,8 @@ const SIZES = [
   ['small', 320, 568],
   ['phone-wide', 844, 390],
   ['safari-wide', 667, 331],
+  ['small-wide', 568, 320],
+  ['split', 600, 500],
   ['ipad', 820, 1180],
   ['ipad-wide', 1180, 820],
   ['pc', 1440, 900],
@@ -19,6 +21,8 @@ test('大きな絵 6 つは同じ大きさ。全部が 1 画面に収まり、�
   for (const [name, width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
+    // 「つかいかた」を押したあとの字でも、収まる
+    if (await page.getByTestId('home-guide').getByText('つかいかた', { exact: true }).count()) await page.getByTestId('home-guide').click();
     const look = await page.getByTestId('home-screen').evaluate((home) => {
       const box = (el: Element) => {
         const r = el.getBoundingClientRect();
@@ -33,7 +37,7 @@ test('大きな絵 6 つは同じ大きさ。全部が 1 画面に収まり、�
     for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) expect(a.r <= b.l + 1 || b.r <= a.l + 1 || a.b <= b.t + 1 || b.b <= a.t + 1, `${name}: ${a.id} と ${b.id} が重なる`).toBe(true);
     expect(look.big, name).toHaveLength(6);
     expect(Math.max(...look.big.map((b) => b.r - b.l)) - Math.min(...look.big.map((b) => b.r - b.l)), name).toBeLessThan(1);
-    expect(look.big[0].r - look.big[0].l, name).toBeGreaterThanOrEqual(110);
+    expect(look.big[0].r - look.big[0].l, name).toBeGreaterThanOrEqual(105);
     // 並び: 縦は 2 列、横は 3 列
     expect(new Set(look.big.map((b) => Math.round(b.l))).size, name).toBe(width > height ? 3 : 2);
     expect(Math.max(...all.map((b) => b.b)), name).toBeLessThanOrEqual(look.rest.at(-1)!.b + 6);

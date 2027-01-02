@@ -46,7 +46,7 @@ describe('ホームの並び（v0.112.0）', () => {
   it('大きな絵は 6 つ（ひろば・ログインも）。チケット・おしえるは小さな絵。いちばん下が、といあわせ の吹き出し', () => {
     const onInquiry = vi.fn();
     const { rerender } = render(createElement(HomeScreen, { ...all, onGuideReset: () => undefined, onInquiry }));
-    const ids = screen.getAllByRole('button').map((b) => b.getAttribute('data-testid'));
+    const ids = screen.getAllByRole('button').map((b) => b.getAttribute('data-testid') ?? '').filter((id) => id.startsWith('home-'));
     expect(ids).toEqual(['home-play', 'home-create', 'home-closet', 'home-album', 'home-plaza', 'home-account', 'home-tickets', 'home-share', 'home-guide', 'home-inquiry']);
     expect([...screen.getByTestId('home-main').children].map((b) => b.querySelectorAll('img').length)).toEqual([1, 1, 1, 1, 1, 1]);
     expect(screen.getByTestId('home-main').getAttribute('style')).toContain('--rows-tall: 3; --cols-wide: 3; --rows-wide: 2');

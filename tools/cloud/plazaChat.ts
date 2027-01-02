@@ -99,6 +99,7 @@ export async function talkLeave(deps: CoreDeps, roomId: string, uid: string): Pr
     delete next.chatNew;
     delete next.showNew;
     delete next.lookAt;
+    delete next.said; // 吹き出しは、ドールといっしょに消える（一覧に残っている分は、そのまま）
     return next;
   });
 }
@@ -197,10 +198,18 @@ export async function chatSend(deps: CoreDeps, uid: string, caller: Caller, inpu
   if (pace) return { status: pace };
   const id = await deps.store.addChat({ room: room.id, uid, text, at: now });
   // さいごの言葉（吹き出し）は、別にも覚える（一覧からあふれても、次を書くまで残るように。v0.112.0）
-  await deps.store.changeMailbox(room.id, uid, (box) => (box && (box.said?.at ?? 0) <= now ? { ...box, said: { id, text, at: now } } : null)).catch(() => undefined);
+  await deps.store.changeMailbox(room.id, uid, (box) => (box?.in && (box.said?.at ?? 0) <= now ? { ...box, said: { id, text, at: now } } : null)).catch(() => undefined);
   // 聞く印（chatAt）は、いつも前より大きく（同時に送っても・時計が戻っても、戻らない。聞く側は、これが進んだときだけ、記録を読む）
   let count = 0;
-  await deps.store.updateRoom(room.id, (r) => ({ ...r, chatAt: Math.max((r.chatAt ?? 0) + 1, now), chatN: (count = (r.chatN ?? 0) + 1) })).catch(() => undefined);
+  try {
+    await deps.store.updateRoom(room.id, (r) => ({ ...r, chatAt: Math.max((r.chatAt ?? 0) + 1, now), chatN: (count = (r.chatN ?? 0) + 1) }));
+  } catch {
+    // 書いている間に、ひろばが消えた: 言葉だけを残さない（日数の掃除は、もう無い）。ほかの失敗なら、言葉は残す
+    if (!(await deps.store.getRoom(room.id).catch(() => room))) {
+      await deps.store.deleteChat(room.id, id);
+      return { status: 'gone' };
+    }
+  }
   if (count % PRUNE_EVERY === 0) await deps.store.pruneChat(room.id, CHAT_LOG_MAX, PRUNE_EVERY * 5).catch(() => undefined);
   await notLong(tellChat(deps, room, uid, now));
   return { status: 'ok' };
@@ -216,7 +225,7 @@ const linesOf = async (deps: CoreDeps, room: RoomDoc, uid: string, docs: ChatDoc
 const heard = (box: MailboxDoc, docs: ChatDoc[]) => (box.muted?.length ? docs.filter((doc) => !box.muted!.includes(doc.uid)) : docs);
 
 // さいごの言葉のうち、一覧からあふれた分（docs に無い物）
-async function saidOut(deps: CoreDeps, room: RoomDoc, docs: ChatDoc[]): Promise<ChatDoc[]> {
+export async function saidOut(deps: CoreDeps, room: RoomDoc, docs: ChatDoc[]): Promise<ChatDoc[]> {
   const have = new Set(docs.map((doc) => doc.uid));
   const boxes = await deps.store.listMailboxesIn(room.id, OLD_DOLLS_MAX);
   return boxes.flatMap((b) => (b.said && !have.has(b.uid) ? [{ room: room.id, uid: b.uid, ...b.said }] : []));
@@ -227,7 +236,7 @@ export async function chatLog(deps: CoreDeps, uid: string, typed: string): Promi
   const box = room ? await memberOf(deps, room, uid) : null;
   if (!room || !box) return { lines: [] };
   const recent = await deps.store.listChat(room.id, 0, CHAT_LOG_MAX);
-  const docs = [...(recent.length >= CHAT_LOG_MAX ? await saidOut(deps, room, recent) : []), ...recent].sort((a, b) => a.at - b.at);
+  const docs = [...(await saidOut(deps, room, recent)), ...recent].sort((a, b) => a.at - b.at);
   return { lines: await linesOf(deps, room, uid, heard(box, docs)) };
 }
 

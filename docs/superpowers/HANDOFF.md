@@ -15,7 +15,7 @@
 - **絵**: `src/assets/home/{plaza,login,tickets,share}.webp`（`tools/art/homeArt.ts` で 1 枚ずつ。1 回で決まり）。
 - **ホームの大きさ**: `home.css` の `--tile`（幅と、高さ ÷ 段の数の小さいほう）。下の段の高さを変えたら、`--rest` も直す（`e2e/home-layout.spec.ts` が 8 つの画面で、収まる・重ならないを確かめる）。「よみこみちゅう」などの札は、絵の上に重ねる（出入りで、ボタンが動かないように）。
 - **といあわせ**: `tools/cloud/inquiry.ts`、記録 `inquiries/{id}`。ログインのメールアドレスは記録に書かず、作者が一覧を開いたときに Firebase から引く。作者への知らせは、通報と同じ `alertSoon`・`alertLate`（`ownerAlert.ts`）。画面 `src/home/InquiryAsk.tsx`、PC `src/studio/InquiryPanel.tsx`。古いサーバーでは送れず、メールの道（規約のページ）が出る。
-- **コメント**: 日数の掃除（`CHAT_DAYS`・`listChatBefore`）をやめた。20 件書くごとに `pruneChat`（新しい 50 件より古い分を消す）。ひとりごとの最後の言葉は `mailbox.said`。作った子が消す・ひろばから出す ときは、`said` も消す。**ひろば・ドールが 30 日で消える決まりは、そのまま**。
+- **コメント**: 日数の掃除（`CHAT_DAYS`・`listChatBefore`）をやめた。20 件書くごとに `pruneChat`（新しい 50 件より古い分を消す）。ひとりごとの最後の言葉は `mailbox.said`。作った子が消す・ひろばから出す ときは、`said` も消す。**ひろば・ドールが 30 日で消える決まりは、そのまま**。ドールを下げると `said` も消える。端末の一覧（`mergeLines`）も、一人ごとの最後の言葉は落とさない（落とすと、作った子が消せない）。載せ直す前に書かれた言葉には `said` が無いので、あふれたら消える。
 
 ## 0-CN. v0.111.0: 絵の通報（2027-01-02。作業ブランチ `claude/nifty-cannon-ijuhch`。**公開は、作者の返事待ち**）
 

@@ -16,7 +16,7 @@ import { nicksOf } from './nick.ts';
 import { markHeartsSeen } from './notices.ts';
 import { CloudError } from './store.ts';
 import type { CountKind, PlazaDoc, RoomDoc } from './store.ts';
-import { byeRoom, forgetTalker, giveHeart, lookRoom, memberOf, pidOf, talkJoin, talkLeave, talkPulse, tellShow } from './plazaChat.ts';
+import { byeRoom, forgetTalker, giveHeart, lookRoom, memberOf, pidOf, saidOut, talkJoin, talkLeave, talkPulse, tellShow } from './plazaChat.ts';
 import { dayOf, signIn } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 
@@ -401,7 +401,8 @@ export async function roomLook(deps: CoreDeps, typed: string): Promise<{ backgro
   const stage = room.bg ? await deps.files.get(roomStagePath(room.id)) : null;
   const docs = await deps.store.listPlaza(ADMIN_ROOM_DOLLS, undefined, room.id);
   const rows = await Promise.all(docs.map(async (doc) => ({ doc, doll: await dollOf(deps, doc, room) })));
-  const chat = (await deps.store.listChat(room.id, 0, ADMIN_ROOM_CHAT)).map((line) => ({ uid: line.uid, text: line.text, at: line.at }));
+  const recent = await deps.store.listChat(room.id, 0, ADMIN_ROOM_CHAT);
+  const chat = [...(await saidOut(deps, room, recent)), ...recent].sort((a, b) => a.at - b.at).map((line) => ({ uid: line.uid, text: line.text, at: line.at }));
   return { ...(stage ? { background: `data:image/webp;base64,${stage.toString('base64')}` } : {}), dolls: rows.flatMap(({ doc, doll }) => (doll ? [{ uid: doc.uid, createdAt: doc.createdAt, picture: doll.picture }] : [])), chat };
 }
 // 作者が ひろば を消す: 作った人を止めて（作り直せないように）、その人の投稿と ひろば を消す。無ければ false

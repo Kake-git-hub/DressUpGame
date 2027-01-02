@@ -229,10 +229,12 @@
     --bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
     --title: 24px;
     --small: 44px;
-    --rest: calc(var(--top) + var(--bottom) + var(--title) * 1.35 + var(--small) + 4px + var(--gap) * 2);
+    --rest: calc(var(--top) + var(--bottom) + var(--title) * 1.35 + 50px + var(--gap) * 2);
   }
   .home-foot {
-    flex-direction: row;
+    flex-flow: row wrap;
+    justify-content: center;
+    max-width: 100%;
     gap: clamp(6px, 2vw, 20px);
   }
   .home-small-buttons {
@@ -242,6 +244,26 @@
   .home-small-button {
     flex-direction: row;
     gap: 8px;
+  }
+}
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 660px) {
+  .home-screen {
+    --small: 38px;
+  }
+  .home-foot {
+    gap: 6px;
+  }
+  .home-small-button {
+    gap: 5px;
+    font-size: 11px;
+  }
+  .home-guide-button {
+    padding: 4px;
+    font-size: 12px;
+  }
+  .home-inquiry-button {
+    padding: 8px 10px;
+    font-size: 13px;
   }
 }
 

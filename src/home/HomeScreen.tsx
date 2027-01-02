@@ -151,7 +151,7 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
             }}
             data-testid="home-guide"
           >
-            {guideAgain ? 'つかいかたを また だすよ' : 'つかいかた'}
+            {guideAgain ? 'また だすよ' : 'つかいかた'}
           </button>
         )}
         {onInquiry && (

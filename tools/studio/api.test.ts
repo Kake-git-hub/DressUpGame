@@ -527,10 +527,11 @@ describe('服の追加', () => {
       const body = JSON.parse(String(init.body)) as Sent;
       sent.push(body);
       if (fail) return Response.json({ error: 'この利用者コードの利用者は、いません' }, { status: 400 });
-      if (body.op === 'plazaRemove' || body.op === 'plazaUnblock' || body.op === 'roomRemove' || body.op === 'reportDone') return Response.json({ ok: true });
+      if (body.op === 'plazaRemove' || body.op === 'plazaUnblock' || body.op === 'roomRemove' || body.op === 'reportDone' || body.op === 'inquiryDone') return Response.json({ ok: true });
       if (body.op === 'rooms') return Response.json({ rooms: [{ code: 'ABCD2345', userCode: 'EFGH6789', createdAt: 1, lastAt: 2, background: true }], more: false });
       if (body.op === 'roomLook') return Response.json({ dolls: [] });
       if (body.op === 'reports') return Response.json({ reports: [], more: false });
+      if (body.op === 'inquiries') return Response.json({ inquiries: [], more: false });
       return Response.json(body.op === 'move' ? { id: body.id, name: 'シャツ', toCode: 'EFGH6789' } : { id: 'my:pc-1', name: body.item!.name, already: false });
     }) as unknown as typeof fetch;
     const giver = new StudioApi({ contentDir: path.join(dir, 'content'), ai: { text: null, image: null }, budget, cloud: { url: 'https://cloud.test/studioAdmin', key: 'k'.repeat(24), fetch: giveFetch } });

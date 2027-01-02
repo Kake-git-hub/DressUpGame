@@ -523,6 +523,7 @@ function App() {
   const [sessionAsked, setSessionAsked] = useState(() => sessionAtStart() || (STUDIO_MODE !== null && (giftCode !== null || collabCode !== null) && !IN_APP));
   // ホームを離れたら、アカウントの窓は閉じる（もどったときに、開いたままにしない）
   if (accountOpen && !onHome) setAccountOpen(false);
+  if (inquiryOpen && (!onHome || studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen || plazaOpen)) setInquiryOpen(false);
   if (!sessionAsked && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen || inquiryOpen || plazaOpen || plazaSheet)) setSessionAsked(true);
   useEffect(() => {
     if (!STUDIO_MODE || !sessionAsked) return;
@@ -1664,9 +1665,15 @@ function App() {
       </Suspense>
     </StudioBoundary>
   );
+  const inquiryLoading = (
+    <div className="studio-loading">
+      よみこみちゅう…
+      <CloseX onClick={() => setInquiryOpen(false)} testId="inquiry-loading-close" home />
+    </div>
+  );
   const inquiryLayer = inquiryOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setInquiryOpen(false)}>
-      <Suspense fallback={null}>{session && <InquiryAsk backend={session.backend} onClose={() => setInquiryOpen(false)} />}</Suspense>
+      <Suspense fallback={inquiryLoading}>{session ? <InquiryAsk backend={session.backend} onClose={() => setInquiryOpen(false)} /> : inquiryLoading}</Suspense>
     </StudioBoundary>
   );
   // 「つくる」の操作ガイド（はじめて開いたとき、1 回だけ。画面が出てから）
