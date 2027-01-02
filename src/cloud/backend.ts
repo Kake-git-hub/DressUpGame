@@ -10,7 +10,7 @@ import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
 import { BACKGROUND_CATEGORY, COLLAB_FILE, GROUP_FILE, POSE_CATEGORY } from './wire';
 import type { WireAdminInquiries, CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireSub, WireTrade } from './wire';
-import { tm } from '../i18n/t';
+import { tm } from '../i18n/core';
 
 export interface StudioUser {
   userCode: string; // 作者に伝えると、チケットや服を届けてもらえる短い文字列

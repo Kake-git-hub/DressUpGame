@@ -4,7 +4,7 @@
  *   downloadPicture = 共有の窓を通さず、そのままダウンロード（アルバムの「ダウンロード」）
  *   canSharePicture = 共有の窓が使える端末か（アルバムの「きょうゆう」を出すか）
  */
-import { t } from '../i18n/t';
+import { t } from '../i18n/core';
 const sharable = (file: File) => typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
 
 export function canSharePicture(): boolean {

@@ -45,6 +45,11 @@ describe('badgeFromPush', () => {
 });
 
 describe('handlePush', () => {
+  it('英語を選んだ端末には、英語の題', async () => {
+    const s = scope();
+    await handlePush(s, push({ data: { badge: '1' } }), true);
+    expect(s.registration.showNotification).toHaveBeenCalledWith('You have news in Kisekae Dress-Up', { silent: true, tag: 'n' });
+  });
   it('新着ありなら、固定の題名・本文なし・無音・tag n の通知を 1 件出し、数の 1 を付ける', async () => {
     const s = scope();
     await handlePush(s, push({ data: { badge: '1' } }));

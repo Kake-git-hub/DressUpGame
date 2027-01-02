@@ -17,6 +17,10 @@ import { COLLAB_API, COLLAB_CODE_API, COLLAB_SECRET_API, COLLAB_HIDE_API, CATEGO
 import { normalizeFit } from '../engine/fit';
 import { RAINBOW_COLOR } from './mainColors';
 import type { WireCollabJoin, WireCollabMine, WireCollabOpen, WireCollabView, WireShareOpen, WireShareTake, WireShareView, PayRefusal, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireSub, WireFiles, WireItem, WireJob, WireTrade, WireTradeItem, WireUser } from './wire';
+import { lang } from '../i18n/lang';
+
+// 英語の画面から、と伝える印（知らないサーバーは、見ないで、日本語のまま答える）
+const inEnglish = (): { lang?: 'en' } => (lang() === 'en' ? { lang: 'en' } : {});
 
 export interface StudioTransport {
   // サーバーの関数 studio を呼ぶ。失敗は BackendError
@@ -288,6 +292,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
           ...(input.picture !== undefined ? { picture: input.picture } : {}),
           ...(input.poseText !== undefined ? { poseText: input.poseText } : {}),
           ...(input.color !== undefined ? { color: input.color } : {}),
+          ...inEnglish(), // できた服の名前の言葉（知らないサーバーは、見ないで日本語の名前を付ける）
         }),
       );
       return { jobId: started.jobId, cost: started.cost };
@@ -613,11 +618,11 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       return { open, packs, announce, ...(plan ? { plan } : {}), ...(sub ? { sub } : {}) };
     },
     async checkout(pack, adultAt, agreedAt) {
-      const { session, url, expiresAt } = took(await payCall<{ session: string; url: string; expiresAt: number; user?: WireUser }>({ op: 'checkout', pack, adultAt, agreedAt }));
+      const { session, url, expiresAt } = took(await payCall<{ session: string; url: string; expiresAt: number; user?: WireUser }>({ op: 'checkout', pack, adultAt, agreedAt, ...inEnglish() }));
       return { session, url, expiresAt };
     },
     async subscribe(plan, adultAt, agreedAt) {
-      const { session, url, expiresAt } = took(await payCall<{ session: string; url: string; expiresAt: number; user?: WireUser }>({ op: 'subscribe', plan, adultAt, agreedAt }));
+      const { session, url, expiresAt } = took(await payCall<{ session: string; url: string; expiresAt: number; user?: WireUser }>({ op: 'subscribe', plan, adultAt, agreedAt, ...inEnglish() }));
       return { session, url, expiresAt };
     },
     async cancelSub() {

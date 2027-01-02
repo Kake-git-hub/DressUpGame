@@ -116,6 +116,16 @@ describe('createCheckout / getSession', () => {
     expect(params.expires_at).toBeGreaterThanOrEqual(Math.floor(now / 1000) + 31 * 60);
     expect(Number.isInteger(params.expires_at)).toBe(true);
   });
+  it('英語の画面から: 支払いページも品名も英語（サブスクも）', async () => {
+    create.mockClear();
+    const common = { uid: 'u1', pack: { id: 'p', tickets: 10, price: 300 }, purchaseExpiresAt: 1, successUrl: 'a', cancelUrl: 'b', sessionExpiresAt: Date.now(), english: true };
+    create.mockResolvedValue({ id: 'cs_en', url: 'https://x.test' });
+    await gateway.createCheckout(common);
+    await gateway.createCheckout({ ...common, monthly: true });
+    const made = create.mock.calls.map(([p]) => [p.locale, p.line_items[0].price_data.product_data.name]);
+    expect(made).toEqual([['en', '10 tickets (for 10 pieces of clothing)'], ['en', '10 tickets a month (subscription)']]);
+    create.mockReset();
+  });
   it('URL が無い返事は失敗にする', async () => {
     create.mockResolvedValueOnce({ id: 'cs_x', url: null });
     await expect(gateway.createCheckout({ uid: 'u1', pack: { id: '10-300', tickets: 10, price: 300 }, purchaseExpiresAt: 1, successUrl: 'a', cancelUrl: 'b', sessionExpiresAt: Date.now() })).rejects.toThrow();

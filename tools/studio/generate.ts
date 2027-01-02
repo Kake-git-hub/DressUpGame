@@ -182,10 +182,14 @@ const SLEEVE_RULE =
 // extra: 頼みの文の最後に足す行（アプリの「つくる」が、テーマの細かさに合わせたヒントを渡す。themeWidth.ts）。無ければ、頼みの文は変わらない
 const withExtra = (lines: string[], extra: string[] | undefined): string => (extra?.length ? [...lines, '', ...extra] : lines).join('\n');
 
+// 名前の頼み（v0.114.0: 英語の画面から頼まれた分は、英語の名前）
+const nameRule = (english = false, whole = ''): string =>
+  english ? `a short, friendly English name${whole} that a child can read, in plain words, at most 24 characters, no quotation marks` : `a short, friendly Japanese name${whole} in hiragana/katakana only (no kanji), at most 12 characters`;
+
 export async function planItems(
   text: TextAi,
   doll: ManifestDoll,
-  input: { theme: string; count: number; categories?: string[]; style: string; photo?: Buffer; extra?: string[] },
+  input: { theme: string; count: number; categories?: string[]; style: string; photo?: Buffer; extra?: string[]; english?: boolean },
 ): Promise<PlannedItem[]> {
   // うしろがみは、髪型の 1 枚から一緒にできるので、単独では作らない
   const categories = doll.categories.filter((c) => (!input.categories?.length || input.categories.includes(c.id)) && !isBackHairCategory(c.label));
@@ -225,7 +229,7 @@ export async function planItems(
       '',
       'For each item give:',
       '- category: one of the allowed ids. Spread the items across categories so that complete outfits can be made, unless the theme asks for something specific.',
-      '- name: a short, friendly Japanese name in hiragana/katakana only (no kanji), at most 12 characters, unique within this plan.',
+      `- name: ${nameRule(input.english)}, unique within this plan.`,
       '- description: one or two English sentences for the image model describing only this item: shape, material, colours, decorations. Do not mention the doll, the body, the background or other items.',
       SLEEVE_RULE,
       '- colors: 2 to 4 hex colours (#rrggbb) that the item will mainly use, including dark shadow tones if the item is dark.',
@@ -264,7 +268,7 @@ const SET_SCHEMA = {
 export async function planSet(
   text: TextAi,
   doll: ManifestDoll,
-  input: { theme: string; categories: string[]; style: string; extra?: string[] },
+  input: { theme: string; categories: string[]; style: string; extra?: string[]; english?: boolean },
 ): Promise<{ name: string; items: PlannedItem[]; missing: string[] }> {
   // うしろがみは、髪型の 1 枚から一緒にできるので、頼めない。頼んだ順に並べる
   const categories = input.categories.flatMap((id) => doll.categories.filter((c) => c.id === id && !isBackHairCategory(c.label)));
@@ -307,10 +311,10 @@ export async function planSet(
       ...(categories.some((c) => isAccessoryCategory(c.label)) ? [ACCESSORY_WINS] : []),
       '',
       'Give:',
-      '- name: a short, friendly Japanese name for the whole set in hiragana/katakana only (no kanji), at most 12 characters.',
+      `- name: ${nameRule(input.english, ' for the whole set')}.`,
       'and for each item:',
       '- category: the id it was planned for.',
-      '- name: a short, friendly Japanese name in hiragana/katakana only (no kanji), at most 12 characters, unique within this set.',
+      `- name: ${nameRule(input.english)}, unique within this set.`,
       '- description: one or two English sentences for the image model describing only this item: shape, material, colours, decorations. Do not mention the doll, the body, the background or other items.',
       SLEEVE_RULE,
       '- colors: 2 to 4 hex colours (#rrggbb) that the item will mainly use, including dark shadow tones if the item is dark.',
@@ -985,7 +989,7 @@ const PLAZA_PLAN_LINE =
 const PLAZA_IMAGE_RULES =
   "Rules: no people, no characters, no animals, no text, no frame. Draw one natural, well-composed scene, like a location in a picture book, seen from a slightly raised viewpoint looking gently down, so that the ground is seen stretching far into the distance. Most important: the far edge of the walkable ground (where the floor or ground meets the walls, buildings, plants, water or other scenery behind it) must be a little above the middle of the picture, about 45% of the way down from the top, at the left and right sides as well as in the centre (no side walls, pillars or plants reaching down lower at the edges). Everything from there to the bottom edge, across the full width, is one continuous, level, open floor or ground where many small dolls will walk: no walls, water, stairs, steps, raised platforms, furniture or large objects on it; small flat details (a soft path, floor boards, pebbles, petals) are welcome. Put all buildings, walls, doors, trees and other tall things in the upper part, standing on that far edge. Use normal perspective, with floor details getting smaller toward the back, so that the ground leads naturally into the scenery; do not make the ground an empty flat band and do not draw a hard line across the picture.";
 
-export async function planBackgrounds(text: TextAi, input: { theme: string; count: number; existing: string[]; extra?: string[]; plaza?: boolean }): Promise<PlannedBackground[]> {
+export async function planBackgrounds(text: TextAi, input: { theme: string; count: number; existing: string[]; extra?: string[]; plaza?: boolean; english?: boolean }): Promise<PlannedBackground[]> {
   const result = await text.json<{ items: PlannedBackground[] }>({
     system: 'You plan background scenes for a paper-doll dress-up game played by young children in Japan. Reply with JSON only.',
     prompt: withExtra([
@@ -993,7 +997,7 @@ export async function planBackgrounds(text: TextAi, input: { theme: string; coun
       `Number of backgrounds: ${input.count}`,
       `Existing background names (do not duplicate): ${input.existing.join(', ') || '(none)'}`,
       'For each background give:',
-      '- name: a short Japanese name in hiragana/katakana only, at most 12 characters, unique.',
+      input.english ? `- name: ${nameRule(true)}, unique.` : '- name: a short Japanese name in hiragana/katakana only, at most 12 characters, unique.',
       '- description: one or two English sentences describing the scene. No people, no animals in the foreground, no text. The centre of the picture must be calm and uncluttered because a doll stands there.',
       NO_NAMES.replace('an outfit', 'a scene'),
     ], [...(input.plaza ? [PLAZA_PLAN_LINE] : []), ...(input.extra ?? [])]),

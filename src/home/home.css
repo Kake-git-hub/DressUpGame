@@ -184,6 +184,10 @@
   transform: scale(0.96);
 }
 /* つかいかた: 操作ガイドを、また出す（小さく） */
+.home-words {
+  display: flex;
+  justify-content: center;
+}
 .home-guide-button {
   min-height: 32px;
   padding: 4px 16px;
@@ -265,8 +269,13 @@
     gap: 5px;
     font-size: 11px;
   }
+  /* はばが足りないので、「つかいかた」と「🌐」は、たてに重ねる */
+  .home-words {
+    flex-direction: column;
+  }
   .home-guide-button {
-    padding: 4px;
+    min-height: 24px;
+    padding: 2px 4px;
     font-size: 12px;
   }
   .home-inquiry-button {

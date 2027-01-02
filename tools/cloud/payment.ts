@@ -21,6 +21,7 @@ export interface CheckoutInput {
   successUrl: string;
   cancelUrl: string;
   sessionExpiresAt: number; // 支払いページの期限
+  english?: boolean; // 英語の画面から（支払いページの言葉・品名）
   monthly?: true; // サブスク（毎月、同じ代金を自動で払う）
 }
 export interface PayMeta {
@@ -141,7 +142,7 @@ export async function checkout(
   deps: CoreDeps,
   uid: string,
   caller: { anonymous: boolean },
-  input: { pack: string; adultAt: number; agreedAt: number },
+  input: { pack: string; adultAt: number; agreedAt: number; english?: boolean },
 ): Promise<{ session: string; url: string; expiresAt: number }> {
   if (caller.anonymous) throw refuse('login');
   const user = await signIn(deps, uid);
@@ -153,7 +154,7 @@ export async function checkout(
 }
 
 // 支払いページを作って、記録を書く（1 日の回数の上限つき）
-async function openCheckout(deps: CoreDeps, pay: PayDeps, uid: string, pack: Pack, input: { adultAt: number; agreedAt: number }, monthly = false): Promise<{ session: string; url: string; expiresAt: number }> {
+async function openCheckout(deps: CoreDeps, pay: PayDeps, uid: string, pack: Pack, input: { adultAt: number; agreedAt: number; english?: boolean }, monthly = false): Promise<{ session: string; url: string; expiresAt: number }> {
   const now = deps.now();
   try {
     await deps.store.countCheckout(uid, dayOf(now), pay.checkoutsPerDay);
@@ -170,6 +171,7 @@ async function openCheckout(deps: CoreDeps, pay: PayDeps, uid: string, pack: Pac
     cancelUrl: `${pay.returnUrl}?pay=cancel`,
     sessionExpiresAt: now + SESSION_MS,
     ...(monthly ? { monthly: true as const } : {}),
+    ...(input.english ? { english: true } : {}),
   });
   await deps.store.putPurchase({
     id: made.id,
@@ -272,7 +274,7 @@ export async function subscribe(
   deps: CoreDeps,
   uid: string,
   caller: { anonymous: boolean },
-  input: { plan: string; adultAt: number; agreedAt: number },
+  input: { plan: string; adultAt: number; agreedAt: number; english?: boolean },
 ): Promise<{ session: string; url: string; expiresAt: number }> {
   if (caller.anonymous) throw refuse('login');
   const user = await signIn(deps, uid);

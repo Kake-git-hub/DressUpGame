@@ -2,7 +2,7 @@
  * 端末が覚える フレンドひろば（v0.92.0）: 入ったことのある ひろば の あいことば（新しい順。ROOMS_MAX 個まで）
  */
 import { showCode, tidyCode } from './plazaLink';
-import { t } from '../i18n/t';
+import { t } from '../i18n/core';
 
 export const ROOMS_MAX = 10;
 export const FRIEND_ROOM = 'ともだちの ひろば'; // 作った子の なまえ が分からないときの名前

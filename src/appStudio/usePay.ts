@@ -14,8 +14,8 @@ import type { WireShop } from '../cloud/wire';
 import { diag } from '../services/diag';
 import { forgetSession, pendingSession } from './payReturn';
 import type { PayReturn } from './payReturn';
-import { inLang } from '../i18n/t';
-import { t } from '../i18n/t';
+import { inLang } from '../i18n/core';
+import { t } from '../i18n/core';
 
 export type ReturnStatus = 'checking' | 'paid' | 'slow' | 'other' | 'expired' | 'cancel';
 export interface PayReturnState {

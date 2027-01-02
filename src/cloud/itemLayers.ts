@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MyItem } from './backend';
 import type { StageLayer } from './Stage';
-import { t } from '../i18n/t';
+import { t } from '../i18n/core';
 
 function readDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {

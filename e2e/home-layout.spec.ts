@@ -1,6 +1,6 @@
 // ホームの絵のボタンと、といあわせ の吹き出し（v0.112.0）: どの画面でも 1 画面に収まり、重ならない
 import { expect, test } from '@playwright/test';
-import { openHome } from './helpers';
+import { FAKE, openHome } from './helpers';
 
 const SHOTS = process.env.SHOTS;
 const SIZES = [
@@ -16,13 +16,13 @@ const SIZES = [
   ['pc', 1440, 900],
 ] as const;
 
-test('大きな絵 6 つは同じ大きさ。全部が 1 画面に収まり、重ならない。いちばん下が吹き出し', async ({ page }) => {
-  await openHome(page);
+for (const lang of ['ja', 'en']) test(`大きな絵 6 つは同じ大きさ。全部が 1 画面に収まり、重ならない。いちばん下が吹き出し（${lang}）`, async ({ page }) => {
+  await openHome(page, {}, `${FAKE}&lang=${lang}`);
   for (const [name, width, height] of SIZES) {
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
     // 「つかいかた」を押したあとの字でも、収まる
-    if (await page.getByTestId('home-guide').getByText('つかいかた', { exact: true }).count()) await page.getByTestId('home-guide').click();
+    if (await page.getByTestId('home-guide').getByText(/^(つかいかた|How to use)$/).count()) await page.getByTestId('home-guide').click();
     // ログイン中の長い名前でも、収まる
     await page.locator('.home-small-name').evaluate((el) => (el.textContent = 'ながいなまえの ためしさん はなこ'));
     const look = await page.getByTestId('home-screen').evaluate((home) => {
@@ -32,7 +32,7 @@ test('大きな絵 6 つは同じ大きさ。全部が 1 画面に収まり、�
       };
       return { over: home.scrollHeight - home.clientHeight, title: box(home.querySelector('.home-title')!), big: [...home.querySelectorAll('.home-button')].map(box), rest: [...home.querySelectorAll('.home-small-button, .home-guide-button, .home-inquiry-button')].map(box) };
     });
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/home-${name}.png` });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/home-${lang}-${name}.png` });
     const all = [look.title, ...look.big, ...look.rest];
     expect(look.over, name).toBeLessThanOrEqual(0);
     for (const a of all) expect(a.l >= 0 && a.t >= 0 && a.r <= width && a.b <= height, `${name} ${a.id} ${JSON.stringify(a)}`).toBe(true);

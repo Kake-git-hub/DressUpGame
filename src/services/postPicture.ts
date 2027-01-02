@@ -10,7 +10,7 @@
  */
 import qrcode from 'qrcode-generator';
 import { downloadPicture } from './savePicture';
-import { t } from '../i18n/t';
+import { t } from '../i18n/core';
 
 export const POST_TEXT = 'きせかえアプリで つくったよ！ #きせかえ #DressUpGame';
 export const postCaption = (url: string) => `${t(POST_TEXT)}\n${url}`;

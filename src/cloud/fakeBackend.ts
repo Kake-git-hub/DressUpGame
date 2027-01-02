@@ -18,6 +18,8 @@ import { addMonthsJst } from './expiry';
 import { NICK_MAX, CHAT_LOG_MAX, CHAT_MAX, MAIL_MAX, GAME_BG_HORIZON, PLAZA_BG_HORIZON, byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import { RAINBOW_COLOR } from './mainColors';
 import type { WireAdminInquiry, TalkStatus, WireNotices, CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, PayRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser, WireSub } from './wire';
+import { t } from '../i18n/core';
+import { lang } from '../i18n/lang';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -990,7 +992,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       const id = `fake-${++state.counter}`;
       const categories = target.kind === 'set' ? target.categoryIds : [target.kind === 'background' ? BACKGROUND_CATEGORY : target.kind === 'pose' || target.kind === 'group' ? POSE_CATEGORY : target.kind === 'remake' ? remade!.categoryId : target.categoryId];
       // ポーズの品目の名前は、ポーズの呼び名そのまま
-      const nameOf = (categoryId: string) => (pose || group || remade ? text : `${text}の${categoryId === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : categoryId}`).slice(0, NAME_MAX);
+      const nameOf = (categoryId: string) => (pose || group || remade ? text : lang() === 'en' ? `${text} ${t(categoryId === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : categoryId)}` : `${text}の${categoryId === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : categoryId}`).slice(0, NAME_MAX);
       const candidates = categories.map((categoryId, index): StudioCandidate => ({ index, name: nameOf(categoryId), categoryId, status: index === 0 ? 'working' : 'waiting', notes: [] }));
       const now = Date.now();
       const job: FakeJob = {

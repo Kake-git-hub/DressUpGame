@@ -12,7 +12,7 @@ import type { AccountInfo } from '../cloud/account';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
 import type { WireLeaveLook } from '../cloud/wire';
-import { baseHref } from './legal';
+import { legalHref } from './legal';
 import { gateQuestion } from './unlock';
 import { t, tx } from '../i18n/t';
 
@@ -145,7 +145,7 @@ export function LeaveAccount({ session, library, onClose, reload = () => window.
               <li>{t('購入の記録（帳簿のため。名前やメールアドレスは入っていません）')}</li>
               <li>
                 {t('くわしくは、')}
-                <a href={baseHref('legal/privacy.html#delete')} target="_blank" rel="noopener noreferrer">
+                <a href={legalHref('legal/privacy.html#delete')} target="_blank" rel="noopener noreferrer">
                   {t('プライバシーポリシー')}
                 </a>
               </li>

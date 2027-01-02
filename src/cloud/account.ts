@@ -17,8 +17,8 @@ import { VIEWER_KEY } from '../content/viewer';
 import { syncBadge, unsubscribePush } from '../notify/push';
 import type { WireLeave } from './wire';
 import { ACKED_KEY, NEW_KEY } from './session';
-import { inLang } from '../i18n/t';
-import { t } from '../i18n/t';
+import { inLang } from '../i18n/core';
+import { t } from '../i18n/core';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 

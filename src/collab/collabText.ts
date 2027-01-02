@@ -1,5 +1,5 @@
 // コラボの画面の文（部品のファイルからは、部品だけを出すため、ここに分ける）
-import { inLang, t } from '../i18n/t';
+import { inLang, t } from '../i18n/core';
 
 export const COLLAB_ORDER_TEXT = inLang({
   note: 'あいてが しゃしんを えらんだら、🎫 1 まい つかうよ',

@@ -16,6 +16,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'off',
+    locale: 'ja-JP', // 画面の言葉は、端末の言葉で決まる（英語のテストは e2e/english.spec.ts だけ）
     viewport: { width: 1180, height: 820 },
     // 操作ガイドは「見た」ことにしておく（ガイドのテスト = e2e/guide.spec.ts だけ、見ていない状態で開く）。
     // ホーム画面への追加の案内も「もう出さない」にしておく（案内のテスト = e2e/home.spec.ts の一部だけ、空の状態で開く）
@@ -42,7 +43,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1180, height: 820 } },
+      use: { ...devices['Desktop Chrome'], locale: 'ja-JP', viewport: { width: 1180, height: 820 } },
     },
   ],
   webServer: [

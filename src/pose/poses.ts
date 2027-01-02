@@ -3,7 +3,7 @@
  */
 import { POSE_NAMES } from '../cloud/wire';
 import type { PoseId } from '../cloud/wire';
-import { inLang } from '../i18n/t';
+import { inLang } from '../i18n/core';
 
 const EMOJI: Record<PoseId, string> = {
   peace: '✌️',

@@ -16,7 +16,7 @@ import { diag } from '../services/diag';
 import { rememberSession } from './payReturn';
 import { inLang, t, tx } from '../i18n/t';
 import './shop.css';
-import { baseHref, LEGAL } from './legal';
+import { legalHref, LEGAL } from './legal';
 
 export type Pack = WireShop['packs'][number];
 
@@ -146,7 +146,7 @@ export function Shop({ backend, packs, plan, adultAt, onClose, onLogin, go = (ur
               {LEGAL.map((l, i) => (
                 <span key={l.id}>
                   {i > 0 && ' ・ '}
-                  <a href={baseHref(l.href)} target="_blank" rel="noopener noreferrer" data-testid={`shop-link-${l.id}`}>
+                  <a href={legalHref(l.href)} target="_blank" rel="noopener noreferrer" data-testid={`shop-link-${l.id}`}>
                     {l.label}
                   </a>
                 </span>

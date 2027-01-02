@@ -2,7 +2,8 @@
  * 画面を描く前に、言葉を決める。英語なら辞書を読む（日本語の端末は、読まない・待たない）。
  * 辞書を読めなかったら（つながっていない など）、日本語で開く = 白い画面にしない
  */
-import { type Lang, deviceLang, setCurrentLang } from './lang';
+import { deviceLang } from './device';
+import { type Lang, setCurrentLang } from './lang';
 import { type Dict, setDictionary } from './t';
 
 export const TITLE: Record<Lang, string> = { ja: 'きせかえアプリ', en: 'Kisekae Dress-Up' };

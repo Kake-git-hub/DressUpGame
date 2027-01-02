@@ -2,7 +2,7 @@
  * 「つくる」のメインカラー（v0.67.0）: テーマの下の色のボタン。選ぶと、企画（文章の AI）に「この色を主役に」と足す。
  * アプリ（ボタン）とサーバー（企画への行）の両方が、ここを見る。選ばなければ、頼みの文は、いままでと 1 字も同じ。
  */
-import { inLang } from '../i18n/t';
+import { inLang } from '../i18n/core';
 export interface MainColor {
   id: string;
   label: string; // ボタンと伝票の呼び名

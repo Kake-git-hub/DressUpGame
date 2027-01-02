@@ -9,6 +9,7 @@ import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { CacheFirst, NetworkFirst } from 'workbox-strategies';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 import { ExpirationPlugin } from 'workbox-expiration';
+import { noticeInEnglish } from './i18n/noticeLang';
 import { handleNotificationClick, handlePush, type WorkerScope } from './notify/swHandlers';
 
 declare const self: ServiceWorkerGlobalScope;
@@ -46,7 +47,7 @@ const scope: WorkerScope = {
 
 // 知らせ（data.badge）を受けたとき: 新着があれば通知を 1 件出して 1 を付ける。無ければ消す
 self.addEventListener('push', (event) => {
-  event.waitUntil(handlePush(scope, event.data));
+  event.waitUntil(noticeInEnglish().then((english) => handlePush(scope, event.data, english)));
 });
 
 // 通知を押したとき: 開いている画面を前に出す。無ければ開く

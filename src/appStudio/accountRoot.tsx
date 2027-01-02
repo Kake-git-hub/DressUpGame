@@ -12,7 +12,7 @@ import { browserSettleDeps, leftElsewhere } from '../cloud/account';
 import { BackendError } from '../cloud/backend';
 import { Account } from './Account';
 import { LeaveAccount } from './LeaveAccount';
-import { baseHref, LEGAL } from './legal';
+import { legalHref, LEGAL } from './legal';
 import { t } from '../i18n/t';
 import './appStudio.css';
 import './shop.css';
@@ -62,11 +62,11 @@ export default function AccountRoot({ session, library, onClose }: AccountRootPr
               {LEGAL.filter((l) => l.id !== 'tokushoho')
                 .reverse()
                 .map((l) => (
-                  <a key={l.id} href={baseHref(l.href)} target="_blank" rel="noopener noreferrer" data-testid={`account-link-${l.id}`}>
+                  <a key={l.id} href={legalHref(l.href)} target="_blank" rel="noopener noreferrer" data-testid={`account-link-${l.id}`}>
                     {l.label}
                   </a>
                 ))}
-              <a href={baseHref('legal/privacy.html#contact')} target="_blank" rel="noopener noreferrer" data-testid="account-link-contact">
+              <a href={legalHref('legal/privacy.html#contact')} target="_blank" rel="noopener noreferrer" data-testid="account-link-contact">
                 {t('お問い合わせ')}
               </a>
               {can && (

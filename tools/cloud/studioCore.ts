@@ -261,7 +261,7 @@ async function planWidth(deps: CoreDeps, text: TextAi, uid: string, doll: Manife
 /**
  * 生成を始める: 入力を確かめ、チケットを引いて、順番待ちの仕事を作る。企画と絵は、まだ作らない（runJob）。
  */
-type StartInput = { dollId: string; theme: string; styleId: string; target: Target; photo?: Buffer | null; picture?: Buffer | null; poseText?: string; color?: string };
+type StartInput = { dollId: string; theme: string; styleId: string; target: Target; photo?: Buffer | null; picture?: Buffer | null; poseText?: string; color?: string; lang?: 'en' };
 export async function startJob(deps: CoreDeps, uid: string, input: StartInput): Promise<{ jobId: string; cost: number }> {
   try {
     return await startJobChecked(deps, uid, input);
@@ -360,6 +360,7 @@ async function startJobChecked(deps: CoreDeps, uid: string, input: StartInput): 
     planning: true,
     ...(plaza ? { plaza: true as const } : {}),
     ...(color.length ? { color: joinMainColors(color.map((c) => c.id)) } : {}),
+    ...(input.lang === 'en' ? { lang: 'en' as const } : {}),
     candidates: slots.map((slot, index): CandidateDoc => ({ index, name: slot.name, categoryId: slot.id, description: '', colors: [], status: 'waiting', notes: [] })),
   };
   await chargeAndQueue(deps, uid, user.admin, job, cost, photo ? photoPath(uid, jobId) : null);
@@ -726,7 +727,7 @@ async function makePlan(deps: CoreDeps, uid: string, job: JobDoc, doll: Manifest
   const colours = photo ? [] : findMainColors(job.color);
   const wide = photo || background ? null : await planWidth(deps, text, uid, doll, theme, target, wanted, colours.length > 0);
   const lines = [...mainColorsLines(colours), ...(wide?.extra ?? [])];
-  const extra = lines.length ? { extra: lines } : {};
+  const extra = { ...(lines.length ? { extra: lines } : {}), ...(job.lang === 'en' ? { english: true } : {}) };
   const style = findStyle(job.styleId);
   if (target.kind === 'background') {
     // そのドールの、いまある自分の背景と、同じ名前にしない（読めなくても、作れる）

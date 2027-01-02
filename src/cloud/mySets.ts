@@ -11,7 +11,7 @@
 import { BackendError } from './backend';
 import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_ID_PREFIX, OUTFIT_MAX } from './wire';
 import type { UserOutfit } from './wire';
-import { t } from '../i18n/t';
+import { t } from '../i18n/core';
 
 export const MY_SETS_KEY = 'dressup_my_sets';
 export type MySetDraft = Omit<UserOutfit, 'updatedAt'>;

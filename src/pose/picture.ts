@@ -2,7 +2,7 @@
  * AI に送る絵（ドールの絵）を、長い辺 POSE_PICTURE_SIDE 以下に縮める。透明のままの PNG
  */
 import { POSE_PICTURE_SIDE } from '../cloud/wire';
-import { t } from '../i18n/t';
+import { t } from '../i18n/core';
 
 // 長い辺が side 以下なら、そのまま（大きくしない）
 export function fitInside(w: number, h: number, side: number): { w: number; h: number } {

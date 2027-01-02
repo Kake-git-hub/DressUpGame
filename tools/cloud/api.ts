@@ -214,7 +214,7 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       const wanted = target(d.target);
       // 集合写真は、ドールを選ばない（写真のドールを使う）。dollId は、空でもよい
       const dollId = wanted.kind === 'group' || wanted.kind === 'hunt' || wanted.kind === 'remake' ? (typeof d.dollId === 'string' && d.dollId.length <= 200 ? d.dollId : '') : str(d.dollId);
-      const started = await startJob(deps, uid, { dollId, theme: typeof d.theme === 'string' ? d.theme : '', styleId: typeof d.styleId === 'string' ? d.styleId : '', target: wanted, photo, picture, ...(d.poseText !== undefined ? { poseText: d.poseText } : {}), ...(typeof d.color === 'string' ? { color: d.color.slice(0, 40) } : {}) });
+      const started = await startJob(deps, uid, { dollId, theme: typeof d.theme === 'string' ? d.theme : '', styleId: typeof d.styleId === 'string' ? d.styleId : '', target: wanted, photo, picture, ...(d.poseText !== undefined ? { poseText: d.poseText } : {}), ...(typeof d.color === 'string' ? { color: d.color.slice(0, 40) } : {}), ...(d.lang === 'en' ? { lang: 'en' as const } : {}) });
       return { ...started, user: await user() };
     }
     case 'savePhoto': {
@@ -394,9 +394,9 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     case 'shop':
       return { ...(await shop(deps, uid)), user: await user() };
     case 'checkout':
-      return { ...(await checkout(deps, uid, caller, { pack: str(d.pack, 100), adultAt: num(d.adultAt), agreedAt: num(d.agreedAt) })), user: await user() };
+      return { ...(await checkout(deps, uid, caller, { pack: str(d.pack, 100), adultAt: num(d.adultAt), agreedAt: num(d.agreedAt), english: d.lang === 'en' })), user: await user() };
     case 'subscribe':
-      return { ...(await subscribe(deps, uid, caller, { plan: str(d.plan, 100), adultAt: num(d.adultAt), agreedAt: num(d.agreedAt) })), user: await user() };
+      return { ...(await subscribe(deps, uid, caller, { plan: str(d.plan, 100), adultAt: num(d.adultAt), agreedAt: num(d.agreedAt), english: d.lang === 'en' })), user: await user() };
     case 'subCancel':
       return { sub: await cancelSub(deps, uid), user: await user() };
     case 'purchase':

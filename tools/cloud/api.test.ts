@@ -106,6 +106,7 @@ describe('アプリからの呼び出し', () => {
     expect(api).toBe(42); // 42 = 管理者が といあわせ を読む、41 = といあわせ・ようぼう、40 = 絵の通報、39 = アカウントを消す、38 = コラボの写真を ひみつに、37 = コラボの お題を ひみつに、36 = なまえ、35 = サブスク、34 = 新着の知らせ、33 = ひろばの言葉、32 = ひろばの大きい絵、31 = ひろばのハート、30 = フレンドひろば、29 = コラボのコード、28 = ひろば、27 = メインカラーを複数、26 = コラボ、25 = メインカラーの「にじいろ」、24 = くばる、23 = 自分の服を、べつのドールへ移す、22 = 絵柄「おりがみ」、21 = リメイク・じぶんのセット、20 = 自分の服のカテゴリを変える、19 = アルバムの枚数をふやす、18 = メインカラー、17 = できなかった記録、16 = 写真の画風、15 = さがしものの絵、14 = 集合写真のポーズ・テーマ、13 = そのままをアルバムへ・アルバムの上限、12 = 集合写真、11 = ぶんせき、10 = ポーズ（9 = 背景を作る、8 = テーマの幅、7 = はじめの位置、6 = 支払い、5 = チケットを配る、4 = 交換、3 = 引き継ぎ）
     await store.addTickets('u1', 3, 'test', clock);
     const started = await call<{ jobId: string; cost: number; user: UserView }>('u1', { op: 'startJob', dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' } });
+    expect((await deps.store.getJob('u1', started.jobId))?.lang).toBeUndefined();
     expect(started).toMatchObject({ cost: 1, user: { tickets: 2 } });
     // 公開されている素材から、一覧を読んでいる
     expect(fetched).toContain('manifest.json');
@@ -160,7 +161,8 @@ describe('アプリからの呼び出し', () => {
   it('ほかの利用者の仕事・絵・服は、見えない', async () => {
     await call('u1', { op: 'signIn' });
     await store.addTickets('u1', 3, 'test', clock);
-    const started = await call<{ jobId: string }>('u1', { op: 'startJob', dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' } });
+    const started = await call<{ jobId: string }>('u1', { op: 'startJob', dollId, theme: 'うみ', styleId: 'anime', target: { kind: 'category', categoryId: 'トップス' }, lang: 'en' });
+    expect((await deps.store.getJob('u1', started.jobId))?.lang).toBe('en'); // 英語の画面から（v0.114.0）
     await runJob(deps, 'u1', started.jobId);
     const [mine] = (await call<{ items: ItemView[] }>('u1', { op: 'items' })).items;
     await call('u2', { op: 'signIn' });

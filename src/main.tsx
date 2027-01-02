@@ -8,6 +8,8 @@ import { diag } from './services/diag'
 import { captureReturn } from './cloud/googleRedirect'
 import { APP_VERSION } from './version'
 import { curtainText, startLang } from './i18n/boot'
+import { lang } from './i18n/lang'
+import { rememberNoticeLang } from './i18n/noticeLang'
 // ホーム画面への追加の案内: ブラウザの知らせを、いちばん最初から聞いておく（home/installHint.ts）
 import './home/installBoot'
 
@@ -61,5 +63,8 @@ const draw = () =>
   )
 // 日本語は、いままでどおり すぐ描く。英語は、辞書を読んでから描く（読めなければ日本語）
 const words = startLang()
-if (words) void words.then(draw)
-else draw()
+if (words) void words.then(draw).then(() => rememberNoticeLang(lang()))
+else {
+  draw()
+  void rememberNoticeLang('ja')
+}

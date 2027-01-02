@@ -83,14 +83,14 @@ export function createStripeGateway(secretKey: string, webhookSecret: string, cl
         mode: monthly ? 'subscription' : 'payment',
         allowed_payment_method_types: ['card'],
         managed_payments: { enabled: false },
-        line_items: [{ quantity: 1, price_data: { currency: 'jpy', unit_amount: pack.price, ...(monthly ? { recurring: { interval: 'month' as const } } : {}), product_data: { name: monthly ? `チケット 毎月 ${pack.tickets} 枚（サブスク）` : `チケット ${pack.tickets} 枚（服 ${pack.tickets} 点ぶん）` } } }],
+        line_items: [{ quantity: 1, price_data: { currency: 'jpy', unit_amount: pack.price, ...(monthly ? { recurring: { interval: 'month' as const } } : {}), product_data: { name: input.english ? `${pack.tickets} tickets${monthly ? ' a month (subscription)' : ` (for ${pack.tickets} pieces of clothing)`}` : monthly ? `チケット 毎月 ${pack.tickets} 枚（サブスク）` : `チケット ${pack.tickets} 枚（服 ${pack.tickets} 点ぶん）` } } }],
         ...(monthly ? { subscription_data: { metadata: { uid, tickets: String(pack.tickets), price: String(pack.price) } } } : {}),
         client_reference_id: uid,
         metadata: { uid, pack: pack.id, tickets: String(pack.tickets), expiresAt: String(input.purchaseExpiresAt), createdAt: String(now), ...(monthly ? { sub: '1' } : {}) },
         success_url: input.successUrl,
         cancel_url: input.cancelUrl,
         expires_at: Math.ceil(Math.max(input.sessionExpiresAt, now + MIN_SESSION_MS) / 1000),
-        locale: 'ja',
+        locale: input.english ? 'en' : 'ja',
       });
       if (!session.url) throw new Error('Stripe が支払いページの URL を返しませんでした');
       return { id: session.id, url: session.url };

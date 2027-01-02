@@ -138,6 +138,19 @@ describe('企画に足す行（extra）', () => {
     const text: TextAi = { json: async <T>(input: { prompt: string }) => { prompts.push(input.prompt); return { name: 'せっと', items: [{ category: 'ドレス', name: 'どれす', description: 'A dress.', colors: ['#ff0000'] }, { category: 'くつ', name: 'くつ', description: 'Shoes.', colors: ['#0000ff'] }] } as T; } };
     return { text, prompts };
   };
+  it('英語の画面からの頼みは、英語の名前（24 文字まで）。付けなければ、日本語の名前', async () => {
+    const { text, prompts } = capture();
+    const common = { theme: 'Sea', style: 'anime' };
+    await planItems(text, doll, { ...common, count: 1, categories: ['ドレス'], english: true });
+    await planSet(text, doll, { ...common, categories: ['ドレス', 'くつ'], english: true });
+    for (const prompt of prompts) {
+      expect(prompt).toContain('friendly English name');
+      expect(prompt).toContain('24 characters');
+      expect(prompt).not.toMatch(/name: .*Japanese/);
+    }
+    await planItems(text, doll, { ...common, count: 1, categories: ['ドレス'] });
+    expect(prompts.at(-1)).toContain('- name: a short, friendly Japanese name in hiragana/katakana only (no kanji), at most 12 characters, unique within this plan.');
+  });
   it('planItems: extra が無ければ、頼みの文は変わらない。あれば、最後に足す', async () => {
     const { text, prompts } = capture();
     await planItems(text, doll, { theme: 'はる', count: 1, categories: ['ドレス'], style: 'anime' });

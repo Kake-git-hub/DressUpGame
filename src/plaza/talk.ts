@@ -2,7 +2,7 @@
  * ひろばの言葉（v0.96.0）の、計算だけの部品: 断りの文・吹き出しの場所と押した所・札の置き場所・言葉の一覧の足し方
  */
 import type { PlazaChatLine, TalkStatus } from '../cloud/backend';
-import { inLang } from '../i18n/t';
+import { inLang } from '../i18n/core';
 
 // 送れなかったときの文（ok は、文なし）
 const TALK_TEXT: Record<Exclude<TalkStatus, 'ok'>, string> = inLang({

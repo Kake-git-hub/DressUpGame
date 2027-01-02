@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe('言葉を決める', () => {
-  const pick = (languages: string[], more: Partial<Parameters<typeof pickLang>[0]> = {}) => pickLang({ search: '', saved: null, languages, auto: true, ...more });
+  const pick = (languages: string[], more: Partial<Parameters<typeof pickLang>[0]> = {}) => pickLang({ search: '', saved: null, languages, ...more });
   it('端末の言葉: 日本語は日本語、ほかは英語、分からなければ日本語', () => {
     expect([pick(['ja-JP', 'en']), pick(['ja']), pick(['en-US', 'ja']), pick(['zh-TW']), pick([]), pick([''])]).toEqual(['ja', 'ja', 'en', 'en', 'ja', 'ja']);
   });
@@ -25,9 +25,6 @@ describe('言葉を決める', () => {
     expect(pick(['en'], { saved: 'ja' })).toBe('ja');
     expect(pick(['ja'], { saved: 'ja', search: '?lang=en' })).toBe('en');
     expect(pick(['ja'], { saved: 'fr', search: '?lang=fr' })).toBe('ja');
-  });
-  it('そろうまで（auto が false）は、?lang= だけで英語', () => {
-    expect([pick(['en'], { auto: false }), pick(['en'], { auto: false, search: '?lang=en' })]).toEqual(['ja', 'en']);
   });
 });
 

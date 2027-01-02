@@ -4,6 +4,7 @@
 
 /** 通知の題名（固定）。本文なし。だれから・何が、は載せない */
 export const NOTICE_TITLE = 'あたらしい おしらせが あるよ';
+export const NOTICE_TITLE_EN = 'You have news in Kisekae Dress-Up';
 
 /** 作者への連絡（管理者の端末にだけ届く。わけの印は tools/cloud/ownerAlert.ts の OwnerAlert）。知らない印は、ふつうの知らせとして出す */
 export const ALERT_TITLE = '【かんり】AI で つくれなく なっています';
@@ -66,7 +67,7 @@ export function badgeFromPush(data: PushData): boolean {
  * アイコンに数の 1 を付ける。無ければ何も出さず、印を消し、出たままの通知も閉じる。
  * どれかが失敗しても、ほかはやる（投げない）
  */
-export async function handlePush(scope: WorkerScope, data: PushData): Promise<void> {
+export async function handlePush(scope: WorkerScope, data: PushData, english = false): Promise<void> {
   const badge = badgeFromPush(data);
   const nav = scope.navigator;
   if (!badge) {
@@ -80,7 +81,7 @@ export async function handlePush(scope: WorkerScope, data: PushData): Promise<vo
   const jobs: Promise<unknown>[] = [];
   if (badge) {
     const alert = alertFromPush(data);
-    jobs.push(alert ? scope.registration.showNotification(alert.title, { body: alert.body, tag: alert.tag }) : scope.registration.showNotification(NOTICE_TITLE, { silent: true, tag: 'n' }));
+    jobs.push(alert ? scope.registration.showNotification(alert.title, { body: alert.body, tag: alert.tag }) : scope.registration.showNotification(english ? NOTICE_TITLE_EN : NOTICE_TITLE, { silent: true, tag: 'n' }));
     if (typeof nav.setAppBadge === 'function') jobs.push(nav.setAppBadge(1));
   } else if (typeof nav.clearAppBadge === 'function') {
     jobs.push(nav.clearAppBadge());

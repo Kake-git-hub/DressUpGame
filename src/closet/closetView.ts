@@ -6,7 +6,7 @@ import { HUNT_CATEGORY } from '../cloud/wire';
 import type { MyItem } from '../cloud/backend';
 import type { ManifestCategory } from '../content/manifest';
 import type { DollData } from '../types';
-import { t } from '../i18n/t';
+import { t } from '../i18n/core';
 
 export interface ClosetDoll {
   id: string;

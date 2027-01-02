@@ -5,7 +5,7 @@ import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, isBackgroundItem, isPoseItem, PO
 import type { MyItem, StudioJob } from '../cloud/backend';
 import type { ManifestCategory } from '../content/manifest';
 import type { DollData } from '../types';
-import { t, tm } from '../i18n/t';
+import { t, tm } from '../i18n/core';
 
 export interface RevealView {
   kind: 'arrived' | 'failed-only'; // failed-only = 1 点もできなかった（とびらは出さず、知らせだけ出す）

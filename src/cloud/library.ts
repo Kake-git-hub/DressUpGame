@@ -17,7 +17,7 @@ import type { BackgroundData, ClothingItemData } from '../types';
 import { diag } from '../services/diag';
 import { byClosetOrder, isBackgroundItem, isPoseItem } from './backend';
 import type { MyItem } from './backend';
-import { t } from '../i18n/t';
+import { t } from '../i18n/core';
 
 const DATABASE = 'dressup-library';
 const STORE = 'items';

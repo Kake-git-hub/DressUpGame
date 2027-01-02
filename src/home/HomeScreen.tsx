@@ -19,6 +19,10 @@ import loginArt from '../assets/home/login.webp';
 import ticketsArt from '../assets/home/tickets.webp';
 import shareArt from '../assets/home/share.webp';
 import { inLang, t, tx } from '../i18n/t';
+import { chooseLang } from '../i18n/device';
+import { lang } from '../i18n/lang';
+
+const LANG_JA = '日本語'; // 英語の画面でも、日本語で出す
 import './home.css';
 
 export interface HomeScreenProps {
@@ -58,6 +62,7 @@ type CopyState = 'copying' | 'copied' | 'failed';
 
 export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = false, onAlbum, albumDot = false, onPlaza, plazaDot = false, onTickets, onAccount, accountName = null, onGuideReset, onInquiry, blocked = null, canPlay = true, onRetry }: HomeScreenProps) {
   const off = blocked !== null; // サーバーを使うボタンは、押せない
+  const other = lang() === 'en' ? 'ja' : 'en';
   const [guideAgain, setGuideAgain] = useState(false);
   const url = useMemo(() => shareUrl(window.location.origin, import.meta.env.BASE_URL), []);
   const [shareOpen, setShareOpen] = useState(false);
@@ -141,7 +146,8 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
             </span>
           </button>
         </div>
-        {onGuideReset && (
+        <div className="home-words">
+          {onGuideReset && (
           <button
             className="home-guide-button"
             onClick={() => {
@@ -152,7 +158,12 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
           >
             {guideAgain ? t('また だすよ') : t('つかいかた')}
           </button>
-        )}
+          )}
+          {/* 画面の言葉。いまと ちがうほうの名前を、その言葉で出す */}
+          <button type="button" className="home-guide-button" lang={other} onClick={() => chooseLang(other)} data-testid="lang-switch">
+            <span aria-hidden="true">🌐</span> {other === 'en' ? 'English' : LANG_JA}
+          </button>
+        </div>
         {onInquiry && (
           <button className="home-inquiry-button" onClick={onInquiry} disabled={blocked === 'loading' || blocked === 'offline'} data-testid="home-inquiry">
             {t('💬 といあわせ・ようぼう')}
