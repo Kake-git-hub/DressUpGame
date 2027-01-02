@@ -695,12 +695,29 @@ textarea {
   border-radius: 4px;
   pointer-events: none;
 }
-/* つまみの大きさ: スマホ（縦で幅 600px 未満）は少し小さく（服が小さいので、隠さないように） */
+/* つまみの大きさ: スマホ（縦で幅 600px 未満）は小さく（服が小さいので、隠さないように） */
 .app[data-phone='true'] {
-  --sticker-size: 34px;
+  --sticker-size: 24px;
 }
 .app[data-phone='true'] .sticker-handle {
-  font-size: 1.1rem;
+  font-size: 0.8rem;
+}
+/* 見た目は小さくても、指では押しやすいように、さわれる所を広げる（40px 四方）。
+   服の側へは広げすぎない（小さい服を、なぞって動かせるように） */
+.app[data-phone='true'] .sticker-handle::after {
+  content: '';
+  position: absolute;
+  inset: -14px -2px -2px -14px;
+  border-radius: 12px;
+}
+.app[data-phone='true'] .sticker-reset::after {
+  inset: -14px -14px -2px -2px;
+}
+.app[data-phone='true'] .sticker-rotate::after {
+  inset: -2px -2px -14px -14px;
+}
+.app[data-phone='true'] .sticker-scale::after {
+  inset: -2px -14px -14px -2px;
 }
 .sticker-handle {
   position: absolute;
@@ -742,20 +759,6 @@ textarea {
   bottom: 0;
   background: #ff69b4;
   cursor: nwse-resize;
-}
-
-/* スマホ縦の虫めがね: ドールと服を大きくした窓（ItemAdjustPanel が位置と大きさを決める）。つまみは大きく */
-.adjust-loupe {
-  position: fixed;
-  overflow: hidden;
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
-  z-index: 180;
-  --sticker-size: 56px;
-}
-.app[data-phone='true'] .adjust-loupe .sticker-handle {
-  font-size: 1.6rem;
 }
 
 /* 調整する服の切り替え（画面の左。上がいちばん手前） */
@@ -1501,8 +1504,8 @@ textarea {
 .app[data-orientation='portrait'] .item-adjust-overlay[data-mode='item'] .item-adjust-picker {
   max-height: calc(var(--app-height, 100vh) - var(--top-inset) - env(safe-area-inset-bottom, 0px) - 124px - 16px);
 }
-/* 虫めがねがあるとき: 一覧は、虫めがねの左に、下をそろえて置く（服が多ければ、上へ伸びる） */
-.app[data-orientation='portrait'] .item-adjust-overlay[data-loupe='true'] .item-adjust-picker {
+/* スマホ: 一覧は、左下（色・ボタンの帯の上）に置く（親指がとどく。服が多ければ、上へ伸びる） */
+.app[data-orientation='portrait'][data-phone='true'] .item-adjust-picker {
   top: auto;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 124px + 8px);
 }

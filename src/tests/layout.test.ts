@@ -33,6 +33,7 @@ describe('画面の配置', () => {
       itemRows: 0,
       itemTile: 0,
       menuHeight: 0,
+      adjustTop: 0,
       phone: false,
     });
     // 正方形の画面は横
@@ -47,6 +48,7 @@ describe('画面の配置', () => {
       itemRows: 2,
       itemTile: 120,
       menuHeight: 404,
+      adjustTop: 0,
       phone: false,
     });
   });
@@ -101,5 +103,21 @@ describe('画面の配置', () => {
         expect(l.phone).toBe(w < 600);
       }
     }
+  });
+  it('服の調整中は、スマホの縦だけ、ドールを「上のあき〜下の帯（124px）」のまん中に寄せる', () => {
+    // 390×844（iPhone。上のあき 47・下のあき 34）: あいている所は 47〜686、正方形は 390 → 上下に同じだけあく
+    const l = computeLayout(390, 844, { top: 47, bottom: 34 });
+    expect(l.canvas.height).toBe(390);
+    const above = l.adjustTop - 47;
+    const below = 844 - 34 - 124 - (l.adjustTop + 390);
+    expect(above).toBeGreaterThan(100);
+    expect(Math.abs(above - below)).toBeLessThanOrEqual(1);
+    // ふだんの場所は、そのまま
+    expect(l.canvas.top).toBe(47);
+    // タブレットの縦と、横は、ふだんと同じ場所
+    expect(computeLayout(820, 1180, { top: 24, bottom: 20 }).adjustTop).toBe(24);
+    expect(computeLayout(1180, 820, none).adjustTop).toBe(0);
+    // とても低い画面でも、上のあきより上へは出ない
+    expect(computeLayout(200, 250, { top: 20, bottom: 0 }).adjustTop).toBe(20);
   });
 });

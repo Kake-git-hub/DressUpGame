@@ -67,7 +67,7 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
   const buttons = 1 + [onCreate, onCloset, onAlbum].filter(Boolean).length;
   return (
     <div className="home-screen" data-testid="home-screen" data-blocked={blocked ?? undefined}>
-      <h1 className="home-title">きせかえ</h1>
+      <h1 className="home-title">きせかえアプリ</h1>
       <div className={`home-main-buttons${buttons >= 3 ? ' many' : ''}${buttons >= 4 ? ' four' : ''}`}>
         <button className="home-button home-play" onClick={onPlay} disabled={!canPlay} data-testid="home-play" aria-label="あそぶ">
           <Art src={playArt} />

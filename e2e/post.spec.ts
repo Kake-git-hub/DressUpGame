@@ -53,7 +53,7 @@ test('とうこう → X: 絵（下に、アプリの名前と URL の帯）を�
   await expect.poll(() => popup.url()).toContain('x.com');
   const intent = new URL(popup.url());
   expect(intent.origin + intent.pathname).toBe('https://x.com/intent/post');
-  expect(intent.searchParams.get('text')).toContain('きせかえゲームで つくったよ！');
+  expect(intent.searchParams.get('text')).toContain('きせかえアプリで つくったよ！');
   expect(intent.searchParams.get('url')).toBe('http://localhost:4173/DressUpGame/');
   await expect(page.getByTestId('album-post-hint')).toContainText('しゃしんを つけてね');
   await shot(page, 'l-post-x-hint');

@@ -58,7 +58,7 @@ export function ShareGive({ item, backend, face = false, onClose }: ShareGivePro
     setNote(null);
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: 'きせかえ', text: `「${item.item.name}」を あげるね！`, url });
+        await navigator.share({ title: 'きせかえアプリ', text: `「${item.item.name}」を あげるね！`, url });
         return;
       } catch (error) {
         if ((error as { name?: string } | null)?.name === 'AbortError') return; // 自分でやめた

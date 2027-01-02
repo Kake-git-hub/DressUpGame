@@ -11,13 +11,13 @@
 import qrcode from 'qrcode-generator';
 import { downloadPicture } from './savePicture';
 
-export const POST_TEXT = 'きせかえゲームで つくったよ！ #きせかえ #DressUpGame';
+export const POST_TEXT = 'きせかえアプリで つくったよ！ #きせかえ #DressUpGame';
 export const postCaption = (url: string) => `${POST_TEXT}\n${url}`;
 // X の投稿画面（文と URL 入り。絵は付けられない）
 export const xIntentUrl = (url: string) => `https://x.com/intent/post?text=${encodeURIComponent(POST_TEXT)}&url=${encodeURIComponent(url)}`;
 export const INSTAGRAM_URL = 'https://www.instagram.com/';
 // 絵の下の帯に入れる字: アプリの名前と、URL（https:// と、最後の / は省く）
-export const STAMP_NAME = 'きせかえゲーム';
+export const STAMP_NAME = 'きせかえアプリ';
 export const stampAddress = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 // 帯の高さ（絵の高さの 12%。QR コードが読める大きさにするため、120px より低くしない）
 export const stampHeight = (pictureHeight: number) => Math.max(120, Math.round(pictureHeight * 0.12));

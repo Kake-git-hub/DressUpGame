@@ -18,9 +18,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.png', 'app-icon-192.png', 'app-icon-512.png'],
       manifest: {
-        name: 'Kids Dress-Up Game',
-        short_name: 'DressUp',
-        description: 'A fun dress-up game for kids',
+        name: 'きせかえアプリ',
+        short_name: 'きせかえアプリ',
+        description: 'ふくを つくって、きせかえて あそぶ アプリ',
         theme_color: '#ff69b4',
         background_color: '#ffffff',
         display: 'standalone',

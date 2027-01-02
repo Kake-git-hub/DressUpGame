@@ -40,7 +40,7 @@ describe('投稿の文と URL', () => {
     expect(postCaption(URL_)).toBe(`${POST_TEXT}\n${URL_}`);
     const intent = new URL(xIntentUrl(URL_));
     expect([intent.origin + intent.pathname, intent.searchParams.get('text'), intent.searchParams.get('url')]).toEqual(['https://x.com/intent/post', POST_TEXT, URL_]);
-    expect([STAMP_NAME, stampAddress(URL_)]).toEqual(['きせかえゲーム', 'kake-git-hub.github.io/DressUpGame']);
+    expect([STAMP_NAME, stampAddress(URL_)]).toEqual(['きせかえアプリ', 'kake-git-hub.github.io/DressUpGame']);
     expect([stampHeight(1024), stampHeight(896), stampHeight(200)]).toEqual([123, 120, 120]);
   });
   it('QR コードのます目: 正方形で、3 つのすみに、位置あわせの四角（7 × 7 の黒いふち）がある', () => {

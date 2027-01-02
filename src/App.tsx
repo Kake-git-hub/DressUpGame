@@ -1794,8 +1794,8 @@ function App() {
           <section
             ref={avatarSectionRef}
             className="avatar-section"
-            // 縦: キャンバスは上のあきの下に、正方形の高さで置く（横は CSS のまま）
-            style={portrait ? { top: layout.canvas.top, height: layout.canvas.height } : undefined}
+            // 縦: キャンバスは上のあきの下に、正方形の高さで置く（横は CSS のまま）。スマホの調整中は、画面のまん中へ
+            style={portrait ? { top: isAdjustingItem ? layout.adjustTop : layout.canvas.top, height: layout.canvas.height } : undefined}
           >
             <AvatarCanvas
               ref={avatarCanvasRef}
@@ -1895,7 +1895,7 @@ function App() {
           onSelect={selectAdjusting}
           onLayerChange={(id, layerAdjust) => updateItemAdjustment(id, { layerAdjust })}
           orientation={layout.orientation}
-          loupe={layout.orientation === 'portrait' && layout.phone}
+          canvasTop={layout.adjustTop}
         />
       )}
 
@@ -1951,9 +1951,9 @@ function guideSteps(name: GuideName, portrait: boolean): GuideStep[] {
       return [{ target: '[data-testid="adjust-button"]', text: 'ここを おすと、いちや おおきさを かえられるよ' }];
     case 'adjust':
       return [
-        { target: ['[data-testid="adjust-loupe"]', '[data-testid="sticker-frame"]'], text: ['この なかを なぞると、ふくが うごくよ', 'ふくを なぞって うごかそう'] },
-        { target: ['[data-testid="loupe-sticker-rotate"]', '[data-testid="sticker-rotate"]'], text: 'ひっぱって まわそう' },
-        { target: ['[data-testid="loupe-sticker-scale"]', '[data-testid="sticker-scale"]'], text: 'ひっぱって おおきさを かえよう' },
+        { target: '[data-testid="sticker-frame"]', text: 'ふくを なぞって うごかそう' },
+        { target: '[data-testid="sticker-rotate"]', text: 'ひっぱって まわそう' },
+        { target: '[data-testid="sticker-scale"]', text: 'ひっぱって おおきさを かえよう' },
         { target: '[data-testid="adjust-picker"]', text: 'かさなりの じゅんばん。▲で まえへ、▼で うしろへ' },
         { target: '[data-testid="adjust-reset"]', text: 'ぜんぶ もとに もどすよ' },
         { target: '.item-adjust-done-btn-small', text: 'おわったら ここを おしてね' },

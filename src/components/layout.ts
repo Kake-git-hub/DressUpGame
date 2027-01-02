@@ -15,6 +15,7 @@ export interface Layout {
   itemRows: number; // 縦の、服の行の段数（1〜2）。横は 0
   itemTile: number; // 縦の、服の絵の一辺（px）。横は 0
   menuHeight: number; // 縦の、下のメニュー全体の高さ（下のあきを除く）。横は 0
+  adjustTop: number; // 服の調整中の、キャンバスの上の端。スマホの縦は、画面のまん中に寄せる（ほかは、ふだんと同じ）
   phone: boolean; // 縦で、幅が 600px 未満（スマホ）。横は false
 }
 
@@ -24,6 +25,8 @@ export const RIGHT_BUTTON_WIDTH = 60;
 // 縦の、下のメニューの行の高さ
 export const CATEGORY_ROW = 84;
 export const TOOL_ROW = 56;
+// 調整画面の、下の色・ボタンの帯の高さ（App.css の .item-adjust-top-buttons と同じ値）
+export const ADJUST_BAR = 124;
 // 服の行の高さ = 絵 + これ（段の間のあき）
 const ITEM_ROW_GAP = 12;
 const MAX_ITEM_ROWS = 2;
@@ -67,6 +70,7 @@ export function computeLayout(width: number, height: number, insets: { top: numb
       itemRows: 0,
       itemTile: 0,
       menuHeight: 0,
+      adjustTop: 0,
       phone: false,
     };
   }
@@ -79,14 +83,17 @@ export function computeLayout(width: number, height: number, insets: { top: numb
   const stageFor = (rows: number) => Math.min(w, Math.floor(available - fixed - rows * row));
   const share = phone ? MIN_STAGE_SHARE_PHONE : MIN_STAGE_SHARE_TABLET;
   const rows = stageFor(MAX_ITEM_ROWS) >= w * share ? MAX_ITEM_ROWS : 1;
+  const stage = Math.max(MIN_STAGE, stageFor(rows));
   return {
     orientation: 'portrait',
-    canvas: { top: insets.top, width: w, height: Math.max(MIN_STAGE, stageFor(rows)) },
+    canvas: { top: insets.top, width: w, height: stage },
     menuOffset: 0,
     rightOffset: 0,
     itemRows: rows,
     itemTile: tile,
     menuHeight: fixed + rows * row,
+    // 服のメニューが無い分あいた所（上のあき〜色・ボタンの帯）の、まん中
+    adjustTop: insets.top + (phone ? Math.max(0, Math.round((available - ADJUST_BAR - stage) / 2)) : 0),
     phone,
   };
 }

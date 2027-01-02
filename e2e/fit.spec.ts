@@ -90,15 +90,16 @@ test('サーバーが古いときは、いちを きめるを押せず、理由�
   await expect(page.getByTestId('closet-fit')).toBeDisabled();
 });
 
-test('スマホの縦: 決める画面にも虫めがねが出て、虫めがねの中で動かせる', async ({ page }) => {
+test('スマホの縦: 決める画面でも、ドールはまん中寄りで、服をなぞって動かせる', async ({ page }) => {
   await openHome(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openClosetItem(page);
   await page.getByTestId('closet-fit').click();
-  await expect(page.getByTestId('adjust-loupe')).toBeVisible();
+  await expect(page.getByTestId('sticker-frame')).toBeVisible();
+  await expect(page.getByTestId('adjust-loupe')).toHaveCount(0);
   const head = (await page.locator('.fit-editor-head').boundingBox())!;
   expect(head.height).toBeLessThan(60); // 1 行に収まる
-  await dragFrame(page, 'loupe-sticker-frame', 50, 0);
+  await dragFrame(page, 'sticker-frame', 50, 0);
   await page.locator('.item-adjust-done-btn-small').click();
   await expect.poll(async () => (await savedFit(page))?.x ?? 0).toBeGreaterThan(5);
 });

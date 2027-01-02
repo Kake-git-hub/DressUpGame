@@ -1,6 +1,6 @@
 /**
  * 自分の服の「はじめの位置」を決める画面（クローゼットの「いちを きめる」から開く）。
- * ドールがその服だけを着た画面で、着せ替えと同じ調整画面（スマホ縦は虫めがねつき）を開く。✓ で決める、「やめる」で何もしない。
+ * ドールがその服だけを着た画面で、着せ替えと同じ調整画面を開く。✓ で決める、「やめる」で何もしない。
  * 色の帯・重なりの一覧・× は出さない（覚えるのは、位置・大きさ・向きだけ）。
  */
 import { CloseX } from './CloseX';
@@ -73,7 +73,7 @@ export function FitEditor({ doll, parts, fit, layout, onSave, onCancel }: FitEdi
   if (!front) return null;
   return (
     <div className="app fit-editor" data-orientation={layout.orientation} data-phone={layout.phone} data-testid="fit-editor">
-      <section className="avatar-section" style={portrait ? { top: canvas.top, height: canvas.height } : undefined}>
+      <section className="avatar-section" style={portrait ? { top: layout.adjustTop, height: canvas.height } : undefined}>
         <AvatarCanvas
           width={canvas.width}
           height={canvas.height}
@@ -103,7 +103,7 @@ export function FitEditor({ doll, parts, fit, layout, onSave, onCancel }: FitEdi
           rightOffset={rightOffset}
           doll={doll}
           orientation={layout.orientation}
-          loupe={portrait && layout.phone}
+          canvasTop={layout.adjustTop}
           fitMode
         />
       )}

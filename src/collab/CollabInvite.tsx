@@ -73,7 +73,7 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
     const text = collabInviteText(short);
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: 'きせかえ', text });
+        await navigator.share({ title: 'きせかえアプリ', text });
         return;
       } catch (error) {
         if ((error as { name?: string } | null)?.name === 'AbortError') return; // 自分でやめた

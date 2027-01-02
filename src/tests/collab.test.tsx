@@ -350,7 +350,7 @@ describe('コラボ: さそう画面', () => {
     const text = 'コラボ:0420';
     fireEvent.click(screen.getByTestId('collab-send'));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-    expect(share.mock.calls[0]).toEqual([{ title: 'きせかえ', text }]);
+    expect(share.mock.calls[0]).toEqual([{ title: 'きせかえアプリ', text }]);
     Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
     const write = vi.fn<(text: string) => Promise<void>>(async () => undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: write }, configurable: true });

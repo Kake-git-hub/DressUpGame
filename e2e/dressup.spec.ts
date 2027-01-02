@@ -1332,7 +1332,7 @@ test('調整画面を開いたまま持ち替えても、確定していない�
   await expect(page.getByTestId('adjust-preview')).toHaveAttribute('data-hue', '120');
 });
 
-test('角のつまみは、枠の外側にある（服に重ねない）。スマホは 34px、ほかは 40px', async ({ page }) => {
+test('角のつまみは、枠の外側にある（服に重ねない）。スマホは 24px、ほかは 40px', async ({ page }) => {
   await openApp(page);
   await dragItemToDoll(page, 'トップス', 'red');
   await page.locator('.tool-button').first().click();
@@ -1361,7 +1361,7 @@ test('角のつまみは、枠の外側にある（服に重ねない）。ス�
   await check(40);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('.app')).toHaveAttribute('data-phone', 'true');
-  await check(34);
+  await check(24);
 });
 
 test('スマホで、画面の端に近い服（くつ）でも、つまみを押せる（画面の中で、下の帯に隠れない）', async ({ page }) => {
@@ -1697,10 +1697,9 @@ test.describe('縦画面', () => {
       await expect(page.getByTestId('adjust-preview')).toHaveAttribute('data-hue', '120');
       await page.getByTestId('adjust-reset').click();
       await expect(page.getByTestId('adjust-preview')).toHaveAttribute('data-hue', '0');
-      // 帯・一覧・リセット・✓（スマホは虫めがねも）は、画面の中で、互いに重ならない。枠のつまみとも重ならない
+      // 帯・一覧・リセット・✓は、画面の中で、互いに重ならない。枠のつまみとも重ならない
       const parts: Record<string, { x: number; y: number; width: number; height: number }> = {
         band,
-        ...((await page.getByTestId('adjust-loupe').count()) > 0 ? { loupe: await boxOf(page, '[data-testid="adjust-loupe"]') } : {}),
         picker: await boxOf(page, '[data-testid="adjust-picker"]'),
         reset: await boxOf(page, '.item-adjust-reset-btn-small'),
         done: await boxOf(page, '.item-adjust-done-btn-small'),

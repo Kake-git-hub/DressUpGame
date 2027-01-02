@@ -46,7 +46,7 @@ test('はじめて遊ぶ → はじめて着る → はじめて調整、の順�
   await expect(guide(page)).toHaveCount(0);
 });
 
-test('スマホの縦: 調整のガイドは、虫めがね → 回す → 大きさ → 重なり → リセット → ✓', async ({ page }) => {
+test('スマホの縦: 調整のガイドは、なぞる → 回す → 大きさ → 重なり → リセット → ✓', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     if (!localStorage.getItem('dressup_guide_seen')) localStorage.setItem('dressup_guide_seen', '["play","worn"]');
@@ -58,7 +58,7 @@ test('スマホの縦: 調整のガイドは、虫めがね → 回す → 大�
   await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
   await page.getByTestId('adjust-button').click();
   await finishGuide(page, 'adjust', [
-    'この なかを なぞると、ふくが うごくよ',
+    'ふくを なぞって うごかそう',
     'ひっぱって まわそう',
     'ひっぱって おおきさを かえよう',
     'かさなりの じゅんばん。▲で まえへ、▼で うしろへ',
