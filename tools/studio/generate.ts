@@ -184,7 +184,7 @@ const withExtra = (lines: string[], extra: string[] | undefined): string => (ext
 
 // 名前の頼み（v0.114.0: 英語の画面から頼まれた分は、英語の名前）
 const nameRule = (english = false, whole = ''): string =>
-  english ? `a short, friendly English name${whole} that a child can read, in plain words, at most 24 characters, no quotation marks` : `a short, friendly Japanese name${whole} in hiragana/katakana only (no kanji), at most 12 characters`;
+  english ? `a short, friendly English name${whole} that a child can read, in plain words, at most 20 characters, no quotation marks` : `a short, friendly Japanese name${whole} in hiragana/katakana only (no kanji), at most 12 characters`;
 
 export async function planItems(
   text: TextAi,

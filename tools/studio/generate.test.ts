@@ -138,14 +138,14 @@ describe('企画に足す行（extra）', () => {
     const text: TextAi = { json: async <T>(input: { prompt: string }) => { prompts.push(input.prompt); return { name: 'せっと', items: [{ category: 'ドレス', name: 'どれす', description: 'A dress.', colors: ['#ff0000'] }, { category: 'くつ', name: 'くつ', description: 'Shoes.', colors: ['#0000ff'] }] } as T; } };
     return { text, prompts };
   };
-  it('英語の画面からの頼みは、英語の名前（24 文字まで）。付けなければ、日本語の名前', async () => {
+  it('英語の画面からの頼みは、英語の名前（20 文字まで。サーバーが 20 文字で切る）。付けなければ、日本語の名前', async () => {
     const { text, prompts } = capture();
     const common = { theme: 'Sea', style: 'anime' };
     await planItems(text, doll, { ...common, count: 1, categories: ['ドレス'], english: true });
     await planSet(text, doll, { ...common, categories: ['ドレス', 'くつ'], english: true });
     for (const prompt of prompts) {
       expect(prompt).toContain('friendly English name');
-      expect(prompt).toContain('24 characters');
+      expect(prompt).toContain('20 characters');
       expect(prompt).not.toMatch(/name: .*Japanese/);
     }
     await planItems(text, doll, { ...common, count: 1, categories: ['ドレス'] });

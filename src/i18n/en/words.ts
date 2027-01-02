@@ -46,7 +46,7 @@ export default {
   'ゆきの ひ': 'Snowy day',
   'おはなばたけ': 'Flower field',
   'ステージ': 'Stage',
-  'えのぐ': 'Watercolor',
+  'えのぐ': 'Paint',
   'クレヨン': 'Crayon',
   'ねんど': 'Clay',
   'おりがみ': 'Origami',

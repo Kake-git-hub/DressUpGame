@@ -499,7 +499,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                   </button>
                   <button type="button" className="studio-summary" onClick={() => setStep('theme')}>
                     <span className="studio-tile-emoji" aria-hidden="true">💭</span>
-                    <span>「{text}」</span>
+                    <span>{t('「{text}」', { text })}</span>
                   </button>
                   {picked.length > 0 && (
                     <button type="button" className="studio-summary" onClick={() => setStep('theme')} data-testid="studio-summary-color">

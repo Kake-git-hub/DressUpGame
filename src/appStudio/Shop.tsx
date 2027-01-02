@@ -17,6 +17,7 @@ import { rememberSession } from './payReturn';
 import { inLang, t, tx } from '../i18n/t';
 import './shop.css';
 import { legalHref, LEGAL } from './legal';
+import { lang } from '../i18n/lang';
 
 export type Pack = WireShop['packs'][number];
 
@@ -124,7 +125,7 @@ export function Shop({ backend, packs, plan, adultAt, onClose, onLogin, go = (ur
               <dd>{monthly ? t('税込 月 {price}（1 年 つづけると {n}）', { price: yen(pack.price), n: yen(pack.price * 12) }) : t('税込 {price}', { price: yen(pack.price) })}</dd>
               <dt>{t('支払い')}</dt>
               <dd>
-                {t('クレジットカードなど（Stripe のページで入力します）。')}
+                {t('クレジットカードなど（Stripe のページで入力します）。')}{lang() === 'en' && ' '}
                 {monthly ? t('1 回めは、その場で確定します。2 回めからは、毎月 同じ日ごろに、自動で支払います（月の長さで、数日 早まることがあります。つぎの日は、「チケット」の画面に 出ます）') : t('支払いは、その場で確定します')}
               </dd>
               {monthly && (

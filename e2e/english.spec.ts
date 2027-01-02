@@ -8,6 +8,7 @@ import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { FAKE, openHome, DOLL_X, VIEW_H } from './helpers';
 
+test.use({ actionTimeout: 15_000 }); // 見つからないボタンを、いつまでも待たない
 const EN = `${FAKE}&lang=en`;
 const SIZES = [
   [390, 844],
@@ -19,8 +20,8 @@ const SIZES = [
 // 画面の中の、日本語の字と、はみ出した文字。遊ぶ人の名前・書いた言葉（偽物の裏側）は のぞく
 const problems = (page: Page) =>
   page.evaluate(() => {
-    const JAPANESE = /[ぁ-んァ-ヶ一-龠]/;
-    const MADE_UP = /みお|ためし はなこ|日本語/g;
+    const JAPANESE = /[ぁ-んァ-ヶ一-龠「」、。]/;
+    const MADE_UP = /みお|そら|ためし はなこ|あかみどり|日本語/g;
     const out = new Set<string>();
     const shown = (el: Element) => {
       const box = el.getBoundingClientRect();
@@ -47,6 +48,8 @@ const problems = (page: Page) =>
         if (box.right > b.right + 1 || box.left < b.left - 1) out.add(`ボタンから はみ出し: ${own.slice(0, 40)}`);
       }
     }
+    // 文と文のつなぎ目に、空白がある
+    for (const hit of document.body.innerText.match(/.{0,20}[a-z)][.!?][A-Z][a-z].{0,10}/g) ?? []) out.add(`つながった文: ${hit}`);
     return [...out];
   });
 
@@ -84,6 +87,16 @@ async function dressAndPose(page: Page) {
   await page.mouse.down();
   await page.mouse.move(DOLL_X, VIEW_H / 2, { steps: 4 });
   await page.mouse.up();
+}
+
+// 写真の札で「おまかせ」を頼んで、できあがりが届くまで
+async function posePhoto(page: Page) {
+  await page.locator('[data-testid="pose-tile"][data-pose="random"]').click();
+  await expect(id(page, 'pose-make')).toBeEnabled({ timeout: 30_000 });
+  await id(page, 'pose-make').click();
+  await expect(id(page, 'order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
+  await id(page, 'order-ok').click();
+  await expect(id(page, 'reveal')).toBeVisible({ timeout: 45_000 });
 }
 
 test('言葉の選び方: 英語の端末は英語。🌐 で日本語にすると、読み込み直しても日本語', async ({ browser }) => {
@@ -203,6 +216,7 @@ test('つくる: どの段も、英語。注文 → クローゼット → 届�
   await page.waitForTimeout(800);
   await look(page, 'give');
   await id(page, 'share-close').click();
+  await id(page, 'closet-item').first().click();
   await id(page, 'closet-trade').click();
   await expect(id(page, 'trade')).toBeVisible();
   await look(page, 'trade');
@@ -216,7 +230,8 @@ test('あそぶ・セット・調整・写真・アルバム・集合写真・�
   await look(page, 'play');
   await id(page, 'adjust-button').first().click();
   await look(page, 'adjust', [[1180, 820], [390, 844]]);
-  await id(page, 'adjust-button').first().click();
+  await page.locator('.item-adjust-done-btn-small').first().click();
+  await page.locator('.palette-section button', { hasText: 'Outfits' }).first().click();
   await id(page, 'set-add').first().click();
   await expect(id(page, 'set-sheet')).toBeVisible();
   await look(page, 'set-sheet');
@@ -225,14 +240,15 @@ test('あそぶ・セット・調整・写真・アルバム・集合写真・�
   await expect(id(page, 'pose-screen')).toBeVisible();
   await expect(page.locator('[data-testid="pose-tile"]').first()).toBeEnabled({ timeout: 30_000 });
   await look(page, 'pose');
-  await page.locator('[data-testid="pose-tile"][data-pose="random"]').click();
-  await expect(id(page, 'pose-make')).toBeEnabled({ timeout: 30_000 });
-  await id(page, 'pose-make').click();
-  await expect(id(page, 'order-show')).toHaveAttribute('data-phase', 'ticket', { timeout: 15_000 });
-  await id(page, 'order-ok').click();
-  await expect(id(page, 'reveal')).toBeVisible({ timeout: 45_000 });
+  await posePhoto(page);
+  // 2 枚め（集合写真は、2 枚から）
+  await id(page, 'reveal-close').click();
+  await id(page, 'album-close').click();
+  await id(page, 'home-play').click();
+  await id(page, 'screenshot-button').first().click();
+  await posePhoto(page);
   await id(page, 'reveal-album').click();
-  await expect(id(page, 'album-item')).toHaveCount(1);
+  await expect(id(page, 'album-item')).toHaveCount(2);
   await look(page, 'album');
   await id(page, 'album-item').first().click();
   await look(page, 'album-big');
@@ -263,13 +279,19 @@ test('あそぶ・セット・調整・写真・アルバム・集合写真・�
 
 test('ひろば: いりぐち・中・おはなし・おてがみ・札', async ({ page }) => {
   await asGoogle(page);
-  await page.addInitScript(() => localStorage.setItem('dressup_plaza_rules', '1'));
+  // 自分のドールが もう出ている ひろば（おはなしは、ドールを出した子だけ）
+  await page.addInitScript(() => {
+    localStorage.setItem('dressup_plaza_rules', '1');
+    const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="250"><rect width="100" height="250" rx="40" fill="#9b6bff"/></svg>')}`;
+    if (!localStorage.getItem('dressup_fake_backend')) {
+      localStorage.setItem('dressup_fake_backend', JSON.stringify({ user: { userCode: 'ABCD2345', tickets: 5, free: 5, lots: [], admin: false, albumMax: 20 }, jobs: [], items: [], seen: [], counter: 0, roomDolls: { FAKEROOM: picture } }));
+    }
+  });
   await openHome(page, {}, EN);
   await id(page, 'home-plaza').click();
   await expect(id(page, 'plaza-lobby-code')).toBeVisible({ timeout: 60_000 });
   await look(page, 'plaza-lobby');
-  await id(page, 'plaza-lobby-code').fill('fake-room');
-  await id(page, 'plaza-lobby-enter').click();
+  await page.goto(`${EN}&plaza=FAKEROOM&openExternalBrowser=1`);
   await expect(id(page, 'plaza-canvas')).toHaveAttribute('data-ready', '1', { timeout: 60_000 });
   await look(page, 'plaza');
   await id(page, 'plaza-chat-log-open').click();
@@ -278,12 +300,20 @@ test('ひろば: いりぐち・中・おはなし・おてがみ・札', async 
   await id(page, 'plaza-mail-open').click();
   await look(page, 'plaza-mail');
   await id(page, 'plaza-mail-close').click();
-  await expect(async () => {
-    const spot = (await id(page, 'plaza-canvas').evaluate((el) => (el as HTMLCanvasElement & { plazaSpots: () => { x: number; y: number; mine: boolean }[] }).plazaSpots())).find((s) => !s.mine)!;
-    await id(page, 'plaza-canvas').click({ position: { x: spot.x, y: spot.y }, timeout: 2000 });
-    await expect(id(page, 'plaza-card-heart')).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 30_000 });
-  await id(page, 'plaza-card-more').click();
-  await look(page, 'plaza-card');
+  // 札は、開いたときの画面に合わせて置く。大きさごとに開き直す
+  for (const size of SIZES) {
+    await page.setViewportSize({ width: size[0], height: size[1] });
+    await page.waitForTimeout(400);
+    await expect(async () => {
+      // 自分のドールの札が開いたら、閉じて やり直す
+      if (await id(page, 'plaza-card').count()) await id(page, 'plaza-card-layer').click({ position: { x: 5, y: 300 } });
+      const spot = (await id(page, 'plaza-canvas').evaluate((el) => (el as HTMLCanvasElement & { plazaSpots: () => { x: number; y: number; mine: boolean }[] }).plazaSpots())).find((s) => !s.mine)!;
+      await id(page, 'plaza-canvas').click({ position: { x: spot.x, y: spot.y }, timeout: 2000 });
+      await expect(id(page, 'plaza-card-heart')).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 30_000 });
+    await id(page, 'plaza-card-more').click();
+    await look(page, 'plaza-card', [size]);
+    await id(page, 'plaza-card-layer').click({ position: { x: 5, y: 300 } });
+  }
   clean();
 });
