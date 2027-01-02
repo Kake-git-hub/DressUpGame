@@ -61,7 +61,7 @@
 
 ## Task 5: サーバーと、規約・手順
 
-**Files:** `functions/src/index.ts`、`src/cloud/wire.ts`、`tools/cloud/{analytics,adminApi,api,payment}.ts`、`src/studio/{api.ts,CloudPanel.tsx}`、`src/appStudio/StatsView.tsx`、`public/legal/*.html`、`docs/firebase-setup.md` 2-12
+**Files:** `functions/src/index.ts`、`src/cloud/wire.ts`、`tools/cloud/{analytics,adminApi,api,payment}.ts`、`src/studio/{api.ts,CloudPanel.tsx}`、`src/appStudio/StatsView.tsx`、`public/legal/*.html`、`docs/firebase-setup.md` 2-41
 
 - `WireStatsAccount.kind` に `'apple'`（両方なら google）。`totals.apple?: number`（古いサーバーは返さない）
 

@@ -31,6 +31,7 @@ const shortDay = (day: string) => `${Number(day.slice(5, 7))}/${Number(day.slice
 function accountLabel(u: WireStatsUser): string {
   if (u.account.email) return u.account.email;
   if (u.account.kind === 'anonymous') return '匿名（ログインなし）';
+  if (u.account.kind === 'apple') return 'Apple でログイン';
   if (u.account.kind === 'other') return 'ほかのログイン';
   return '（調べられませんでした）';
 }
@@ -306,7 +307,7 @@ export function StatsView({ stats }: { stats: WireStats }) {
       </p>
 
       <div className="stats-tiles">
-        <Tile testId="stats-users" label="利用者" value={n(t.users)} sub={`Google ${n(t.google)} ・ 匿名 ${n(t.anonymous)}${t.moved ? ` ・ 合わせた ${n(t.moved)}` : ''}`} />
+        <Tile testId="stats-users" label="利用者" value={n(t.users)} sub={`Google ${n(t.google)}${t.apple ? ` ・ Apple ${n(t.apple)}` : ''} ・ 匿名 ${n(t.anonymous)}${t.moved ? ` ・ 合わせた ${n(t.moved)}` : ''}`} />
         <Tile testId="stats-jobs" label="頼んだ回数" value={n(t.jobs)} sub={`今日 ${n(t.jobsToday)} ・ 頼んだ人 ${n(t.activeUsers)}`} />
         <Tile testId="stats-images" label="画像の呼び出し" value={n(t.images)} sub={`今日 ${n(t.imagesToday)} / 上限 ${n(stats.limits.perDay)} ・ 7 日 ${n(t.imagesWeek)}`} />
         <Tile testId="stats-tickets" label="チケットの残り（みんな）" value={n(t.tickets)} sub={`無料 ${n(t.free)} ・ 買った ${n(t.bought)}`} />

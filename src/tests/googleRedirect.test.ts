@@ -3,6 +3,8 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import {
+  APPLE_AUTH_URL,
+  buildAppleAuthUrl,
   buildAuthUrl,
   captureReturn,
   clearReturn,
@@ -75,7 +77,28 @@ describe('redirectUriOf・buildAuthUrl', () => {
   });
 });
 
+describe('buildAppleAuthUrl', () => {
+  it('Apple へ移る URL: 名前とメールは頼まない（scope なし）ので、# で戻してもらえる', () => {
+    const text = buildAppleAuthUrl({ clientId: 'app.example.web', redirectUri: 'https://x.example/app/', state: 'st', nonce: 'nn' });
+    const url = new URL(text);
+    expect(url.origin + url.pathname).toBe(APPLE_AUTH_URL);
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      client_id: 'app.example.web',
+      redirect_uri: 'https://x.example/app/',
+      response_type: 'code id_token',
+      response_mode: 'fragment',
+      nonce: 'nn',
+      state: 'st',
+    });
+    expect(text).toContain('response_type=code%20id_token');
+    expect(text).not.toContain('+');
+  });
+});
+
 describe('parseReturn', () => {
+  it('Apple の戻りの code は、受け取らない（使わないので、どこにも残さない）', () => {
+    expect(parseReturn('#state=s&code=secret-code&id_token=a.b.c')).toEqual({ state: 's', idToken: 'a.b.c' });
+  });
   it('証明つきの戻りを読む', () => {
     expect(parseReturn('#state=s1&id_token=aaa.bbb.ccc')).toEqual({ state: 's1', idToken: 'aaa.bbb.ccc' });
   });
@@ -185,6 +208,19 @@ describe('readReturn・clearReturn', () => {
     const idToken = await goodToken();
     const { env } = await setup({ state: 's1', idToken }, pending({ step: 'bogus' as never }));
     expect(Object.keys((await readReturn(env))!)).not.toContain('step');
+  });
+  it('provider: 覚えに apple があれば、ok にも error にも付く。無ければ付かない（前の版の覚え = Google）', async () => {
+    const idToken = await goodToken();
+    const apple = await setup({ state: 's1', idToken }, pending({ provider: 'apple', intent: 'add' }));
+    expect(await readReturn(apple.env)).toEqual({ ok: true, idToken, rawNonce: RAW, intent: 'add', provider: 'apple' });
+    const refused = await setup({ state: 's1', error: 'user_cancelled_authorize' }, pending({ provider: 'apple' }));
+    expect(await readReturn(refused.env)).toMatchObject({ ok: false, reason: 'error', provider: 'apple' });
+    const old = await setup({ state: 's1', idToken }, pending());
+    expect(Object.keys((await readReturn(old.env))!)).not.toContain('provider');
+  });
+  it('知らない provider の覚えは、無いものとして扱う（ちがう所の証明として渡さない）', async () => {
+    const { env } = await setup({ state: 's1', idToken: await goodToken() }, pending({ provider: 'bogus' as never }));
+    expect(await readReturn(env)).toEqual({ ok: false, reason: 'none' });
   });
   it('clearReturn で、戻りも覚えも消える', async () => {
     const { env } = await setup({ state: 's1', idToken: await goodToken() }, pending());

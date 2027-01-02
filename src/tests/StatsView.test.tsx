@@ -34,6 +34,18 @@ describe('ぶんせきの表示（StatsView）', () => {
     expect(rows[0].textContent).toContain('$12.50');
     expect(rows[1].textContent).toContain('$0.0344');
   });
+  it('利用者の数: Apple の人がいれば Apple の数も。古いサーバー（apple が無い）・0 人なら、出さない', () => {
+    const base = stats(undefined);
+    const shown = (apple?: number) => {
+      const { unmount } = render(<StatsView stats={{ ...base, totals: { ...base.totals, users: 3, google: 1, anonymous: 1, ...(apple === undefined ? {} : { apple }) } }} />);
+      const text = screen.getByTestId('stats-users').textContent ?? '';
+      unmount();
+      return text;
+    };
+    expect(shown(1)).toContain('Google 1 ・ Apple 1 ・ 匿名 1');
+    expect(shown()).not.toContain('Apple');
+    expect(shown(0)).not.toContain('Apple');
+  });
   it('つくれなかったもの: 頼んだときに断った分（stage = start。v0.82.0）は、「ことわった」と、だれの頼みか・理由が出る', () => {
     const base = stats(undefined);
     const user = { userCode: 'ABCD1234', account: { kind: 'google', email: 'someone@example.com' }, admin: false, createdAt: 0, lastAt: null, tickets: 0, free: 0, bought: 0, jobs: 0, parts: 0, kept: 0, failed: 0, ticketsUsed: 0, images: 0, imagesToday: 0, kinds: noKinds };

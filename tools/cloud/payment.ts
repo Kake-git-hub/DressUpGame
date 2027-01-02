@@ -110,7 +110,7 @@ export function parsePacks(text: string): Pack[] {
 }
 
 const MESSAGES: Record<PayRefusal, string> = {
-  login: 'Google でログインすると、チケットを買えます',
+  login: 'ログインすると、チケットを買えます',
   closed: 'いまは、チケットを買えません',
   pack: 'このパックは、いまは買えません',
   limit: '今日は、お支払いを始められる回数の上限に達しました。あした、もう一度ためしてください',

@@ -30,7 +30,7 @@ export interface ShopProps {
 
 // 断られたときの文（サーバーの理由 → 画面の文）
 const REFUSED: Record<string, string> = {
-  login: 'Google で ログインすると かえます',
+  login: 'ログインすると かえます',
   closed: 'いまは、チケットを かえません',
   pack: 'このパックは、いまは かえません。もどって えらびなおしてね',
   subscribed: 'もう サブスクに もうしこんでいます。「チケット」の画面を ひらきなおしてね',

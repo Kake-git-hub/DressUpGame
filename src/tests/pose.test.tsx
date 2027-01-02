@@ -330,10 +330,10 @@ describe('ポーズの画面', () => {
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('ログインしていない: 「Google で ログイン」を押すと、ホームのアカウントの窓へ', async () => {
+  it('ログインしていない: 「ログイン」を押すと、ホームのアカウントの窓へ', async () => {
     const { props } = setup({ anonymous: true });
     fireEvent.click(tile('random'));
-    await waitFor(() => expect(screen.getByTestId('pose-login').textContent).toBe('Google で ログイン'));
+    await waitFor(() => expect(screen.getByTestId('pose-login').textContent).toBe('ログイン'));
     fireEvent.click(screen.getByTestId('pose-login'));
     expect(props.onLogin).toHaveBeenCalledTimes(1);
   });

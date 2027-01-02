@@ -388,8 +388,8 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return { gift: await giveTickets(deps, uid, { userCode: str(d.userCode, 40), count: d.count }), user: await user() };
     }
     case 'adminStats':
-      // 管理者だけ（adminStats の中で確かめる）。メールアドレスを返すので、Google でログインした端末だけ
-      if (caller.anonymous) throw refused('ぶんせきは、Google で ログインした 管理者の端末だけで 見られます');
+      // 管理者だけ（adminStats の中で確かめる）。メールアドレスを返すので、ログインした端末だけ
+      if (caller.anonymous) throw refused('ぶんせきは、ログインした 管理者の端末だけで 見られます');
       return { stats: await adminStats(deps, uid) };
     default:
       throw refused();

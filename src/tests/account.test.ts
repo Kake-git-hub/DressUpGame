@@ -15,6 +15,7 @@ import {
   forgetAccount,
   intentFor,
   LOGIN_MESSAGES,
+  loginMessages,
   noAccount,
   NOTICE_KEY,
   OFFER_TTL_MS,
@@ -23,10 +24,11 @@ import {
   resumeAdopt,
   settleLogin,
   takeNotice,
+  WRONG_DOOR_HINT,
 } from '../cloud/account';
 import type { AccountEnv, AdoptPending, AuthPort, LoginOutcome, LoginResult, SettleDeps } from '../cloud/account';
 import { hasReturn, PENDING_KEY, RETURN_KEY, savePending, sha256Hex } from '../cloud/googleRedirect';
-import type { LoginIntent } from '../cloud/googleRedirect';
+import type { LoginIntent, Provider } from '../cloud/googleRedirect';
 import type { Library } from '../cloud/library';
 import { ACKED_KEY, NEW_KEY } from '../cloud/session';
 
@@ -83,12 +85,12 @@ function setup() {
   return { account, port, makePort, env, session, local, goTo, advance: (ms: number) => (t += ms) };
 }
 // Google から戻って来た状態を作る（覚え + 戻りの中身）
-async function plantReturn(s: ReturnType<typeof setup>, over: { intent?: LoginIntent; state?: string; returnState?: string; at?: number; error?: string; nonce?: string; step?: 'silent' | 'chooser'; sub?: string } = {}) {
+async function plantReturn(s: ReturnType<typeof setup>, over: { intent?: LoginIntent; state?: string; returnState?: string; at?: number; error?: string; nonce?: string; step?: 'silent' | 'chooser'; sub?: string; provider?: Provider } = {}) {
   const rawNonce = 'raw-nonce-secret-0123456789abcdef';
   const state = over.state ?? 'state-secret-123';
   const idToken = jwt({ nonce: over.nonce ?? (await sha256Hex(rawNonce)), email: 'a@example.com', ...(over.sub ? { sub: over.sub } : {}) });
   secrets.push(rawNonce, state, idToken);
-  if (over.at !== -1) savePending(s.local, { state, rawNonce, intent: over.intent ?? 'link', at: over.at ?? s.env.now(), ...(over.step ? { step: over.step } : {}) });
+  if (over.at !== -1) savePending(s.local, { state, rawNonce, intent: over.intent ?? 'link', at: over.at ?? s.env.now(), ...(over.step ? { step: over.step } : {}), ...(over.provider ? { provider: over.provider } : {}) });
   s.session.setItem(RETURN_KEY, JSON.stringify(over.error ? { state: over.returnState ?? state, error: over.error } : { state: over.returnState ?? state, idToken }));
   return { rawNonce, idToken, state };
 }
@@ -128,8 +130,8 @@ describe('outcomeOf（結果の分け方）', () => {
 describe('prepare・logout', () => {
   it('prepare は、いまの利用者を返す。失敗は、そのまま投げる（次に、もう一度できる）', async () => {
     const s = setup();
-    s.port.current.mockReturnValue({ kind: 'google', email: 'a@example.com', name: 'エー' });
-    expect(await s.account.prepare()).toEqual({ kind: 'google', email: 'a@example.com', name: 'エー' });
+    s.port.current.mockReturnValue({ kind: 'user', providers: ['google'], email: 'a@example.com', name: 'エー' });
+    expect(await s.account.prepare()).toEqual({ kind: 'user', providers: ['google'], email: 'a@example.com', name: 'エー' });
     const failing = vi.fn().mockRejectedValueOnce(new BackendError('offline', 'つながりません')).mockResolvedValue(fakePort());
     const account = createAccount(failing, s.env);
     await expect(account.prepare()).rejects.toBeInstanceOf(BackendError);
@@ -357,7 +359,7 @@ describe('finishRedirect（方法 2 の戻り）', () => {
     const { rawNonce, idToken } = await plantReturn(s, { intent: 'link' });
     expect(await s.account.finishRedirect(keep)).toEqual({ outcome: 'linked' });
     expect(s.port.withToken).toHaveBeenCalledTimes(1);
-    expect(s.port.withToken).toHaveBeenCalledWith('link', idToken, rawNonce);
+    expect(s.port.withToken).toHaveBeenCalledWith('link', idToken, rawNonce, 'google');
     expect(hasReturn(s.session)).toBe(false);
     expect(s.local.data.has(PENDING_KEY)).toBe(false);
     expect(lines).toEqual(['back ok', 'result linked']);
@@ -709,7 +711,7 @@ describe('settleLogin（ログインの結果の仕上げ）', () => {
     const library = memoryLibrary([myItem('my:a1', 'OLD1'), myItem('my:a2', 'OLD1'), myItem('my:b1', 'BBBB'), myItem('my:n1')]);
     const account = {
       signInWithStashed: vi.fn(async () => true),
-      startRedirect: vi.fn<(intent: LoginIntent, options?: { step?: 'silent' | 'chooser'; hint?: string }) => Promise<LoginResult>>(never),
+      startRedirect: vi.fn<(intent: LoginIntent, options?: { step?: 'silent' | 'chooser'; hint?: string; provider?: Provider }) => Promise<LoginResult>>(never),
     };
     const backend = {
       offerHandoff: vi.fn(async () => over.word ?? WORD),
@@ -1024,6 +1026,48 @@ describe('settleLogin（ログインの結果の仕上げ）', () => {
     });
   });
 
+  describe('Apple・つなぐ の仕上げ', () => {
+    it('Apple で taken、証明が返らない → 画面なしの行き来は飛ばして、もう 1 回 Apple の画面へ', async () => {
+      const b = build();
+      b.account.signInWithStashed.mockResolvedValue(false);
+      void settle(b, { outcome: 'taken', provider: 'apple', hint: HINT });
+      await vi.waitFor(() => expect(b.account.startRedirect).toHaveBeenCalledTimes(1));
+      expect(b.account.startRedirect).toHaveBeenCalledWith('signin', { step: 'chooser', provider: 'apple' });
+      expect(b.record()).toMatchObject({ stage: 'offered' });
+    });
+    it('Apple で入って合わさった知らせは、Apple の文。サーバーが古いときも', async () => {
+      const b = build();
+      await settle(b, { outcome: 'taken', provider: 'apple' });
+      expect(b.session.data.get(NOTICE_KEY)).toBe(loginMessages('apple').merged);
+      const old = build();
+      old.backend.offerHandoff.mockRejectedValue(new BackendError('old-server', '古い'));
+      expect(await settle(old, { outcome: 'taken', provider: 'apple' })).toEqual({ outcome: 'taken-old-server', provider: 'apple' });
+    });
+    it.each(['added', 'add-taken'] as const)('%s は、そのまま返す（合わせない・入り直さない・読み込み直さない・覚えも触らない）', async (outcome) => {
+      const b = build();
+      b.plant();
+      expect(await settle(b, { outcome, provider: 'apple' })).toEqual({ outcome, provider: 'apple' });
+      expect(b.backend.offerHandoff).not.toHaveBeenCalled();
+      expect(b.account.signInWithStashed).not.toHaveBeenCalled();
+      expect(b.account.startRedirect).not.toHaveBeenCalled();
+      expect(b.reload).not.toHaveBeenCalled();
+      expect(b.record()).toMatchObject({ stage: 'offered' });
+    });
+    it('入った先に服も仕事も無ければ、戻り方（まえと おなじ ほうで）を足す。服がある・Apple がまだ使えないなら足さない', async () => {
+      const notice = async (items: number, apple: boolean) => {
+        const b = build();
+        Object.assign(b.backend, { listMyItems: async () => Array(items).fill({}), openJobs: async () => [] });
+        Object.assign(b.account, { canRedirect: async (provider: Provider) => provider === 'google' || apple });
+        await settle(b, { outcome: 'switched', provider: 'apple' });
+        return b.session.data.get(NOTICE_KEY);
+      };
+      const plain = loginMessages('apple').switched;
+      expect(await notice(0, true)).toBe(`${plain}。${WRONG_DOOR_HINT}`);
+      expect(await notice(1, true)).toBe(plain);
+      expect(await notice(0, false)).toBe(plain);
+    });
+  });
+
   describe('switched（入れた）', () => {
     it('覚えが無い → いままでどおり: 入る前の利用者の服だけ外し、知らせ switched を置いて、読み込み直す。adopt は呼ばない', async () => {
       const b = build();
@@ -1167,6 +1211,70 @@ describe('settleLogin（ログインの結果の仕上げ）', () => {
   });
 });
 
+describe('Apple で入る・つなぐ', () => {
+  const taken = { code: 'auth/credential-already-in-use' };
+  it('行き: Apple の画面へ移る。覚えに provider、きろくに apple。client_id は Apple のもの', async () => {
+    const s = setup();
+    s.port.clientId.mockResolvedValue('app.example.web');
+    void s.account.startRedirect('link', { provider: 'apple' });
+    await vi.waitFor(() => expect(s.goTo).toHaveBeenCalledTimes(1));
+    expect(s.port.clientId).toHaveBeenCalledWith('apple');
+    const url = new URL(s.goTo.mock.calls[0][0] as string);
+    const pending = JSON.parse(s.local.data.get(PENDING_KEY)!) as { state: string; rawNonce: string };
+    secrets.push(pending.state, pending.rawNonce);
+    expect(url.hostname).toBe('appleid.apple.com');
+    expect(url.searchParams.get('client_id')).toBe('app.example.web');
+    expect(url.searchParams.get('nonce')).toBe(await sha256Hex(pending.rawNonce));
+    expect(pending).toMatchObject({ intent: 'link', provider: 'apple' });
+    expect(lines).toContain('start redirect apple');
+  });
+  it('設定がまだ（client_id が無い）なら canRedirect は false、押しても not-ready', async () => {
+    const s = setup();
+    s.port.clientId.mockResolvedValue(null);
+    expect(await s.account.canRedirect('apple')).toBe(false);
+    expect(await s.account.startRedirect('link', { provider: 'apple' })).toEqual({ outcome: 'not-ready', provider: 'apple' });
+    expect(s.goTo).not.toHaveBeenCalled();
+  });
+  it('戻り: provider を withToken に渡し、結果にも付ける。覚えに無ければ google（前の版で行った人）', async () => {
+    const s = setup();
+    const { idToken, rawNonce } = await plantReturn(s, { provider: 'apple' });
+    expect(await s.account.finishRedirect(async (i) => i)).toEqual({ outcome: 'linked', provider: 'apple' });
+    expect(s.port.withToken).toHaveBeenLastCalledWith('link', idToken, rawNonce, 'apple');
+    await plantReturn(s);
+    expect(await s.account.finishRedirect(async (i) => i)).toEqual({ outcome: 'linked' });
+    expect(s.port.withToken).toHaveBeenLastCalledWith('link', idToken, rawNonce, 'google');
+  });
+  it('Apple の画面で「キャンセル」→ cancelled', async () => {
+    const s = setup();
+    await plantReturn(s, { provider: 'apple', error: 'user_cancelled_authorize' });
+    expect(await s.account.finishRedirect(async (i) => i)).toEqual({ outcome: 'cancelled', provider: 'apple' });
+  });
+  it('つなぐ: いまのアカウントに結び付ける → added。intentNow（空か・合わせる途中か）には聞かない', async () => {
+    const s = setup();
+    const { idToken, rawNonce } = await plantReturn(s, { provider: 'apple', intent: 'add' });
+    const intentNow = vi.fn(async (): Promise<LoginIntent> => 'signin');
+    expect(await s.account.finishRedirect(intentNow)).toEqual({ outcome: 'added', provider: 'apple' });
+    expect(intentNow).not.toHaveBeenCalled();
+    expect(s.port.withToken).toHaveBeenCalledWith('link', idToken, rawNonce, 'apple');
+  });
+  it('つなぐ: もう使われている → add-taken（hint も返さない）。読み込み直しで 2 回めに渡ったとき（もう付いている）は added', async () => {
+    const s = setup();
+    await plantReturn(s, { provider: 'apple', intent: 'add', sub: 'sub-secret-9' });
+    s.port.withToken.mockRejectedValueOnce(taken);
+    expect(await s.account.finishRedirect(async (i) => i)).toEqual({ outcome: 'add-taken', code: taken.code, provider: 'apple' });
+    await plantReturn(s, { provider: 'apple', intent: 'add' });
+    s.port.withToken.mockRejectedValueOnce({ code: 'auth/provider-already-linked' });
+    expect(await s.account.finishRedirect(async (i) => i)).toEqual({ outcome: 'added', provider: 'apple' });
+  });
+  it('文は、Apple と Google で、名前だけが替わる', () => {
+    expect(loginMessages('google')).toEqual(LOGIN_MESSAGES);
+    expect(loginMessages('apple').linked).toBe('Apple のアカウントでログインしました');
+    expect(loginMessages('apple').added).toBe('Apple でも ログインできるように なりました');
+    expect(loginMessages('apple')['add-taken']).toBe('この Apple は、ほかの アカウントで つかっているよ。つなげませんでした');
+    expect(Object.values(loginMessages('apple')).join('')).not.toContain('Google');
+  });
+});
+
 describe('resumeAdopt（起動のとき、もう一度 adopt）', () => {
   const WORD = 'handoff-word-secret-resume-77';
   function build() {
@@ -1174,7 +1282,7 @@ describe('resumeAdopt（起動のとき、もう一度 adopt）', () => {
     const session = memoryStore();
     const local = memoryStore({ [NEW_KEY]: '["my:a1"]' });
     const library = memoryLibrary([myItem('my:a1', 'OLD1'), myItem('my:b1', 'BBBB')]);
-    const prepare = vi.fn(async (): Promise<{ kind: 'guest' } | { kind: 'google'; email: string }> => ({ kind: 'guest' }));
+    const prepare = vi.fn(async (): Promise<{ kind: 'guest' } | { kind: 'user'; email: string }> => ({ kind: 'guest' }));
     const backend = { adopt: vi.fn(async (word: string): Promise<AdoptAnswer> => (void word, { status: 'done', tickets: 3, items: 1 })), account: { prepare } };
     const reload = vi.fn();
     const deps: SettleDeps = { backend: backend as unknown as StudioBackend, library, session, local, now: () => 9_000_000, reload, note: (...parts) => void lines.push(parts.join(' ')) };
@@ -1227,7 +1335,7 @@ describe('resumeAdopt（起動のとき、もう一度 adopt）', () => {
     expect(b.local.data.has(NEW_KEY)).toBe(true);
   });
   describe('offered のまま、もう Google に入っていた（入った直後にページが落ちた）', () => {
-    const googleNow = (b: ReturnType<typeof build>) => b.prepare.mockResolvedValue({ kind: 'google', email: 'a@example.com' });
+    const googleNow = (b: ReturnType<typeof build>) => b.prepare.mockResolvedValue({ kind: 'user', email: 'a@example.com' });
     it('offered + Google → switched に書き直して adopt する（合わさったら、知らせの文）', async () => {
       const b = build();
       googleNow(b);

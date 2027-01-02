@@ -1,8 +1,8 @@
 /**
- * 「アカウント」の欄（Google のアカウントでログイン・ログアウト）。ホームのアカウントの窓（accountRoot.tsx）にだけ置く（v0.75.0）。
+ * 「アカウント」の欄（Google・Apple のアカウントでログイン・つなぐ・ログアウト）。ホームのアカウントの窓（accountRoot.tsx）にだけ置く（v0.75.0）。
  *
- * ゲストのときは、「Google で ログイン」のボタン 1 つだけ（画面を移る方法）。説明の文は置かない・たたまない（v0.48.0）。
- * ログイン中は、Google のアカウントの名前とメールアドレス（どのアカウントか分かるように。v0.88.3）と「ログアウト」。準備（口・client_id・端末が空か）は、欄が出たときに済ませておく。
+ * ゲストのときは、「Appleで続ける」「Googleで続ける」のボタンだけ（画面を移る方法。Apple は、設定（APPLE_CLIENT_ID）が済むまで出さない）。説明の文は置かない・たたまない（v0.48.0）。
+ * ログイン中は、アカウントの名前とメールアドレス（どのアカウントか分かるように。v0.88.3）と「ログアウト」と、まだつないでいない方の「つなぐ」。準備（口・client_id・端末が空か）は、欄が出たときに済ませておく。
  * ログインの結果の仕上げ（もう使われているときの合わせる・入ったあとの読み込み直し）は、account.ts の settleLogin に任せる。
  * 文は、設計書 7.1・7.2・7.4・8.8 のとおり（大人向け）。メールアドレスは、きろく・console には出さない（画面にだけ出す）。
  *
@@ -10,10 +10,10 @@
  * ログアウトするときは、オンなら、先にこの端末の宛先を消す（消せなくても、ログアウトは進む）。
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { browserSettleDeps, deviceEmpty, forgetAccount, intentFor, LOGIN_MESSAGES, settleLogin } from '../cloud/account';
+import { browserSettleDeps, deviceEmpty, forgetAccount, intentFor, loginMessages, PROVIDER_NAME, settleLogin } from '../cloud/account';
 import type { AccountInfo, LoginResult } from '../cloud/account';
 import type { StudioUser } from '../cloud/backend';
-import type { LoginIntent } from '../cloud/googleRedirect';
+import type { LoginIntent, Provider } from '../cloud/googleRedirect';
 import { NickAsk } from '../home/NickAsk';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
@@ -28,12 +28,11 @@ interface Props {
 }
 
 const TEXT = {
-  redirect: 'Google で ログイン',
   preparing: '準備しています…',
   unavailable: 'いまは、ログインの準備ができません（インターネットを確かめてください）',
   busy: 'ログインしています…',
   logout: 'ログアウト',
-  logoutConfirm: 'ログアウトすると、この端末では、チケットと作った服が見えなくなります。アカウントには残っていて、同じ Google でログインすると戻ります。',
+  logoutConfirm: (names: string) => `ログアウトすると、この端末では、チケットと作った服が見えなくなります。アカウントには残っていて、同じ ${names} でログインすると戻ります。`,
   logoutYes: 'ログアウトする',
   logoutNo: 'やめる',
   logoutFailed: 'ログアウトできませんでした。少し待ってから、もう一度ためしてください',
@@ -66,6 +65,7 @@ const safeStorage = (pick: () => Storage): Storage | null => {
 export function Account({ session, library, reload = () => window.location.reload() }: Props) {
   const { account } = session.backend;
   const [info, setInfo] = useState<AccountInfo | null>(null); // null = まだ準備中
+  const [apple, setApple] = useState(false); // Apple のログインが使える（設定が済んでいる）
   const [unavailable, setUnavailable] = useState(false);
   const [checked, setChecked] = useState<{ stamp: string; empty: boolean } | null>(null); // 「空か」を聞いた結果と、聞いたときの状態
   const [busy, setBusy] = useState(false);
@@ -82,8 +82,10 @@ export function Account({ session, library, reload = () => window.location.reloa
     // 準備: 口（Firebase の読み込み・いまの利用者）・方法 2 の client_id。押す前に済ませる
     void (async () => {
       try {
-        const [now] = await Promise.all([account.prepare(), account.canRedirect().catch(() => false)]);
-        if (mounted.current) setInfo(now);
+        const [now, , appleReady] = await Promise.all([account.prepare(), account.canRedirect().catch(() => false), account.canRedirect('apple').catch(() => false)]);
+        if (!mounted.current) return;
+        setApple(appleReady);
+        setInfo(now);
       } catch {
         if (mounted.current) setUnavailable(true);
       }
@@ -166,7 +168,7 @@ export function Account({ session, library, reload = () => window.location.reloa
   // 聞き直している間は、ボタンを押せない（古い「空」のまま「入る」と、届いたチケットや服を置き去りにする）
   const live = useSyncExternalStore(session.subscribe, session.getState);
   const stamp = `${live.user?.userCode}|${live.user?.tickets}|${live.user?.admin}|${live.jobs.length}`;
-  const signedIn = info?.kind === 'google';
+  const signedIn = info?.kind === 'user';
   useEffect(() => {
     let alive = true;
     const check = () =>
@@ -207,7 +209,7 @@ export function Account({ session, library, reload = () => window.location.reloa
       settled = { outcome: 'failed' }; // 中身（メールアドレスなど）が入りうるので、エラーは書き出さない
     }
     if (!settled || !mounted.current) return;
-    if (settled.outcome === 'linked') {
+    if (settled.outcome === 'linked' || settled.outcome === 'added') {
       try {
         setInfo(await account.prepare());
       } catch {
@@ -216,20 +218,22 @@ export function Account({ session, library, reload = () => window.location.reloa
     }
     if (!mounted.current) return;
     setBusy(false);
-    setMessage(LOGIN_MESSAGES[settled.outcome]);
+    setMessage(loginMessages(settled.provider ?? 'google')[settled.outcome]);
   };
 
   // 結び付けるか、入るか。合わせる途中（10 分以内の offered の覚え）なら、空でなくても入る
   const intentNow = (): LoginIntent => intentFor(empty === true, safeStorage(() => window.localStorage), Date.now());
 
-  const loginWithRedirect = () => {
+  // intent: ゲストは intentNow()、ログイン中は 'add'（いまのアカウントに、もう 1 つつなぐ）
+  const goTo = (provider: Provider, intent: LoginIntent) => {
     const before = session.getState().user ?? null;
     setBusy(true);
     setMessage(null);
     // 画面が移れば、これは返らない。返ってきたら、移れなかった
-    void account.startRedirect(intentNow()).then(
+    const started = provider === 'apple' ? account.startRedirect(intent, { provider }) : account.startRedirect(intent);
+    void started.then(
       (result) => handle(result, before),
-      () => handle({ outcome: 'failed' }, before),
+      () => handle({ outcome: 'failed', provider }, before),
     );
   };
 
@@ -281,17 +285,20 @@ export function Account({ session, library, reload = () => window.location.reloa
   };
 
   const note = unavailable ? TEXT.unavailable : message;
+  const names = info?.kind === 'user' ? info.providers.map((p) => PROVIDER_NAME[p]) : [];
+  const shownName = info?.kind === 'user' ? info.name.trim() || live.user?.nick : undefined; // Apple からは名前を受け取らないので、なまえ（nick）で代わる
+  const addable = info?.kind === 'user' ? (['apple', 'google'] as const).filter((p) => !info.providers.includes(p) && (p === 'google' || apple)) : [];
 
   return (
     <>
       <div className="studio-account" data-testid="account-section">
-        {info?.kind === 'google' ? (
+        {info?.kind === 'user' ? (
           <>
             <div className="studio-row studio-account-row">
               <span className="studio-account-who">
-                <span className="studio-account-label">ログイン中の Google アカウント</span>
+                <span className="studio-account-label">ログイン中の {names.join('・')} アカウント</span>
                 <span className="studio-account-email" data-testid="account-email">
-                  {info.name.trim() ? `${info.name.trim()} でログイン中` : 'ログイン中'}
+                  {shownName ? `${shownName} でログイン中` : 'ログイン中'}
                 </span>
                 {info.email.trim() && (
                   <span className="studio-account-address" data-testid="account-address">
@@ -318,10 +325,19 @@ export function Account({ session, library, reload = () => window.location.reloa
                 </button>
               </div>
             )}
+            {!confirming &&
+              addable.map((provider) => (
+                <div key={provider} className="studio-row studio-account-row">
+                  <span className="studio-account-label">{PROVIDER_NAME[provider]} でも 入れるようにする</span>
+                  <button type="button" className={`studio-account-${provider}`} onClick={() => goTo(provider, 'add')} disabled={busy} data-testid={`account-add-${provider}`}>
+                    {PROVIDER_NAME[provider]}をつなぐ
+                  </button>
+                </div>
+              ))}
             {naming && <NickAsk backend={session.backend} now={live.user?.nick} onDone={() => setNaming(false)} onClose={() => setNaming(false)} />}
             {confirming && (
               <div className="studio-account-confirm" data-testid="account-logout-confirm">
-                <p>{TEXT.logoutConfirm}</p>
+                <p>{TEXT.logoutConfirm(names.join(' か '))}</p>
                 <div className="studio-row">
                   <button type="button" onClick={() => void logout()} disabled={busy} data-testid="account-logout-yes">
                     {TEXT.logoutYes}
@@ -336,14 +352,19 @@ export function Account({ session, library, reload = () => window.location.reloa
         ) : (
           <>
             <div className="studio-account-buttons">
-              <button type="button" onClick={loginWithRedirect} disabled={!ready || busy} data-testid="account-login-redirect">
-                {TEXT.redirect}
+              {apple && (
+                <button type="button" className="studio-account-apple" onClick={() => goTo('apple', intentNow())} disabled={!ready || busy} data-testid="account-login-apple">
+                  Appleで続ける
+                </button>
+              )}
+              <button type="button" className="studio-account-google" onClick={() => goTo('google', intentNow())} disabled={!ready || busy} data-testid="account-login-redirect">
+                Googleで続ける
               </button>
             </div>
             {!ready && !unavailable && <p className="studio-hint">{TEXT.preparing}</p>}
           </>
         )}
-        {busy && info?.kind !== 'google' && (
+        {busy && info?.kind !== 'user' && (
           <p className="studio-hint" data-testid="account-busy">
             {TEXT.busy}
           </p>

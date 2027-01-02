@@ -165,7 +165,7 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
         <div className="shop-overlay" data-testid="shop-login-guide">
           <div className="studio-panel shop-panel">
             <h2>🎫 チケットを買う</h2>
-            <p data-testid="shop-login-message">Google で ログインすると かえます</p>
+            <p data-testid="shop-login-message">ログインすると かえます</p>
             <div className="studio-row">
               <button type="button" onClick={() => setBuying(null)} data-testid="shop-login-cancel">
                 やめる

@@ -1,5 +1,5 @@
 /**
- * ログイン方法 2（Google の画面へ移って、戻って来る）の純粋な部分。
+ * ログイン方法 2（Google・Apple の画面へ移って、戻って来る）の純粋な部分。
  *
  * Firebase は import しない（「つくる」を開いていない端末の読み込みに入れないため）。
  * 戻りの中身（id_token・state）は、きろく・console に出さない。
@@ -10,7 +10,11 @@ export const RETURN_KEY = 'dressup_login_return'; // sessionStorage: 戻って�
 export const LOGIN_TTL_MS = 600_000; // 10 分
 export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 
-export type LoginIntent = 'link' | 'signin'; // 結び付ける / 入る
+export const APPLE_AUTH_URL = 'https://appleid.apple.com/auth/authorize';
+
+export type Provider = 'google' | 'apple'; // どこのアカウントで入るか
+// 結び付ける（匿名の利用者をアカウントにする）/ 入る / つなぐ（もう入っているアカウントに、もう 1 つ足す）
+export type LoginIntent = 'link' | 'signin' | 'add';
 // 合わせるときの行き来の段階。silent = 画面なしで入る 2 回めの行き来、chooser = アカウントを選ぶ画面つきの 3 回め。無ければ、最初の行き来
 export type LoginStep = 'silent' | 'chooser';
 export interface PendingLogin {
@@ -19,6 +23,7 @@ export interface PendingLogin {
   intent: LoginIntent;
   at: number;
   step?: LoginStep;
+  provider?: Provider; // 無ければ google（前の版の覚え）
 }
 export interface LoginReturn {
   state: string;
@@ -53,6 +58,14 @@ export function buildAuthUrl(input: { clientId: string; redirectUri: string; sta
   url.searchParams.set('prompt', input.prompt ?? 'select_account');
   if (input.loginHint) url.searchParams.set('login_hint', input.loginHint);
   return url.toString();
+}
+
+// Apple へ移る URL。scope（名前・メール）は頼まない: 頼むと、戻りが # でなくサーバーへの送信（form_post）だけになる。
+// id_token だけを頼むことはできないので code も頼むが、code は使わない（parseReturn が捨てる）
+export function buildAppleAuthUrl(input: { clientId: string; redirectUri: string; state: string; nonce: string }): string {
+  const params = { client_id: input.clientId, redirect_uri: input.redirectUri, response_type: 'code id_token', response_mode: 'fragment', nonce: input.nonce, state: input.state };
+  const query = Object.entries(params).map(([key, value]) => `${key}=${encodeURIComponent(value)}`);
+  return `${APPLE_AUTH_URL}?${query.join('&')}`;
 }
 
 // ログインの戻りでない # （アプリのほかの用途・よその # ）は、null にして、触らない
@@ -113,14 +126,15 @@ export function savePending(local: Store | null, pending: PendingLogin): void {
   write(local, PENDING_KEY, JSON.stringify(pending));
 }
 
-const isIntent = (v: unknown): v is LoginIntent => v === 'link' || v === 'signin';
+const isIntent = (v: unknown): v is LoginIntent => v === 'link' || v === 'signin' || v === 'add';
+const isProvider = (v: unknown): v is Provider => v === 'google' || v === 'apple';
 const isStep = (v: unknown): v is LoginStep => v === 'silent' || v === 'chooser';
 function readPending(local: Store | null): PendingLogin | null {
   try {
     const value = JSON.parse(read(local, PENDING_KEY) ?? 'null') as Partial<PendingLogin> | null;
-    if (value && typeof value.state === 'string' && typeof value.rawNonce === 'string' && isIntent(value.intent) && typeof value.at === 'number') {
+    if (value && typeof value.state === 'string' && typeof value.rawNonce === 'string' && isIntent(value.intent) && typeof value.at === 'number' && (value.provider === undefined || isProvider(value.provider))) {
       // step が壊れていたら、無いものとして扱う（最初の行き来）
-      return { state: value.state, rawNonce: value.rawNonce, intent: value.intent, at: value.at, ...(isStep(value.step) ? { step: value.step } : {}) };
+      return { state: value.state, rawNonce: value.rawNonce, intent: value.intent, at: value.at, ...(isStep(value.step) ? { step: value.step } : {}), ...(value.provider ? { provider: value.provider } : {}) };
     }
   } catch {
     // 壊れた覚えは、無いものとして扱う
@@ -137,10 +151,10 @@ function readReturned(session: Store | null): LoginReturn | null {
   return null;
 }
 
-// error のとき、step と intent は、覚えの state が合っていたときだけ付く（どの行き来が断られたか分かるように）
+// error のとき、step・intent・provider は、覚えの state が合っていたときだけ付く（どの行き来が断られたか分かるように）
 export type ReturnCheck =
-  | { ok: true; idToken: string; rawNonce: string; intent: LoginIntent; step?: LoginStep }
-  | { ok: false; reason: 'none' | 'mismatch' | 'expired' | 'error'; error?: string; step?: LoginStep; intent?: LoginIntent };
+  | { ok: true; idToken: string; rawNonce: string; intent: LoginIntent; step?: LoginStep; provider?: Provider }
+  | { ok: false; reason: 'none' | 'mismatch' | 'expired' | 'error'; error?: string; step?: LoginStep; intent?: LoginIntent; provider?: Provider };
 
 // error の語は、きろくに書くので、英数字と _ だけを通す（40 文字まで）
 const safeWord = (text: string): string => text.replace(/[^A-Za-z0-9_]/g, '').slice(0, 40);
@@ -153,11 +167,11 @@ export async function readReturn(env: { session: Store | null; local: Store | nu
   if (!returned || !saved) return { ok: false, reason: 'none' };
   if (returned.state !== saved.state) return { ok: false, reason: 'mismatch' };
   if (env.now() - saved.at > LOGIN_TTL_MS) return { ok: false, reason: 'expired' };
-  const step = saved.step ? { step: saved.step } : {};
-  if (returned.error !== undefined || !returned.idToken) return { ok: false, reason: 'error', error: safeWord(returned.error ?? ''), intent: saved.intent, ...step };
+  const extra = { ...(saved.step ? { step: saved.step } : {}), ...(saved.provider ? { provider: saved.provider } : {}) };
+  if (returned.error !== undefined || !returned.idToken) return { ok: false, reason: 'error', error: safeWord(returned.error ?? ''), intent: saved.intent, ...extra };
   const nonce = nonceOf(returned.idToken);
   if (!nonce || nonce !== (await sha256Hex(saved.rawNonce))) return { ok: false, reason: 'mismatch' };
-  return { ok: true, idToken: returned.idToken, rawNonce: saved.rawNonce, intent: saved.intent, ...step };
+  return { ok: true, idToken: returned.idToken, rawNonce: saved.rawNonce, intent: saved.intent, ...extra };
 }
 
 export function clearReturn(env: { session: Store | null; local: Store | null }): void {

@@ -3,23 +3,39 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { createFakeAuthPort, FAKE_EMAIL, FAKE_NAME, fakeGoTo } from '../cloud/fakeAuth';
-import { buildAuthUrl, nonceOf, parseReturn, subOf } from '../cloud/googleRedirect';
+import type { Provider } from '../cloud/googleRedirect';
+import { buildAppleAuthUrl, buildAuthUrl, nonceOf, parseReturn, subOf } from '../cloud/googleRedirect';
 
-const world = (google = false) => ({ link: vi.fn(), signin: vi.fn(), signOut: vi.fn(), isGoogle: vi.fn(() => google) });
+const world = (...providers: Provider[]) => ({ link: vi.fn(), signin: vi.fn(), signOut: vi.fn(), providers: vi.fn(() => providers) });
 
 describe('createFakeAuthPort', () => {
   it('current: Google に結び付いていれば、にせのメールアドレス', () => {
-    expect(createFakeAuthPort(world(false), {}).current()).toEqual({ kind: 'guest' });
-    expect(createFakeAuthPort(world(true), {}).current()).toEqual({ kind: 'google', email: FAKE_EMAIL, name: FAKE_NAME });
+    expect(createFakeAuthPort(world(), {}).current()).toEqual({ kind: 'guest' });
+    expect(createFakeAuthPort(world('google'), {}).current()).toEqual({ kind: 'user', providers: ['google'], email: FAKE_EMAIL, name: FAKE_NAME });
+  });
+  it('current: Apple だけなら、名前もメールも空（本物の Apple からは受け取らない）。両方なら Google の名前', () => {
+    expect(createFakeAuthPort(world('apple'), {}).current()).toEqual({ kind: 'user', providers: ['apple'], email: '', name: '' });
+    expect(createFakeAuthPort(world('google', 'apple'), {}).current()).toEqual({ kind: 'user', providers: ['google', 'apple'], email: FAKE_EMAIL, name: FAKE_NAME });
+  });
+  it('Apple: provider を world に渡す。clientId は、設定（apple: true）が無ければ null。appleTaken は Apple の link だけを断る', async () => {
+    const w = world();
+    const port = createFakeAuthPort(w, { apple: true, appleTaken: true });
+    await expect(port.withToken('link', 't', 'n', 'apple')).rejects.toMatchObject({ code: 'auth/credential-already-in-use' });
+    expect(await port.signInWithStashed()).toBe(true); // 断られた Apple で入る
+    expect(w.signin.mock.calls).toEqual([['apple']]);
+    await port.withToken('link', 't', 'n', 'google');
+    expect(w.link.mock.calls).toEqual([['google']]);
+    expect(await port.clientId('apple')).toBe('fake-apple');
+    expect(await createFakeAuthPort(w, {}).clientId('apple')).toBeNull();
   });
   it('popup・withToken: link は world.link、signin は world.signin', async () => {
     const w = world();
     const port = createFakeAuthPort(w, {});
     await port.popup('link');
-    await port.withToken('link', 't', 'n');
+    await port.withToken('link', 't', 'n', 'google');
     expect(w.link).toHaveBeenCalledTimes(2);
     await port.popup('signin');
-    await port.withToken('signin', 't', 'n');
+    await port.withToken('signin', 't', 'n', 'google');
     expect(w.signin).toHaveBeenCalledTimes(2);
   });
   it('popup は、呼ばれたその場で world を動かす（await の前）', () => {
@@ -31,7 +47,7 @@ describe('createFakeAuthPort', () => {
     const w = world();
     const port = createFakeAuthPort(w, { loginFail: 'auth/popup-blocked' });
     await expect(port.popup('link')).rejects.toMatchObject({ code: 'auth/popup-blocked' });
-    await expect(port.withToken('signin', 't', 'n')).rejects.toMatchObject({ code: 'auth/popup-blocked' });
+    await expect(port.withToken('signin', 't', 'n', 'google')).rejects.toMatchObject({ code: 'auth/popup-blocked' });
     expect(w.link).not.toHaveBeenCalled();
     expect(w.signin).not.toHaveBeenCalled();
   });
@@ -39,7 +55,7 @@ describe('createFakeAuthPort', () => {
     const w = world();
     const port = createFakeAuthPort(w, { googleTaken: true });
     await expect(port.popup('link')).rejects.toMatchObject({ code: 'auth/credential-already-in-use' });
-    await expect(port.withToken('link', 't', 'n')).rejects.toMatchObject({ code: 'auth/credential-already-in-use' });
+    await expect(port.withToken('link', 't', 'n', 'google')).rejects.toMatchObject({ code: 'auth/credential-already-in-use' });
     expect(w.link).not.toHaveBeenCalled();
     await port.popup('signin');
     expect(w.signin).toHaveBeenCalledTimes(1);
@@ -49,7 +65,7 @@ describe('createFakeAuthPort', () => {
     const port = createFakeAuthPort(w, {});
     await port.signOut();
     expect(w.signOut).toHaveBeenCalledTimes(1);
-    expect(await port.clientId()).toBe('fake-client');
+    expect(await port.clientId('google')).toBe('fake-client');
   });
 });
 
@@ -103,6 +119,16 @@ describe('fakeGoTo（にせの「画面を移る」）', () => {
     const chooser = win();
     fakeGoTo(url, chooser, { silentFail: true });
     expect(parseReturn(chooser.location.hash)!.idToken).toBeDefined();
+  });
+  it('Apple の画面のまね: 戻りに code も付く（本物と同じ）。キャンセルは user_cancelled_authorize', () => {
+    const apple = buildAppleAuthUrl({ clientId: 'fake-apple', redirectUri: 'http://localhost/app/', state: 'st3', nonce: 'nn3' });
+    const w = win();
+    fakeGoTo(apple, w, {});
+    expect(w.location.hash).toContain('code=');
+    expect(nonceOf(parseReturn(w.location.hash)!.idToken!)).toBe('nn3');
+    const stop = win();
+    fakeGoTo(apple, stop, { loginFail: 'access_denied' });
+    expect(parseReturn(stop.location.hash)).toEqual({ state: 'st3', error: 'user_cancelled_authorize' });
   });
   it('access_denied: 戻りは error になる', () => {
     const w = win();

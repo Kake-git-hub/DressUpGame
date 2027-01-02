@@ -457,8 +457,8 @@ export interface WirePurchase {
 // 日付は、1 日の画像の上限と同じ数え方（UTC の日付）
 export type StatsKind = 'clothes' | 'set' | 'face' | 'background' | 'pose' | 'group' | 'hunt';
 export interface WireStatsAccount {
-  // google = Google でログイン、anonymous = 匿名（ログインしていない）、other = ほかの方法、unknown = 調べられなかった
-  kind: 'google' | 'anonymous' | 'other' | 'unknown';
+  // google = Google でログイン（Apple もつないだ人も）、apple = Apple だけでログイン、anonymous = 匿名（ログインしていない）、other = ほかの方法、unknown = 調べられなかった
+  kind: 'google' | 'apple' | 'anonymous' | 'other' | 'unknown';
   email?: string;
   name?: string;
 }
@@ -564,6 +564,7 @@ export interface WireStats {
   totals: {
     users: number;
     google: number;
+    apple?: number; // 古いサーバーは返さない
     anonymous: number;
     moved: number;
     activeUsers: number; // 1 回でも頼んだ人

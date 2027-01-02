@@ -491,7 +491,7 @@ describe('偽物の裏側（開発とテスト用）', () => {
       const before = await backend.signIn();
       expect(await backend.account.prepare()).toEqual({ kind: 'guest' });
       expect(await backend.account.loginWithPopup('link')).toEqual({ outcome: 'linked' });
-      expect(await backend.account.prepare()).toEqual({ kind: 'google', email: 'tameshi@example.com', name: 'ためし はなこ' });
+      expect(await backend.account.prepare()).toEqual({ kind: 'user', providers: ['google'], email: 'tameshi@example.com', name: 'ためし はなこ' });
       expect(await backend.signIn()).toEqual(before);
       expect(await backend.listMyItems()).toHaveLength(1);
     });
@@ -512,7 +512,7 @@ describe('偽物の裏側（開発とテスト用）', () => {
       expect(await backend.account.loginWithPopup('signin')).toEqual({ outcome: 'switched' });
       expect(await backend.signIn()).toEqual(before);
       expect(await backend.listMyItems()).toHaveLength(1);
-      expect(await backend.account.prepare()).toEqual({ kind: 'google', email: 'tameshi@example.com', name: 'ためし はなこ' });
+      expect(await backend.account.prepare()).toEqual({ kind: 'user', providers: ['google'], email: 'tameshi@example.com', name: 'ためし はなこ' });
       // 次に開いても（読み込み直しても）同じ
       const reopened = await make().signIn();
       expect(reopened).toEqual(before);
@@ -533,7 +533,7 @@ describe('偽物の裏側（開発とテスト用）', () => {
       const before = await backend.signIn();
       expect(await backend.account.loginWithPopup('signin')).toEqual({ outcome: 'switched' });
       expect(await backend.signIn()).toEqual(before);
-      expect(await backend.account.prepare()).toMatchObject({ kind: 'google' });
+      expect(await backend.account.prepare()).toMatchObject({ kind: 'user', providers: ['google'] });
     });
 
     it('入れ替えは、利用者の変化を知らせる', async () => {
@@ -543,6 +543,20 @@ describe('偽物の裏側（開発とテスト用）', () => {
       await backend.account.loginWithPopup('link');
       await backend.account.logout();
       expect(seen.at(-1)).toBe(0);
+    });
+
+    it('Google の人が Apple もつなぐ → ログアウトして、どちらで入っても、同じ世界に戻る', async () => {
+      const both = { kind: 'user', providers: ['google', 'apple'] };
+      localStorage.setItem('dressup_fake_account', JSON.stringify({ google: true, apple: true }));
+      const backend = await readyBackend({ tickets: 5, apple: true });
+      const before = await backend.signIn();
+      expect(await backend.account.prepare()).toMatchObject(both);
+      await backend.account.logout();
+      expect((await backend.signIn()).userCode).not.toBe(before.userCode);
+      expect(localStorage.getItem('dressup_fake_apple')).toBeNull(); // 置き場は 1 つだけ
+      await backend.account.loginWithPopup('signin');
+      expect(await backend.signIn()).toEqual(before);
+      expect(await backend.account.prepare()).toMatchObject(both);
     });
 
     it('googleTaken・loginFail', async () => {
@@ -590,7 +604,7 @@ describe('偽物の裏側（開発とテスト用）', () => {
       expect(empty).toMatchObject({ tickets: 0, admin: false });
       expect(empty.userCode).not.toBe(before.userCode);
       expect(await backend.listMyItems()).toEqual([]);
-      expect(await backend.account.prepare()).toMatchObject({ kind: 'google' });
+      expect(await backend.account.prepare()).toMatchObject({ kind: 'user', providers: ['google'] });
       const seen: number[] = [];
       backend.onUser((u) => seen.push(u.tickets));
       expect(await backend.adopt(word)).toEqual({ status: 'done', tickets: 4, items: 1 });

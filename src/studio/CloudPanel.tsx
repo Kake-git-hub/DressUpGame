@@ -11,7 +11,7 @@ import type { CloudItem, CloudUser, Status } from './api';
 
 const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
 const day = (at: number | null) => (at ? new Date(at).toLocaleDateString('ja-JP') : '—');
-const who = (u: CloudUser) => (u.account.kind === 'google' ? u.account.email ?? u.account.name ?? 'Google' : u.account.kind === 'anonymous' ? 'ログインなし' : '—');
+const who = (u: CloudUser) => (u.account.kind === 'google' ? u.account.email ?? u.account.name ?? 'Google' : u.account.kind === 'apple' ? u.account.email ?? 'Apple でログイン' : u.account.kind === 'anonymous' ? 'ログインなし' : '—');
 // 1 回に配れる枚数の上限（サーバーの GIFT_MAX と同じ）
 const GIFT_MAX = 100;
 const KIND_LABEL: Record<CloudItem['kind'], string> = { clothes: '服', background: '背景', photo: '写真' };

@@ -253,7 +253,7 @@
   color: #b3261e;
 }
 
-/* アカウントの欄（ゲストは「Google で ログイン」のボタン 1 つ。ログイン中は、名前とログアウト）。箱や見出しは置かない */
+/* アカウントの欄（ゲストは「Appleで続ける」「Googleで続ける」。ログイン中は、名前とログアウト）。箱や見出しは置かない */
 .studio-account {
   display: flex;
   flex-direction: column;
@@ -270,7 +270,21 @@
 .studio-account-buttons button {
   width: 100%;
   max-width: 100%;
+  min-height: 48px;
+  font-size: 17px;
+  font-weight: 600;
   white-space: normal; /* 文が長いので、折り返す */
+}
+/* Apple のボタンの決まり: 黒地に白（色を混ぜない）。大きさは Google と同じ */
+.studio-account button.studio-account-apple {
+  background: #000;
+  border-color: #000;
+  color: #fff;
+}
+.studio-account button.studio-account-google {
+  background: #fff;
+  border-color: #747775;
+  color: #1f1f1f;
 }
 .studio-account-row {
   justify-content: space-between;

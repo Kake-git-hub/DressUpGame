@@ -5,7 +5,7 @@ import type { PlazaChatLine, TalkStatus } from '../cloud/backend';
 
 // 送れなかったときの文（ok は、文なし）
 const TALK_TEXT: Record<Exclude<TalkStatus, 'ok'>, string> = {
-  guest: 'Google で ログインすると、おはなし できるよ',
+  guest: 'ログインすると、おはなし できるよ',
   nodoll: 'ドールを だすと、おはなし できるよ',
   off: 'いまは おはなし できないよ',
   limit: 'きょうは ここまで。また あした',

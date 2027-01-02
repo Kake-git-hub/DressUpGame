@@ -227,9 +227,10 @@ async function lookupAccounts(uids: string[]): Promise<Map<string, WireStatsAcco
     const { users } = await getAuth().getUsers(uids.slice(i, i + 100).map((uid) => ({ uid })));
     for (const u of users) {
       const google = u.providerData.find((p) => p.providerId === 'google.com');
-      const email = google?.email ?? u.email;
+      const apple = u.providerData.find((p) => p.providerId === 'apple.com'); // 両方つないだ人は、google として数える
+      const email = google?.email ?? apple?.email ?? u.email;
       const name = google?.displayName ?? u.displayName;
-      const kind: WireStatsAccount['kind'] = google ? 'google' : u.providerData.length === 0 ? 'anonymous' : 'other';
+      const kind: WireStatsAccount['kind'] = google ? 'google' : apple ? 'apple' : u.providerData.length === 0 ? 'anonymous' : 'other';
       found.set(u.uid, { kind, ...(email ? { email } : {}), ...(name ? { name } : {}) });
     }
   }

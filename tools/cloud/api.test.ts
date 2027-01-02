@@ -282,6 +282,9 @@ describe('呼んだ人が匿名か（Firebase の証明から）', () => {
     expect(callerOfToken({ firebase: { sign_in_provider: 'anonymous', identities: { 'google.com': ['123'] } } })).toEqual({ anonymous: false });
     expect(callerOfToken({ firebase: { identities: { 'google.com': ['123'], email: ['someone@example.com'] } } })).toEqual({ anonymous: false });
   });
+  it('匿名のまま Apple と結び付けた → 匿名でない', () => {
+    expect(callerOfToken({ firebase: { sign_in_provider: 'anonymous', identities: { 'apple.com': ['001.x'] } } })).toEqual({ anonymous: false });
+  });
   it('Google・メールとパスワードでのログイン → 匿名でない', () => {
     expect(callerOfToken({ firebase: { sign_in_provider: 'google.com', identities: { 'google.com': ['123'] } } })).toEqual({ anonymous: false });
     expect(callerOfToken({ firebase: { sign_in_provider: 'password', identities: { email: ['b@example.com'] } } })).toEqual({ anonymous: false });
@@ -463,6 +466,11 @@ describe('ぶんせき（adminStats）', () => {
     // 読むだけ（チケットは変わらない）
     expect((await store.getUser('kid'))!.tickets).toBe(2);
   }, 60_000);
+  it('Apple でログインした人も数える。なまえ・メールが無くても落ちない', async () => {
+    await setup();
+    deps.accounts = async (uids) => new Map(uids.map((u) => [u, { kind: u === 'kid' ? ('apple' as const) : ('google' as const) }]));
+    expect((await stats()).totals).toMatchObject({ users: 2, google: 1, apple: 1, anonymous: 0 });
+  });
   it('AI の使用量: 企画・描く・点検のトークンを、種類ごとに数える（数えられない AI では、まだ無い）', async () => {
     await setup();
     expect((await stats()).ai).toMatchObject({ from: null, rows: [], usd: 0 });

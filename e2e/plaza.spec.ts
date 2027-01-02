@@ -143,7 +143,7 @@ test('ログインなしで「ひろばに だす」→ ログインの案内が
   await expect(login.or(post)).toBeVisible();
   if (await post.isVisible()) await post.click().catch(() => undefined);
   await expect(login).toBeVisible({ timeout: 30_000 });
-  await expect(login).toHaveText('Google で ログイン');
+  await expect(login).toHaveText('ログイン');
   expect(await myPicture(page)).toBeUndefined();
   // 案内を押すと、ホームのアカウントの窓へ
   await login.click();

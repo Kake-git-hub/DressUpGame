@@ -910,6 +910,49 @@ main に入るたびに、GitHub が `npm run firebase:deploy` と同じこと�
 - コードは、使われた・取り消した・7 日たった あと、ほかの人が使えるようになります（1 万個を使い回します）。
 - **まちがえたコードの回数の上限は、ありません**（作者の決め）。4 けたなので、当てずっぽうで、ほかの人のコラボに入れることがあります。困ったら、上限を足すか、けたを増やします。
 
+## 2-41. Apple のログインを有効にする（v0.109.0 から。Apple Developer の登録のあと、20 分くらい）
+
+**済むまでは、アプリに Apple のボタンは出ません。**ほかは、いつもどおり使えます。ブラウザだけでできます（Mac でなくてもよい）。
+
+> Apple と Firebase の画面の言い方は、変わることがあります。見つからないときは、画面の写真をください。**鍵（.p8 のファイル）の中身は、写真にもチャットにも GitHub にも出さないでください。**
+
+### 1. App ID を作る
+
+1. https://developer.apple.com/account/resources/identifiers/list を開き、「＋」→「App IDs」→「App」。
+2. Description は `Kisekae Dress-Up`、Bundle ID は「Explicit」で `app.kisekae.dressup`（**アプリを出したあとは、変えられません**）。
+3. 下の一覧の「Sign In with Apple」に印を付ける →「Continue」→「Register」。
+
+### 2. Services ID を作る（ウェブ用）
+
+1. 同じ画面の「＋」→「Services IDs」。Description は `Kisekae Dress-Up`（**Apple のログインの画面に、利用者に見える名前として出ます**）、Identifier は `app.kisekae.dressup.web` →「Register」。
+2. 作ったものを開き、「Sign In with Apple」に印 →「Configure」。
+3. Primary App ID は、1 で作ったもの。「Domains and Subdomains」に `kake-git-hub.github.io`、「Return URLs」に、次の文字をそのまま（最後の `/` まで）:
+
+   ```
+   https://kake-git-hub.github.io/DressUpGame/
+   ```
+
+4. 「Done」→「Continue」→「Save」（Save まで押さないと、残りません）。**ドメインが断られたら、そこで止めて知らせてください**（独自のドメインを用意する道に変えます）。
+
+### 3. 鍵を作る
+
+1. https://developer.apple.com/account/resources/authkeys/list →「＋」。名前は `Kisekae login`、「Sign in with Apple」に印 →「Configure」で 1 の App ID を選ぶ →「Register」。
+2. 「Download」。**落とせるのは 1 回だけ**です。なくさない所に置く。画面の「Key ID」（10 文字）も控える。
+3. 「Team ID」（10 文字）は、https://developer.apple.com/account の「Membership details」にあります。
+
+### 4. Firebase に入れる
+
+1. https://console.firebase.google.com/ → `dressup-game-89f6e` →「Authentication」→「ログイン方法」→「新しいプロバイダを追加」→「Apple」→「有効にする」。
+2. 「サービス ID」に `app.kisekae.dressup.web`。「OAuth コードフローの構成」に、チーム ID・キー ID・秘密鍵（.p8 を文字のアプリで開いた中身の全部）→「保存」。
+
+### 5. 知らせる
+
+「Apple の設定ができた」と知らせてください（Services ID を別の名前にしたときは、その文字も）。こちらで `src/cloud/firebaseConfig.ts` の `APPLE_CLIENT_ID` に入れて、公開します。**サーバーの載せ直しは、公開のときに自動でされます。**
+
+### 6. 公開のあと、試す
+
+iPhone の Safari・iPhone のホーム画面のアプリ・Android の Chrome で: アカウント →「Appleで続ける」→ 戻ってくる →「ログアウト」→ もう一度入ると、同じチケットと服。うまくいかなければ、版数を 5 回押して `log` →「GitHub に ほうこくする」。
+
 ## 2-40. v0.100.0（枚数ちがいのセットと、サブスク）
 
 サーバーの版の数は、**35** になりました。新しい秘密の値は、要りません。**自動の載せ直し（2-33）が入っていれば、main に入ったときに載ります**。入っていなければ、手順は 2-23 と同じです。載せただけでは、売るものは変わりません。下の設定で変わります。

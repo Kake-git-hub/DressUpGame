@@ -16,7 +16,7 @@ import { ACKED_KEY, NEW_KEY } from '../cloud/session';
 import { LoginNotice } from '../home/LoginNotice';
 
 const EMAIL = 'tameshi@example.com';
-const GOOGLE: AccountInfo = { kind: 'google', email: EMAIL, name: 'ためし はなこ' };
+const GOOGLE: AccountInfo = { kind: 'user', providers: ['google'], email: EMAIL, name: 'ためし はなこ' };
 const GUEST: AccountInfo = { kind: 'guest' };
 
 let items: MyItem[];
@@ -31,8 +31,10 @@ interface Setup {
   jobs?: number;
   admin?: boolean;
   canRedirect?: boolean;
+  apple?: boolean; // Apple の設定が済んでいる（既定は まだ）
+  nick?: string;
   prepare?: () => Promise<AccountInfo>;
-  redirect?: (intent: 'link' | 'signin', options?: { step?: string }) => Promise<LoginResult>;
+  redirect?: (intent: 'link' | 'signin' | 'add', options?: { step?: string; provider?: string }) => Promise<LoginResult>;
   offer?: () => Promise<string>; // offerHandoff（既定は、合い言葉 'word-1'）
   adopt?: (word: string) => Promise<AdoptAnswer>; // 既定は done（チケット 3・服 1）
   stashed?: boolean; // signInWithStashed の答え（既定 true）
@@ -46,13 +48,13 @@ interface Setup {
 }
 
 function setup(options: Setup = {}) {
-  let user: StudioUser = { userCode: 'AAAA', tickets: options.tickets ?? 0, free: options.tickets ?? 0, lots: [], admin: options.admin ?? false, albumMax: 20 };
+  let user: StudioUser = { userCode: 'AAAA', tickets: options.tickets ?? 0, free: options.tickets ?? 0, lots: [], admin: options.admin ?? false, albumMax: 20, ...(options.nick ? { nick: options.nick } : {}) };
   let state = { user: (options.noUser ? undefined : user) as StudioUser | undefined, jobs: [] as unknown[] };
   const listeners = new Set<() => void>();
   let info = options.info ?? GUEST;
   const account = {
     prepare: vi.fn(options.prepare ?? (async () => info)),
-    canRedirect: vi.fn(async () => options.canRedirect ?? true),
+    canRedirect: vi.fn(async (provider?: string) => (provider === 'apple' ? (options.apple ?? false) : (options.canRedirect ?? true))),
     loginWithPopup: vi.fn(async () => ({ outcome: 'linked' }) as LoginResult),
     startRedirect: vi.fn(options.redirect ?? (async () => ({ outcome: 'not-ready' }) as LoginResult)),
     signInWithStashed: vi.fn(async () => options.stashed ?? true),
@@ -187,12 +189,12 @@ describe('「アカウント」の欄', () => {
     expect(account.startRedirect).toHaveBeenCalledWith('link');
   });
 
-  it('ゲストの欄は、「Google で ログイン」のボタン 1 つだけ。説明の文・小さい窓のボタン・たたむ見出しは無い', async () => {
+  it('ゲストの欄は、「Googleで続ける」のボタン 1 つだけ（Apple の設定がまだのとき）。説明の文・小さい窓のボタン・たたむ見出しは無い', async () => {
     setup();
     await ready();
     const section = screen.getByTestId('account-section');
-    expect(redirectButton().textContent).toBe('Google で ログイン');
-    expect(section.textContent).toBe('Google で ログイン');
+    expect(redirectButton().textContent).toBe('Googleで続ける');
+    expect(section.textContent).toBe('Googleで続ける');
     expect(section.querySelectorAll('button').length).toBe(1);
     expect(screen.queryByTestId('account-login-popup')).toBeNull();
     expect(screen.queryByTestId('account-summary')).toBeNull();
@@ -395,11 +397,62 @@ describe('「アカウント」の欄', () => {
   });
 
   it('ログイン中: 名前もメールアドレスも空なら「ログイン中」だけ', async () => {
-    setup({ info: { kind: 'google', email: '', name: '' } });
+    setup({ info: { kind: 'user', providers: ['google'], email: '', name: '' } });
     await waitFor(() => expect(screen.getByTestId('account-email').textContent).toBe('ログイン中'));
     expect(screen.queryByTestId('account-address')).toBeNull();
     expect(screen.getByTestId('account-logout').textContent).toBe('ログアウト');
     expect(screen.queryByTestId('account-login-redirect')).toBeNull();
+  });
+
+  it('Apple が使えるとき: 「Appleで続ける」が先、「Googleで続ける」が次。押すと provider: apple で移る', async () => {
+    const { account } = setup({ apple: true, tickets: 1, redirect: () => new Promise(() => undefined) });
+    await ready();
+    const apple = await screen.findByTestId('account-login-apple');
+    expect([...document.querySelectorAll('.studio-account-buttons button')].map((b) => b.textContent)).toEqual(['Appleで続ける', 'Googleで続ける']);
+    fireEvent.click(apple);
+    expect(account.startRedirect).toHaveBeenCalledWith('link', { provider: 'apple' });
+  });
+  it('つなぐ: Google の人には Apple、Apple の人には Google。両方の人・Apple がまだ使えないときは、出ない', async () => {
+    const rows = () => ['account-add-apple', 'account-add-google'].filter((id) => screen.queryByTestId(id));
+    const show = async (providers: ('google' | 'apple')[], apple = true) => {
+      cleanup();
+      setup({ info: { kind: 'user', providers, email: '', name: '' }, apple });
+      await screen.findByTestId('account-logout');
+      await act(async () => undefined);
+      return rows();
+    };
+    expect(await show(['google'])).toEqual(['account-add-apple']);
+    expect(await show(['apple'])).toEqual(['account-add-google']);
+    expect(await show(['google', 'apple'])).toEqual([]);
+    expect(await show(['google'], false)).toEqual([]);
+  });
+  it('つなぐ を押すと add で移る。つながったら、その文が出て、ボタンが消える。もう使われていたら、その文だけ（何も変わらない）', async () => {
+    const both: AccountInfo = { kind: 'user', providers: ['google', 'apple'], email: EMAIL, name: 'ためし はなこ' };
+    const done = setup({ info: GOOGLE, apple: true, redirect: async () => ({ outcome: 'added', provider: 'apple' }) });
+    const button = await screen.findByTestId('account-add-apple');
+    done.setInfo(both);
+    fireEvent.click(button);
+    expect(done.account.startRedirect).toHaveBeenCalledWith('add', { provider: 'apple' });
+    await waitFor(() => expect(message()).toBe('Apple でも ログインできるように なりました'));
+    expect(screen.queryByTestId('account-add-apple')).toBeNull();
+    cleanup();
+    const taken = setup({ info: GOOGLE, apple: true, redirect: async () => ({ outcome: 'add-taken', provider: 'apple' }) });
+    fireEvent.click(await screen.findByTestId('account-add-apple'));
+    await waitFor(() => expect(message()).toBe('この Apple は、ほかの アカウントで つかっているよ。つなげませんでした'));
+    expect(taken.backend.offerHandoff).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+  it('Apple だけの人（名前もメールも無い）: なまえ があればそれ、無ければ「ログイン中」。Google の文は、つなぐ の行のほかに出ない', async () => {
+    const info: AccountInfo = { kind: 'user', providers: ['apple'], email: '', name: '' };
+    setup({ info });
+    await waitFor(() => expect(screen.getByTestId('account-email').textContent).toBe('ログイン中'));
+    expect(screen.queryByTestId('account-address')).toBeNull();
+    expect(screen.getByTestId('account-section').textContent).toContain('ログイン中の Apple アカウント');
+    fireEvent.click(screen.getByTestId('account-logout'));
+    expect(screen.getByTestId('account-logout-confirm').textContent).toContain('同じ Apple でログインすると戻ります');
+    cleanup();
+    setup({ info, nick: 'はな' });
+    await waitFor(() => expect(screen.getByTestId('account-email').textContent).toBe('はな でログイン中'));
   });
 
   it('ログアウト: 押すと確かめ。「やめる」で何も起きない', async () => {

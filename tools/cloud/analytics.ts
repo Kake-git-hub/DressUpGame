@@ -161,6 +161,7 @@ export async function collectStats(deps: CoreDeps): Promise<WireStats> {
     totals: {
       users: list.length,
       google: list.filter((u) => u.account.kind === 'google').length,
+      apple: list.filter((u) => u.account.kind === 'apple').length,
       anonymous: list.filter((u) => u.account.kind === 'anonymous').length,
       moved: list.filter((u) => u.movedTo).length,
       activeUsers: list.filter((u) => u.jobs > 0).length,

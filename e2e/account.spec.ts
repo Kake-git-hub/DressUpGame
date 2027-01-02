@@ -2,7 +2,7 @@
  * E2Eテスト: ホームのアカウントのボタンの中の「アカウント」の欄（Google のアカウントでログイン・ログアウト）。裏側は、端末の中だけで動く偽物（?studio=fake）
  *
  * 偽物の裏側も、本物と同じ段取り（src/cloud/account.ts）を通る。「画面を移る」だけが、にせの戻り（# を付けて読み込み直す）。
- * 欄は、「Google で ログイン」のボタン 1 つだけ（v0.48.0。小さい窓のボタン・説明の文・たたむ見出しは、やめた）。
+ * 欄は、「Googleで続ける」のボタン 1 つだけ（v0.48.0。小さい窓のボタン・説明の文・たたむ見出しは、やめた）。
  */
 import { test, expect, type Page } from '@playwright/test';
 import { APP, dismissReveal, FAKE, fakeState, openHome, openStudio, order } from './helpers';
@@ -32,7 +32,7 @@ async function openAccount(page: Page) {
 }
 // チケットの残り（アカウントの窓には出ないので、偽物の中身で見る）
 const expectTickets = (page: Page, count: number) => expect.poll(async () => (await fakeState(page))?.user.tickets, { timeout: 15_000 }).toBe(count);
-// つくる → 「Google で ログイン」→ にせの「画面を移る」で読み込み直される → ホームの知らせ（結び付いた）を閉じる
+// つくる → 「Googleで続ける」→ にせの「画面を移る」で読み込み直される → ホームの知らせ（結び付いた）を閉じる
 async function linkGoogle(page: Page) {
   await openAccount(page);
   await sectionReady(page);
@@ -121,19 +121,19 @@ const diagText = async (page: Page) => {
   return panel.locator('pre').innerText();
 };
 
-test('ゲストの欄は、「Google で ログイン」のボタン 1 つだけ。小さい窓のボタン・説明の文・たたむ見出しは無い', async ({ page }) => {
+test('ゲストの欄は、「Googleで続ける」のボタン 1 つだけ。小さい窓のボタン・説明の文・たたむ見出しは無い', async ({ page }) => {
   await openHome(page);
   await openAccount(page);
   await sectionReady(page);
   const section = page.getByTestId('account-section');
-  await expect(section).toHaveText('Google で ログイン');
+  await expect(section).toHaveText('Googleで続ける');
   await expect(section.getByRole('button')).toHaveCount(1);
   await expect(page.getByTestId('account-login-popup')).toHaveCount(0);
   await expect(page.getByTestId('account-summary')).toHaveCount(0);
   await expect(page.locator('[data-testid="app-studio"] details')).toHaveCount(0);
 });
 
-test('「Google で ログイン」で結び付ける: 画面を移って戻ると、ホームに知らせ。「ログイン中」になり、読み込み直しても続く。チケットも服も、そのまま', async ({ page }) => {
+test('「Googleで続ける」で結び付ける: 画面を移って戻ると、ホームに知らせ。「ログイン中」になり、読み込み直しても続く。チケットも服も、そのまま', async ({ page }) => {
   await openHome(page, { tickets: 5 });
   await makeOne(page);
   const before = (await fakeState(page))!;

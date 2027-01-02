@@ -22,7 +22,7 @@ test('管理者でも、Google でログインしていなければ、中身は�
   await openHome(page, { admin: true });
   await openTickets(page);
   await page.getByTestId('stats-open').click();
-  await expect(page.getByTestId('stats-error')).toContainText('Google で ログインした 管理者の端末だけ');
+  await expect(page.getByTestId('stats-error')).toContainText('ぶんせきは、ログインした 管理者の端末だけ');
   await expect(page.getByTestId('stats-user-table')).toHaveCount(0);
   await page.getByTestId('stats-close').click();
   await expect(page.getByTestId('admin-stats')).toHaveCount(0);

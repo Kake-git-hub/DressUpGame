@@ -148,7 +148,7 @@ export function GroupOrder({ session, picked, askAdult, onLogin, onCancel, onDon
         <div className="album-actions">
           {ready && guest && onLogin && (
             <button type="button" onClick={onLogin} data-testid="album-group-login">
-              Google で ログイン
+              ログイン
             </button>
           )}
           <button type="button" className="primary" onClick={make} disabled={!canMake} data-testid="album-group-make">

@@ -12,6 +12,7 @@ import { browserAccountEnv, createAccount } from './account';
 import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, BackendError, isGroupItem, POSE_CATEGORY, HUE_MAX, HUE_MIN, GIFT_MAX, NAME_MAX, normalizeUserCode, OLD_SERVER_MESSAGE, SET_MAX, SET_MIN, THEME_MAX, ticketCost } from './backend';
 import { createFakeAuthPort, fakeGoTo } from './fakeAuth';
 import type { FakeWorld } from './fakeAuth';
+import type { Provider } from './googleRedirect';
 import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCandidate, StudioJob, StudioUser, TradeItem, TradeState } from './backend';
 import { addMonthsJst } from './expiry';
 import { NICK_MAX, CHAT_LOG_MAX, CHAT_MAX, MAIL_MAX, GAME_BG_HORIZON, PLAZA_BG_HORIZON, byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
@@ -30,6 +31,8 @@ export interface FakeOptions {
   notices?: WireNotices; // はじめの「まだ見ていない」（新着の知らせ。E2E で、ホームの ● を確かめる）
   loginFail?: string; // ログインを、この auth/… の語で失敗させる（方法 2 では、access_denied が Google の「キャンセル」のまね）
   googleTaken?: boolean; // 「結び付ける」を、いつも「もう使われている」にする
+  apple?: boolean; // Apple のログインの設定が済んだことにする（既定は まだ = ボタンを出さない）
+  appleTaken?: boolean; // Apple を「結び付ける・つなぐ」のを、いつも「もう使われている」にする
   noAdopt?: boolean; // 合わせる（offerHandoff）が、サーバーが古い版のときの動き（old-server）
   adoptFail?: number; // adopt を、この回数だけ、つながらない（offline）で失敗させる（残りの数は、端末に覚える）
   stashed?: boolean; // false なら、「もう使われている」と断られたときの証明が、返らなかったことにする
@@ -78,8 +81,10 @@ export interface FakeOptions {
 }
 
 const KEY = 'dressup_fake_backend';
-const ACCOUNT_KEY = 'dressup_fake_account'; // { google: boolean } いまの利用者が、Google に結び付いているか
+const ACCOUNT_KEY = 'dressup_fake_account'; // { google: boolean, apple: boolean } いまの利用者が、どこに結び付いているか
 const GOOGLE_KEY = 'dressup_fake_google'; // ログアウトして置いてある、Google のアカウントの世界（State）
+const APPLE_KEY = 'dressup_fake_apple'; // 同じく、Apple のアカウントの世界
+const BOTH_KEY = 'dressup_fake_both'; // 置いてある Google の世界に、Apple もつないである
 const HANDOFF_KEY = 'dressup_fake_handoff'; // { word, world } 引き継ぎの合い言葉と、そのときの匿名の世界の写し（State）
 const ADOPT_FAIL_KEY = 'dressup_fake_adopt_fail'; // adopt を、あと何回、失敗させるか
 const CANVAS = 1024;
@@ -494,21 +499,26 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   for (const job of state.jobs) schedule(job.id);
 
   // ---- 利用者の入れ替え（ログイン）。いまの保存 = いまの利用者の世界 ----
-  let google = ((): boolean => {
+  // いまの利用者が、どこのアカウントに結び付いているか（google・apple の順）
+  const orderOf = (list: Provider[]) => (['google', 'apple'] as const).filter((p) => list.includes(p));
+  let providers = ((): Provider[] => {
     try {
-      return (JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? 'null') as { google?: unknown } | null)?.google === true;
+      const saved = JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? 'null') as { google?: unknown; apple?: unknown } | null;
+      return orderOf([...(saved?.google === true ? (['google'] as const) : []), ...(saved?.apple === true ? (['apple'] as const) : [])]);
     } catch {
-      return false;
+      return [];
     }
   })();
-  const setGoogle = (value: boolean) => {
-    google = value;
+  const setProviders = (next: Provider[]) => {
+    providers = orderOf(next);
     try {
-      localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ google }));
+      localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ google: providers.includes('google'), apple: providers.includes('apple') }));
     } catch {
       // 保存できなくても動く
     }
   };
+  // ログアウトして置いてある世界の場所。両方つないだ世界は、google の場所に 1 つだけ置いて、印（BOTH_KEY）を付ける
+  const parkedKey = (provider: Provider) => (provider === 'google' || localStorage.getItem(BOTH_KEY) !== null ? GOOGLE_KEY : APPLE_KEY);
   // 世界を入れ替える。メモリの state も、すぐ読み直す（ページの読み込み直しは、呼ぶ側がする）
   const adopt = (next: State) => {
     for (const timer of timers.values()) clearTimeout(timer);
@@ -530,16 +540,19 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     return null;
   };
   const world: FakeWorld = {
-    link() {
-      // 置いてある Google の世界がある = その Google は、もう使われている
-      if (localStorage.getItem(GOOGLE_KEY) !== null) throw { code: 'auth/credential-already-in-use' };
-      setGoogle(true);
+    link(provider) {
+      // 置いてある世界がある = そのアカウントは、もう使われている
+      if (localStorage.getItem(parkedKey(provider)) !== null) throw { code: 'auth/credential-already-in-use' };
+      setProviders([...providers, provider]);
     },
-    signin() {
-      const parked = parseState(localStorage.getItem(GOOGLE_KEY));
+    signin(provider) {
+      const key = parkedKey(provider);
+      const parked = parseState(localStorage.getItem(key));
+      const both = localStorage.getItem(BOTH_KEY) !== null;
       if (parked) {
         try {
-          localStorage.removeItem(GOOGLE_KEY);
+          localStorage.removeItem(key);
+          localStorage.removeItem(BOTH_KEY);
         } catch {
           // 消せなくても進む
         }
@@ -548,22 +561,23 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         // 合い言葉の写しがあるのに、置いてある世界が無い = 空のアカウント。写しの世界は、adopt が持ってくる
         adopt({ user: { userCode: newCode(), tickets: 0, free: 0, lots: [], admin: false, albumMax: ALBUM_MAX, ticketsWritten: 0 }, jobs: [], items: [], seen: [], counter: 0 });
       }
-      setGoogle(true);
+      setProviders(parked && both ? ['google', 'apple'] : [provider]);
     },
     signOut() {
       try {
-        localStorage.setItem(GOOGLE_KEY, JSON.stringify(state));
+        localStorage.setItem(providers.includes('google') ? GOOGLE_KEY : APPLE_KEY, JSON.stringify(state));
+        if (providers.length === 2) localStorage.setItem(BOTH_KEY, '1');
       } catch {
         // 置けなければ、ここで失敗にする（置かずに入れ替えると、世界が無くなる）
         throw { code: 'auth/network-request-failed' };
       }
       adopt({ user: { userCode: newCode(), tickets: 0, free: 0, lots: [], admin: false, albumMax: ALBUM_MAX, ticketsWritten: 0 }, jobs: [], items: [], seen: [], counter: 0 });
-      setGoogle(false);
+      setProviders([]);
     },
-    isGoogle: () => google,
+    providers: () => providers,
   };
   const account = createAccount(
-    async () => createFakeAuthPort(world, { loginFail: options.loginFail, googleTaken: options.googleTaken, stashed: options.stashed }),
+    async () => createFakeAuthPort(world, { loginFail: options.loginFail, googleTaken: options.googleTaken, appleTaken: options.appleTaken, apple: options.apple, stashed: options.stashed }),
     browserAccountEnv((url) => fakeGoTo(url, window, { loginFail: options.loginFail, silentFail: options.silentFail })),
   );
 
@@ -850,7 +864,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         welcomeListeners.forEach((l) => l(options.welcome!));
       }
       // なまえ: ログインしていて、まだ決めていなければ、空（askNick のときだけ）
-      if (options.askNick && google && state.user.nick === undefined) {
+      if (options.askNick && providers.length > 0 && state.user.nick === undefined) {
         state = { ...state, user: { ...state.user, nick: '' } };
         notifyUser();
       }
@@ -1177,7 +1191,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     },
     async adopt(word): Promise<AdoptAnswer> {
       online();
-      if (!google) return { status: 'wait', tickets: 0, items: 0 };
+      if (providers.length === 0) return { status: 'wait', tickets: 0, items: 0 };
       const handoff = readHandoff();
       if (!handoff || handoff.word !== word) return { status: 'unknown', tickets: 0, items: 0 };
       // つながらない失敗のまね（残りの数は、読み込み直しても続く）
@@ -1616,7 +1630,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async checkout(packId) {
       online();
       payOld();
-      if (options.anonymous) throw payRefuse('login', 'Google でログインすると、チケットを買えます');
+      if (options.anonymous) throw payRefuse('login', 'ログインすると、チケットを買えます');
       if (!shopOpen()) throw payRefuse('closed', 'いまは、チケットを買えません');
       const pack = packs.find((p) => p.id === packId);
       if (!pack) throw payRefuse('pack', 'このパックは、いまは買えません');
@@ -1625,7 +1639,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async subscribe(planId) {
       online();
       payOld();
-      if (options.anonymous) throw payRefuse('login', 'Google でログインすると、チケットを買えます');
+      if (options.anonymous) throw payRefuse('login', 'ログインすると、チケットを買えます');
       if (!shopOpen()) throw payRefuse('closed', 'いまは、チケットを買えません');
       if (plan?.id !== planId) throw payRefuse('pack', 'このパックは、いまは買えません');
       if (currentSub()) throw payRefuse('subscribed', 'もう、サブスクに申し込んでいます');
@@ -1681,7 +1695,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       online();
       if (options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       if (!state.user.admin) throw new BackendError('refused', 'ぶんせきを見られるのは、管理者だけです');
-      if (!google) throw new BackendError('refused', 'ぶんせきは、Google で ログインした 管理者の端末だけで 見られます');
+      if (providers.length === 0) throw new BackendError('refused', 'ぶんせきは、ログインした 管理者の端末だけで 見られます');
       return fakeStats(state, Date.now());
     },
   };

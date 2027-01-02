@@ -91,7 +91,7 @@ test('ログインしていないと、押してすぐ、ログインの案内�
   await openHome(page);
   await openTickets(page);
   await buy(page).click();
-  await expect(page.getByTestId('shop-login-message')).toContainText('Google で ログインすると かえます');
+  await expect(page.getByTestId('shop-login-message')).toHaveText('ログインすると かえます');
   await expect(page.getByTestId('adult-gate')).toHaveCount(0);
   await page.getByTestId('shop-login-go').click();
   await expect(page.getByTestId('shop-login-guide')).toHaveCount(0);
@@ -106,7 +106,7 @@ test('サーバーが「ログインが要る」と断ったときも、案内�
   await openTickets(page);
   await toConfirm(page);
   await page.getByTestId('shop-pay').click();
-  await expect(page.getByTestId('shop-message')).toContainText('Google で ログインすると かえます');
+  await expect(page.getByTestId('shop-message')).toHaveText('ログインすると かえます');
   await expect(page.getByTestId('shop-login')).toBeVisible();
   await page.getByTestId('shop-login').click();
   await expect(page.getByTestId('shop')).toHaveCount(0);

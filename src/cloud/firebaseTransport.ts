@@ -13,9 +13,9 @@ import type { Functions } from 'firebase/functions';
 import type { AccountInfo, AuthPort } from './account';
 import { BackendError } from './backend';
 import type { BackendErrorCode } from './backend';
-import { firebaseConfig, FUNCTIONS_REGION, GOOGLE_CLIENT_ID } from './firebaseConfig';
+import { firebaseConfig, FUNCTIONS_REGION, APPLE_CLIENT_ID, GOOGLE_CLIENT_ID } from './firebaseConfig';
 import { redirectUriOf } from './googleRedirect';
-import type { LoginIntent } from './googleRedirect';
+import type { Provider } from './googleRedirect';
 import type { StudioTransport } from './remoteBackend';
 
 const CODES: BackendErrorCode[] = ['offline', 'no-tickets', 'limit', 'refused', 'unknown', 'old-server'];
@@ -83,10 +83,12 @@ export interface AuthPortDeps {
   fetchImpl: typeof fetch;
   apiKey: string;
   clientId: string; // 設定にある client_id（空なら調べる）
+  appleClientId: string; // 設定にある Apple の client_id（空なら、Apple は使えない）
   continueUri: string;
 }
 
 const NO_CURRENT_USER = { code: 'auth/no-current-user' };
+const PROVIDER_ID: Record<Provider, string> = { google: 'google.com', apple: 'apple.com' };
 const TAKEN_CODE = 'auth/credential-already-in-use';
 
 // AuthPort の本物。呼ぶ前に、匿名のログインは済んでいる（transport.auth() が待つ）
@@ -110,11 +112,15 @@ export function createAuthPort(deps: AuthPortDeps): AuthPort {
   };
   return {
     current(): AccountInfo {
-      const google = auth.currentUser?.providerData.find((p) => p.providerId === 'google.com');
-      return google ? { kind: 'google', email: google.email ?? '', name: google.displayName ?? auth.currentUser?.displayName ?? '' } : { kind: 'guest' };
+      const user = auth.currentUser;
+      const of = (provider: Provider) => user?.providerData.find((p) => p.providerId === PROVIDER_ID[provider]);
+      const providers = (['google', 'apple'] as const).filter((provider) => of(provider));
+      if (providers.length === 0) return { kind: 'guest' };
+      // 名前とメールは Google のもの（Apple からは受け取らないので、Apple だけの人は空のことがある）
+      return { kind: 'user', providers, email: of('google')?.email ?? of('apple')?.email ?? '', name: of('google')?.displayName ?? user?.displayName ?? '' };
     },
     // async にしない: ボタンの押下の中で、その場で窓を開く（何かを待ってからだと、ブラウザが窓を止める）
-    popup(intent: LoginIntent): Promise<void> {
+    popup(intent: 'link' | 'signin'): Promise<void> {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       const user = auth.currentUser;
@@ -130,8 +136,8 @@ export function createAuthPort(deps: AuthPortDeps): AuthPort {
         },
       );
     },
-    async withToken(intent: LoginIntent, idToken: string, rawNonce: string): Promise<void> {
-      const credential = new OAuthProvider('google.com').credential({ idToken, rawNonce });
+    async withToken(intent: 'link' | 'signin', idToken: string, rawNonce: string, provider: Provider): Promise<void> {
+      const credential = new OAuthProvider(PROVIDER_ID[provider]).credential({ idToken, rawNonce });
       const user = auth.currentUser;
       stashed = []; // 前の断りの証明は、使わない
       if (intent === 'link') {
@@ -163,7 +169,8 @@ export function createAuthPort(deps: AuthPortDeps): AuthPort {
       await signOut(auth);
       deps.resetSignIn();
     },
-    clientId(): Promise<string | null> {
+    clientId(provider: Provider): Promise<string | null> {
+      if (provider === 'apple') return Promise.resolve(deps.appleClientId || null);
       if (deps.clientId) return Promise.resolve(deps.clientId);
       lookedUp ??= lookupClientId(deps.fetchImpl, deps.apiKey, deps.continueUri);
       return lookedUp;
@@ -229,6 +236,7 @@ export function createFirebaseTransport(options: FirebaseTransportOptions = {}):
         fetchImpl: (...args) => fetch(...args),
         apiKey: (options.config ?? firebaseConfig).apiKey ?? '',
         clientId: GOOGLE_CLIENT_ID,
+        appleClientId: APPLE_CLIENT_ID,
         continueUri: redirectUriOf(window.location.origin, import.meta.env.BASE_URL),
       });
       return port;

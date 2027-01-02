@@ -94,7 +94,7 @@ export function PlazaLobby({ backend, rooms, hosts = {}, newRooms = [], onRoom, 
               <div className="plaza-lobby-guest">
                 <p>ひろばを つくるには、ログインが いるよ</p>
                 <button type="button" onClick={onLogin} data-testid="plaza-lobby-login">
-                  Google で ログイン
+                  ログイン
                 </button>
               </div>
             )}

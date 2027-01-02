@@ -20,7 +20,7 @@ export interface Status {
 // アプリのサーバーにいる利用者（tools/cloud/adminApi.ts の AdminUser）
 export interface CloudUser {
   userCode: string;
-  account: { kind: 'google' | 'anonymous' | 'other' | 'unknown'; email?: string; name?: string };
+  account: { kind: 'google' | 'apple' | 'anonymous' | 'other' | 'unknown'; email?: string; name?: string };
   createdAt: number;
   lastAt: number | null;
   made: number;

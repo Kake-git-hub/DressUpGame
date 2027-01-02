@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 /**
- * ログインの段取り（Google のアカウントに、結び付ける・入る・ログアウトする）。
+ * ログインの段取り（Google・Apple のアカウントに、結び付ける・入る・つなぐ・ログアウトする）。
  *
  * Firebase は import しない。Firebase に触る所は、小さい口（AuthPort）に閉じ込める（本物は firebaseTransport.ts、偽物は fakeAuth.ts）。
  * この段取りは、本物と偽物の両方で同じものを使う（E2E が、本物と同じ段取りを通るように）。
@@ -9,8 +9,8 @@
 import { diag } from '../services/diag';
 import { BackendError } from './backend';
 import type { StudioBackend, StudioUser } from './backend';
-import { buildAuthUrl, clearReturn, hasReturn, randomToken, readReturn, savePending, sha256Hex, subOf } from './googleRedirect';
-import type { LoginIntent, LoginStep } from './googleRedirect';
+import { buildAppleAuthUrl, buildAuthUrl, clearReturn, hasReturn, randomToken, readReturn, savePending, sha256Hex, subOf } from './googleRedirect';
+import type { LoginIntent, LoginStep, Provider } from './googleRedirect';
 import { redirectUriOf } from './googleRedirect';
 import type { Library } from './library';
 import { VIEWER_KEY } from '../content/viewer';
@@ -18,55 +18,66 @@ import { ACKED_KEY, NEW_KEY } from './session';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-// name = Google のアカウントの名前（表示名。無ければ空）。画面には、メールアドレスではなく名前を出す
-export type AccountInfo = { kind: 'guest' } | { kind: 'google'; email: string; name: string };
+// providers = 入り方（google・apple の順。つないであれば 2 つ）。name・email は、Apple からは受け取らないので、空のことがある
+export type AccountInfo = { kind: 'guest' } | { kind: 'user'; providers: Provider[]; email: string; name: string };
+export const PROVIDER_NAME: Record<Provider, string> = { google: 'Google', apple: 'Apple' };
 // 画面に出す名前（名前が無いときは「ログイン中」）
-export const accountLabel = (info: AccountInfo | null): string | null => (info?.kind === 'google' ? info.name.trim() || 'ログイン中' : null);
-export type LoginOutcome = 'linked' | 'switched' | 'taken' | 'cancelled' | 'not-ready' | 'no-popup' | 'failed' | 'merged' | 'merge-later' | 'taken-old-server' | 'press-again';
+export const accountLabel = (info: AccountInfo | null): string | null => (info?.kind === 'user' ? info.name.trim() || 'ログイン中' : null);
+export type LoginOutcome = 'linked' | 'switched' | 'taken' | 'cancelled' | 'not-ready' | 'no-popup' | 'failed' | 'merged' | 'merge-later' | 'taken-old-server' | 'press-again' | 'added' | 'add-taken';
 export interface LoginResult {
   outcome: LoginOutcome;
   code?: string; // auth/… の語だけ（きろく用）
   step?: LoginStep; // 画面を移る方法の戻りのとき、どの行き来の戻りか（無ければ、最初の行き来）
   hint?: string; // 結び付けが taken だったときだけ、証明の sub（次の行き来の login_hint 用。きろくには出さない）
+  provider?: Provider; // apple のときだけ付く（無ければ google）
 }
+const tagOf = (provider: Provider | undefined): { provider?: Provider } => (provider === 'apple' ? { provider } : {});
 
 // 合わせたあとの知らせの、後ろの文（起動のときにもう一度 adopt して合わさったときは、この文だけを出す）
 const MERGED_TAIL = 'この端末のチケットと服を、アカウントに合わせました';
 
-export const LOGIN_MESSAGES: Record<LoginOutcome, string> = {
-  linked: 'Google のアカウントでログインしました',
-  switched: 'Google のアカウントでログインしました',
-  merged: `Google のアカウントでログインしました。${MERGED_TAIL}`,
-  'merge-later': 'Google のアカウントでログインしました。この端末のチケットと服は、インターネットにつながったときに、合わせます',
-  'taken-old-server': 'この Google のアカウントは、ほかの端末で使われています。サーバーが古い版のため、まだ合わせられません（作者が載せ直す必要があります）',
-  'press-again': 'もう一度「小さい窓でログイン」を押すと、この端末のチケットと服を合わせて、ログインします',
-  taken: 'この Google のアカウントは、ほかの端末で使われています。合わせる準備ができませんでした。少し待ってから、もう一度ログインしてください',
-  cancelled: 'ログインを やめました',
-  'not-ready': 'Google のログインの準備が、まだできていません（作者の設定待ちです）',
-  'no-popup': '小さい窓を開けませんでした。方法 2 を試してください',
-  failed: 'ログインできませんでした。少し待ってから、もう一度ためしてください',
+export const loginMessages = (provider: Provider): Record<LoginOutcome, string> => {
+  const name = PROVIDER_NAME[provider];
+  return {
+    linked: `${name} のアカウントでログインしました`,
+    switched: `${name} のアカウントでログインしました`,
+    merged: `${name} のアカウントでログインしました。${MERGED_TAIL}`,
+    'merge-later': `${name} のアカウントでログインしました。この端末のチケットと服は、インターネットにつながったときに、合わせます`,
+    'taken-old-server': `この ${name} のアカウントは、ほかの端末で使われています。サーバーが古い版のため、まだ合わせられません（作者が載せ直す必要があります）`,
+    'press-again': 'もう一度「小さい窓でログイン」を押すと、この端末のチケットと服を合わせて、ログインします',
+    taken: `この ${name} のアカウントは、ほかの端末で使われています。合わせる準備ができませんでした。少し待ってから、もう一度ログインしてください`,
+    cancelled: 'ログインを やめました',
+    'not-ready': `${name} のログインの準備が、まだできていません（作者の設定待ちです）`,
+    'no-popup': '小さい窓を開けませんでした。方法 2 を試してください',
+    failed: 'ログインできませんでした。少し待ってから、もう一度ためしてください',
+    added: `${name} でも ログインできるように なりました`,
+    'add-taken': `この ${name} は、ほかの アカウントで つかっているよ。つなげませんでした`,
+  };
 };
+export const LOGIN_MESSAGES = loginMessages('google');
+// 入った先が空だったとき（Google と Apple を取りちがえて、新しいアカウントができたかもしれない）
+export const WRONG_DOOR_HINT = 'まえの ふくが ない ときは、ログアウトして、まえと おなじ ほうで ログインしてね';
 
 // Firebase を包んだ口。失敗は、{ code: 'auth/…' } を持つ例外（Firebase のエラーそのままでよい）
 export interface AuthPort {
   current(): AccountInfo;
-  popup(intent: LoginIntent): Promise<void>; // 呼ばれた、その場で窓を開く（中で、先に何も待たない）
-  withToken(intent: LoginIntent, idToken: string, rawNonce: string): Promise<void>;
+  popup(intent: 'link' | 'signin'): Promise<void>; // Google だけ。呼ばれた、その場で窓を開く（中で、先に何も待たない）
+  withToken(intent: 'link' | 'signin', idToken: string, rawNonce: string, provider: Provider): Promise<void>;
   // 「もう使われている」と断られたときに Firebase が返した証明で、そのアカウントに入る。証明が無ければ false。入れなければ、投げる
   signInWithStashed(): Promise<boolean>;
   signOut(): Promise<void>;
-  clientId(): Promise<string | null>; // 方法 2 の client_id。分からなければ null
+  clientId(provider: Provider): Promise<string | null>; // 方法 2 の client_id。分からない・まだ設定していなければ null
 }
 
 export interface StudioAccount {
   prepare(): Promise<AccountInfo>; // 口を用意する（Firebase の読み込み・いまの利用者）。失敗は BackendError のまま投げる
-  canRedirect(): Promise<boolean>; // 方法 2 の client_id が分かった
-  loginWithPopup(intent: LoginIntent): Promise<LoginResult>; // prepare が済んでいなければ { outcome: 'not-ready' }
+  canRedirect(provider?: Provider): Promise<boolean>; // 方法 2 の client_id が分かった（provider の既定は google）
+  loginWithPopup(intent: 'link' | 'signin'): Promise<LoginResult>; // prepare が済んでいなければ { outcome: 'not-ready' }
   // うまくいけば、画面が移る（返らない）。options: 合わせるときの 2・3 回めの行き来（silent = 画面なし + hint で login_hint、chooser = 選ぶ画面つき）
-  startRedirect(intent: LoginIntent, options?: { step?: LoginStep; hint?: string }): Promise<LoginResult>;
+  startRedirect(intent: LoginIntent, options?: { step?: LoginStep; hint?: string; provider?: Provider }): Promise<LoginResult>;
   // 断りと一緒に返った証明で入る（prepare の前でも、口を用意して呼ぶ）。証明が無ければ false
   signInWithStashed(): Promise<boolean>;
-  // 待っている戻りがあれば、受け取る。無ければ null。intentNow: 覚えていた intent を見て、いま使う intent を返す
+  // 待っている戻りがあれば、受け取る。無ければ null。intentNow: 覚えていた intent を見て、いま使う intent を返す（「つなぐ」のときは聞かない）
   finishRedirect(intentNow: (saved: LoginIntent) => Promise<LoginIntent>): Promise<LoginResult | null>;
   logout(): Promise<void>; // signOut だけ（端末の控えは、呼ぶ側が forgetAccount）
 }
@@ -112,7 +123,9 @@ export function outcomeOf(error: unknown): LoginResult {
   return { outcome: 'failed', code };
 }
 
-const CODE_NOTED = new Set<LoginOutcome>(['failed', 'not-ready', 'no-popup', 'taken']);
+const CODE_NOTED = new Set<LoginOutcome>(['failed', 'not-ready', 'no-popup', 'taken', 'add-taken']);
+// 行った先の画面で、やめた（Google の語・Apple の語）
+const REFUSED_BY_USER = new Set(['access_denied', 'user_cancelled_authorize']);
 
 export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): StudioAccount {
   let portPromise: Promise<AuthPort> | null = null;
@@ -133,37 +146,43 @@ export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): S
     env.note('result', result.outcome, ...(result.code && CODE_NOTED.has(result.outcome) ? [`code=${result.code}`] : []));
     return result;
   };
-  const succeeded = (intent: LoginIntent): LoginResult => ({ outcome: intent === 'link' ? 'linked' : 'switched' });
+  const succeeded = (intent: LoginIntent): LoginResult => ({ outcome: intent === 'link' ? 'linked' : intent === 'add' ? 'added' : 'switched' });
   // 結び付けの途中で読み込み直されると、同じ証明がもう一度渡って、Firebase は「もう結び付いている」と答える。結び付いているので、成功
   const alreadyLinked = (intent: LoginIntent, error: unknown): boolean =>
-    intent === 'link' && typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'auth/provider-already-linked';
-  const failedOrLinked = (intent: LoginIntent, error: unknown): LoginResult => noteResult(alreadyLinked(intent, error) ? succeeded(intent) : outcomeOf(error));
+    intent !== 'signin' && typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'auth/provider-already-linked';
+  const failedOrLinked = (intent: LoginIntent, error: unknown): LoginResult => {
+    if (alreadyLinked(intent, error)) return noteResult(succeeded(intent));
+    const result = outcomeOf(error);
+    // つなぐ のときの「もう使われている」は、別の結果にする（そのアカウントに入ったり、合わせたりしない）
+    return noteResult(intent === 'add' && result.outcome === 'taken' ? { ...result, outcome: 'add-taken' } : result);
+  };
 
   const finish = async (intentNow: (saved: LoginIntent) => Promise<LoginIntent>): Promise<LoginResult | null> => {
     const check = await readReturn({ session: env.session, local: env.local, now: env.now });
     if (!check) return null;
     // 結果が出たら（成功でも失敗でも）戻りを消す。使っている途中で読み込み直されても、戻りは残る
     let intent = check.ok ? check.intent : 'signin';
-    const step = check.step ? { step: check.step } : {};
+    const provider = check.provider ?? 'google';
+    const extra = { ...(check.step ? { step: check.step } : {}), ...tagOf(check.provider) };
     try {
       if (!check.ok) {
         env.note('back', check.reason === 'error' ? `error=${check.error ?? ''}` : check.reason);
-        return { ...noteResult({ outcome: check.reason === 'error' && check.error === 'access_denied' ? 'cancelled' : 'failed' }), ...step };
+        return { ...noteResult({ outcome: check.reason === 'error' && REFUSED_BY_USER.has(check.error ?? '') ? 'cancelled' : 'failed' }), ...extra };
       }
       env.note('back', 'ok');
       const auth = await getPort();
       try {
-        intent = await intentNow(check.intent);
+        intent = check.intent === 'add' ? 'add' : await intentNow(check.intent);
       } catch {
         // 聞けなければ、覚えていたとおりにする
       }
-      await auth.withToken(intent, check.idToken, check.rawNonce);
-      return { ...noteResult(succeeded(intent)), ...step };
+      await auth.withToken(intent === 'add' ? 'link' : intent, check.idToken, check.rawNonce, provider);
+      return { ...noteResult(succeeded(intent)), ...extra };
     } catch (error) {
       const result = failedOrLinked(intent, error);
       // 「もう使われている」ときだけ、1 回めに選んだアカウントの番号（sub）を返す（きろくには出さない）
       const hint = check.ok && result.outcome === 'taken' ? subOf(check.idToken) : null;
-      return { ...result, ...step, ...(hint ? { hint } : {}) };
+      return { ...result, ...extra, ...(hint ? { hint } : {}) };
     } finally {
       clearReturn({ session: env.session, local: env.local });
     }
@@ -175,8 +194,8 @@ export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): S
       ready = auth;
       return auth.current();
     },
-    async canRedirect() {
-      return (await (await getPort()).clientId()) !== null;
+    async canRedirect(provider = 'google') {
+      return (await (await getPort()).clientId(provider)) !== null;
     },
     // async にしない: ボタンの onClick の中で呼ばれて、その場で窓を開くため（何かを待ってからだと、ブラウザが窓を止める）
     loginWithPopup(intent) {
@@ -201,28 +220,32 @@ export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): S
     },
     startRedirect(intent, options = {}) {
       if (redirectRunning) return redirectRunning;
+      const provider = options.provider ?? 'google';
+      const tag = tagOf(provider);
       const running = (async (): Promise<LoginResult> => {
         try {
-          const clientId = await (await getPort()).clientId();
-          if (!clientId) return noteResult({ outcome: 'not-ready' });
+          const clientId = await (await getPort()).clientId(provider);
+          if (!clientId) return { ...noteResult({ outcome: 'not-ready' }), ...tag };
           const state = randomToken();
           const rawNonce = randomToken();
           const nonce = await sha256Hex(rawNonce);
           const { step, hint } = options;
-          savePending(env.local, { state, rawNonce, intent, at: env.now(), ...(step ? { step } : {}) });
-          env.note('start', step ? `redirect ${step}` : 'redirect');
+          savePending(env.local, { state, rawNonce, intent, at: env.now(), ...(step ? { step } : {}), ...tag });
+          env.note('start', ['redirect', step, tag.provider].filter(Boolean).join(' '));
           // silent: 1 回めに選んだアカウントを指定して、画面なしで戻してもらう。chooser: アカウントを選ぶ画面つき
-          env.goTo(buildAuthUrl({ clientId, redirectUri: env.redirectUri, state, nonce, ...(step === 'silent' ? { prompt: 'none' as const, ...(hint ? { loginHint: hint } : {}) } : {}) }));
+          const common = { clientId, redirectUri: env.redirectUri, state, nonce };
+          if (provider === 'apple') env.goTo(buildAppleAuthUrl(common));
+          else env.goTo(buildAuthUrl({ ...common, ...(step === 'silent' ? { prompt: 'none' as const, ...(hint ? { loginHint: hint } : {}) } : {}) }));
           // 画面が移る。返らない（返ると、移れなかった、と見なされる）。ただし、戻るボタンで戻って来たら（bfcache）、やめたことにする
           return await new Promise<LoginResult>((resolve) => {
             env.onRestored?.(() => {
               clearReturn({ session: env.session, local: env.local });
               redirectRunning = null;
-              resolve(noteResult({ outcome: 'cancelled' }));
+              resolve({ ...noteResult({ outcome: 'cancelled' }), ...tag });
             });
           });
         } catch (error) {
-          return noteResult(outcomeOf(error));
+          return { ...noteResult(outcomeOf(error)), ...tag };
         }
       })();
       redirectRunning = running;
@@ -276,6 +299,15 @@ export function browserAccountEnv(goTo: (url: string) => void = (url) => window.
         if (event.persisted) listener();
       }),
   };
+}
+
+// 入った先のアカウントに、服も作りかけの仕事も無く、もう 1 つの入り方（Apple）が使える。聞けなければ false（よけいな知らせを出さない）
+async function wrongDoor(backend: StudioBackend): Promise<boolean> {
+  try {
+    return (await backend.account.canRedirect('apple')) && (await backend.listMyItems()).length === 0 && (await backend.openJobs()).length === 0;
+  } catch {
+    return false;
+  }
 }
 
 // この端末が空か（設計書 7.2）。チケット 0・自分の服 0・見ていない仕事 0・管理者でない。聞けなければ false（空でない扱い）
@@ -410,7 +442,7 @@ function pushBacklog(local: Store | null, record: AdoptPending): boolean {
   return writeBacklog(local, [...rest, { word: record.word, from: record.from }]);
 }
 
-// 積み残しの合い言葉を、全部 adopt してみる（Google のアカウントに入っているときに呼ぶ）。1 つでも合わさったら true
+// 積み残しの合い言葉を、全部 adopt してみる（アカウントに入っているときに呼ぶ）。1 つでも合わさったら true
 async function tryBacklog(deps: SettleDeps): Promise<boolean> {
   const { backend, local, note } = deps;
   const entries = readBacklog(local);
@@ -477,14 +509,15 @@ const forgetQuietly = async (deps: SettleDeps, userCode: string): Promise<void> 
 };
 
 // 入れた（switched）あとの仕上げ。覚えが無ければ、いままでどおり。あれば、adopt で合わせる。どの道も、最後に読み込み直す
-async function settleSwitched(deps: SettleDeps, before: StudioUser | null): Promise<null> {
+async function settleSwitched(deps: SettleDeps, before: StudioUser | null, provider: Provider = 'google'): Promise<null> {
   const { backend, session, local, now, reload, note } = deps;
+  const messages = loginMessages(provider);
   const record = readAdopt(local, now());
   try {
     if (!record) {
       // 合わせるものが無い（空の端末・ふつうの入り直し）。入る前の利用者の服だけ、控えから外す
       if (before) await forgetQuietly(deps, before.userCode);
-      putNotice(session, LOGIN_MESSAGES.switched);
+      putNotice(session, (await wrongDoor(backend)) ? `${messages.switched}。${WRONG_DOOR_HINT}` : messages.switched);
       return null;
     }
     // 段階を switched に書き直してから adopt する（adopt の途中で落ちても、次の起動で、もう一度できる）
@@ -503,17 +536,17 @@ async function settleSwitched(deps: SettleDeps, before: StudioUser | null): Prom
       await forgetQuietly(deps, record.from);
       note('adopt', 'ok', `tickets=${answer.tickets}`, `items=${answer.items}`);
       note('result', 'merged');
-      putNotice(session, LOGIN_MESSAGES.merged + adminNote);
+      putNotice(session, messages.merged + adminNote);
     } else if (answer && (answer.status === 'used' || answer.status === 'unknown' || answer.status === 'refused')) {
       // ほかの人が使った・もう使い終わった・移せない利用者。覚えを持ち続けても、何も起きない
       clearAdopt(local);
       note('adopt', answer.status);
-      putNotice(session, LOGIN_MESSAGES.switched);
+      putNotice(session, messages.switched);
     } else {
       // 落ちた・まだ匿名（wait）。覚えを残す。端末の控えは外さない（元の服は、端末で着られるまま）
       note('adopt', 'later');
       note('result', 'merge-later');
-      putNotice(session, LOGIN_MESSAGES['merge-later'] + adminNote);
+      putNotice(session, messages['merge-later'] + adminNote);
     }
     return null;
   } finally {
@@ -527,7 +560,7 @@ export async function settleLogin(deps: SettleDeps, result: LoginResult, method:
   const { backend, local, now, note } = deps;
   const noted = (outcome: LoginOutcome): LoginResult => {
     note('result', outcome);
-    return { outcome };
+    return { outcome, ...tagOf(result.provider) };
   };
 
   if (result.outcome === 'linked') {
@@ -574,7 +607,12 @@ export async function settleLogin(deps: SettleDeps, result: LoginResult, method:
     }
     if (stashed) {
       note('switch', 'stashed');
-      return settleSwitched(deps, before);
+      return settleSwitched(deps, before, result.provider);
+    }
+    if (method === 'redirect' && result.provider === 'apple') {
+      // Apple には「画面なし」が無いので、もう 1 回、Apple の画面へ
+      note('switch', 'chooser');
+      return backend.account.startRedirect('signin', { step: 'chooser', provider: 'apple' });
     }
     if (method === 'redirect') {
       note('switch', 'silent');
@@ -590,24 +628,24 @@ export async function settleLogin(deps: SettleDeps, result: LoginResult, method:
     return backend.account.startRedirect('signin', { step: 'chooser' });
   }
 
-  if (result.outcome === 'switched') return settleSwitched(deps, before);
+  if (result.outcome === 'switched') return settleSwitched(deps, before, result.provider);
 
   return result; // cancelled・not-ready・no-popup・failed、選ぶ画面の戻りの失敗: 何もしない
 }
 
 const resuming = new WeakMap<StudioBackend, Promise<string | null>>();
 
-// Google に入っているかを、アカウントに聞く（入った直後にページが落ちて、覚えが offered のままのとき）。聞けなければ null
-async function signedInToGoogle(backend: StudioBackend): Promise<boolean | null> {
+// アカウントに入っているかを聞く（入った直後にページが落ちて、覚えが offered のままのとき）。聞けなければ null
+async function signedIn(backend: StudioBackend): Promise<boolean | null> {
   try {
-    return (await backend.account.prepare()).kind === 'google';
+    return (await backend.account.prepare()).kind === 'user';
   } catch {
     return null;
   }
 }
 
 // 起動のとき（つなぎ役を出す前）: 段階 switched の覚え・積み残しがあれば、もう一度 adopt。合わさったら、知らせの文を返す。
-// offered のまま残っていても、もう Google に入っていれば switched として扱う（期限の前に、先に見る）
+// offered のまま残っていても、もうアカウントに入っていれば switched として扱う（期限の前に、先に見る）
 export function resumeAdopt(deps: SettleDeps): Promise<string | null> {
   const { backend, local, now, note } = deps;
   if (!readRawAdopt(local) && readBacklog(local).length === 0) return Promise.resolve(null);
@@ -617,11 +655,11 @@ export function resumeAdopt(deps: SettleDeps): Promise<string | null> {
   const run = (async (): Promise<string | null> => {
     let record = readRawAdopt(local);
     if (record?.stage === 'offered') {
-      const google = await signedInToGoogle(backend);
-      if (google) {
+      const inAccount = await signedIn(backend);
+      if (inAccount) {
         record = { ...record, stage: 'switched', at: now() };
         writeAdopt(local, record);
-      } else if (google === false) {
+      } else if (inAccount === false) {
         record = readAdopt(local, now()); // 入っていない: 10 分の期限のとおり
       } else {
         record = null; // 聞けなかった: 今回は何もしない（覚えも、期限で捨てずに残す）
@@ -682,7 +720,7 @@ export function completeRedirect(deps: { backend: StudioBackend; library: Librar
     });
     if (!result) return null;
     const settled = await settleLogin(settleDeps, result, 'redirect', before);
-    return settled ? LOGIN_MESSAGES[settled.outcome] : null;
+    return settled ? loginMessages(settled.provider ?? 'google')[settled.outcome] : null;
   })();
   completing.set(backend, run);
   const release = () => {

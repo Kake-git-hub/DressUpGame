@@ -66,7 +66,7 @@ describe('Shop（パック → 最終確認）', () => {
     fireEvent.click(screen.getByTestId('shop-pack-10-300'));
     fireEvent.click(screen.getByTestId('shop-agree'));
     fireEvent.click(screen.getByTestId('shop-pay'));
-    await waitFor(() => expect(screen.getByTestId('shop-message').textContent).toContain('Google で ログインすると かえます'));
+    await waitFor(() => expect(screen.getByTestId('shop-message').textContent).toBe('ログインすると かえます'));
     expect(go).not.toHaveBeenCalled();
     expect(pendingSession()).toBeNull();
     fireEvent.click(screen.getByTestId('shop-login'));
@@ -202,7 +202,7 @@ describe('「チケット」の画面', () => {
     await open();
     await waitFor(() => expect(screen.getByTestId('tickets-buy')).toBeTruthy());
     fireEvent.click(screen.getByTestId('tickets-buy'));
-    await waitFor(() => expect(screen.getByTestId('shop-login-message').textContent).toContain('Google で ログインすると かえます'));
+    await waitFor(() => expect(screen.getByTestId('shop-login-message').textContent).toBe('ログインすると かえます'));
     expect(screen.queryByTestId('adult-gate')).toBeNull();
     // ログイン・ログアウトの欄は、この画面には無い。「ログインへ」は、ホームのアカウントの窓へ案内する
     expect(screen.queryByTestId('account-section')).toBeNull();

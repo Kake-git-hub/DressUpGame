@@ -137,7 +137,7 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, init
         <div className="album-actions">
           {ready && guest && onLogin && (
             <button type="button" onClick={onLogin} data-testid="album-collab-login">
-              Google で ログイン
+              ログイン
             </button>
           )}
           <button type="button" className="primary" onClick={make} disabled={!canMake} data-testid="album-collab-make">

@@ -275,7 +275,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
             <div className="studio-row studio-nav pose-actions">
               {chosen && ready && guest && (
                 <button type="button" onClick={onLogin} data-testid="pose-login">
-                  Google で ログイン
+                  ログイン
                 </button>
               )}
               <button type="button" className="primary pose-make" onClick={make} disabled={!canMake} data-testid="pose-make">

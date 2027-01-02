@@ -119,15 +119,15 @@ describe('口の本物', () => {
   });
   it('withToken は、証明と元の乱数から credential を作って、結び付ける／入る', async () => {
     const port = await portOf();
-    await port.withToken('link', 't', 'n');
+    await port.withToken('link', 't', 'n', 'google');
     expect(m.credentialCalls).toEqual([['google.com', { idToken: 't', rawNonce: 'n' }]]);
     expect(m.linkWithCredential).toHaveBeenCalledTimes(1);
     expect((m.linkWithCredential.mock.calls as unknown[][])[0][0]).toBe(m.auth.currentUser);
-    await port.withToken('signin', 't2', 'n2');
+    await port.withToken('signin', 't2', 'n2', 'google');
     expect(m.signInWithCredential).toHaveBeenCalledTimes(1);
     expect((m.signInWithCredential.mock.calls as unknown[][])[0][0]).toBe(m.auth);
     m.auth.currentUser = null;
-    await expect(port.withToken('link', 't3', 'n3')).rejects.toEqual({ code: 'auth/no-current-user' });
+    await expect(port.withToken('link', 't3', 'n3', 'google')).rejects.toEqual({ code: 'auth/no-current-user' });
     expect(m.signInWithCredential).toHaveBeenCalledTimes(1);
     expect(m.linkWithCredential).toHaveBeenCalledTimes(1);
   });
@@ -153,7 +153,7 @@ describe('口の本物', () => {
     it('withToken(link) が credential-already-in-use で落ちたあとも、同じ', async () => {
       const port = await portOf();
       m.linkWithCredential.mockRejectedValueOnce(taken);
-      await expect(port.withToken('link', 't', 'n')).rejects.toBe(taken);
+      await expect(port.withToken('link', 't', 'n', 'google')).rejects.toBe(taken);
       expect(await port.signInWithStashed()).toBe(true);
       expect(m.signInWithCredential).toHaveBeenCalledTimes(1);
       expect(m.signInWithCredential.mock.calls[0]).toEqual([m.auth, { fake: 'stashed', from: taken }]);
@@ -162,7 +162,7 @@ describe('口の本物', () => {
       it('withToken(link) の断り: 断りの証明が断られたら、さっき作った証明で入る（2 回呼ぶ・true）', async () => {
         const port = await portOf();
         m.linkWithCredential.mockRejectedValueOnce(taken);
-        await expect(port.withToken('link', 't', 'n')).rejects.toBe(taken);
+        await expect(port.withToken('link', 't', 'n', 'google')).rejects.toBe(taken);
         m.signInWithCredential.mockRejectedValueOnce({ code: 'auth/invalid-credential' });
         expect(await port.signInWithStashed()).toBe(true);
         expect(m.signInWithCredential).toHaveBeenCalledTimes(2);
@@ -173,7 +173,7 @@ describe('口の本物', () => {
       it('どちらも断られたら、最後の失敗を投げる。候補は捨てる', async () => {
         const port = await portOf();
         m.linkWithCredential.mockRejectedValueOnce(taken);
-        await expect(port.withToken('link', 't', 'n')).rejects.toBe(taken);
+        await expect(port.withToken('link', 't', 'n', 'google')).rejects.toBe(taken);
         m.signInWithCredential.mockRejectedValueOnce({ code: 'auth/invalid-credential' });
         m.signInWithCredential.mockRejectedValueOnce({ code: 'auth/network-request-failed' });
         await expect(port.signInWithStashed()).rejects.toMatchObject({ code: 'auth/network-request-failed' });
@@ -184,7 +184,7 @@ describe('口の本物', () => {
         const port = await portOf();
         m.credentialFromError.mockReturnValueOnce(null);
         m.linkWithCredential.mockRejectedValueOnce(taken);
-        await expect(port.withToken('link', 't', 'n')).rejects.toBe(taken);
+        await expect(port.withToken('link', 't', 'n', 'google')).rejects.toBe(taken);
         expect(await port.signInWithStashed()).toBe(true);
         expect(m.signInWithCredential).toHaveBeenCalledTimes(1);
         expect(m.signInWithCredential.mock.calls[0]).toEqual([m.auth, { fake: 'credential', input: { idToken: 't', rawNonce: 'n' } }]);
@@ -195,7 +195,7 @@ describe('口の本物', () => {
           throw new Error('boom');
         });
         m.linkWithCredential.mockRejectedValueOnce(taken);
-        await expect(port.withToken('link', 't', 'n')).rejects.toBe(taken);
+        await expect(port.withToken('link', 't', 'n', 'google')).rejects.toBe(taken);
         expect(await port.signInWithStashed()).toBe(true);
         expect(m.signInWithCredential.mock.calls[0]).toEqual([m.auth, { fake: 'credential', input: { idToken: 't', rawNonce: 'n' } }]);
       });
@@ -213,7 +213,7 @@ describe('口の本物', () => {
       m.linkWithPopup.mockRejectedValueOnce({ code: 'auth/popup-blocked' });
       await expect(port.popup('link')).rejects.toMatchObject({ code: 'auth/popup-blocked' });
       m.linkWithCredential.mockRejectedValueOnce({ code: 'auth/network-request-failed' });
-      await expect(port.withToken('link', 't', 'n')).rejects.toMatchObject({ code: 'auth/network-request-failed' });
+      await expect(port.withToken('link', 't', 'n', 'google')).rejects.toMatchObject({ code: 'auth/network-request-failed' });
       expect(m.credentialFromError).not.toHaveBeenCalled();
       expect(await port.signInWithStashed()).toBe(false);
     });
@@ -261,14 +261,34 @@ describe('口の本物', () => {
     const port = await portOf();
     expect(port.current()).toEqual({ kind: 'guest' });
     m.auth.currentUser = { uid: 'u1', providerData: [{ providerId: 'google.com', email: 'a@example.com', displayName: 'エー' }] };
-    expect(port.current()).toEqual({ kind: 'google', email: 'a@example.com', name: 'エー' });
+    expect(port.current()).toEqual({ kind: 'user', providers: ['google'], email: 'a@example.com', name: 'エー' });
     // Google の名前が無ければ、利用者の名前。どちらも無ければ空
     m.auth.currentUser = { uid: 'u1', displayName: 'ビー', providerData: [{ providerId: 'google.com', email: 'a@example.com' }] };
-    expect(port.current()).toEqual({ kind: 'google', email: 'a@example.com', name: 'ビー' });
+    expect(port.current()).toEqual({ kind: 'user', providers: ['google'], email: 'a@example.com', name: 'ビー' });
     m.auth.currentUser = { uid: 'u1', providerData: [{ providerId: 'google.com', email: null }] };
-    expect(port.current()).toEqual({ kind: 'google', email: '', name: '' });
+    expect(port.current()).toEqual({ kind: 'user', providers: ['google'], email: '', name: '' });
     m.auth.currentUser = null;
     expect(port.current()).toEqual({ kind: 'guest' });
+  });
+  it('current: Apple だけの人も、ログイン中。名前・メールは空のことがある。両方つないだら google・apple の順で、名前は Google のもの', async () => {
+    const port = await portOf();
+    const apple = { providerId: 'apple.com', email: null, displayName: null };
+    m.auth.currentUser = { uid: 'u1', providerData: [apple] };
+    expect(port.current()).toEqual({ kind: 'user', providers: ['apple'], email: '', name: '' });
+    m.auth.currentUser = { uid: 'u1', providerData: [apple, { providerId: 'google.com', email: 'a@example.com', displayName: 'エー' }] };
+    expect(port.current()).toEqual({ kind: 'user', providers: ['google', 'apple'], email: 'a@example.com', name: 'エー' });
+  });
+  it('withToken の apple は、Apple の証明として渡す', async () => {
+    const port = await portOf();
+    await port.withToken('link', 't', 'n', 'apple');
+    expect(m.credentialCalls).toEqual([['apple.com', { idToken: 't', rawNonce: 'n' }]]);
+  });
+  it('clientId の apple は、設定の値だけ（空なら null。Firebase には聞かない）', async () => {
+    const asked = vi.fn();
+    const deps = { auth: m.auth as never, resetSignIn: () => undefined, fetchImpl: asked as never, apiKey: 'K', clientId: '', continueUri: 'u' };
+    expect(await createAuthPort({ ...deps, appleClientId: '' }).clientId('apple')).toBeNull();
+    expect(await createAuthPort({ ...deps, appleClientId: 'app.example.web' }).clientId('apple')).toBe('app.example.web');
+    expect(asked).not.toHaveBeenCalled();
   });
   it('signOut のあとの call() は、もう一度、匿名のログインをする', async () => {
     const transport = createFirebaseTransport({ appName: 'signout-test' });
@@ -287,7 +307,7 @@ describe('口の本物', () => {
     vi.stubGlobal('fetch', fetchSpy);
     try {
       const port = await portOf();
-      expect(await port.clientId()).toBe(GOOGLE_CLIENT_ID);
+      expect(await port.clientId('google')).toBe(GOOGLE_CLIENT_ID);
       expect(GOOGLE_CLIENT_ID).toBe('389373249780-na1putbqacl36ste99du074tm5hojb8d.apps.googleusercontent.com');
       expect(fetchSpy).not.toHaveBeenCalled();
     } finally {
@@ -296,15 +316,15 @@ describe('口の本物', () => {
   });
   it('設定の値が空なら、1 回だけ調べて覚える', async () => {
     const fetchSpy = vi.fn(async () => jsonResponse({ authUri: AUTH_URI }));
-    const port = createAuthPort({ auth: m.auth as never, resetSignIn: () => undefined, fetchImpl: fetchSpy as unknown as typeof fetch, apiKey: 'K', clientId: '', continueUri: 'u' });
-    expect(await port.clientId()).toBe('123-abc.apps.googleusercontent.com');
-    expect(await port.clientId()).toBe('123-abc.apps.googleusercontent.com');
+    const port = createAuthPort({ auth: m.auth as never, resetSignIn: () => undefined, fetchImpl: fetchSpy as unknown as typeof fetch, apiKey: 'K', clientId: '', appleClientId: '', continueUri: 'u' });
+    expect(await port.clientId('google')).toBe('123-abc.apps.googleusercontent.com');
+    expect(await port.clientId('google')).toBe('123-abc.apps.googleusercontent.com');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
   it('設定に client_id があれば、調べに行かない', async () => {
     const fetchImpl = vi.fn(async () => jsonResponse({ authUri: AUTH_URI }));
-    const port = createAuthPort({ auth: m.auth as never, resetSignIn: () => undefined, fetchImpl: fetchImpl as unknown as typeof fetch, apiKey: 'K', clientId: 'configured', continueUri: 'u' });
-    expect(await port.clientId()).toBe('configured');
+    const port = createAuthPort({ auth: m.auth as never, resetSignIn: () => undefined, fetchImpl: fetchImpl as unknown as typeof fetch, apiKey: 'K', clientId: 'configured', appleClientId: '', continueUri: 'u' });
+    expect(await port.clientId('google')).toBe('configured');
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

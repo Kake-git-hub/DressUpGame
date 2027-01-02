@@ -558,9 +558,9 @@ function App() {
       cancelled = true;
     };
   }, [refreshMyItems, sessionAsked]);
-  // ログインしている Google のアカウントの名前（右上に薄く出す。メールアドレスは出さない）。
+  // ログインしているアカウントの名前（右上に薄く出す。メールアドレスは出さない。空 = 名前が分からない）。null = ログインしていない。
   // アカウントの窓を閉じたときにも聞き直す（中でログインしたかもしれない）
-  const [accountName, setAccountName] = useState<string | null>(null);
+  const [loginName, setLoginName] = useState<string | null>(null);
   const [guest, setGuest] = useState(false); // ログインしていないと分かった
   useEffect(() => {
     if (!session || accountOpen) return;
@@ -569,8 +569,8 @@ function App() {
       .prepare()
       .then((info) => {
         if (!alive) return;
-        setAccountName(info.kind === 'google' ? info.name.trim() || 'ログイン中' : null);
-        setGuest(info.kind !== 'google');
+        setLoginName(info.kind === 'user' ? info.name.trim() : null);
+        setGuest(info.kind !== 'user');
       })
       .catch(() => undefined);
     return () => {
@@ -597,6 +597,8 @@ function App() {
   // なまえ（v0.103.0）: ログインしているのに、まだ決めていない（空）なら、ホームで聞く。前からログインしている人にも、次に開いてつながったときに出る。
   // 端末で結び付けたすぐあとは、つなぎ役の利用者に まだ印が無いので、1 回だけ聞き直す（返事は onUser で届く）
   const nick = cloud?.user?.nick;
+  // Apple からは名前を受け取らないので、決めた なまえ で代わりにする
+  const accountName = loginName === null ? null : loginName || nick || 'ログイン中';
   const nickAsked = useRef(false);
   const cloudOn = cloud?.status === 'ready';
   useEffect(() => {
@@ -1484,7 +1486,7 @@ function App() {
             }}
             data-testid="plaza-login"
           >
-            Google で ログイン
+            ログイン
           </button>
         ) : plazaOld ? (
           <p className="plaza-sheet-error" data-testid="plaza-post-old">

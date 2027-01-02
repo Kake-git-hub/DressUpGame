@@ -28,6 +28,8 @@ export interface FakeOptions {
   admin?: boolean;
   loginFail?: string;
   googleTaken?: boolean;
+  apple?: boolean;
+  appleTaken?: boolean;
   noTrade?: boolean;
   noFit?: boolean;
   noCategory?: boolean;
