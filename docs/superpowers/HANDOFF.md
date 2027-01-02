@@ -9,7 +9,7 @@
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
 
-## 0-CO. v0.112.0: ホームの絵のボタン・といあわせ・コメントの残し方（2027-01-02。作業ブランチ `claude/nifty-cannon-ijuhch`。**公開は、作者の返事待ち**。v0.111.0 も まだ公開していないので、出すときは 2 つ いっしょ）
+## 0-CO. v0.112.0: ホームの絵のボタン・といあわせ・コメントの残し方（2027-01-02。作業ブランチ `claude/nifty-cannon-ijuhch`。作者の「2つとも公開する」で、v0.111.0 と いっしょに main へ = d4aa418）
 
 - **作者の頼みと決めたこと**: 設計 `specs/2027-01-02-home-icons-inquiry-design.md`、計画 `plans/2027-01-02-home-icons-inquiry.md`。
 - **絵**: `src/assets/home/{plaza,login,tickets,share}.webp`（`tools/art/homeArt.ts` で 1 枚ずつ。1 回で決まり）。
@@ -19,7 +19,7 @@
 - **確かめたこと**: E2E 352 件のうち 351 件が通り、残り 1 件（`guide.spec.ts`。「つかいかた」を押したあとの文を短くしたため）は、テストを直して通った。単体テスト 2793 件のうち 5 件（`align`・`armsFree`・`processSwap`。さわっていない、絵の処理の重いテスト）は時間切れで、その 3 ファイルだけを制限 30 秒で走らせると 32 件とも通る。エミュレーターは `leave`・`chat` の 9 件（点検の直しのあとも）。別の目の点検 1 回、指摘を直した。
 - **確かめていないこと**: 本物のサーバーでの問い合わせと通知、PC のスタジオの実際の画面、実機。
 
-## 0-CN. v0.111.0: 絵の通報（2027-01-02。作業ブランチ `claude/nifty-cannon-ijuhch`。**公開は、作者の返事待ち**）
+## 0-CN. v0.111.0: 絵の通報（2027-01-02。作業ブランチ `claude/nifty-cannon-ijuhch`。v0.112.0 と いっしょに公開 = d4aa418）
 
 - **した**: アプリ化の段階 B の後半（設計 `specs/2027-01-02-review-needs-design.md` の 6 章、見本 ④。計画 `plans/2027-01-02-picture-report.md`）。これで段階 B の作る物は終わり。
 - **サーバー**: `tools/cloud/report.ts`（`fileReport`・`dropReport`・`itemReport`・`reportPicture`）。通報を消すときは、必ず `dropReport`（絵の写し `reports/{id}/` も消す）。`deleteReport` を直に呼ばない。記録が先・絵があと（途中で落ちても、絵だけが残らない）。パスに利用者の番号は入れない。
