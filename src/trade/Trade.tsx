@@ -337,7 +337,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
   } else if (!supported) {
     body = (
       <p className="trade-big" data-testid="trade-old-server">
-        {OLD_SERVER_TEXT}
+        {t(OLD_SERVER_TEXT)}
       </p>
     );
   } else if (mine.length === 0) {

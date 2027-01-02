@@ -3,6 +3,7 @@
  */
 import type { TradeState } from '../cloud/backend';
 import type { TradeRefusal } from '../cloud/wire';
+import { t } from '../i18n/core';
 
 // 交換が始まる前の自分の段階（menu = どうする？、pick-show = だす服をえらぶ、scan = QR を読む）。active = 交換が始まった
 export type LocalStep = 'menu' | 'pick-show' | 'scan' | 'active';
@@ -36,7 +37,7 @@ const REFUSALS: Record<TradeRefusal, string> = {
   limit: 'きょうは もう こうかんできないよ',
   'not-movable': 'この ふくは いま こうかんできないよ',
 };
-export const refusalText = (refusal: TradeRefusal): string => REFUSALS[refusal];
+export const refusalText = (refusal: TradeRefusal): string => t(REFUSALS[refusal]);
 
 // カメラが開かなかった理由（denied = 許可を断った、none = カメラが無い、error = ほか）
 export type CameraProblem = 'denied' | 'none' | 'error';

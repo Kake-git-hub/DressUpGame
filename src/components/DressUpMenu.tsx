@@ -236,7 +236,7 @@ export function DressUpMenu({
                         <div style={styles.categoryEquippedBadge}>✓</div>
                       )}
                     </div>
-                    <span style={styles.categoryButtonLabel}>{t('はいけい')}</span>
+                    <span style={tabLabel(t('はいけい'))}>{t('はいけい')}</span>
                   </button>
                 )}
 
@@ -261,7 +261,7 @@ export function DressUpMenu({
                         )}
                         {sets.some(isSetWorn) && <div style={styles.categoryEquippedBadge}>✓</div>}
                       </div>
-                      <span style={styles.categoryButtonLabel}>{t(SET_LABEL)}</span>
+                      <span style={tabLabel(t(SET_LABEL))}>{t(SET_LABEL)}</span>
                     </button>
                   );
                   const firstItem = (groupedItems.get(category) ?? [])[0];
@@ -290,7 +290,7 @@ export function DressUpMenu({
                         {makingOf(category)[0] && <MakingBadge slot={makingOf(category)[0]} />}
                       </div>
                       {/* カテゴリ名 */}
-                      <span style={styles.categoryButtonLabel}>{t(category)}</span>
+                      <span style={tabLabel(t(category))}>{t(category)}</span>
                     </button>
                   );
                 })}
@@ -476,7 +476,7 @@ function PortraitMenu({
               🖼️
               {making.backgrounds[0] && <MakingBadge slot={making.backgrounds[0]} />}
             </span>
-            <span className="portrait-category-label">{t('はいけい')}</span>
+            <span className="portrait-category-label" data-long={isLongLabel(t('はいけい'))}>{t('はいけい')}</span>
           </button>
         )}
         {menuOrder.map((category) => {
@@ -491,7 +491,7 @@ function PortraitMenu({
             <span className="portrait-category-thumb">
               {sets[0]?.items[0] ? <img src={sets[0].items[0].thumbnailUrl || sets[0].items[0].imageUrl} alt="" draggable={false} loading="lazy" /> : <span style={styles.setAddMark} aria-hidden="true">＋</span>}
             </span>
-            <span className="portrait-category-label">{t(SET_LABEL)}</span>
+            <span className="portrait-category-label" data-long={isLongLabel(t(SET_LABEL))}>{t(SET_LABEL)}</span>
           </button>
           );
           const first = groupedItems.get(category)?.[0];
@@ -507,7 +507,7 @@ function PortraitMenu({
                 {first && <img src={first.thumbnailUrl || first.imageUrl} alt="" draggable={false} loading="lazy" />}
                 {makingOf(category)[0] && <MakingBadge slot={makingOf(category)[0]} />}
               </span>
-              <span className="portrait-category-label">{t(category)}</span>
+              <span className="portrait-category-label" data-long={isLongLabel(t(category))}>{t(category)}</span>
             </button>
           );
         })}
@@ -910,6 +910,10 @@ const RAIL_WIDTH = 80;
 const RAIL_TILE = RAIL_WIDTH - 4;
 const COLUMN_GAP = 4;
 const MENU_WIDTH = ITEM_PADDING * 2 + RAIL_WIDTH + COLUMN_GAP + ITEM_SIZE + 8 + SCROLL_PADDING;
+
+// 英語の長い名前（Background・Accessories）は、切れないように 小さい字で
+const isLongLabel = (name: string) => /^[ -~]{10,}$/.test(name) || undefined;
+const tabLabel = (name: string): React.CSSProperties => (isLongLabel(name) ? { ...styles.categoryButtonLabel, fontSize: '10px', letterSpacing: '-0.03em' } : styles.categoryButtonLabel);
 
 const styles: Record<string, CSSProperties> = {
   outerContainer: {

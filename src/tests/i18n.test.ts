@@ -2,9 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { curtainText, startLang } from '../i18n/boot';
+import { THEME_MAX } from '../cloud/backend';
 import { EN } from '../i18n/en';
+import THEME_WORDS from '../i18n/en/themes';
 import { lang, pickLang, setCurrentLang } from '../i18n/lang';
 import { inLang, setDictionary, t, tm, tx, UNKNOWN_MESSAGE } from '../i18n/t';
+import { looksLikeCollab } from '../plaza/plazaLink';
+import { xIntentUrl } from '../services/postPicture';
+import { refusalText } from '../trade/tradeFlow';
 
 const english = () => {
   setDictionary(EN);
@@ -81,5 +86,17 @@ describe('文を出す', () => {
     expect([words.a, words.list[0].label, words.list.length]).toEqual(['あそぶ', 'つくる', 1]);
     english();
     expect([words.a, words.list[0].label, words.f(1)]).toEqual(['Play', 'Create', 2]);
+  });
+});
+
+describe('点検で見つかった所', () => {
+  it('テーマの例は、英語でも注文に入る長さ（THEME_MAX）', () => {
+    expect(Object.values(THEME_WORDS).filter((text) => text.length > THEME_MAX)).toEqual([]);
+  });
+  it('こうかんの断り・X の文・コラボのコードの見分けも英語', () => {
+    english();
+    for (const why of ['expired', 'busy', 'self', 'unknown', 'limit', 'not-movable'] as const) expect(refusalText(why)).not.toMatch(/[ぁ-んァ-ヶ]/);
+    expect(decodeURIComponent(xIntentUrl('https://x.test/'))).not.toMatch(/つくったよ/);
+    expect(looksLikeCollab('Photo Duo:1234')).toBe(true);
   });
 });

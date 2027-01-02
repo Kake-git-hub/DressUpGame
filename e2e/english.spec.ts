@@ -34,6 +34,8 @@ const problems = (page: Page) =>
       const names = ['aria-label', 'alt', 'title', 'placeholder'].map((a) => el.getAttribute(a) ?? '');
       for (const text of [own, ...names]) if (JAPANESE.test(text.replace(MADE_UP, ''))) out.add(`日本語: ${text.slice(0, 60)}`);
       if (!own) continue;
+      // 「…」で切れた文字（遊ぶ人の名前は のぞく）
+      if (getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth && !own.includes('ためし')) out.add(`切れている: ${own.slice(0, 40)}`);
       // 文字そのものの はば で見る
       const range = document.createRange();
       range.selectNodeContents(el);
@@ -228,6 +230,15 @@ test('あそぶ・セット・調整・写真・アルバム・集合写真・�
   await openHome(page, { tickets: 5, collabJoinMs: 60_000 }, EN);
   await dressAndPose(page);
   await look(page, 'play');
+  // 本物のドールにある長い名前でも、カテゴリのボタンで切れない
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    const tab = page.locator('.palette-section button span', { hasText: /^Background$/ }).first();
+    await expect(tab).toBeVisible();
+    const cut = await tab.evaluate((el) => ['Accessories', 'One-pieces', 'Background'].filter((name) => ((el.textContent = name), el.scrollWidth > el.clientWidth)));
+    expect(cut, `${width}x${height}`).toEqual([]);
+  }
+  await page.setViewportSize({ width: 1180, height: 820 });
   await id(page, 'adjust-button').first().click();
   await look(page, 'adjust', [[1180, 820], [390, 844]]);
   await page.locator('.item-adjust-done-btn-small').first().click();

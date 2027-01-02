@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { formatJstDate } from '../cloud/expiry';
 import type { WireSub } from '../cloud/wire';
 import { t, tx } from '../i18n/t';
+import { lang } from '../i18n/lang';
 
 export interface SubSectionProps {
   sub: WireSub;
@@ -49,7 +50,7 @@ export function SubSection({ sub, onCancel }: SubSectionProps) {
       )}
       {sub.state !== 'ending' && asking && (
         <div className="tickets-sub-confirm" data-testid="sub-confirm">
-          <p>{t('サブスクを やめますか？')}{' '}{sub.state === 'late' ? t('いますぐ 止まります。') : t('つぎの お支払い（{day}）から 止まります。', { day })}{t('とどいた チケットは、期限まで つかえます。')}</p>
+          <p>{t('サブスクを やめますか？')}{' '}{sub.state === 'late' ? t('いますぐ 止まります。') : t('つぎの お支払い（{day}）から 止まります。', { day })}{lang() === 'en' && ' '}{t('とどいた チケットは、期限まで つかえます。')}</p>
           {failed && (
             <p className="studio-error" data-testid="sub-error">
               {t('やめられませんでした。インターネットを たしかめて、もう一度 ためしてね')}
@@ -60,7 +61,7 @@ export function SubSection({ sub, onCancel }: SubSectionProps) {
               {t('つづける')}
             </button>
             <button type="button" onClick={() => void stop()} disabled={busy} data-testid="sub-stop">
-              {busy ? t('やめています…') : t('やめる')}
+              {busy ? t('やめています…') : t(lang() === 'en' ? 'サブスクをやめる' : 'やめる')}{/* 英語の Cancel は「もどる」とも読めるので、はっきり書く */}
             </button>
           </div>
         </div>

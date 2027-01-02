@@ -19,6 +19,7 @@ import type { WireLeave } from './wire';
 import { ACKED_KEY, NEW_KEY } from './session';
 import { inLang } from '../i18n/core';
 import { t } from '../i18n/core';
+import { lang } from '../i18n/lang';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -644,7 +645,7 @@ async function settleSwitched(deps: SettleDeps, before: StudioUser | null, provi
     if (!record) {
       // 合わせるものが無い（空の端末・ふつうの入り直し）。入る前の利用者の服だけ、控えから外す
       if (before) await forgetQuietly(deps, before.userCode);
-      putNotice(session, (await wrongDoor(backend)) ? `${messages.switched}。${t(WRONG_DOOR_HINT)}` : messages.switched);
+      putNotice(session, (await wrongDoor(backend)) ? `${messages.switched}${lang() === 'en' ? '. ' : '。'}${t(WRONG_DOOR_HINT)}` : messages.switched);
       return null;
     }
     // 段階を switched に書き直してから adopt する（adopt の途中で落ちても、次の起動で、もう一度できる）

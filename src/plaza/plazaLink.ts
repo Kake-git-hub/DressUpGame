@@ -25,7 +25,7 @@ export const showCode = (code: string) => (code.length === ROOM_CODE_LENGTH ? `$
 export const PLAZA_PREFIX = 'ひろば';
 export const plazaShareText = (code: string) => `${t(PLAZA_PREFIX)}:${showCode(code)}`;
 // コラボのコードを、まちがえて貼ったか（「コラボ:1234」）
-export const looksLikeCollab = (typed: string) => /(コラボ|Collab)\s*[:：]/i.test(typed);
+export const looksLikeCollab = (typed: string) => /(コラボ|Photo\s*Duo|Collab)\s*[:：]/i.test(typed);
 
 // さそうリンク。origin と、アプリの置き場所（/DressUpGame/）から作る
 export function plazaUrl(origin: string, base: string, code: string): string {

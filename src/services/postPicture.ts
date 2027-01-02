@@ -15,7 +15,7 @@ import { t } from '../i18n/core';
 export const POST_TEXT = 'きせかえアプリで つくったよ！ #きせかえ #DressUpGame';
 export const postCaption = (url: string) => `${t(POST_TEXT)}\n${url}`;
 // X の投稿画面（文と URL 入り。絵は付けられない）
-export const xIntentUrl = (url: string) => `https://x.com/intent/post?text=${encodeURIComponent(POST_TEXT)}&url=${encodeURIComponent(url)}`;
+export const xIntentUrl = (url: string) => `https://x.com/intent/post?text=${encodeURIComponent(t(POST_TEXT))}&url=${encodeURIComponent(url)}`;
 export const INSTAGRAM_URL = 'https://www.instagram.com/';
 // 絵の下の帯に入れる字: アプリの名前と、URL（https:// と、最後の / は省く）
 export const STAMP_NAME = 'きせかえアプリ';
