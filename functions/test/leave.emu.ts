@@ -75,4 +75,20 @@ describe('アカウントを消す（Firestore）', () => {
     expect(await world.call('leave', world.OLD, guest)).toEqual({ status: 'done' });
     expect((await traces(world.OLD)).filter((p) => !p.startsWith('leaving/'))).toEqual([]);
   });
+
+  it('見回りの片付け: 古い日の回数だけ・7 年より前の購入だけを消す', async () => {
+    for (const day of ['2020-01-01', '2026-12-31', '2027-01-02']) for (const kind of ['share', 'share-take', 'room', 'roomMiss'] as const) await store.countUse(kind, 'u-count', day, 5);
+    await store.countTrade('u-count', '2020-01-01', 5);
+    await store.deleteCountsBefore('2026-12-31');
+    const left = (await db.collection('system').listDocuments()).map((ref) => ref.id).filter((id) => id.endsWith('u-count'));
+    expect(left.sort()).toEqual(['room', 'roomMiss', 'share', 'share-take'].flatMap((kind) => ['2026-12-31', '2027-01-02'].map((day) => `${kind}-${day}-u-count`)).sort());
+    const buy = (id: string, createdAt: number) => store.putPurchase({ id, uid: 'u-count', pack: '1-100', tickets: 1, price: 100, status: 'paid', createdAt, expiresAt: createdAt + 1, adultAt: 1, agreedAt: 1 });
+    await buy('cs_old', 1000);
+    await buy('cs_new', 9000);
+    await store.putSubscription({ id: 'sub_guess', uid: 'u-count', tickets: 1, price: 100, state: 'active', nextAt: 1, updatedAt: 0 });
+    await store.deletePaymentsBefore(5000);
+    expect(await store.getPurchase('cs_old')).toBeNull();
+    expect(await store.getPurchase('cs_new')).not.toBeNull();
+    expect(await store.listSubscriptions('u-count')).toHaveLength(1); // まだ確かめていない写し（0）は残す
+  });
 });

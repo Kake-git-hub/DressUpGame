@@ -17,7 +17,7 @@ import type { LoginIntent, Provider } from '../cloud/googleRedirect';
 import { NickAsk } from '../home/NickAsk';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
-import { deviceId, devicePlatform, disablePush, enablePush, isPushEnabled, markPushOff, markPushOn, pushOffHere, pushOnHere, pushTrouble } from '../notify/push';
+import { defaultPush, deviceId, devicePlatform, disablePush, enablePush, isPushEnabled, markPushOff, markPushOn, pushOffHere, pushOnHere, pushTrouble } from '../notify/push';
 import type { EnableResult } from '../notify/push';
 import type { WirePushTest } from '../cloud/wire';
 import appleLogo from './appleLogo.png'; // Apple が配っている絵（appleid.cdn-apple.com の button/logo。黒）。描き変えない
@@ -111,18 +111,27 @@ export function Account({ session, library, reload = () => window.location.reloa
   // 開いたとき: この端末で知らせを受けているか。受けたいのに届かない端末なら、わけを出す（聞けなければ、何も出さない）
   useEffect(() => {
     let alive = true;
-    isPushEnabled(session.backend).then(
-      (on) => {
+    const trouble = pushTrouble();
+    const look = async () => {
+      let on = await isPushEnabled(session.backend);
+      // 端末の許可はあるのに、宛先が無い（アカウントを消したあと、など）: ここで入れ直す
+      if (!on && trouble === null && !pushOffHere()) {
+        await defaultPush(session.backend);
+        on = await isPushEnabled(session.backend);
+      }
+      return on;
+    };
+    void look()
+      .catch(() => null)
+      .then((on) => {
         if (!alive) return;
-        const trouble = pushTrouble();
-        const arrives = on && trouble === null;
+        const arrives = on === true && trouble === null;
         setPushOn(arrives);
         if (arrives || pushOffHere()) return;
         setPushAsk(trouble === 'ask');
         if (trouble) setPushMessage(trouble === 'ask' ? PUSH_TEXT.ask : pushText(trouble));
-      },
-      () => undefined,
-    );
+        else if (on === false) setPushMessage(PUSH_TEXT.failed);
+      });
     return () => {
       alive = false;
     };
@@ -176,7 +185,10 @@ export function Account({ session, library, reload = () => window.location.reloa
         if (result === 'enabled') markPushOn(true);
         if (!mounted.current) return;
         setPushOn(result === 'enabled');
-        setPushMessage(pushText(result));
+        // 確認を、答えずに閉じた: もう一度 押せるように（「断った」とは別）
+        const again = result === 'denied' && pushTrouble() === 'ask';
+        setPushAsk(again);
+        setPushMessage(again ? PUSH_TEXT.ask : pushText(result));
         setPushBusy(false);
       },
       () => {

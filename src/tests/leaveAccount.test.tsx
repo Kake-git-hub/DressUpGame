@@ -21,7 +21,7 @@ let reload: ReturnType<typeof vi.fn<() => void>>;
 function makeBackend(over: { look?: () => Promise<WireLeaveLook>; leave?: () => Promise<WireLeave>; info?: AccountInfo; signIn?: () => Promise<unknown>; redirect?: LoginResult; logout?: () => Promise<void> } = {}) {
   const account = {
     prepare: vi.fn(async () => over.info ?? ({ kind: 'user', providers: ['google'], email: 'a@example.com', name: 'x' } as AccountInfo)),
-    startRedirect: vi.fn(async (..._args: unknown[]) => over.redirect ?? ({ outcome: 'leave-cancelled' } as LoginResult)),
+    startRedirect: vi.fn<(...args: unknown[]) => Promise<LoginResult>>(async () => over.redirect ?? ({ outcome: 'leave-cancelled' } as LoginResult)),
     logout: vi.fn(over.logout ?? (async () => undefined)),
   };
   const backend = {

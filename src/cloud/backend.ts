@@ -168,7 +168,8 @@ export interface StudioBackend {
   // アカウントを消す（v0.110.0）。canLeave = 使える版、leaveLook = 消える物の数、leave = 消す（もう一度呼ぶと、続きから）
   canLeave(): Promise<boolean>;
   leaveLook(): Promise<WireLeaveLook>;
-  leave(): Promise<WireLeave>;
+  // bought = 画面に見せた、買ったチケットの数（増えていたら、消さずに paid が返る）
+  leave(bought?: number): Promise<WireLeave>;
   // チケットの残りなどが変わったら知らせる。返り値を呼ぶと、知らせを止める
   onUser(listener: (user: StudioUser) => void): () => void;
   // 生成を始める。チケットは、ここで引かれる（できなかった品目の分は、あとで戻る）。

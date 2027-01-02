@@ -734,7 +734,31 @@ describe('「🔔 通知を受け取る」', () => {
     expect(await ids()).toEqual(['b1', 'c1']);
   });
 
+  it('許可はあるのに宛先が無い（アカウントを消したあと、など）: 開いたときに入れ直す', async () => {
+    pushDevice('granted');
+    const { backend } = setup({ info: GOOGLE });
+    await waitFor(() => expect(backend.pushOn).toHaveBeenCalledTimes(1));
+  });
+
+  it('自分でオフにしてあれば、許可があっても入れ直さない', async () => {
+    localStorage.setItem('dressup_push_off', '1');
+    pushDevice('granted');
+    const { backend } = setup({ info: GOOGLE });
+    await waitFor(() => expect(backend.pushState).toHaveBeenCalled());
+    await act(async () => undefined);
+    expect(backend.pushOn).not.toHaveBeenCalled();
+  });
+
+  it('端末の確認を、答えずに閉じた: 「通知を許可する」が残り、もう一度 押せる', async () => {
+    const { requestPermission } = pushDevice('default');
+    setup({ info: GOOGLE });
+    fireEvent.click(await screen.findByTestId('account-push-allow'));
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
+    expect(await screen.findByTestId('account-push-allow')).toBeTruthy();
+  });
+
   it('オフでログアウト: pushOff は呼ばない', async () => {
+    localStorage.setItem('dressup_push_off', '1');
     pushDevice('granted');
     const { account, backend } = setup({ info: GOOGLE });
     await waitFor(() => expect(backend.pushState).toHaveBeenCalled());

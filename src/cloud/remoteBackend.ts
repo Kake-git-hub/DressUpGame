@@ -245,7 +245,7 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     },
     canLeave: () => atLeast(LEAVE_API),
     leaveLook: () => transport.call<WireLeaveLook>({ op: 'leaveLook' }),
-    leave: () => transport.call<WireLeave>({ op: 'leave' }),
+    leave: (bought) => transport.call<WireLeave>({ op: 'leave', ...(bought === undefined ? {} : { bought }) }),
     onUser(listener) {
       userListeners.add(listener);
       return () => userListeners.delete(listener);

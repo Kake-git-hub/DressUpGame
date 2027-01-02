@@ -437,14 +437,14 @@ const codeHere = (local: Store | null): string | null => {
 };
 
 // 消す。消えたら null（読み込み直す）、消せなければ、わけ。通信が切れたら投げる（消えたか分からない。もう一度呼べば、続きになる）
-export async function leaveAccount(deps: LeaveDeps, options: { appleKept?: boolean } = {}): Promise<'admin' | 'sub' | 'paid' | null> {
+export async function leaveAccount(deps: LeaveDeps, options: { appleKept?: boolean; bought?: number } = {}): Promise<'admin' | 'sub' | 'paid' | null> {
   leaving = true;
   try {
     let userCode = codeHere(deps.local);
     let status: WireLeave['status'];
     try {
       userCode = (await deps.backend.signIn()).userCode;
-      status = (await deps.backend.leave()).status;
+      status = (await deps.backend.leave(options.bought)).status;
     } catch (error) {
       if (!(error instanceof BackendError && error.code === 'gone')) throw error;
       status = 'done'; // もう消えている（ほかの端末・前の呼び出しで）

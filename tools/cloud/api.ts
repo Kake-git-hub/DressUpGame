@@ -166,7 +166,7 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     case 'leaveLook':
       return await leaveLook(deps, uid);
     case 'leave':
-      return await leave(deps, uid, caller);
+      return await leave(deps, uid, caller, d.bought);
     case 'signIn': {
       // was = この端末が前に使っていた利用者（ログインが無くなっていたとき）。消したものなら、端末を片付けてもらう（利用者は、まだ作らない）
       if (typeof d.was === 'string' && d.was !== '' && d.was.length <= 128 && d.was !== uid && (await deps.store.getLeaving(d.was))) return { gone: true };

@@ -23,8 +23,8 @@
  */
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Query, Transaction } from 'firebase-admin/firestore';
-import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
-import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import { ADOPTED_MAX, CloudError, COUNT_KINDS } from '../../tools/cloud/store.ts';
+import type { CountKind, ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -816,7 +816,7 @@ export class FirestoreStore implements CloudStore {
       tx.update(ref, { plazaBlocked: blocked ? true : FieldValue.delete() });
     });
   }
-  async countUse(kind: string, uid: string, day: string, perDay: number): Promise<void> {
+  async countUse(kind: CountKind, uid: string, day: string, perDay: number): Promise<void> {
     await this.db.runTransaction(async (tx) => {
       const ref = this.db.collection('system').doc(`${docId(kind)}-${docId(day)}-${docId(uid)}`);
       const snap = await tx.get(ref);
@@ -964,6 +964,21 @@ export class FirestoreStore implements CloudStore {
   async deleteOnceBefore(before: number): Promise<void> {
     await this.wipe(this.db.collection('once').where('at', '<', before));
   }
+  async deletePaymentsBefore(before: number): Promise<void> {
+    await this.wipe(this.db.collection('purchases').where('createdAt', '<', before));
+    await this.wipe(this.db.collection('subscriptions').where('updatedAt', '>', 0).where('updatedAt', '<', before));
+  }
+  async deleteCountsBefore(day: string): Promise<void> {
+    const id = FieldPath.documentId();
+    for (const kind of COUNT_KINDS) {
+      // 1 回に消すのは少しずつ（たまっていても、見回りの時間を使い切らないように。残りは次の回）
+      const snap = await this.db.collection('system').where(id, '>=', `${docId(kind)}-0`).where(id, '<', `${docId(kind)}-${docId(day)}`).limit(400).get();
+      if (snap.empty) continue;
+      const batch = this.db.batch();
+      for (const doc of snap.docs) batch.delete(doc.ref);
+      await batch.commit();
+    }
+  }
   async eraseUser(uid: string): Promise<void> {
     const all = (name: string) => this.db.collection(name);
     await this.wipe(all('handoffs').where('uid', '==', uid));
@@ -990,7 +1005,7 @@ export class FirestoreStore implements CloudStore {
       const muted = await this.changeUserMuted(other, (now) => now.filter((id) => id !== uid));
       for (const box of await this.listMailboxesOf(other, 200)) await this.changeMailbox(box.room, other, (now) => (now ? { ...now, muted } : null));
     }
-    // 回数の記録: 文書の名前に番号が入っている（system/…{uid}、checkouts/{uid}_{日付}）
+    // 回数の記録: 文書の名前に番号が入っている（system/…{uid}。古い日の分は deleteCountsBefore が消しているので、多くない、checkouts/{uid}_{日付}）
     for (const ref of await all('system').listDocuments()) if (ref.id.endsWith(docId(uid))) await ref.delete();
     await this.wipe(all('checkouts').where(FieldPath.documentId(), '>=', `${docId(uid)}_`).where(FieldPath.documentId(), '<', `${docId(uid)}_~`));
     await this.db.recursiveDelete(all('pushTargets').doc(docId(uid)));

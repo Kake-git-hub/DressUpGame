@@ -1,8 +1,8 @@
 /**
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
-import { ADOPTED_MAX, CloudError } from './store.ts';
-import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from './store.ts';
+import { ADOPTED_MAX, CloudError, COUNT_KINDS } from './store.ts';
+import type { CountKind, ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -622,7 +622,7 @@ export class MemoryStore implements CloudStore {
     if (blocked) user.plazaBlocked = true;
     else delete user.plazaBlocked;
   }
-  async countUse(kind: string, uid: string, day: string, perDay: number): Promise<void> {
+  async countUse(kind: CountKind, uid: string, day: string, perDay: number): Promise<void> {
     const key = `${kind}:${day}:${uid}`;
     const used = this.usage.get(key) ?? 0;
     if (used >= perDay) throw new CloudError('limit', '今日は、回数の上限に達しました。あした、もう一度ためしてください');
@@ -654,6 +654,16 @@ export class MemoryStore implements CloudStore {
   }
   async deleteOnceBefore(before: number): Promise<void> {
     for (const [mark, doc] of this.once) if (doc.at < before) this.once.delete(mark);
+  }
+  async deletePaymentsBefore(before: number): Promise<void> {
+    for (const [id, p] of this.purchases) if (p.createdAt < before) this.purchases.delete(id);
+    for (const [id, s] of this.subscriptions) if (s.updatedAt > 0 && s.updatedAt < before) this.subscriptions.delete(id);
+  }
+  async deleteCountsBefore(day: string): Promise<void> {
+    for (const key of this.usage.keys()) {
+      const m = /^([^:]+):(\d{4}-\d{2}-\d{2}):/.exec(key);
+      if (m && (COUNT_KINDS as readonly string[]).includes(m[1]) && m[2] < day) this.usage.delete(key);
+    }
   }
   async eraseUser(uid: string): Promise<void> {
     const drop = <T>(map: Map<string, T>, mine: (row: T, key: string) => boolean) => {

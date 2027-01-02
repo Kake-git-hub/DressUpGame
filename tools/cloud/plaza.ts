@@ -15,7 +15,7 @@ import type { Caller } from './api.ts';
 import { nicksOf } from './nick.ts';
 import { markHeartsSeen } from './notices.ts';
 import { CloudError } from './store.ts';
-import type { PlazaDoc, RoomDoc } from './store.ts';
+import type { CountKind, PlazaDoc, RoomDoc } from './store.ts';
 import { byeRoom, forgetTalker, giveHeart, lookRoom, memberOf, pidOf, talkJoin, talkLeave, talkPulse, tellShow } from './plazaChat.ts';
 import { dayOf, signIn } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
@@ -47,7 +47,7 @@ export function roomCode(typed: string): string | null {
 const random = (deps: CoreDeps) => Math.min(Math.max((deps.random ?? Math.random)(), 0), 0.999999);
 const newRoomCode = (deps: CoreDeps) => Array.from({ length: ROOM_CODE_LENGTH }, () => ROOM_CHARS[Math.floor(random(deps) * ROOM_CHARS.length)]).join('');
 // 上限に達していたら true（数は増えない）
-export async function overLimit(deps: CoreDeps, kind: string, uid: string, perDay: number): Promise<boolean> {
+export async function overLimit(deps: CoreDeps, kind: CountKind, uid: string, perDay: number): Promise<boolean> {
   try {
     await deps.store.countUse(kind, uid, dayOf(deps.now()), perDay);
     return false;

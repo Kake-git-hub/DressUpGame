@@ -184,6 +184,12 @@ async function openCheckout(deps: CoreDeps, pay: PayDeps, uid: string, pack: Pac
     agreedAt: input.agreedAt,
     ...(monthly ? { sub: true as const } : {}),
   });
+  // 作っている間に、ほかの端末でアカウントを消した: 払えないように閉じる
+  if (await deps.store.getLeaving(uid)) {
+    await pay.gateway!.closeSession(made.id);
+    await deps.store.expirePurchase(made.id);
+    throw new CloudError('gone', 'このアカウントは、消しました');
+  }
   return { session: made.id, url: made.url, expiresAt };
 }
 
@@ -352,6 +358,19 @@ export async function handlePayEvent(deps: CoreDeps, event: PayEvent): Promise<P
   }
 }
 
+// 消した利用者の支払い: サブスクが続いていたら、いますぐ止める（本人は、もうやめられない）。止められなければ投げる（知らせを送り直してもらう）
+async function stopForGone(deps: CoreDeps, uid: string, subscription: string | null | undefined): Promise<boolean> {
+  if ((await deps.store.getUser(uid)) && !(await deps.store.getLeaving(uid))) return false;
+  if (subscription) {
+    const sub = await syncSub(deps, subscription);
+    if (sub && sub.state !== 'ended') {
+      await deps.pay!.gateway!.stopSubscription(subscription, true);
+      await syncSub(deps, subscription);
+    }
+  }
+  return true;
+}
+
 async function handle(deps: CoreDeps, event: PayEvent): Promise<PayOutcome> {
   switch (event.kind) {
     case 'completed':
@@ -360,12 +379,15 @@ async function handle(deps: CoreDeps, event: PayEvent): Promise<PayOutcome> {
         // 払われたのに purchases が無く、作り直せもしない
         const p = await deps.store.getPurchase(event.session);
         if (!p) return 'orphan';
+        // 消したあとに払われた: チケットは足さず、作者に知らせる（'no-user' は、記録に 【要手当て】 が残る）
+        if (await stopForGone(deps, p.uid, event.subscription)) return 'no-user';
         const trouble = event.subscription ? await noteSub(deps, event.subscription, p, event.paidAt) : null;
         await fulfill(deps, event.session, event.paidAt);
         if (trouble) throw trouble.failed; // 送り直してもらって、確かめ直す（足すのは 1 回だけなので、困らない）
       }
       return 'ok';
     case 'renewed':
+      if (await stopForGone(deps, event.uid, event.subscription)) return 'no-user';
       await renew(deps, event, event);
       await syncSub(deps, event.subscription);
       return 'ok';

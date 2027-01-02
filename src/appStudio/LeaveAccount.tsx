@@ -86,7 +86,7 @@ export function LeaveAccount({ session, library, onClose, reload = () => window.
       );
       return;
     }
-    void leaveAccount(browserSettleDeps(backend, library, reload)).then(
+    void leaveAccount(browserSettleDeps(backend, library, reload), { bought: look.bought }).then(
       (refused) => {
         if (!refused) return; // 読み込み直すので、待ちのまま
         show(LEAVE_REFUSED[refused]);

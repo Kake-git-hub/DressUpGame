@@ -2,10 +2,11 @@
 // アカウントを消す（v0.110.0）: 消し残しが無い・友だちの物は残る・途中で落ちても消え切る・消したあとは何も書けない
 import sharp from 'sharp';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LEAVING_MS, leaveSweep, markOf, ONCE_MS } from './leave.ts';
+import { LEAVING_MS, leaveSweep, LEDGER_MS, markOf, ONCE_MS } from './leave.ts';
 import { guest, leaveWorld, named, pal } from './leaveScenario.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
-import { checkout } from './payment.ts';
+import { roomOpen } from './plaza.ts';
+import { checkout, handlePayEvent } from './payment.ts';
 import { CloudError } from './store.ts';
 import { sweep } from './studioCore.ts';
 
@@ -182,6 +183,107 @@ describe('途中で落ちる・あとから書かれる', () => {
     await sweep(world.deps);
     expect(store.leaving.size).toBe(0);
     expect((await call('signIn', 'new-anon', guest, { was: ME })).user).toBeTruthy();
+  });
+});
+
+// 点検で見つかった、消したあとに戻る・残る・こわれる場面
+describe('すきま', () => {
+  const gone = (t: string) => !/^(purchases|subscriptions|reports|leaving)\//.test(t);
+
+  it('コラボに さそった友だちが、あとで結果を見ても、消した人の置き場に写真が戻らない（印が消えたあとも）', async () => {
+    await call('signIn');
+    await call('signIn', PAL, pal);
+    await world.putItem(PAL, 'my:cj-0-1', '__pose');
+    const now = world.clock.now;
+    await store.createJob(PAL, {
+      id: 'cj', dollId: 'doll', theme: '', styleId: '', done: true, tickets: 1, createdAt: now, heartbeat: now, v: 2,
+      candidates: [{ index: 0, name: 'x', categoryId: '__pose', description: '', colors: [], status: 'kept', itemId: 'my:cj-0-1', notes: [] }],
+      group: { itemIds: [], collab: { id: 'c', uid: ME, itemIds: ['my:p'], mirrorId: 'mir' } },
+    } as never);
+    await call('leave');
+    await call('jobs', PAL, pal);
+    const mine = () => [...store.items.keys(), ...store.jobs.keys()].filter((k) => k.startsWith(`${ME}/`)).concat([...files.files.keys()].filter((k) => k.includes(ME)));
+    expect(mine()).toEqual([]);
+    world.clock.now += LEAVING_MS + HOUR;
+    await sweep(world.deps);
+    await sweep(world.deps);
+    expect(store.leaving.size).toBe(0);
+    await call('jobs', PAL, pal);
+    expect(mine()).toEqual([]);
+  });
+
+  it('支払いページを作っている間に消した: ページを閉じて、払えなくする', async () => {
+    await call('signIn');
+    const real = world.gateway.createCheckout.bind(world.gateway);
+    world.gateway.createCheckout = async (input) => {
+      const made = await real(input);
+      await call('leave');
+      return made;
+    };
+    expect(await codeOf(call('subscribe', ME, named, { plan: world.pay.plan!.id, adultAt: 1, agreedAt: 1 }))).toBe('gone');
+    expect((await world.gateway.getSession([...world.gateway.sessions.keys()][0])).expired).toBe(true);
+  });
+
+  it('それでも消したあとに払われたら、サブスクをいますぐ止めて、作者に知らせる（no-user）', async () => {
+    await call('signIn');
+    const made = (await call('subscribe', ME, named, { plan: world.pay.plan!.id, adultAt: 1, agreedAt: 1 })) as { session: string };
+    const real = world.gateway.closeSession.bind(world.gateway);
+    world.gateway.closeSession = async () => 'closed';
+    expect(await call('leave')).toEqual({ status: 'done' });
+    world.gateway.closeSession = real;
+    world.gateway.pay(made.session, world.clock.now);
+    const { subscription } = await world.gateway.getSession(made.session);
+    expect(await handlePayEvent(world.deps, { kind: 'completed', session: made.session, paid: true, paidAt: world.clock.now, subscription: subscription! })).toBe('no-user');
+    expect((await world.gateway.getSubscription(subscription!))?.state).toBe('ended');
+    expect(traces(ME).filter(gone)).toEqual([]);
+  });
+
+  it('見せた数より、買ったチケットが増えていたら、消さずに見せ直す', async () => {
+    await world.useEverything();
+    expect(await call('leave', ME, named, { bought: 15 })).toEqual({ status: 'paid' });
+    expect(store.users.has(ME)).toBe(true);
+    expect(await call('leave', ME, named, { bought: 25 })).toEqual({ status: 'done' });
+  });
+
+  it('交換で渡した服と、同じ番号の服を持っていても、渡した服の絵は消えない', async () => {
+    await call('signIn');
+    await call('signIn', PAL, pal);
+    await world.putItem(ME, 'my:same');
+    await store.moveItem(ME, PAL, 'my:same');
+    await world.putItem(PAL, 'my:other');
+    const theirs = (await store.getItem(PAL, 'my:other'))!;
+    await store.putItem(ME, { ...theirs, id: 'my:same', paths: { a: `users/${PAL}/items/my_same/a.webp` } });
+    await call('leave');
+    for (const path of Object.values((await store.getItem(PAL, 'my:same'))!.paths)) expect(await files.get(path)).not.toBeNull();
+  });
+
+  it('ひろばの記録を消したところで落ちても、絵は残らない', async () => {
+    await call('signIn');
+    const room = ((await roomOpen(world.deps, ME, named)) as { code: string }).code;
+    await files.put(`rooms/${room}/background`, Buffer.from('x'), 'image/webp');
+    const real = files.removeAll.bind(files);
+    let hit = false;
+    files.removeAll = async (prefix) => {
+      if (prefix === `rooms/${room}/` && !hit) {
+        hit = true;
+        throw new Error('down');
+      }
+      return real(prefix);
+    };
+    expect(await call('leave')).toEqual({ status: 'working' });
+    await leaveSweep(world.deps);
+    expect([...files.files.keys()].filter((k) => k.startsWith('rooms/'))).toEqual([]);
+  });
+
+  it('見回りが、古い回数の記録（2 日より前）と、7 年より前の購入の記録を消す', async () => {
+    await world.useEverything();
+    await store.countUse('mail', PAL, '2020-01-01', 9);
+    await sweep(world.deps);
+    expect([...store.usage.keys()].filter((k) => k.includes('2020-01-01'))).toEqual([]);
+    expect(store.purchases.size).toBeGreaterThan(0);
+    world.clock.now += LEDGER_MS + 2 * HOUR;
+    await leaveSweep(world.deps);
+    expect(store.purchases.size).toBe(0);
   });
 });
 

@@ -11,9 +11,9 @@ import { createHash } from 'node:crypto';
 import type { WireLeave, WireLeaveLook } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
 import { liveSubs, settle, syncSub } from './payment.ts';
-import { plazaLeave, roomClose } from './plaza.ts';
+import { plazaLeave, roomClose, roomPrefix } from './plaza.ts';
 import { forgetTalker } from './plazaChat.ts';
-import { isHunt, isPose, itemFolders } from './studioCore.ts';
+import { dayOf, isHunt, isPose, itemFolders } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
 import { readWallet, usable } from './wallet.ts';
 
@@ -21,6 +21,7 @@ const HOUR_MS = 3_600_000;
 export const LEAVING_MS = 30 * 24 * HOUR_MS; // 印を残す長さ。ログインの証明は 1 時間で切れるが、ほかの端末が次に開いたとき、消えたことを伝えて片付けるために、長めに残す（番号だけ）
 export const AGAIN_MS = HOUR_MS; // 消し終えてから、もう一度見るまで
 export const ONCE_MS = 365 * 24 * HOUR_MS; // 「はじめのチケットを配った」印を残す長さ
+export const LEDGER_MS = 7 * 365 * 24 * HOUR_MS; // 購入・サブスクの記録を残す長さ（規約の「最長 7 年」）
 const LEAVE_BUDGET_MS = 100_000; // 1 回の呼び出しで消す時間（関数の時間切れは 180 秒）
 const SWEEP_LEAVING_MAX = 20;
 
@@ -52,14 +53,16 @@ export async function leaveLook(deps: CoreDeps, uid: string): Promise<WireLeaveL
 async function stopMoney(deps: CoreDeps, uid: string): Promise<'ok' | 'paid' | 'failed'> {
   const gateway = deps.pay?.gateway;
   try {
-    let added = 0;
+    let paid = false;
     if (gateway) {
       for (const p of await deps.store.listOpenPurchases(uid)) {
-        if ((await gateway.closeSession(p.id)) === 'paid') added += await settle(deps, p);
-        else await deps.store.expirePurchase(p.id);
+        if ((await gateway.closeSession(p.id)) === 'paid') {
+          await settle(deps, p);
+          paid = true;
+        } else await deps.store.expirePurchase(p.id);
       }
     }
-    if (added > 0) return 'paid';
+    if (paid) return 'paid';
     const subs = await liveSubs(deps, uid, true);
     if (subs.length > 0 && !gateway) return 'failed';
     for (const s of subs) {
@@ -73,7 +76,7 @@ async function stopMoney(deps: CoreDeps, uid: string): Promise<'ok' | 'paid' | '
   }
 }
 
-export async function leave(deps: CoreDeps, uid: string, caller: Caller): Promise<WireLeave> {
+export async function leave(deps: CoreDeps, uid: string, caller: Caller, shown?: unknown): Promise<WireLeave> {
   const started = deps.now();
   let left = false;
   if (!(await deps.store.getLeaving(uid))) {
@@ -81,14 +84,18 @@ export async function leave(deps: CoreDeps, uid: string, caller: Caller): Promis
     if (user && deps.adminCodes.includes(user.userCode)) return { status: 'admin' };
     const money = await stopMoney(deps, uid);
     if (money !== 'ok') return { status: money === 'paid' ? 'paid' : 'sub' };
+    // 見せた数より、買ったチケットが増えていた（払われた知らせが、そのあとに届いた）: 見せ直す
+    if (typeof shown === 'number' && (await leaveLook(deps, uid)).bought > shown) return { status: 'paid' };
     if (user?.welcomed || user?.plazaBlocked) {
       for (const id of caller.ids ?? []) await deps.store.putOnce(markOf(id), { at: started, ...(user.plazaBlocked ? { blocked: true as const } : {}) });
     }
     // 前に合わせた、匿名の利用者（同じ人の、前の端末）の残りも消す。その印を先に書く（途中で落ちると、たどれなくなるため）
     for (const from of user?.adopted ?? []) {
-      if ((await deps.store.getUser(from))?.movedTo === uid) await deps.store.putLeaving({ uid: from, at: started, stage: 'open', next: started });
+      const old = await deps.store.getUser(from);
+      if (old?.movedTo === uid && !old.named) await deps.store.putLeaving({ uid: from, at: started, stage: 'open', next: started });
     }
     await deps.store.putLeaving({ uid, at: started, stage: 'open', next: started });
+    if ((await stopMoney(deps, uid)) === 'paid') await stopMoney(deps, uid); // 印を書くまでの間に始まった支払いの分。これより後は、openCheckout と、支払いの知らせ（stopForGone）が止める
     for (const from of user?.adopted ?? []) if ((await deps.store.getLeaving(from)) && !(await finish(deps, from, started + LEAVE_BUDGET_MS))) left = true;
   }
   const mine = await finish(deps, uid, started + LEAVE_BUDGET_MS);
@@ -104,6 +111,8 @@ async function finish(deps: CoreDeps, uid: string, until: number): Promise<boole
     // 人に見える物から
     const rooms = new Set([...(user?.plazaRooms ?? []), ...(await store.listMailboxesOf(uid, 200)).map((box) => box.room)]);
     for (const room of [undefined, ...rooms]) await plazaLeave(deps, uid, room);
+    // 前の回が、ひろばの記録を消したところで落ちていたら、絵だけが残っている
+    if (user?.room && !(await store.getRoom(user.room))) await files.removeAll(roomPrefix(user.room));
     await roomClose(deps, uid);
     while ((await store.listChatOf(uid, 1)).length > 0) await forgetTalker(deps, uid);
     await forgetTalker(deps, uid);
@@ -140,6 +149,8 @@ export async function leaveSweep(deps: CoreDeps): Promise<void> {
     else if (!(await finish(deps, doc.uid, now + LEAVE_BUDGET_MS))) await deps.store.putLeaving({ ...doc, next: now + 1 }); // 消せない 1 人が、あとの人をふさがないように、列の後ろへ
   }
   await deps.store.deleteOnceBefore(now - ONCE_MS);
+  await deps.store.deletePaymentsBefore(now - LEDGER_MS);
+  await deps.store.deleteCountsBefore(dayOf(now - 2 * 24 * HOUR_MS));
 }
 
 // はじめて名前のある利用者になったとき: 前に消した人なら、はじめのチケットを配らない・止められた印を引き継ぐ

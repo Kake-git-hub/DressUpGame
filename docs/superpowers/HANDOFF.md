@@ -16,6 +16,9 @@
 - **サーバー**: `tools/cloud/leave.ts`。お金を止める（`stopMoney`）→ 印 `leaving/{uid}` → 人に見える物 → 服 1 点ずつ → 仕事の絵 → `eraseUser` → ログイン（`deleteLogin`）。落ちた分と、あとから書かれた分は、毎時の `leaveSweep`（1 時間後にもう 1 回）。印のある人の呼び出しは `gone` で断る（`handleCall` の入口。`plazaPulse` だけ見ない）。
 - **いちばん気をつける所**: 交換で渡した服の絵は、もとの持ち主の場所（`users/{uid}/items/…`）のまま。**場所ごと消さない**。場所ごと消してよいのは `users/{uid}/jobs/` だけ。
 - **新しい記録に uid を書く機能を足したら**: `eraseUser`（`memoryStore.ts` と `firestoreStore.ts` の両方）と `tools/cloud/leaveScenario.ts` に足す。`leave.test.ts` と `functions/test/leave.emu.ts` が、全部の記録を読んで消し残しを探す。
+- **消したあとに書かれないように**: `syncMirror`（コラボの写しを作り直さない）・`openCheckout`（印があればページを閉じる）・`stopForGone`（消した人のサブスクの支払いの知らせが来たら、いますぐ止めて `no-user`）。
+- **PC のスタジオから渡す服の番号**は、渡すたびに変わる（`my:pc-{絵}-{乱数}`）。同じ番号だと、交換したあとに渡し直したとき、絵の場所が重なるため。
+- **見回りが消す物が増えた**: 利用者ごとの 1 日の回数（`COUNT_KINDS`。新しい種類を `countUse` に足したら、ここにも）は 2 日、購入・サブスクの記録は 7 年。
 - **はじめのチケット**: `once/{SHA-256}`（1 年）。`recallOnce` が、はじめて名前が付いたときに見る。「ひろばに出せない」印も引きつぐ。
 - **ほかの端末**: ログインそのものが消えるので、次に開くと新しい匿名の人になる。端末が覚えた番号（`dressup_uid`。この版から）を `signIn` に `was` で付け、`leaving` があれば `{ gone: true }` → `leftElsewhere` が片付ける。印を 30 日残すのは、このため。
 - **Apple**: 消す前に `intent: 'leave'` で 1 回行き来し、`code` を Firebase の `accounts:revokeToken` へ送る（`revokeAppleCode`）。`code` は、このときだけ端末に残す。

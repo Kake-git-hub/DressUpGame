@@ -342,7 +342,7 @@ describe('アカウントを消す（v0.110.0）', () => {
 
   it('ログインが無くなっていたら、前の番号を signIn に付けて聞く。消されていれば gone。ちがえば、新しい番号を覚える', async () => {
     const answers: unknown[] = [];
-    const call = vi.fn(async (_data: unknown) => ({ data: answers.shift() ?? { user: {} } }));
+    const call = vi.fn<(data: unknown) => Promise<{ data: unknown }>>(async () => ({ data: answers.shift() ?? { user: {} } }));
     m.httpsCallable.mockReturnValue(call as never);
     const start = () => createFirebaseTransport({ config: { apiKey: 'k' } });
     localStorage.clear();

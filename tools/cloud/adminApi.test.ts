@@ -12,6 +12,7 @@ import type { CoreDeps } from './studioCore.ts';
 let store: MemoryStore;
 let files: MemoryFiles;
 let deps: CoreDeps;
+let made = 0;
 
 const itemDoc = (id: string, name: string, category: string, createdAt: number, extra: Partial<ItemDoc> = {}): ItemDoc => ({
   id,
@@ -27,7 +28,7 @@ const job = (id: string, createdAt: number, statuses: string[]): JobDoc =>
 beforeEach(async () => {
   store = new MemoryStore();
   files = new MemoryFiles();
-  deps = { store, files, adminCodes: [], now: () => 5000 } as unknown as CoreDeps;
+  deps = { store, files, adminCodes: [], now: () => 5000, newId: () => `n${++made}` } as unknown as CoreDeps;
   await store.createUser('u1', () => 'AAAA1111', 1000);
   await store.createUser('u2', () => 'BBBB2222', 2000);
   await store.createUser('u3', () => 'CCCC3333', 3000);
@@ -155,7 +156,7 @@ describe('PC のスタジオからの呼び出し', () => {
     deps.content = { manifest: async () => ({ version: 1, dolls: [{ id: 'アニメ', name: 'アニメ', image, categories: [], items: [], backgrounds: [] }], backgrounds: [] }) } as unknown as CoreDeps['content'];
     const first = (await handleAdmin(deps, data)) as { id: string; name: string; already: boolean };
     expect(first).toMatchObject({ name: 'シャツ', already: false });
-    expect(first.id).toMatch(/^my:pc-[0-9a-f]{20}$/);
+    expect(first.id).toMatch(/^my:pc-[0-9a-f]{20}-.+$/);
     const got = (await store.getItem('u2', first.id))!;
     expect(got).toMatchObject({ dollId: 'アニメ', createdAt: 5000, order: 5000, hue: 0, item: { id: first.id, name: 'シャツ', category: 'トップス', layer: 7, image: { ...image, file: 'files/0.webp' }, thumb: 'files/1.png' } });
     // セット・出さない・限定の印は、持ち込まない

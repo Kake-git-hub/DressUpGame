@@ -1557,11 +1557,13 @@ export async function deleteItem(deps: CoreDeps, uid: string, itemId: string, fo
 export function itemFolders(uid: string, itemId: string, item: Pick<ItemDoc, 'paths'> | null): Set<string> {
   // 引き継いだ服は、絵が元の利用者の置き場にある（移すときに、絵は動かさない）。服が持っているパスのフォルダも消す。
   // ほかの服の絵を消さないように、`users/{だれか}/items/{この服の ID}/` の形のものだけ
-  const folders = new Set([itemPrefix(uid, itemId)]);
+  // 自分の場所は、服の記録が無いときだけ（いつも消すと、前に交換で渡した、同じ番号の服の絵まで消える）
+  const folders = new Set<string>();
   for (const path of Object.values(item?.paths ?? {})) {
     const m = /^users\/[^/]+\/items\/([^/]+)\//.exec(path);
     if (m && m[1] === safe(itemId)) folders.add(m[0]);
   }
+  if (!item) folders.add(itemPrefix(uid, itemId));
   return folders;
 }
 
@@ -2289,8 +2291,12 @@ export async function syncMirror(deps: CoreDeps, owner: string, jobId: string, o
   const link = source?.group?.collab;
   const to = link ? { uid: link.uid, mirrorId: link.mirrorId } : orphan;
   if (!to || (source && !source.done)) return;
-  const mirror = source ? await ensureMirror(deps, to.uid, to.mirrorId, owner, source) : await deps.store.getJob(to.uid, to.mirrorId);
-  if (!mirror || mirror.done) return;
+  const have = await deps.store.getJob(to.uid, to.mirrorId);
+  if (have?.done) return;
+  // さそわれた人が、アカウントを消していたら、何も書かない（写しが無いからと作り直すと、消した人の置き場に、写真が戻ってしまう）
+  if (!(await deps.store.getUser(to.uid)) || (await deps.store.getLeaving(to.uid))) return;
+  const mirror = have ?? (source ? await ensureMirror(deps, to.uid, to.mirrorId, owner, source) : null);
+  if (!mirror) return;
   const made = source?.candidates.find((c) => c.status === 'kept' && c.itemId);
   const itemId = `my:${to.mirrorId}-0-1`;
   let change: Partial<CandidateDoc> = { status: 'failed', notes: [COLLAB_FAILED], refunded: true };

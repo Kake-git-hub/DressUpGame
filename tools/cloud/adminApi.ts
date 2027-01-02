@@ -268,8 +268,11 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
         if (bytes.length === 0 || total > GIVE_BYTES_MAX) throw refused('服の絵が大きすぎるか、空です');
         data.set(name, bytes);
       }
-      const itemId = `my:pc-${createHash('sha256').update(dollId).update('\0').update(data.get(picked.image.file)!).digest('hex').slice(0, 20)}`;
-      if (await deps.store.getItem(to, itemId)) return { id: itemId, name: picked.name, already: true };
+      const base = `my:pc-${createHash('sha256').update(dollId).update('\0').update(data.get(picked.image.file)!).digest('hex').slice(0, 20)}`;
+      const had = (await deps.store.listItems(to)).find((item) => item.id === base || item.id.startsWith(`${base}-`));
+      if (had) return { id: had.id, name: picked.name, already: true };
+      // 番号は、渡すたびに変える。交換で手放した人にもう 1 回渡すと、同じ番号 = 同じ絵の場所になり、片方が消すと、もう片方の絵も消えてしまうため（v0.110.0）
+      const itemId = `${base}-${deps.newId()}`;
       // 絵の名前は、`files/{番号}.{拡張子}` に付け直す（スタジオの素材フォルダの中の場所を、持ち込まない）
       const renamed = new Map<string, string>();
       const paths: Record<string, string> = {};

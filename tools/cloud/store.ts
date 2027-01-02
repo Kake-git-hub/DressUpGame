@@ -139,6 +139,9 @@ export interface PurchaseDoc {
 }
 // サブスク（subscriptions/{Stripe の ID}）。正しいのは Stripe で、これは写し（payment.ts の syncSub が、聞き直して書く）
 //   active = 続いている、ending = 次の支払いの日（nextAt）で終わる、late = 支払いができていない、ended = 終わった
+// 利用者ごとの、1 日の回数の記録の種類（文書の名前は `{種類}-{日付}-{利用者}`）。countUse に新しい種類を足したら、ここにも足す（古い日の分を、見回りが消す）
+export const COUNT_KINDS = ['trade', 'share', 'share-take', 'collab', 'collab-join', 'room', 'roomMiss', 'plaza', 'chat', 'mail', 'report', 'heartGive'] as const;
+export type CountKind = Exclude<(typeof COUNT_KINDS)[number], 'trade'>;
 export interface SubscriptionDoc {
   id: string;
   uid: string;
@@ -511,7 +514,7 @@ export interface CloudStore {
   deleteReport(id: string): Promise<void>;
   listReportsBefore(before: number, max: number): Promise<ReportDoc[]>;
   // 1 回使ったと数える（kind = 何の数か）。その日（day）の上限（perDay）に達していたら CloudError('limit')（数は増えない）
-  countUse(kind: string, uid: string, day: string, perDay: number): Promise<void>;
+  countUse(kind: CountKind, uid: string, day: string, perDay: number): Promise<void>;
 
   // ── 支払い（買ったチケットを、財布に足す・取り戻す）──
   // Checkout を作ったあとに書く
@@ -549,6 +552,8 @@ export interface CloudStore {
   putOnce(mark: string, doc: OnceDoc): Promise<void>; // もうあれば、blocked は残して、at を新しくする
   getOnce(mark: string): Promise<OnceDoc | null>;
   deleteOnceBefore(before: number): Promise<void>;
+  deletePaymentsBefore(before: number): Promise<void>; // 古い購入（createdAt）・サブスク（updatedAt。0 = まだ確かめていない、は残す）の記録
+  deleteCountsBefore(day: string): Promise<void>; // 1 日の回数の記録（利用者ごと）のうち、day より前の日のもの
   // その人の記録を、全部消す（何度でも同じ）: 利用者とその下・利用者コード・知らせの宛先・合い言葉・交換・くばる・コラボ（参加した分も）・
   // できなかった記録・回数の記録。ほかの人の記録からも、その人の番号を外す（もらった人の一覧は、数が変わらないように 'gone' に替える）。
   // 残すのは、購入・サブスク（帳簿）と、通報（90 日）。服の絵は、先に deleteItem で消しておく。
