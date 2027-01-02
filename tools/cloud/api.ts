@@ -16,6 +16,7 @@ import type { CoreDeps, Target, UserView } from './studioCore.ts';
 import { chatLog, chatRemove, chatSend, mailList, mailRead, mailSend, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
 import { publicNotes } from './failureLog.ts';
 import { setNick } from './nick.ts';
+import { leave, leaveLook, recallOnce } from './leave.ts';
 import { noticesCall, pushOff, pushOn, pushState, pushTest } from './notices.ts';
 import { plazaBig, plazaLeave, plazaPost, plazaPulse, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
 
@@ -127,6 +128,7 @@ async function filesOf(deps: CoreDeps, item: ItemDoc): Promise<Record<string, st
 // 呼んだ人について、関数が Firebase の証明から分かること
 export interface Caller {
   anonymous: boolean; // 匿名のログイン（まだ Google と結び付けていない）
+  ids?: string[]; // つないだアカウントの番号（`google.com:{sub}`・`apple.com:{sub}`）。はじめのチケットの印（leave.ts）にだけ使う
 }
 
 /**
@@ -139,10 +141,14 @@ export interface Caller {
 export function callerOfToken(token: unknown): Caller {
   const firebase = (typeof token === 'object' && token !== null ? (token as { firebase?: unknown }).firebase : undefined) as { sign_in_provider?: unknown; identities?: unknown } | null | undefined;
   const provider = typeof firebase === 'object' && firebase !== null ? firebase.sign_in_provider : undefined;
-  if (typeof provider === 'string' && provider !== 'anonymous') return { anonymous: false };
   const identities = typeof firebase === 'object' && firebase !== null ? firebase.identities : undefined;
+  const ids = ['google.com', 'apple.com'].flatMap((name) => {
+    const list = (identities as Record<string, unknown> | null | undefined)?.[name];
+    return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string').map((id) => `${name}:${id}`) : [];
+  });
+  if (typeof provider === 'string' && provider !== 'anonymous') return { anonymous: false, ...(ids.length > 0 ? { ids } : {}) };
   const linked = typeof identities === 'object' && identities !== null && Object.values(identities).some((list) => Array.isArray(list) && list.length > 0);
-  return { anonymous: !linked };
+  return { anonymous: !linked, ...(ids.length > 0 ? { ids } : {}) };
 }
 
 /**
@@ -153,13 +159,21 @@ export function callerOfToken(token: unknown): Caller {
 export async function handleCall(deps: CoreDeps, uid: string, data: unknown, caller: Caller = { anonymous: true }): Promise<unknown> {
   const d = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
   const user = (): Promise<UserView> => signIn(deps, uid);
+  // 消した（消している）利用者は、何もできない（作り直されないように）。ひろばの様子を聞くのは、とても多いので確かめない（記録を作らない）
+  if (d.op !== 'leave' && d.op !== 'plazaPulse' && (await deps.store.getLeaving(uid))) throw new CloudError('gone', 'このアカウントは、消しました。アプリを開き直してください');
   switch (d.op) {
+    // アカウントを消す（v0.110.0）。leaveLook = 何が消えるかの数、leave = 消す（もう一度呼ばれたら、続きをする）
+    case 'leaveLook':
+      return await leaveLook(deps, uid);
+    case 'leave':
+      return await leave(deps, uid, caller);
     case 'signIn': {
       const view = await user();
       if (caller.anonymous) return { user: view, api: SERVER_API };
       // 名前のある利用者の印（古い合い言葉で、ほかへ移されないように）と、もらった元に残っている分を移す。
       // 失敗しても、signIn は通す（つなげないと、アプリが何もできなくなる）
       try {
+        if (!(await deps.store.getUser(uid))?.named) await recallOnce(deps, uid, caller);
         await deps.store.markUser(uid, { named: true });
         await drainAdopted(deps, uid);
       } catch {

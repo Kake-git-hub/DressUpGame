@@ -15,6 +15,8 @@
  *   trades/{id}                 交換（双方の uid・服・状態・読み取りの印）
  *   purchases/{session}         支払い（Checkout Session の ID。サブスクの 2 か月め以降は、請求書の ID。買った人・枚数・状態）
  *   subscriptions/{id}          サブスク（Stripe の ID。だれの・毎月の枚数・状態の写し）
+ *   leaving/{uid}               アカウントを消している・消した印（2 日で消える）
+ *   once/{元に戻せない印}       前に消した人の印（はじめのチケットを、もう配らない。1 年で消える）
  *   checkouts/{uid}_{日付}      その人がその日に作った支払いページの回数
  *
  * アプリからは直接読めない（firestore.rules で全部断る）。ここは、管理者の権限で読み書きする。
@@ -22,7 +24,7 @@
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Query, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError } from '../../tools/cloud/store.ts';
-import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -30,6 +32,10 @@ import type { UserOutfit } from '../../src/cloud/wire.ts';
 
 // 文書の名前に使えない形（/、.、..、__x__）を避ける
 const docId = (id: string) => encodeURIComponent(id).replace(/\./g, '%2E').replace(/^__/, '%5F%5F');
+// 読んだあとで、もう無くなっていた（消すときは、それでよい）
+const ignoreGone = (error: unknown): void => {
+  if (!(error instanceof CloudError && error.code === 'refused')) throw error;
+};
 // 仕事の一覧は、新しいものだけ（古い仕事は消さないので、開くたびに全部は読まない）
 const JOBS_MAX = 100;
 
@@ -837,6 +843,10 @@ export class FirestoreStore implements CloudStore {
     const snap = await this.db.collection('purchases').where('uid', '==', uid).where('status', '==', 'open').get();
     return snap.docs.map((d) => d.data() as PurchaseDoc).filter((p) => p.sub);
   }
+  async listOpenPurchases(uid: string): Promise<PurchaseDoc[]> {
+    const snap = await this.db.collection('purchases').where('uid', '==', uid).where('status', '==', 'open').get();
+    return snap.docs.map((doc) => doc.data() as PurchaseDoc);
+  }
   async putSubscription(s: SubscriptionDoc): Promise<void> {
     await this.db.collection('subscriptions').doc(docId(s.id)).set(s);
   }
@@ -921,6 +931,72 @@ export class FirestoreStore implements CloudStore {
       tx.update(opened.ref, { welcomed: true });
       return n;
     });
+  }
+
+  // ── アカウントを消す（leave.ts）──
+  private leaving(uid: string): DocumentReference {
+    return this.db.collection('leaving').doc(docId(uid));
+  }
+  private once(mark: string): DocumentReference {
+    return this.db.collection('once').doc(docId(mark));
+  }
+  async putLeaving(doc: LeavingDoc): Promise<void> {
+    await this.leaving(doc.uid).set(doc);
+  }
+  async getLeaving(uid: string): Promise<LeavingDoc | null> {
+    const snap = await this.leaving(uid).get();
+    return snap.exists ? (snap.data() as LeavingDoc) : null;
+  }
+  async listLeaving(max: number): Promise<LeavingDoc[]> {
+    const snap = await this.db.collection('leaving').orderBy('at', 'asc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as LeavingDoc);
+  }
+  async deleteLeaving(uid: string): Promise<void> {
+    await this.leaving(uid).delete();
+  }
+  async putOnce(mark: string, doc: OnceDoc): Promise<void> {
+    await this.once(mark).set(doc, { merge: true });
+  }
+  async getOnce(mark: string): Promise<OnceDoc | null> {
+    const snap = await this.once(mark).get();
+    return snap.exists ? (snap.data() as OnceDoc) : null;
+  }
+  async deleteOnceBefore(before: number): Promise<void> {
+    await this.wipe(this.db.collection('once').where('at', '<', before));
+  }
+  async eraseUser(uid: string): Promise<void> {
+    const all = (name: string) => this.db.collection(name);
+    await this.wipe(all('handoffs').where('uid', '==', uid));
+    await this.wipe(all('handoffs').where('usedBy', '==', uid));
+    await this.wipe(all('trades').where('a.uid', '==', uid));
+    await this.wipe(all('trades').where('b.uid', '==', uid));
+    await this.wipe(all('shares').where('uid', '==', uid));
+    await this.wipe(all('failures').where('uid', '==', uid));
+    for (const field of ['uid', 'joined.uid']) {
+      for (const doc of (await all('collabs').where(field, '==', uid).get()).docs) {
+        await this.wipe(all('collabCodes').where('collabId', '==', (doc.data() as CollabDoc).id));
+        await doc.ref.delete();
+      }
+    }
+    // ほかの人の記録から、番号を外す
+    for (const doc of (await all('shares').where('takers', 'array-contains', uid).get()).docs) {
+      await this.updateShare((doc.data() as ShareDoc).id, (s) => ({ ...s, takers: s.takers.map((t) => (t === uid ? 'gone' : t)) })).catch(ignoreGone);
+    }
+    for (const doc of (await all('rooms').where('out', 'array-contains', uid).get()).docs) {
+      await this.updateRoom((doc.data() as RoomDoc).id, (r) => ({ ...r, out: (r.out ?? []).filter((id) => id !== uid) })).catch(ignoreGone);
+    }
+    for (const doc of (await all('users').where('plazaMuted', 'array-contains', uid).get()).docs) {
+      const other = decodeURIComponent(doc.id);
+      const muted = await this.changeUserMuted(other, (now) => now.filter((id) => id !== uid));
+      for (const box of await this.listMailboxesOf(other, 200)) await this.changeMailbox(box.room, other, (now) => (now ? { ...now, muted } : null));
+    }
+    // 回数の記録: 文書の名前に番号が入っている（system/…{uid}、checkouts/{uid}_{日付}）
+    for (const ref of await all('system').listDocuments()) if (ref.id.endsWith(docId(uid))) await ref.delete();
+    await this.wipe(all('checkouts').where(FieldPath.documentId(), '>=', `${docId(uid)}_`).where(FieldPath.documentId(), '<', `${docId(uid)}_~`));
+    await this.db.recursiveDelete(all('pushTargets').doc(docId(uid)));
+    // 利用者は、最後（途中で落ちたとき、ここから たどり直せるように）
+    await this.wipe(all('userCodes').where('uid', '==', uid));
+    await this.db.recursiveDelete(this.user(uid));
   }
 
   // ── ぶんせき（管理者だけ。読むだけ）──

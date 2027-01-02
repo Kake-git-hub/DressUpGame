@@ -47,7 +47,25 @@ import type { SetRef, StudioUser } from './backend';
 //   36 = なまえ（op: 'setNick'。ログインした人が決める。利用者の nick。ひろば のドール・言葉・ひろば の作った子、コラボ の相手に、名前が付く。v0.103.0）
 //   37 = コラボの お題を ひみつに（collabOpen に secret。collabView は、お題（style）の代わりに secret を返す。v0.106.0）
 //   38 = コラボの写真を ひみつに（collabOpen に hidePhotos。collabView は、写真（photos）を空にして hidePhotos を返す。v0.107.0）
-export const SERVER_API = 38;
+//   39 = アカウントを消す（op: 'leaveLook'・'leave'。消した人の呼び出しは、理由 gone で断る。v0.110.0）
+export const SERVER_API = 39;
+// アカウントを消す（v0.110.0）が使える版
+export const LEAVE_API = 39;
+// 消える物の数。bought = tickets のうち、買った分。room = 自分が作った ひろば の あいことば。sub = サブスクが続いている。admin = 管理者（消せない）
+export interface WireLeaveLook {
+  items: number;
+  photos: number;
+  tickets: number;
+  bought: number;
+  room?: string;
+  sub?: true;
+  admin?: true;
+}
+// done = 消えた、working = 印は付いた（残りは、見回りが消す）、admin = 管理者は消せない、
+// sub = サブスク・支払いを止められない（何も消していない）、paid = 支払いが届いた（何も消していない。数を見せ直す）
+export interface WireLeave {
+  status: 'done' | 'working' | 'admin' | 'sub' | 'paid';
+}
 // なまえ（op: 'setNick'）が使える版と、字数
 export const NICK_API = 36;
 export const NICK_MAX = 10;

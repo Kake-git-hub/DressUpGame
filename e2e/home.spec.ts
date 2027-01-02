@@ -428,7 +428,7 @@ test.describe('なまえを きめる', () => {
 });
 
 // ── おしらせは、オンが基本（v0.104.0）──
-test('まだ聞いていない端末: ホームに札 → うけとる → オン。自分でオフにしたら、開き直してもオフのまま', async ({ page }) => {
+test('まだ聞いていない端末: ホームに札 → 受け取る → オン。自分でオフにしたら、開き直してもオフのまま', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     localStorage.setItem('dressup_cloud_used', '1');

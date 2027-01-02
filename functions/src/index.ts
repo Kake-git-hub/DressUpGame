@@ -237,6 +237,16 @@ async function lookupAccounts(uids: string[]): Promise<Map<string, WireStatsAcco
   return found;
 }
 
+// アカウントを消す: ログイン（名前・メール・つないだ Google / Apple）を消す。もう無ければ、何もしない
+async function deleteLogin(uid: string): Promise<void> {
+  getServices(); // 既定のアプリを用意する
+  try {
+    await getAuth().deleteUser(uid);
+  } catch (error) {
+    if ((error as { code?: unknown }).code !== 'auth/user-not-found') throw error;
+  }
+}
+
 // needs: 関数が持っている秘密の値の分だけ読む（持っていない秘密を読むと、毎回「値が無い」という警告が出る）
 //   ai = Gemini の鍵（studio・studioWork・studioSweep）、pay = Stripe の鍵（studio・stripeHook）
 async function coreDeps(needs: { ai: boolean; pay: boolean }, runBudgetMs?: number): Promise<CoreDeps> {
@@ -256,6 +266,7 @@ async function coreDeps(needs: { ai: boolean; pay: boolean }, runBudgetMs?: numb
     newWord: () => randomBytes(32).toString('hex'),
     enqueue,
     accounts: lookupAccounts,
+    deleteLogin,
     push: createFcmPush(),
     ...(pay ? { pay } : {}),
     ...(runBudgetMs !== undefined ? { runBudgetMs } : {}),

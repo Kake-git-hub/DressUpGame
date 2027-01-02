@@ -8,6 +8,7 @@
 import { nickOf } from './nick.ts';
 import { plazaSweep, roomSweep, setRoomBackground } from './plaza.ts';
 import { chatSweep } from './plazaChat.ts';
+import { leaveSweep } from './leave.ts';
 import sharp from 'sharp';
 import type { Manifest, ManifestDoll, ManifestItem } from '../../src/content/manifest.ts';
 import { isBackHairCategory } from '../../src/pipeline/hairSplit.ts';
@@ -79,6 +80,8 @@ export interface CoreDeps {
   measureTimeoutMs?: number; // テーマを測るのを待つ上限（既定 8 秒）
   // ぶんせき: uid ごとの、ログインの方法とメールアドレス（本物は Firebase Authentication。無ければ「調べられなかった」）
   accounts?: (uids: string[]) => Promise<Map<string, WireStatsAccount>>;
+  // アカウントを消す: ログイン（Firebase Authentication の利用者）を消す。もう無ければ、何もしない
+  deleteLogin?: (uid: string) => Promise<void>;
   // 新着の知らせを、その人の宛先へ送る（本物は FCM。無ければ送らない）。返り値 = もう届かない宛先の deviceId。alert = 作者への連絡のわけ（ownerAlert.ts）
   push?: (uid: string, targets: PushTargetDoc[], alert?: AiTrouble) => Promise<PushResult>;
 }
@@ -1392,6 +1395,7 @@ export async function sweep(deps: CoreDeps): Promise<number> {
   await roomSweep(deps).catch(() => undefined);
   // 失敗は、記録に残す（索引が無いと、ここだけ ずっと失敗して、言葉が消えないままになる）
   await chatSweep(deps).catch((error: unknown) => console.error('chatSweep に失敗', error));
+  await leaveSweep(deps).catch((error: unknown) => console.error('leaveSweep に失敗', error));
   return open.length;
 }
 
@@ -1547,16 +1551,18 @@ export async function deleteItem(deps: CoreDeps, uid: string, itemId: string, fo
   const deleted = await deps.store.deleteItem(uid, itemId);
   // 読んだあとで、交換で別の人へ動いていた服は、絵を消さない（動いた先で使っている）
   if (!force && !deleted) return;
-  const own = itemPrefix(uid, itemId);
-  await deps.files.removeAll(own);
+  for (const folder of itemFolders(uid, itemId, item)) await deps.files.removeAll(folder);
+}
+// この服の絵のある場所（消してよい所だけ）
+export function itemFolders(uid: string, itemId: string, item: Pick<ItemDoc, 'paths'> | null): Set<string> {
   // 引き継いだ服は、絵が元の利用者の置き場にある（移すときに、絵は動かさない）。服が持っているパスのフォルダも消す。
   // ほかの服の絵を消さないように、`users/{だれか}/items/{この服の ID}/` の形のものだけ
-  const folders = new Set<string>();
+  const folders = new Set([itemPrefix(uid, itemId)]);
   for (const path of Object.values(item?.paths ?? {})) {
     const m = /^users\/[^/]+\/items\/([^/]+)\//.exec(path);
-    if (m && m[1] === safe(itemId) && m[0] !== own) folders.add(m[0]);
+    if (m && m[1] === safe(itemId)) folders.add(m[0]);
   }
-  for (const folder of folders) await deps.files.removeAll(folder);
+  return folders;
 }
 
 // ── 引き継ぎ（2 台めの端末の、匿名の利用者のチケットと服を、アカウントへ移す。設計書 8.5）──

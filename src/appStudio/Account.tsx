@@ -6,7 +6,7 @@
  * ログインの結果の仕上げ（もう使われているときの合わせる・入ったあとの読み込み直し）は、account.ts の settleLogin に任せる。
  * 文は、設計書 7.1・7.2・7.4・8.8 のとおり（大人向け）。メールアドレスは、きろく・console には出さない（画面にだけ出す）。
  *
- * 「🔔 おしらせを うけとる」（v0.97.0）: ゲストにも、ログイン中にも出す（ログインの欄とは分ける）。押したその場で、許可の確認を出す（iPhone は、押してから間をおくと出せない）。
+ * 「🔔 通知を受け取る」（v0.97.0。v0.110.0 から、はじめからチェックが付いている。外すのは、自分でオフにした端末だけ。付いているのに届かないときは、わけを下に出す）: ゲストにも、ログイン中にも出す（ログインの欄とは分ける）。押したその場で、許可の確認を出す（iPhone は、押してから間をおくと出せない）。
  * ログアウトするときは、オンなら、先にこの端末の宛先を消す（消せなくても、ログアウトは進む）。
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -17,7 +17,7 @@ import type { LoginIntent, Provider } from '../cloud/googleRedirect';
 import { NickAsk } from '../home/NickAsk';
 import type { Library } from '../cloud/library';
 import type { CloudSession } from '../cloud/session';
-import { deviceId, devicePlatform, disablePush, enablePush, isPushEnabled, markPushOff, markPushOn, pushOnHere } from '../notify/push';
+import { deviceId, devicePlatform, disablePush, enablePush, isPushEnabled, markPushOff, markPushOn, pushOffHere, pushOnHere, pushTrouble } from '../notify/push';
 import type { EnableResult } from '../notify/push';
 import type { WirePushTest } from '../cloud/wire';
 import appleLogo from './appleLogo.png'; // Apple が配っている絵（appleid.cdn-apple.com の button/logo。黒）。描き変えない
@@ -38,21 +38,23 @@ const TEXT = {
   logoutNo: 'やめる',
   logoutFailed: 'ログアウトできませんでした。少し待ってから、もう一度ためしてください',
   logoutOffline: 'ログアウトできませんでした。インターネットを確かめて、もう一度ためしてください',
-  push: '🔔 おしらせを うけとる',
+  push: '🔔 通知を受け取る',
+  pushAllow: '通知を許可する',
   pushTest: 'ためしに おくる',
 };
 
 // オンにした結果の文（unsupported は、iPhone の Safari と、ほかで分ける）
 const PUSH_TEXT = {
-  enabled: 'おしらせを うけとるよ',
-  denied: 'たんまつの せっていで、つうちを オンに してね',
+  enabled: '通知が とどくよ',
+  ask: 'あと 1 かい、「通知を許可する」を おしてね', // 端末の許可を、まだ聞いていない
+  denied: 'たんまつの せっていで、通知を オンに してね',
   iphone: 'ホームがめんに おいてから、ひらいてね',
   unsupported: 'この たんまつでは つかえないよ',
   failed: 'サーバーに つながらないよ。すこし まってから、ためしてね', // サーバーに書けなかった（ホームの「つながらない」と同じ文）
 };
 // ためしに送った結果の文（v0.103.2）。送れなかったわけ（error）は、作者に伝えられるように、そのまま添える
 const testText = (result: WirePushTest): string =>
-  result.status === 'sent' ? 'おくったよ。つうちが でるか みてね（すこし かかるよ）' : result.status === 'none' ? 'この たんまつの とうろくが きれているよ。いちど オフに して、また オンに してね' : `おくれなかったよ（${result.error ?? 'unknown'}）`;
+  result.status === 'sent' ? 'おくったよ。通知が でるか みてね（すこし かかるよ）' : result.status === 'none' ? 'この たんまつの とうろくが きれているよ。いちど オフに して、また オンに してね' : `おくれなかったよ（${result.error ?? 'unknown'}）`;
 const pushText = (result: EnableResult): string => (result === 'unsupported' ? (devicePlatform() === 'iphone-browser' ? PUSH_TEXT.iphone : PUSH_TEXT.unsupported) : PUSH_TEXT[result]);
 
 const safeStorage = (pick: () => Storage): Storage | null => {
@@ -81,7 +83,9 @@ export function Account({ session, library, reload = () => window.location.reloa
   const [message, setMessage] = useState<string | null>(null);
   const [naming, setNaming] = useState(false); // なまえを変える札
   const [confirming, setConfirming] = useState(false);
-  const [pushOn, setPushOn] = useState(false); // この端末で知らせを受けているか（サーバーに宛先があるか）
+  const [pushWanted, setPushWanted] = useState(() => !pushOffHere()); // チェック: 受け取りたいか（はじめからオン。自分でオフにしたときだけオフ）
+  const [pushOn, setPushOn] = useState(false); // ほんとうに受けているか（サーバーに、この端末の宛先があるか）
+  const [pushAsk, setPushAsk] = useState(false); // 端末の許可を、まだ聞いていない（押してもらう）
   const [pushBusy, setPushBusy] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const mounted = useRef(true);
@@ -104,12 +108,18 @@ export function Account({ session, library, reload = () => window.location.reloa
     };
   }, [account]);
 
-  // 開いたとき: この端末で知らせを受けているか（聞けなければ、オフのまま）
+  // 開いたとき: この端末で知らせを受けているか。受けたいのに届かない端末なら、わけを出す（聞けなければ、何も出さない）
   useEffect(() => {
     let alive = true;
     isPushEnabled(session.backend).then(
       (on) => {
-        if (alive) setPushOn(on);
+        if (!alive) return;
+        const trouble = pushTrouble();
+        const arrives = on && trouble === null;
+        setPushOn(arrives);
+        if (arrives || pushOffHere()) return;
+        setPushAsk(trouble === 'ask');
+        if (trouble) setPushMessage(trouble === 'ask' ? PUSH_TEXT.ask : pushText(trouble));
       },
       () => undefined,
     );
@@ -137,9 +147,11 @@ export function Account({ session, library, reload = () => window.location.reloa
   // 押したその場で enablePush を呼ぶ（許可の確認は、タップの直後でないと出せない端末がある）。待つのは、そのあと
   const togglePush = () => {
     if (pushBusy) return;
-    if (pushOn) {
+    if (pushWanted) {
       setPushBusy(true);
       setPushMessage(null);
+      setPushAsk(false);
+      setPushWanted(false);
       markPushOff(true); // 自分でオフにした: 次に開いても、勝手にオンにしない（v0.104.0）
       void disablePush(session.backend).then(() => {
         markPushOn(false);
@@ -149,22 +161,26 @@ export function Account({ session, library, reload = () => window.location.reloa
       });
       return;
     }
+    takePush();
+  };
+  // オンにする（チェックを付けた・「通知を許可する」を押した）。できなくても、チェックは付いたまま（わけを下に出す。次に開いたとき、また ためす）
+  const takePush = () => {
     const started = enablePush(session.backend);
+    markPushOff(false);
+    setPushWanted(true);
     setPushBusy(true);
     setPushMessage(null);
+    setPushAsk(false);
     void started.then(
       (result) => {
-        if (result === 'enabled') {
-          markPushOn(true);
-          markPushOff(false);
-        }
+        if (result === 'enabled') markPushOn(true);
         if (!mounted.current) return;
         setPushOn(result === 'enabled');
         setPushMessage(pushText(result));
         setPushBusy(false);
       },
       () => {
-        // サーバーに書けなかった: オフのまま、つながらないときの文
+        // サーバーに書けなかった: つながらないときの文
         if (!mounted.current) return;
         setPushOn(false);
         setPushMessage(PUSH_TEXT.failed);
@@ -387,7 +403,7 @@ export function Account({ session, library, reload = () => window.location.reloa
       {/* 新着の知らせ（ログインの欄とは分ける。ゲストにも出す） */}
       <div className="studio-account studio-account-push" data-testid="account-push-section">
         <label className="studio-row">
-          <input type="checkbox" checked={pushOn} onChange={togglePush} disabled={pushBusy} data-testid="account-push" />
+          <input type="checkbox" checked={pushWanted} onChange={togglePush} disabled={pushBusy} data-testid="account-push" />
           <span data-testid="account-push-label">{TEXT.push}</span>
         </label>
         {pushOn && (
@@ -399,6 +415,11 @@ export function Account({ session, library, reload = () => window.location.reloa
           <p className="studio-hint" role="status" data-testid="account-push-message">
             {pushMessage}
           </p>
+        )}
+        {pushAsk && (
+          <button type="button" onClick={takePush} disabled={pushBusy} data-testid="account-push-allow">
+            {TEXT.pushAllow}
+          </button>
         )}
       </div>
     </>

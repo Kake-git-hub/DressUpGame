@@ -2,7 +2,7 @@
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
 import { ADOPTED_MAX, CloudError } from './store.ts';
-import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from './store.ts';
+import type { ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -629,6 +629,63 @@ export class MemoryStore implements CloudStore {
     this.usage.set(key, used + 1);
   }
 
+  // アカウントを消す
+  readonly leaving = new Map<string, LeavingDoc>();
+  readonly once = new Map<string, OnceDoc>();
+  async putLeaving(doc: LeavingDoc): Promise<void> {
+    this.leaving.set(doc.uid, clone(doc));
+  }
+  async getLeaving(uid: string): Promise<LeavingDoc | null> {
+    const doc = this.leaving.get(uid);
+    return doc ? clone(doc) : null;
+  }
+  async listLeaving(max: number): Promise<LeavingDoc[]> {
+    return [...this.leaving.values()].sort((a, b) => a.at - b.at).slice(0, max).map(clone);
+  }
+  async deleteLeaving(uid: string): Promise<void> {
+    this.leaving.delete(uid);
+  }
+  async putOnce(mark: string, doc: OnceDoc): Promise<void> {
+    this.once.set(mark, { ...this.once.get(mark), ...doc });
+  }
+  async getOnce(mark: string): Promise<OnceDoc | null> {
+    const doc = this.once.get(mark);
+    return doc ? clone(doc) : null;
+  }
+  async deleteOnceBefore(before: number): Promise<void> {
+    for (const [mark, doc] of this.once) if (doc.at < before) this.once.delete(mark);
+  }
+  async eraseUser(uid: string): Promise<void> {
+    const drop = <T>(map: Map<string, T>, mine: (row: T, key: string) => boolean) => {
+      for (const [key, row] of [...map]) if (mine(row, key)) map.delete(key);
+    };
+    const under = (_: unknown, key: string) => key.startsWith(`${uid}/`);
+    drop(this.jobs, under);
+    drop(this.items, under);
+    this.outfits.delete(uid);
+    for (let i = this.ledger.length - 1; i >= 0; i--) if (this.ledger[i].uid === uid) this.ledger.splice(i, 1);
+    for (const key of [...this.refunds]) if (key.startsWith(`${uid}/`)) this.refunds.delete(key);
+    this.pushTargets.delete(uid);
+    drop(this.handoffs, (h) => h.uid === uid || h.usedBy === uid);
+    drop(this.trades, (t) => t.a.uid === uid || t.b?.uid === uid);
+    drop(this.shares, (s) => s.uid === uid);
+    for (const s of this.shares.values()) s.takers = s.takers.map((t) => (t === uid ? 'gone' : t));
+    for (const c of [...this.collabs.values()]) {
+      if (c.uid !== uid && c.joined?.uid !== uid) continue;
+      this.collabs.delete(c.id);
+      drop(this.collabCodes, (row) => row.collabId === c.id);
+    }
+    drop(this.failures, (f) => f.uid === uid);
+    drop(this.usage, (_, key) => key.endsWith(`:${uid}`));
+    for (const [other, user] of this.users) {
+      if (!user.plazaMuted?.includes(uid)) continue;
+      user.plazaMuted = user.plazaMuted.filter((id) => id !== uid);
+      for (const box of this.mailboxes.values()) if (box.uid === other && box.muted) box.muted = box.muted.filter((id) => id !== uid);
+    }
+    for (const room of this.rooms.values()) if (room.out?.includes(uid)) room.out = room.out.filter((id) => id !== uid);
+    this.users.delete(uid);
+  }
+
   // 支払い（どれも、間に待ちを入れない = 本物の 1 つの取り引き）
   async putPurchase(p: PurchaseDoc): Promise<void> {
     this.purchases.set(p.id, clone(p));
@@ -640,6 +697,9 @@ export class MemoryStore implements CloudStore {
   }
   async listOpenSubs(uid: string): Promise<PurchaseDoc[]> {
     return [...this.purchases.values()].filter((p) => p.uid === uid && p.status === 'open' && p.sub).map(clone);
+  }
+  async listOpenPurchases(uid: string): Promise<PurchaseDoc[]> {
+    return [...this.purchases.values()].filter((p) => p.uid === uid && p.status === 'open').map(clone);
   }
   async putSubscription(s: SubscriptionDoc): Promise<void> {
     this.subscriptions.set(s.id, clone(s));

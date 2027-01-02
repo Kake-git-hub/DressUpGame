@@ -87,6 +87,12 @@ function canPush(): boolean {
   return 'serviceWorker' in (nav() ?? {}) && typeof PushManager !== 'undefined' && typeof Notification !== 'undefined'
 }
 
+/** 受け取りたいのに、この端末では届かないわけ。ask = 許可を まだ聞いていない、null = 届く用意ができている */
+export function pushTrouble(): 'unsupported' | 'denied' | 'ask' | null {
+  if (!canPush()) return 'unsupported'
+  return Notification.permission === 'denied' ? 'denied' : Notification.permission === 'granted' ? null : 'ask'
+}
+
 /** 登録済みの Service Worker。無ければ null */
 async function readyRegistration(): Promise<ServiceWorkerRegistration | null> {
   const sw = nav()!.serviceWorker

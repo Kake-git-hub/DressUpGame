@@ -1,6 +1,6 @@
 /**
- * 「おしらせを うけとろう」の札（v0.104.0）: 知らせは、オンが基本。端末の許可の確認は、押したその場でしか出せないので、まだ聞いていない端末で、ホームに 1 回出す。
- * 「うけとらない」を押したら覚えて、もう出さない（アカウントの窓で、いつでもオンにできる）。使うときだけ読み込む。
+ * 「通知を受け取ろう」の札（v0.104.0）: 知らせは、オンが基本。端末の許可の確認は、押したその場でしか出せないので、まだ聞いていない端末で、ホームに 1 回出す。
+ * 「受け取らない」を押したら覚えて、もう出さない（アカウントの窓で、いつでもオンにできる）。使うときだけ読み込む。
  */
 import { useState } from 'react';
 import type { StudioBackend } from '../cloud/backend';
@@ -22,7 +22,7 @@ export function PushAsk({ backend, onDone }: { backend: StudioBackend; onDone: (
           return onDone();
         }
         setBusy(false);
-        setProblem(result === 'denied' ? 'たんまつの せっていで、つうちを オンに してね' : 'この たんまつでは つかえないよ');
+        setProblem(result === 'denied' ? 'たんまつの せっていで、通知を オンに してね' : 'この たんまつでは つかえないよ');
       },
       () => {
         setBusy(false);
@@ -36,10 +36,10 @@ export function PushAsk({ backend, onDone }: { backend: StudioBackend; onDone: (
   };
 
   return (
-    <div className="home-share-overlay home-notice-overlay" role="dialog" aria-modal="true" aria-label="おしらせ" data-testid="push-ask">
+    <div className="home-share-overlay home-notice-overlay" role="dialog" aria-modal="true" aria-label="通知" data-testid="push-ask">
       <div className="home-share-panel nick-panel">
-        <h2 className="nick-title">🔔 おしらせを うけとろう</h2>
-        <p className="nick-text">{problem ?? 'ひろばの コメントや、ふくが できたことを、つうちで しらせるよ。つぎに でる かくにんで「きょか」を おしてね'}</p>
+        <h2 className="nick-title">🔔 通知を受け取ろう</h2>
+        <p className="nick-text">{problem ?? 'ひろばの コメントや、ふくが できたことを、通知で しらせるよ。つぎに でる かくにんで「きょか」を おしてね'}</p>
         <div className="home-share-actions">
           {problem ? (
             <button type="button" className="primary" onClick={onDone} data-testid="push-ask-close">
@@ -48,10 +48,10 @@ export function PushAsk({ backend, onDone }: { backend: StudioBackend; onDone: (
           ) : (
             <>
               <button type="button" className="primary" onClick={take} disabled={busy} data-testid="push-ask-yes">
-                うけとる
+                受け取る
               </button>
               <button type="button" onClick={refuse} disabled={busy} data-testid="push-ask-no">
-                うけとらない
+                受け取らない
               </button>
             </>
           )}

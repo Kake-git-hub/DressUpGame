@@ -241,7 +241,7 @@ async function catchUp(deps: CoreDeps, s: SubscriptionDoc): Promise<void> {
 const RECHECK_MS = 24 * 60 * 60 * 1000;
 // 終わっていないサブスク。次の支払いの日を過ぎたか、前に確かめてから 1 日たっていたら聞き直して、届いていない分も足す（聞けなければ、写しのまま）。
 // fresh = 全部、聞き直す（聞けなければ投げる）
-async function liveSubs(deps: CoreDeps, uid: string, fresh = false): Promise<SubscriptionDoc[]> {
+export async function liveSubs(deps: CoreDeps, uid: string, fresh = false): Promise<SubscriptionDoc[]> {
   const known = (await deps.store.listSubscriptions(uid)).filter((s) => s.state !== 'ended');
   if (!deps.pay?.gateway) return known;
   const subs: SubscriptionDoc[] = [];
@@ -302,7 +302,7 @@ export async function fulfill(deps: CoreDeps, session: string, paidAt: number): 
 }
 
 // 支払いページの様子を Stripe に聞いて、済んでいれば足す（サブスクなら、写しも書く）。足した枚数
-async function settle(deps: CoreDeps, p: PurchaseDoc): Promise<number> {
+export async function settle(deps: CoreDeps, p: PurchaseDoc): Promise<number> {
   const asked = await deps.pay!.gateway!.getSession(p.id);
   if (asked.uid !== p.uid) throw refuse('other'); // 念のため: Stripe 側の持ち主も確かめる
   if (asked.paid) {

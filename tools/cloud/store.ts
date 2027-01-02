@@ -9,7 +9,8 @@ import type { GroupPosePreset, GroupThemeId, HuntTarget, PhotoLookId, PoseId, Us
 import type { ItemFit } from '../../src/engine/fit.ts';
 import type { Box, ManifestItem } from '../../src/content/manifest.ts';
 
-export type CloudErrorCode = 'no-tickets' | 'limit' | 'refused' | 'unknown';
+// gone = この利用者は、消した（消している）
+export type CloudErrorCode = 'no-tickets' | 'limit' | 'refused' | 'unknown' | 'gone';
 // 利用者に伝える失敗（message は、そのまま画面に出す日本語）
 export class CloudError extends Error {
   readonly code: CloudErrorCode;
@@ -159,6 +160,18 @@ export interface Lot {
 export interface Draw {
   lot?: string;
   n: number;
+}
+// 消している・消した利用者の印（leaving/{uid}。leave.ts）。doneAt = 消し終えた、againAt = もう一度見た
+export interface LeavingDoc {
+  uid: string;
+  at: number;
+  doneAt?: number;
+  againAt?: number;
+}
+// 前に消した人の印（once/{元に戻せない印}）。はじめのチケットを、もう配らない。blocked = ひろばに出せなくされていた
+export interface OnceDoc {
+  at: number;
+  blocked?: true;
 }
 // 引き継ぎの合い言葉（handoffs/{合い言葉}）。uid = 移す元（合い言葉をもらった匿名の利用者）、usedBy = 使った人（移す先）
 export interface HandoffDoc {
@@ -507,6 +520,8 @@ export interface CloudStore {
   getPurchase(id: string): Promise<PurchaseDoc | null>;
   // その人の、支払いページを開いたまま（open）のサブスクの申し込み
   listOpenSubs(uid: string): Promise<PurchaseDoc[]>;
+  // 支払いページを開いたまま（open）の、全部の申し込み
+  listOpenPurchases(uid: string): Promise<PurchaseDoc[]>;
   // サブスクの写し（書くときは丸ごと上書き。読むのは、終わったものも含めて全部）
   putSubscription(s: SubscriptionDoc): Promise<void>;
   listSubscriptions(uid: string): Promise<SubscriptionDoc[]>;
@@ -524,6 +539,20 @@ export interface CloudStore {
   countCheckout(uid: string, day: string, perDay: number): Promise<void>;
   // 最初に配る分（ようこそ）を配る（1 つの取り引き）。welcomed が無ければ free に n 枚・welcomed・台帳 welcome。足した枚数（もう配っていれば 0）
   markWelcome(uid: string, n: number, now: number): Promise<number>;
+
+  // ── アカウントを消す（leave.ts）──
+  putLeaving(doc: LeavingDoc): Promise<void>;
+  getLeaving(uid: string): Promise<LeavingDoc | null>;
+  listLeaving(max: number): Promise<LeavingDoc[]>; // 古い順
+  deleteLeaving(uid: string): Promise<void>;
+  putOnce(mark: string, doc: OnceDoc): Promise<void>; // もうあれば、blocked は残して、at を新しくする
+  getOnce(mark: string): Promise<OnceDoc | null>;
+  deleteOnceBefore(before: number): Promise<void>;
+  // その人の記録を、全部消す（何度でも同じ）: 利用者とその下・利用者コード・知らせの宛先・合い言葉・交換・くばる・コラボ（参加した分も）・
+  // できなかった記録・回数の記録。ほかの人の記録からも、その人の番号を外す（もらった人の一覧は、数が変わらないように 'gone' に替える）。
+  // 残すのは、購入・サブスク（帳簿）と、通報（90 日）。服の絵は、先に deleteItem で消しておく。
+  // **新しい記録に uid を書いたら、ここにも足す**（leave.test.ts が、消し残しを見つける）
+  eraseUser(uid: string): Promise<void>;
 
   // ── ぶんせき（管理者だけ。読むだけ）──
   // 全部の利用者（limit 件まで。並びは決まっていない）
