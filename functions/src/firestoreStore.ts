@@ -24,7 +24,7 @@
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Query, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError, COUNT_KINDS } from '../../tools/cloud/store.ts';
-import type { CountKind, ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import type { CountKind, ReportPic, ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -700,6 +700,14 @@ export class FirestoreStore implements CloudStore {
     const snap = await (before === undefined ? all : all.where('at', '<', before)).orderBy('at', 'desc').limit(max).get();
     return snap.docs.map((doc) => doc.data() as ReportDoc);
   }
+  async setReportPics(id: string, pics: ReportPic[]): Promise<boolean> {
+    return this.db.runTransaction(async (tx) => {
+      const ref = this.db.collection('reports').doc(docId(id));
+      if (!(await tx.get(ref)).exists) return false;
+      tx.update(ref, { pics });
+      return true;
+    });
+  }
   async deleteReport(id: string): Promise<void> {
     await this.db.collection('reports').doc(docId(id)).delete();
   }
@@ -1052,6 +1060,10 @@ export class FirestoreStore implements CloudStore {
       tx.set(ref, { at: now });
       return true;
     });
+  }
+  async lastAlert(kind: string): Promise<number | null> {
+    const at = (await this.db.collection('system').doc(`alert-${docId(kind)}`).get()).data()?.at as unknown;
+    return typeof at === 'number' ? at : null;
   }
   async releaseAlert(kind: string): Promise<void> {
     await this.db.collection('system').doc(`alert-${docId(kind)}`).delete();

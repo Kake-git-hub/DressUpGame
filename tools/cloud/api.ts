@@ -351,9 +351,9 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       await plazaMute(deps, uid, { room: str(d.room, 40), pid: str(d.pid, 40) });
       return { ok: true };
     case 'plazaReport':
-      return await plazaReport(deps, uid, { room: str(d.room, 40), ...(typeof d.chat === 'string' ? { chat: str(d.chat, 100) } : {}), ...(typeof d.doll === 'string' ? { doll: str(d.doll, 40), ...(typeof d.pid === 'string' ? { pid: str(d.pid, 40) } : {}) } : {}), ...(typeof d.mail === 'string' ? { mail: str(d.mail, 40) } : {}) });
+      return await plazaReport(deps, uid, caller, { room: str(d.room, 40), ...(typeof d.chat === 'string' ? { chat: str(d.chat, 100) } : {}), ...(typeof d.doll === 'string' ? { doll: str(d.doll, 40), ...(typeof d.pid === 'string' ? { pid: str(d.pid, 40) } : {}) } : {}), ...(typeof d.mail === 'string' ? { mail: str(d.mail, 40) } : {}) });
     case 'itemReport':
-      return await itemReport(deps, uid, str(d.id, 100));
+      return await itemReport(deps, uid, caller, str(d.id, 100));
     case 'roomChat':
       await roomChat(deps, uid, d.on === true);
       return { ok: true };

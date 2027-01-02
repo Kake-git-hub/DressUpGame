@@ -9,6 +9,7 @@ import { nickOf } from './nick.ts';
 import { plazaSweep, roomSweep, setRoomBackground } from './plaza.ts';
 import { chatSweep } from './plazaChat.ts';
 import { leaveSweep } from './leave.ts';
+import { reportSweep } from './report.ts';
 import sharp from 'sharp';
 import type { Manifest, ManifestDoll, ManifestItem } from '../../src/content/manifest.ts';
 import { isBackHairCategory } from '../../src/pipeline/hairSplit.ts';
@@ -167,7 +168,7 @@ export async function normalizePhoto(data: Buffer, side: number = PHOTO_SIDE): P
     throw new CloudError('refused', '写真を読み取れませんでした。撮り直してください');
   }
 }
-const PHOTO_THEME = '写真の顔';
+export const PHOTO_THEME = '写真の顔';
 export const itemPrefix = (uid: string, itemId: string) => `users/${uid}/items/${safe(itemId)}/`;
 const plainName = (value: string, fallback: string) => value.replace(/[\\/]/g, '').trim().slice(0, NAME_MAX).trim() || fallback.slice(0, NAME_MAX);
 const undecided = (c: CandidateDoc) => c.status === 'waiting' || c.status === 'working' || c.status === 'done';
@@ -1396,6 +1397,7 @@ export async function sweep(deps: CoreDeps): Promise<number> {
   await roomSweep(deps).catch(() => undefined);
   // 失敗は、記録に残す（索引が無いと、ここだけ ずっと失敗して、言葉が消えないままになる）
   await chatSweep(deps).catch((error: unknown) => console.error('chatSweep に失敗', error));
+  await reportSweep(deps).catch((error: unknown) => console.error('reportSweep に失敗', error));
   await leaveSweep(deps).catch((error: unknown) => console.error('leaveSweep に失敗', error));
   return open.length;
 }

@@ -113,7 +113,9 @@ export interface MailboxDoc {
 // 通報（reports/{id}）。lines = そのときの言葉の写し。
 // v0.111.0: doll = ひろばのドール、item = 自分が作った絵（about も自分。room は空）。pics = 写した絵の名前（置き場の reports/{id}/{名前}）。
 // nick = そのときの なまえ、name = 服の名前、theme = 作るときに書いた文
-export type ReportPic = 'doll' | 'background' | 'item';
+// target = 通報した物の印（ドールの key・服の番号。同じ人が同じ物を続けて知らせても、1 件にするため）、moved = 見ている間に、相手が出し直していた（絵は、出し直したあとの物）、
+// own = 自分が頼んで作った物（無ければ、もらった・交換した物かもしれない）
+export type ReportPic = 'doll' | 'dollBig' | 'background' | 'item';
 export interface ReportDoc {
   id: string;
   at: number;
@@ -126,6 +128,9 @@ export interface ReportDoc {
   nick?: string;
   name?: string;
   theme?: string[];
+  target?: string;
+  moved?: true;
+  own?: true;
 }
 // 支払い（purchases/{Checkout Session の ID}）。expiresAt = 買ったチケットの期限
 export interface PurchaseDoc {
@@ -147,7 +152,7 @@ export interface PurchaseDoc {
 // サブスク（subscriptions/{Stripe の ID}）。正しいのは Stripe で、これは写し（payment.ts の syncSub が、聞き直して書く）
 //   active = 続いている、ending = 次の支払いの日（nextAt）で終わる、late = 支払いができていない、ended = 終わった
 // 利用者ごとの、1 日の回数の記録の種類（文書の名前は `{種類}-{日付}-{利用者}`）。countUse に新しい種類を足したら、ここにも足す（古い日の分を、見回りが消す）
-export const COUNT_KINDS = ['trade', 'share', 'share-take', 'collab', 'collab-join', 'room', 'roomMiss', 'plaza', 'chat', 'mail', 'report', 'heartGive'] as const;
+export const COUNT_KINDS = ['trade', 'share', 'share-take', 'collab', 'collab-join', 'room', 'roomMiss', 'plaza', 'chat', 'mail', 'report', 'reportCopy', 'heartGive'] as const;
 export type CountKind = Exclude<(typeof COUNT_KINDS)[number], 'trade'>;
 export interface SubscriptionDoc {
   id: string;
@@ -519,6 +524,8 @@ export interface CloudStore {
   // 新しい順に max 件（before があれば、at < before から）
   listReports(max: number, before?: number): Promise<ReportDoc[]>;
   deleteReport(id: string): Promise<void>;
+  // 写せた絵の名前を書く。通報が、もう消えていたら false
+  setReportPics(id: string, pics: ReportPic[]): Promise<boolean>;
   listReportsBefore(before: number, max: number): Promise<ReportDoc[]>;
   // 1 回使ったと数える（kind = 何の数か）。その日（day）の上限（perDay）に達していたら CloudError('limit')（数は増えない）
   countUse(kind: CountKind, uid: string, day: string, perDay: number): Promise<void>;
@@ -581,6 +588,7 @@ export interface CloudStore {
   // 作者への連絡の印（system/alert-{わけ}）。前の連絡から gapMs たっていれば、いまの時刻を書いて true（同時に呼ばれても、true は 1 つ）
   claimAlert(kind: string, now: number, gapMs: number): Promise<boolean>;
   releaseAlert(kind: string): Promise<void>;
+  lastAlert(kind: string): Promise<number | null>;
   listFailures(limit: number): Promise<FailureDoc[]>;
   listAiUsage(): Promise<{ day: string; counts: Record<string, number> }[]>;
   // 支払い（limit 件まで）

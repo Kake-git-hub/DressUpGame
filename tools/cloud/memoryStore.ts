@@ -2,7 +2,7 @@
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
 import { ADOPTED_MAX, CloudError, COUNT_KINDS } from './store.ts';
-import type { CountKind, ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from './store.ts';
+import type { CountKind, ReportPic, ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -543,6 +543,11 @@ export class MemoryStore implements CloudStore {
   async listReports(max: number, before?: number): Promise<ReportDoc[]> {
     return [...this.reports.values()].filter((r) => before === undefined || r.at < before).sort((a, b) => b.at - a.at).slice(0, max).map(clone);
   }
+  async setReportPics(id: string, pics: ReportPic[]): Promise<boolean> {
+    const doc = this.reports.get(id);
+    if (doc) doc.pics = [...pics];
+    return !!doc;
+  }
   async deleteReport(id: string): Promise<void> {
     this.reports.delete(id);
   }
@@ -796,6 +801,9 @@ export class MemoryStore implements CloudStore {
     if (at !== undefined && now - at < gapMs) return false;
     this.alerts.set(kind, now);
     return true;
+  }
+  async lastAlert(kind: string): Promise<number | null> {
+    return this.alerts.get(kind) ?? null;
   }
   async releaseAlert(kind: string): Promise<void> {
     this.alerts.delete(kind);

@@ -16,7 +16,7 @@ import { nickOf, nicksOf } from './nick.ts';
 import { pushIfQuiet } from './notices.ts';
 import { HEART_GAP_MS, heartKey, overLimit, plazaBigPath, plazaLeave, plazaPath, roomCode, roomStagePath } from './plaza.ts';
 import { tidyText } from './plazaWords.ts';
-import { dropReport, fileReport, REPORT_PER_DAY } from './report.ts';
+import { dropReport, fileReport, reportsPerDay } from './report.ts';
 import type { ChatDoc, MailboxDoc, PlazaDoc, ReportDoc, RoomDoc } from './store.ts';
 import type { CoreDeps } from './studioCore.ts';
 
@@ -328,7 +328,7 @@ export async function plazaMute(deps: CoreDeps, uid: string, input: { room: stri
   for (const box of boxes) if (box.room !== room.id) await deps.store.changeMailbox(box.room, uid, (now) => (now ? { ...now, muted } : null));
 }
 
-export async function plazaReport(deps: CoreDeps, uid: string, input: { room: string; chat?: string; mail?: string; doll?: string; pid?: string }): Promise<WireReport> {
+export async function plazaReport(deps: CoreDeps, uid: string, caller: Caller, input: { room: string; chat?: string; mail?: string; doll?: string; pid?: string }): Promise<WireReport> {
   const room = await roomOf(deps, input.room);
   if (!room) return { status: 'refused' };
   const member = (await deps.store.getMailbox(room.id, uid)) !== null;
@@ -336,6 +336,7 @@ export async function plazaReport(deps: CoreDeps, uid: string, input: { room: st
   let about: string;
   let lines: { from: string; text: string; at: number }[];
   let kind: ReportDoc['kind'];
+  let moved = false;
   if (input.doll !== undefined) {
     // ドール（v0.111.0）: その ひろば を見ている人なら、だれでも（ドールを出していない子・ゲストも）。
     // 見ている間に出し直していたら（key が変わる）、その人の印（pid）で探す
@@ -343,6 +344,7 @@ export async function plazaReport(deps: CoreDeps, uid: string, input: { room: st
     const other = doll?.uid ?? (input.pid !== undefined ? await uidOfPid(deps, room, input.pid) : null);
     if (other === null || other === uid) return { status: 'refused' };
     about = other;
+    moved = !doll;
     const chat = await deps.store.listChat(room.id, deps.now() - CHAT_DAYS * DAY_MS, CHAT_LOG_MAX);
     const said = chat.filter((doc) => doc.uid === other).map((doc) => ({ from: doc.uid, text: doc.text, at: doc.at }));
     lines = [...said, ...(member ? await mailWith(other) : [])].sort((a, b) => a.at - b.at).slice(-REPORT_LINES);
@@ -362,14 +364,14 @@ export async function plazaReport(deps: CoreDeps, uid: string, input: { room: st
     if (lines.length === 0) return { status: 'refused' };
     kind = 'mail';
   } else return { status: 'refused' };
-  if (await overLimit(deps, 'report', uid, REPORT_PER_DAY)) return { status: 'limit' };
-  // そのときの ドールの絵（大きいほう）・なまえ・背景も写す
+  if (await overLimit(deps, 'report', uid, reportsPerDay(caller))) return { status: 'limit' };
+  // そのときの ドールの絵（みんなに見えている絵と、大きい絵。別々に送れるので、両方）・なまえ・背景も写す
   const doll = await deps.store.getPlaza(about, room.id);
   const nick = await nickOf(deps, about);
   await fileReport(
     deps,
-    { at: deps.now(), by: uid, about, room: room.id, kind, lines, ...(nick ? { nick } : {}) },
-    { ...(doll ? { doll: doll.big ? plazaBigPath(about, room.id) : plazaPath(about, room.id) } : {}), ...(room.bg ? { background: roomStagePath(room.id) } : {}) },
+    { at: deps.now(), by: uid, about, room: room.id, kind, lines, ...(nick ? { nick } : {}), ...(kind === 'doll' && doll ? { target: heartKey(doll) } : {}), ...(moved ? { moved: true as const } : {}) },
+    { ...(doll ? { doll: plazaPath(about, room.id), ...(doll.big ? { dollBig: plazaBigPath(about, room.id) } : {}) } : {}), ...(room.bg ? { background: roomStagePath(room.id) } : {}) },
   );
   return { status: 'ok' };
 }

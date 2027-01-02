@@ -51,7 +51,7 @@ function open(backend: Partial<StudioBackend>, options: { online?: boolean } = {
 describe('クローゼットの、服 1 点の画面', () => {
   it('「そのほか」（v0.85.0）: はじめは畳んである（いろ・けす は出ない。なまえ は出る）。押すと出て、もう一度押すと畳む', () => {
     const a = item('a', 2);
-    render(<ClosetItem item={a} doll={null} online backend={{} as StudioBackend} library={library} onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
+    render(<ClosetItem item={a} doll={null} online backend={{ canReportPicture: async () => false } as unknown as StudioBackend} library={library} onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
     const more = screen.getByTestId('closet-more');
     expect([more.getAttribute('aria-expanded'), screen.queryByTestId('closet-hue'), screen.queryByTestId('closet-delete'), Boolean(screen.queryByTestId('closet-name'))]).toEqual(['false', null, null, true]);
     fireEvent.click(more);
@@ -61,7 +61,7 @@ describe('クローゼットの、服 1 点の画面', () => {
   });
   it('検品で気づいたこと（notes）は、出さない（作者の報告、Issue 7。子どもも見る画面なので）', () => {
     const a = { ...item('a', 2), notes: ['そでの形が、少しくずれています'] };
-    render(<ClosetItem item={a} doll={null} online backend={{} as StudioBackend} library={library} onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
+    render(<ClosetItem item={a} doll={null} online backend={{ canReportPicture: async () => false } as unknown as StudioBackend} library={library} onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
     fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
     expect(screen.queryByText(/そでの形/)).toBeNull();
     expect(screen.queryByTestId('closet-item-notes')).toBeNull();
@@ -142,7 +142,7 @@ describe('クローゼットの、服 1 点の画面', () => {
       expect(screen.queryByTestId('closet-category')).toBeNull();
       cleanup();
       const bg = { ...item('a', 2), item: { ...item('a', 2).item, category: '__background' } };
-      render(<ClosetItem item={bg} doll={null} online backend={{} as StudioBackend} library={library} categories={categories} categoryReady onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
+      render(<ClosetItem item={bg} doll={null} online backend={{ canReportPicture: async () => false } as unknown as StudioBackend} library={library} categories={categories} categoryReady onChanged={async () => undefined} onGone={() => undefined} onClose={() => undefined} />);
       fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
       expect(screen.queryByTestId('closet-category')).toBeNull();
     });
@@ -199,7 +199,7 @@ describe('クローゼットの、服 1 点の画面', () => {
     const a = item('a', 2);
     const onShare = vi.fn();
     const onTrade = vi.fn();
-    const base = { item: a, doll: null, online: true, backend: {} as StudioBackend, library, onChanged: async () => undefined, onGone: () => undefined, onClose: () => undefined };
+    const base = { item: a, doll: null, online: true, backend: { canReportPicture: async () => false } as unknown as StudioBackend, library, onChanged: async () => undefined, onGone: () => undefined, onClose: () => undefined };
     const first = render(<ClosetItem {...base} />);
     fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
     expect(screen.queryByTestId('closet-share')).toBeNull();

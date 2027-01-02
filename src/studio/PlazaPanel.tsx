@@ -9,8 +9,8 @@ import { api } from './api';
 import type { CloudReport, CloudRoom, CloudRoomLook, CloudUser } from './api';
 
 const when = (at: number) => new Date(at).toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const KIND: Record<CloudReport['kind'], string> = { chat: 'チャット', mail: 'おてがみ', doll: 'ドール', item: '自分が作った絵' };
-const PIC = { doll: 'ドール', background: 'ひろばの背景', item: '作った絵' };
+const KIND: Record<CloudReport['kind'], string> = { chat: 'チャット', mail: 'おてがみ', doll: 'ドール', item: '持っている絵' };
+const PIC = { doll: 'ドール（みんなに見える絵）', dollBig: 'おおきく みる の絵', background: 'ひろばの背景', item: '作った絵' };
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function PlazaPanel({ users, onChanged }: { users: CloudUser[]; onChanged: () => void | Promise<void> }) {
@@ -223,7 +223,9 @@ export function PlazaPanel({ users, onChanged }: { users: CloudUser[]; onChanged
               )}
               ・知らせた人 <code>{report.byCode}</code> {mailOf(report.byCode) ?? ''}
               {report.kind === 'item' ? (
-                <>・{report.name}</>
+                <>
+                  ・{report.name}（{report.own ? 'この人が作った' : 'この人が作ったか、分からない。もらった・交換した物かもしれません'}）
+                </>
               ) : (
                 <>
                   ・相手 <code>{report.aboutCode}</code> {mailOf(report.aboutCode) ?? ''}
@@ -238,6 +240,7 @@ export function PlazaPanel({ users, onChanged }: { users: CloudUser[]; onChanged
                   {busy === `remove:${report.id}` ? '消しています…' : '相手を消す'}
                 </button>
               )}
+              {report.moved && <p className="hint">知らせた人が見ている間に、相手がドールを出し直していました。下の絵は、出し直したあとの物です。</p>}
               {report.pics && (
                 <div className="plaza-admin-report-pics">
                   {report.pics.map((name) => (

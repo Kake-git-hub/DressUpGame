@@ -342,26 +342,26 @@ describe('つうほう', () => {
   it('チャットの 1 件の写しが残る', async () => {
     await say('a', 'いやなこと');
     const id = (await chatLog(deps, 'b', room)).lines[0].id;
-    expect(await plazaReport(deps, 'b', { room, chat: id })).toEqual({ status: 'ok' });
+    expect(await plazaReport(deps, 'b', named, { room, chat: id })).toEqual({ status: 'ok' });
     expect(await store.listReports(10)).toEqual([{ id: expect.any(String), at: clock, by: 'b', about: 'a', room, kind: 'chat', pics: ['doll'], lines: [{ from: 'a', text: 'いやなこと', at: clock }] }]);
   });
   it('おてがみ は、2 人の さいごの 20 通の写しが残る', async () => {
     await write('a', 'b', 'いち');
     await write('b', 'a', 'に');
     for (let i = 0; i < 25; i++) await write('a', 'b', `て${i}`);
-    expect((await plazaReport(deps, 'b', { room, mail: await pid('a') })).status).toBe('ok');
+    expect((await plazaReport(deps, 'b', named, { room, mail: await pid('a') })).status).toBe('ok');
     const report = (await store.listReports(10))[0];
     expect(report).toMatchObject({ by: 'b', about: 'a', kind: 'mail' });
     expect(report.lines.length).toBe(20);
     expect(report.lines.at(-1)).toMatchObject({ from: 'a', text: 'て24' });
   });
   it('無い言葉は refused。1 日の上限で limit。ドールを出したことの無い子は refused', async () => {
-    expect((await plazaReport(deps, 'b', { room, chat: 'nothing' })).status).toBe('refused');
-    expect((await plazaReport(deps, 'stranger', { room, mail: await pid('a') })).status).toBe('refused');
+    expect((await plazaReport(deps, 'b', named, { room, chat: 'nothing' })).status).toBe('refused');
+    expect((await plazaReport(deps, 'stranger', named, { room, mail: await pid('a') })).status).toBe('refused');
     await say('a', 'あ');
     const id = (await chatLog(deps, 'b', room)).lines[0].id;
-    for (let i = 0; i < REPORT_PER_DAY; i++) expect((await plazaReport(deps, 'b', { room, chat: id })).status).toBe('ok');
-    expect((await plazaReport(deps, 'b', { room, chat: id })).status).toBe('limit');
+    for (let i = 0; i < REPORT_PER_DAY; i++) expect((await plazaReport(deps, 'b', named, { room, chat: id })).status).toBe('ok');
+    expect((await plazaReport(deps, 'b', named, { room, chat: id })).status).toBe('limit');
   });
 });
 
@@ -433,7 +433,7 @@ describe('消える', () => {
   it('掃除: チャットは 3 日、おてがみ は 30 日、通報は 90 日', async () => {
     await say('a', 'ふるい');
     await write('a', 'b', 'ふるい');
-    await plazaReport(deps, 'b', { room, mail: await pid('a') });
+    await plazaReport(deps, 'b', named, { room, mail: await pid('a') });
     clock += CHAT_DAYS * DAY + 1;
     await say('a', 'あたらしい');
     await chatSweep(deps);
@@ -453,7 +453,7 @@ describe('消える', () => {
     await write('a', 'b', 'い');
     await write('b', 'a', 'う');
     await write('b', 'owner', 'べつの はなし');
-    await plazaReport(deps, 'b', { room, mail: await pid('a') });
+    await plazaReport(deps, 'b', named, { room, mail: await pid('a') });
     await plazaLeave(deps, 'a', room);
     await plazaRemove(deps, 'a');
     expect(await texts('b')).toEqual(['のこる']);
@@ -507,7 +507,7 @@ describe('作者の呼び出し（handleAdmin）', () => {
   it('reports: 通報の写しを、利用者コードで返す。reportDone で消える', async () => {
     await say('a', 'いやなこと');
     const id = (await chatLog(deps, 'b', room)).lines[0].id;
-    await plazaReport(deps, 'b', { room, chat: id });
+    await plazaReport(deps, 'b', named, { room, chat: id });
     const got = await admin<{ reports: { id: string }[]; more: boolean }>({ op: 'reports' });
     expect(got).toEqual({ reports: [{ id: expect.any(String), at: clock, room, kind: 'chat', byCode: await codeOf('b'), aboutCode: await codeOf('a'), lines: [{ fromCode: await codeOf('a'), text: 'いやなこと', at: clock }], pics: ['doll'] }], more: false });
     expect(await admin({ op: 'reportDone', id: got.reports[0].id })).toEqual({ ok: true });

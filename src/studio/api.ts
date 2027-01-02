@@ -48,7 +48,9 @@ export interface CloudReport {
   at: number;
   room: string;
   kind: 'chat' | 'mail' | 'doll' | 'item'; // doll = ひろばのドール、item = 自分が作った絵（v0.111.0）
-  pics?: ('doll' | 'background' | 'item')[]; // 絵の写し
+  pics?: ('doll' | 'dollBig' | 'background' | 'item')[]; // 絵の写し
+  moved?: true; // 見ている間に、相手が出し直していた
+  own?: true; // 自分が頼んで作った絵（無ければ、もらった物かもしれない）
   nick?: string; // そのときの なまえ
   name?: string; // 服の名前
   theme?: string[]; // つくるときに書いた文

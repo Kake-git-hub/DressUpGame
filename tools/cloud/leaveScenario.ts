@@ -101,9 +101,9 @@ export function leaveWorld(store: CloudStore, files: CloudFiles, webp: string, t
       clock.now += 5_000;
       ok((await mailSend(deps, uid, caller, { room, to: await pid(to), text: 'やあ' })).status);
     }
-    await plazaReport(deps, PAL, { room, mail: await pid(ME) });
-    ok((await plazaReport(deps, PAL, { room, doll: 'moved', pid: await pid(ME) })).status);
-    ok((await itemReport(deps, ME, 'my:dress')).status);
+    await plazaReport(deps, PAL, pal, { room, mail: await pid(ME) });
+    ok((await plazaReport(deps, PAL, pal, { room, doll: 'moved', pid: await pid(ME) })).status);
+    ok((await itemReport(deps, ME, named, 'my:dress')).status);
     await plazaMute(deps, PAL, { room, pid: await pid(ME) });
     await store.updateRoom(room, (r) => ({ ...r, out: [ME] }));
     await store.putPushTarget(ME, { deviceId: 'd1', token: 'tok', createdAt: clock.now });

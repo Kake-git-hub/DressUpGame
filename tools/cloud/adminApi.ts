@@ -200,7 +200,7 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
       const page = docs.slice(0, ADMIN_REPORT_PAGE);
       const codes = await codesOf(deps, page.flatMap((r) => [r.by, r.about, ...r.lines.map((l) => l.from)]));
       const code = (uid: string) => codes.get(uid) ?? '?';
-      return { reports: page.map((r) => ({ id: r.id, at: r.at, room: r.room, kind: r.kind, byCode: code(r.by), aboutCode: code(r.about), lines: r.lines.map((l) => ({ fromCode: code(l.from), text: l.text, at: l.at })), ...(r.pics ? { pics: r.pics } : {}), ...(r.nick ? { nick: r.nick } : {}), ...(r.name ? { name: r.name } : {}), ...(r.theme ? { theme: r.theme } : {}) })), more: docs.length > ADMIN_REPORT_PAGE };
+      return { reports: page.map((r) => ({ id: r.id, at: r.at, room: r.room, kind: r.kind, byCode: code(r.by), aboutCode: code(r.about), lines: r.lines.map((l) => ({ fromCode: code(l.from), text: l.text, at: l.at })), ...(r.pics ? { pics: r.pics } : {}), ...(r.nick ? { nick: r.nick } : {}), ...(r.name ? { name: r.name } : {}), ...(r.theme ? { theme: r.theme } : {}), ...(r.moved ? { moved: true } : {}), ...(r.own ? { own: true } : {}) })), more: docs.length > ADMIN_REPORT_PAGE };
     }
     case 'reportDone':
       await dropReport(deps, str(d.id, 100));

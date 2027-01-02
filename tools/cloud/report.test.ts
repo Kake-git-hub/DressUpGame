@@ -8,7 +8,8 @@ import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { REPORT_GAP_MS } from './ownerAlert.ts';
 import { plazaPost, plazaView, roomOpen } from './plaza.ts';
 import { chatSend, chatSweep, mailSend, pidOf, REPORT_DAYS } from './plazaChat.ts';
-import { REPORT_PER_DAY } from './report.ts';
+import { COPY_PER_DAY, GUEST_REPORT_PER_DAY, REPORT_PER_DAY } from './report.ts';
+import { sweep } from './studioCore.ts';
 import type { JobDoc } from './store.ts';
 
 const DAY = 86_400_000;
@@ -61,12 +62,13 @@ describe('ひろばのドール', () => {
     const { key } = await dollOfPal('passer');
     expect(await call('plazaReport', 'passer', guest, { room, doll: key })).toEqual({ status: 'ok' });
     const [report] = await store.listReports(9);
-    expect(report).toMatchObject({ by: 'passer', about: PAL, kind: 'doll', room, nick: 'ともだち', pics: ['doll', 'background'], lines: [{ from: PAL, text: 'いやなこと' }] });
-    expect(`data:image/webp;base64,${(await files.get(`reports/${report.id}/doll`))!.toString('base64')}`).toBe(BIG);
+    expect(report).toMatchObject({ by: 'passer', about: PAL, kind: 'doll', room, nick: 'ともだち', pics: ['doll', 'dollBig', 'background'], lines: [{ from: PAL, text: 'いやなこと' }] });
+    // みんなに見えている絵と、大きい絵は、べつべつに送れる（片方だけ きれいな絵にできる）ので、両方
+    for (const [name, want] of [['doll', SMALL], ['dollBig', BIG]]) expect(`data:image/webp;base64,${(await files.get(`reports/${report.id}/${name}`))!.toString('base64')}`).toBe(want);
     // 相手がドールを下げても、写しは残る
     await call('plazaLeave', PAL, pal, { room });
-    expect(await admin({ op: 'reportPic', id: report.id, name: 'doll' })).toEqual({ type: 'image/webp', data: BIG.split(',')[1] });
-    expect((await admin({ op: 'reports' })).reports).toMatchObject([{ kind: 'doll', nick: 'ともだち', pics: ['doll', 'background'], aboutCode: (await store.getUser(PAL))!.userCode }]);
+    expect(await admin({ op: 'reportPic', id: report.id, name: 'doll' })).toEqual({ type: 'image/webp', data: SMALL.split(',')[1] });
+    expect((await admin({ op: 'reports' })).reports).toMatchObject([{ kind: 'doll', nick: 'ともだち', pics: ['doll', 'dollBig', 'background'], aboutCode: (await store.getUser(PAL))!.userCode }]);
   });
   it('見ている間に出し直していても、その人の印で見つける。いない・自分のドールは refused', async () => {
     const { key, pid } = await dollOfPal(ME);
@@ -76,7 +78,19 @@ describe('ひろばのドール', () => {
     expect(await call('plazaReport', ME, named, { room, doll: key, pid })).toEqual({ status: 'ok' });
     expect(await call('plazaReport', PAL, pal, { room, doll: 'x', pid })).toEqual({ status: 'refused' });
     expect(await call('plazaReport', ME, named, { room: 'NOROOM22', doll: key, pid })).toEqual({ status: 'refused' });
+    expect(await store.listReports(9)).toMatchObject([{ moved: true }]); // 絵は、出し直したあとの物、と分かるように
+  });
+  it('同じ人が同じドールを続けて知らせても 1 件。あとから言葉が増えていれば、もう 1 件', async () => {
+    const { key } = await dollOfPal(ME);
+    const again = () => call('plazaReport', ME, named, { room, doll: key });
+    expect([await again(), await again()]).toEqual([{ status: 'ok' }, { status: 'ok' }]);
     expect(await store.listReports(9)).toHaveLength(1);
+    world.clock.now += 5_000;
+    await chatSend(world.deps, PAL, pal, { room, text: 'また いやなこと' });
+    await again();
+    expect(await store.listReports(9)).toHaveLength(2);
+    expect(await call('plazaReport', 'other', guest, { room, doll: key })).toEqual({ status: 'ok' });
+    expect(await store.listReports(9)).toHaveLength(3);
   });
   it('やりとりした おてがみ も、時刻の順に入る', async () => {
     await plazaPost(world.deps, ME, named, { dollId: 'doll', picture: SMALL, room });
@@ -96,15 +110,36 @@ describe('自分が作った絵', () => {
     await store.createJob(ME, job('j-1', { theme: 'うみの ドレス', remake: { itemId: 'x', comment: 'あおく' } }));
     expect(await call('itemReport', ME, named, { id: 'my:j-1-0-2' })).toEqual({ status: 'ok' });
     const [report] = await store.listReports(9);
-    expect(report).toMatchObject({ by: ME, about: ME, kind: 'item', room: '', name: 'my:j-1-0-2', theme: ['うみの ドレス', 'あおく'], pics: ['item'], lines: [] });
+    expect(report).toMatchObject({ by: ME, about: ME, kind: 'item', room: '', name: 'my:j-1-0-2', theme: ['うみの ドレス', 'あおく'], own: true, pics: ['item'], lines: [] });
     expect([...files.files.keys()].filter((k) => k.startsWith('reports/'))).toEqual([`reports/${report.id}/item`]);
   });
   it('もとの仕事が無い服は、文なしで届く。持っていない服は refused', async () => {
     await world.putItem(ME, 'my:gift');
     expect(await call('itemReport', ME, named, { id: 'my:gift' })).toEqual({ status: 'ok' });
-    expect((await store.listReports(9))[0]).not.toHaveProperty('theme');
+    for (const key of ['theme', 'own']) expect((await store.listReports(9))[0]).not.toHaveProperty(key);
     await world.putItem(PAL, 'my:theirs');
     expect(await call('itemReport', ME, named, { id: 'my:theirs' })).toEqual({ status: 'refused' });
+  });
+  it('前の端末から合わせた服は、前の端末での頼みの文が届く。こちらで決めた文（リメイク）は、書いた文に入れない', async () => {
+    await world.putItem(ME, 'my:old-0-1');
+    await store.createJob('old-phone', job('old', { theme: 'リメイク', remake: { itemId: 'x', comment: 'みじかく' } }));
+    store.users.get(ME)!.adopted = ['old-phone'];
+    await call('itemReport', ME, named, { id: 'my:old-0-1' });
+    expect((await store.listReports(9))[0]).toMatchObject({ own: true, theme: ['みじかく'] });
+  });
+  it('ログインしていない人は、1 日 5 回まで', async () => {
+    for (let i = 0; i < GUEST_REPORT_PER_DAY; i++) {
+      await world.putItem('g', `my:g${i}`);
+      expect(await call('itemReport', 'g', guest, { id: `my:g${i}` })).toEqual({ status: 'ok' });
+    }
+    expect(await call('itemReport', 'g', guest, { id: 'my:g0' })).toEqual({ status: 'limit' });
+  });
+  it('みんなで 1 日 300 件をこえたら、絵なしで受ける', async () => {
+    for (let i = 0; i < COPY_PER_DAY; i++) await store.countUse('reportCopy', 'all', new Date(world.clock.now).toISOString().slice(0, 10), COPY_PER_DAY);
+    await world.putItem(ME, 'my:a');
+    expect(await call('itemReport', ME, named, { id: 'my:a' })).toEqual({ status: 'ok' });
+    expect((await store.listReports(9))[0]).not.toHaveProperty('pics');
+    expect([...files.files.keys()].filter((k) => k.startsWith('reports/'))).toEqual([]);
   });
   it('1 日の上限は、ドールの通報と合わせて数える', async () => {
     await world.putItem(ME, 'my:a');
@@ -117,8 +152,11 @@ describe('自分が作った絵', () => {
 });
 
 describe('知らせ・片付け', () => {
-  beforeEach(() => world.putItem(ME, 'my:a'));
-  const report = () => call('itemReport', ME, named, { id: 'my:a' });
+  let n = 0;
+  const report = async () => {
+    await world.putItem(ME, `my:r${++n}`);
+    return call('itemReport', ME, named, { id: `my:r${n}` });
+  };
   const copies = () => [...files.files.keys()].filter((k) => k.startsWith('reports/'));
 
   it('作者の端末に、1 時間に 1 回だけ', async () => {
@@ -129,12 +167,37 @@ describe('知らせ・片付け', () => {
     await report();
     expect(pushed).toEqual(['report', 'report']);
   });
+  it('知らせなかった分は、あとの見回りが知らせる（続けては知らせない）', async () => {
+    await report();
+    world.clock.now += 60_000;
+    await report();
+    await sweep(world.deps);
+    expect(pushed).toEqual(['report']);
+    world.clock.now += REPORT_GAP_MS;
+    await sweep(world.deps);
+    expect(pushed).toEqual(['report', 'report']);
+    world.clock.now += REPORT_GAP_MS;
+    await sweep(world.deps);
+    expect(pushed).toHaveLength(2);
+  });
+  it('写している間に「済み」が押されたら、写しを残さない', async () => {
+    const real = files.put.bind(files);
+    files.put = async (...args) => {
+      if (args[0].startsWith('reports/')) await admin({ op: 'reportDone', id: (await store.listReports(9))[0].id });
+      return real(...args);
+    };
+    expect(await report()).toEqual({ status: 'ok' });
+    expect(copies()).toEqual([]);
+  });
   it('絵を写せなくても、通報は届く', async () => {
-    files.put = async () => {
-      throw new Error('full');
+    const real = files.put.bind(files);
+    files.put = async (path, ...rest) => {
+      if (path.startsWith('reports/')) throw new Error('full');
+      return real(path, ...rest);
     };
     expect(await report()).toEqual({ status: 'ok' });
     expect(await store.listReports(9)).toHaveLength(1);
+    expect((await store.listReports(9))[0]).not.toHaveProperty('pics');
     await expect(admin({ op: 'reportPic', id: (await store.listReports(9))[0].id, name: 'item' })).rejects.toThrow('ありません');
   });
   it('「済み」で、写しも消える', async () => {
