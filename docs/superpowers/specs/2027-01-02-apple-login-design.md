@@ -2,7 +2,7 @@
 
 2027-01-02。計画: `plans/2027-01-02-store-apps-roadmap.md`。もとになる設計: `2026-11-23-login-design.md`（Google）。
 
-**状態: 作者の了承待ち。まだ作っていない。**
+**状態: 2027-01-02 に作者が了承（バンドル ID は `app.kisekae.dressup`）。登録を個人・法人のどちらでするかは、まだ決まっていない。**
 
 ## 1. なぜ・何を
 
@@ -43,7 +43,7 @@
 
 ## 5. 作者がすること（Apple Developer の登録のあと。20 分くらい）
 
-1. App ID を作る。**バンドル ID は、アプリを出したあと変えられない**: 案 `app.kisekae.dressup`。「Sign in with Apple」をオン。
+1. App ID を作る。**バンドル ID は、アプリを出したあと変えられない**: `app.kisekae.dressup`（決まり）。「Sign in with Apple」をオン。
 2. Services ID を作る: 案 `app.kisekae.dressup.web`。1 の App ID に結び付け、ドメイン `kake-git-hub.github.io`、戻り先 `https://kake-git-hub.github.io/DressUpGame/` を入れる。
 3. 鍵（.p8）を作る。**1 回しか落とせない。チャットや GitHub に貼らない。**
 4. Firebase の「ログイン方法」で Apple を有効にし、Services ID・チーム ID・鍵を入れる。
