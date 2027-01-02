@@ -7,6 +7,7 @@ import { setupAutoUpdate } from './pwaUpdate'
 import { diag } from './services/diag'
 import { captureReturn } from './cloud/googleRedirect'
 import { APP_VERSION } from './version'
+import { curtainText, startLang } from './i18n/boot'
 // ホーム画面への追加の案内: ブラウザの知らせを、いちばん最初から聞いておく（home/installHint.ts）
 import './home/installBoot'
 
@@ -44,7 +45,7 @@ if (loginReturned) diag.note('login', 'back', 'captured')
 const curtain = document.getElementById('boot-curtain')
 setupAutoUpdate(registerSW, curtain ? {
   show: (updating) => {
-    curtain.textContent = updating ? 'あたらしく しているよ…' : 'よみこみちゅう…'
+    curtain.textContent = curtainText(updating)
     curtain.hidden = false
   },
   hide: () => {
@@ -52,8 +53,13 @@ setupAutoUpdate(registerSW, curtain ? {
   },
 } : undefined)
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+const draw = () =>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+// 日本語は、いままでどおり すぐ描く。英語は、辞書を読んでから描く（読めなければ日本語）
+const words = startLang()
+if (words) void words.then(draw)
+else draw()

@@ -5,7 +5,7 @@
  *   tx('のこり <b>{n}</b> まい', …)    <b> の所を太字に（画面の部品として返す）
  *   tm(error.message)                サーバーから来た文。英語に無ければ、決まった英語の文
  * 英語の側では、{n|ticket|tickets} と書くと、1 のときと、それ以外で選べる。
- * 日本語のときは辞書を見ない。英語の辞書に無い文は、日本語のまま出す（こわれるより、よい）。抜けは src/tests/i18nSource.test.ts が見つける
+ * 日本語のときは辞書を見ない。英語の辞書に無い文は、日本語のまま出す（こわれるより、よい）。抜けは tools/i18n/source.test.ts が見つける
  */
 import { Fragment, createElement, type ReactNode } from 'react';
 import { lang } from './lang';
