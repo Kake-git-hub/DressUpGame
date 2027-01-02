@@ -30,7 +30,7 @@ export const GIVE_PER_DAY = 1000; // ドールへ ハートを贈れる回数
 export const REPORT_LINES = 20; // 通報に写す おてがみ の数
 export const MUTE_MAX = 100;
 export const OUT_MAX = 50;
-export const CHAT_DAYS = 3;
+const PRUNE_EVERY = 20; // コメントを、これだけ書くごとに、あふれた分（CHAT_LOG_MAX より古い）を消す
 export const MAIL_DAYS = 30;
 export const REPORT_DAYS = 90;
 export const PULSE_CHAT_MAX = 40; // 1 回の「聞く」で返す数
@@ -195,9 +195,13 @@ export async function chatSend(deps: CoreDeps, uid: string, caller: Caller, inpu
     return box && !pace ? paced(box, text, now) : null;
   });
   if (pace) return { status: pace };
-  await deps.store.addChat({ room: room.id, uid, text, at: now });
+  const id = await deps.store.addChat({ room: room.id, uid, text, at: now });
+  // さいごの言葉（吹き出し）は、別にも覚える（一覧からあふれても、次を書くまで残るように。v0.112.0）
+  await deps.store.changeMailbox(room.id, uid, (box) => (box && (box.said?.at ?? 0) <= now ? { ...box, said: { id, text, at: now } } : null)).catch(() => undefined);
   // 聞く印（chatAt）は、いつも前より大きく（同時に送っても・時計が戻っても、戻らない。聞く側は、これが進んだときだけ、記録を読む）
-  await deps.store.updateRoom(room.id, (r) => ({ ...r, chatAt: Math.max((r.chatAt ?? 0) + 1, now) })).catch(() => undefined);
+  let count = 0;
+  await deps.store.updateRoom(room.id, (r) => ({ ...r, chatAt: Math.max((r.chatAt ?? 0) + 1, now), chatN: (count = (r.chatN ?? 0) + 1) })).catch(() => undefined);
+  if (count % PRUNE_EVERY === 0) await deps.store.pruneChat(room.id, CHAT_LOG_MAX, PRUNE_EVERY * 5).catch(() => undefined);
   await notLong(tellChat(deps, room, uid, now));
   return { status: 'ok' };
 }
@@ -211,12 +215,19 @@ const linesOf = async (deps: CoreDeps, room: RoomDoc, uid: string, docs: ChatDoc
 };
 const heard = (box: MailboxDoc, docs: ChatDoc[]) => (box.muted?.length ? docs.filter((doc) => !box.muted!.includes(doc.uid)) : docs);
 
-// さいきんの言葉（CHAT_LOG_MAX 件）。読めない人には、空
+// さいごの言葉のうち、一覧からあふれた分（docs に無い物）
+async function saidOut(deps: CoreDeps, room: RoomDoc, docs: ChatDoc[]): Promise<ChatDoc[]> {
+  const have = new Set(docs.map((doc) => doc.uid));
+  const boxes = await deps.store.listMailboxesIn(room.id, OLD_DOLLS_MAX);
+  return boxes.flatMap((b) => (b.said && !have.has(b.uid) ? [{ room: room.id, uid: b.uid, ...b.said }] : []));
+}
+// さいきんの言葉（CHAT_LOG_MAX 件。日数では消えない。v0.112.0）と、あふれた子の さいごの言葉。読めない人には、空
 export async function chatLog(deps: CoreDeps, uid: string, typed: string): Promise<{ lines: WireChatLine[] }> {
   const room = await roomOf(deps, typed);
   const box = room ? await memberOf(deps, room, uid) : null;
   if (!room || !box) return { lines: [] };
-  const docs = await deps.store.listChat(room.id, deps.now() - CHAT_DAYS * DAY_MS, CHAT_LOG_MAX);
+  const recent = await deps.store.listChat(room.id, 0, CHAT_LOG_MAX);
+  const docs = [...(recent.length >= CHAT_LOG_MAX ? await saidOut(deps, room, recent) : []), ...recent].sort((a, b) => a.at - b.at);
   return { lines: await linesOf(deps, room, uid, heard(box, docs)) };
 }
 
@@ -238,10 +249,22 @@ export async function talkPulse(deps: CoreDeps, uid: string, room: RoomDoc, chat
   return { chat: await linesOf(deps, room, uid, heard(box, docs)), mail, chatAt, ...news };
 }
 
+// さいごの言葉を忘れる（id があれば、その言葉のときだけ）
+async function dropSaid(deps: CoreDeps, roomId: string, uid: string, id?: string): Promise<void> {
+  await deps.store.changeMailbox(roomId, uid, (now) => {
+    if (!now?.said || (id !== undefined && now.said.id !== id)) return null;
+    const next = { ...now };
+    delete next.said;
+    return next;
+  });
+}
 // 作った子: 1 件を消す
 export async function chatRemove(deps: CoreDeps, uid: string, input: { room: string; id: string }): Promise<void> {
   const room = await ownRoom(deps, uid);
   if (!room || room.id !== roomCode(input.room)) return;
+  // 先に、さいごの言葉のほう（吹き出しに戻って来ないように）
+  const by = (await deps.store.getChat(room.id, input.id))?.uid ?? (await deps.store.listMailboxesIn(room.id, OLD_DOLLS_MAX)).find((b) => b.said?.id === input.id)?.uid;
+  if (by) await dropSaid(deps, room.id, by, input.id);
   await deps.store.deleteChat(room.id, input.id);
 }
 
@@ -345,13 +368,15 @@ export async function plazaReport(deps: CoreDeps, uid: string, caller: Caller, i
     if (other === null || other === uid) return { status: 'refused' };
     about = other;
     moved = !doll;
-    const chat = await deps.store.listChat(room.id, deps.now() - CHAT_DAYS * DAY_MS, CHAT_LOG_MAX);
-    const said = chat.filter((doc) => doc.uid === other).map((doc) => ({ from: doc.uid, text: doc.text, at: doc.at }));
+    const chat = await deps.store.listChat(room.id, 0, CHAT_LOG_MAX);
+    const last = (await deps.store.getMailbox(room.id, other))?.said;
+    const mine = chat.filter((doc) => doc.uid === other);
+    const said = (mine.length === 0 && last ? [{ uid: other, ...last }] : mine).map((doc) => ({ from: doc.uid, text: doc.text, at: doc.at }));
     lines = [...said, ...(member ? await mailWith(other) : [])].sort((a, b) => a.at - b.at).slice(-REPORT_LINES);
     kind = 'doll';
   } else if (!member) return { status: 'refused' };
   else if (input.chat !== undefined) {
-    const doc = await deps.store.getChat(room.id, input.chat);
+    const doc = (await deps.store.getChat(room.id, input.chat)) ?? (await saidOut(deps, room, [])).find((d) => d.id === input.chat);
     if (!doc) return { status: 'refused' };
     about = doc.uid;
     lines = [{ from: doc.uid, text: doc.text, at: doc.at }];
@@ -397,6 +422,7 @@ export async function roomOut(deps: CoreDeps, uid: string, pid: string): Promise
   await deps.store.updateRoom(room.id, (r) => ({ ...r, out: [...(r.out ?? []).filter((id) => id !== target), target].slice(-OUT_MAX) }));
   await plazaLeave(deps, target, room.id);
   await deps.store.deleteChatBy(room.id, target);
+  await dropSaid(deps, room.id, target);
 }
 
 // ── ドールへのハート: 贈る人も、その ひろば にドールを出していること。自分には贈れない ──
@@ -414,15 +440,13 @@ export async function giveHeart(deps: CoreDeps, uid: string, key: string, room: 
 const SWEEP_MAX = 300;
 export async function chatSweep(deps: CoreDeps): Promise<number> {
   const now = deps.now();
-  const chats = await deps.store.listChatBefore(now - CHAT_DAYS * DAY_MS, SWEEP_MAX);
-  for (const doc of chats) await deps.store.deleteChat(doc.room, doc.id);
   const mails = await deps.store.listMailBefore(now - MAIL_DAYS * DAY_MS, SWEEP_MAX);
   for (const doc of mails) await deps.store.deleteMail(doc.room, doc.id);
   const boxes = await deps.store.listMailboxesIdleBefore(now - MAIL_DAYS * DAY_MS, SWEEP_MAX);
   for (const box of boxes) await deps.store.deleteMailbox(box.room, box.uid);
   const reports = await deps.store.listReportsBefore(now - REPORT_DAYS * DAY_MS, SWEEP_MAX);
   for (const doc of reports) await dropReport(deps, doc.id);
-  return chats.length + mails.length + boxes.length + reports.length;
+  return mails.length + boxes.length + reports.length;
 }
 
 // 作者が消す（plazaRemove から）: その人のチャット（出ていった ひろば の分も）と、おてがみ のやりとり（相手の側の一覧・数も）。通報の写しは残す

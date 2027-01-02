@@ -2,6 +2,7 @@
  * 「利用者の服」のタブ: アプリのサーバーにいる利用者と、その人がアプリで作った服・背景・写真。
  * スタジオにコピーする・ほかの利用者へ移す（1 点ずつ）。一覧の「🎫 配る」で、その人にチケットを配る（v0.78.0）
  */
+import { InquiryPanel } from './InquiryPanel';
 import { PlazaPanel } from './PlazaPanel';
 import { useEffect, useMemo, useState } from 'react';
 import { normalizeCode } from '../content/manifest';
@@ -274,6 +275,7 @@ export function CloudPanel({ status, manifest, onChanged, onOpen }: { status: St
         </div>
       )}
     </section>
+    <InquiryPanel />
     {/* ひろば（v0.89.0）: フレンドひろば の一覧・つうほう・消す・もどす。消す・もどす のあとは、利用者の一覧を読み直す（止めた印が変わる） */}
     {users && <PlazaPanel users={users} onChanged={() => setAttempt((n) => n + 1)} />}
     </>

@@ -27,12 +27,13 @@ describe('チャット', () => {
     await store.deleteChatBy('R', 'u2');
     expect(await store.listChat('R', 0, 10)).toEqual([]);
   });
-  it('全部の ひろば から、古い分・その人の分を探す', async () => {
+  it('あふれた分（新しい keep 件より古い物）だけを、その ひろば から消す', async () => {
     await store.addChat({ room: 'R', uid: 'u1', text: 'a', at: 1 });
     await store.addChat({ room: 'S', uid: 'u2', text: 'b', at: 2 });
     await store.addChat({ room: 'S', uid: 'u1', text: 'c', at: 30 });
-    expect((await store.listChatBefore(10, 10)).map((c) => c.text)).toEqual(['a', 'b']);
     expect((await store.listChatOf('u1', 10)).map((c) => `${c.room}:${c.text}`).sort()).toEqual(['R:a', 'S:c']);
+    await store.pruneChat('S', 1, 10);
+    expect([...store.chats.values()].map((c) => c.text).sort()).toEqual(['a', 'c']);
   });
 });
 

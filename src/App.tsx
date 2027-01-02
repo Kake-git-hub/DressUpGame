@@ -168,6 +168,7 @@ type HomeBlock = 'loading' | 'offline' | 'server';
 // なまえを決める札（ログインしているのに、まだ決めていない人にだけ。v0.103.0）
 const NickAsk = lazy(() => import('./home/NickAsk'));
 const PushAsk = lazy(() => import('./home/PushAsk'));
+const InquiryAsk = lazy(() => import('./home/InquiryAsk'));
 const LoginNotice = lazy(() => import('./home/LoginNotice'));
 // 読み込み直しの前に置かれた知らせの文（キーは、cloud/account.ts の NOTICE_KEY と同じ。account.ts は、ここでは読み込まない）。
 // 1 回だけ読んで消す（開発用の設定で 2 回描かれても、消えないように、モジュールで 1 回）
@@ -344,6 +345,7 @@ function App() {
   const [closetOpen, setClosetOpen] = useState(false);
   // アカウントの窓（ホームのボタンから開く。ログイン・ログアウトは、この中だけ）
   const [accountOpen, setAccountOpen] = useState(false);
+  const [inquiryOpen, setInquiryOpen] = useState(false); // といあわせ・ようぼう（v0.112.0）
   const [poseOpen, setPoseOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
   // コラボの参加の途中（v0.107.0）: collabPlay = 「あそびに いって つくる」で遊ぶ画面へ来た（「コラボに もどる」を出す）。collabBack = もどって、アルバムの上に参加の窓を出す
@@ -521,7 +523,7 @@ function App() {
   const [sessionAsked, setSessionAsked] = useState(() => sessionAtStart() || (STUDIO_MODE !== null && (giftCode !== null || collabCode !== null) && !IN_APP));
   // ホームを離れたら、アカウントの窓は閉じる（もどったときに、開いたままにしない）
   if (accountOpen && !onHome) setAccountOpen(false);
-  if (!sessionAsked && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen || plazaOpen || plazaSheet)) setSessionAsked(true);
+  if (!sessionAsked && (studioOpen || closetOpen || albumOpen || ticketsOpen || accountOpen || inquiryOpen || plazaOpen || plazaSheet)) setSessionAsked(true);
   useEffect(() => {
     if (!STUDIO_MODE || !sessionAsked) return;
     let cancelled = false;
@@ -1662,6 +1664,11 @@ function App() {
       </Suspense>
     </StudioBoundary>
   );
+  const inquiryLayer = inquiryOpen && STUDIO_MODE && (
+    <StudioBoundary onClose={() => setInquiryOpen(false)}>
+      <Suspense fallback={null}>{session && <InquiryAsk backend={session.backend} onClose={() => setInquiryOpen(false)} />}</Suspense>
+    </StudioBoundary>
+  );
   // 「つくる」の操作ガイド（はじめて開いたとき、1 回だけ。画面が出てから）
   const studioGuide = studioOpen && STUDIO_MODE && session && currentDoll && shouldShowGuide('studio') && (
     <Guide key="studio" name="studio" steps={guideSteps('studio', false)} onDone={() => setGuideTick((t) => t + 1)} />
@@ -1699,6 +1706,7 @@ function App() {
               onTickets={STUDIO_MODE ? () => setTicketsOpen(true) : undefined}
               onAccount={STUDIO_MODE ? () => setAccountOpen(true) : undefined}
               accountName={accountName}
+              onInquiry={STUDIO_MODE ? () => setInquiryOpen(true) : undefined}
               onGuideReset={() => {
                 resetGuides();
                 setGuideTick((t) => t + 1);
@@ -1713,6 +1721,7 @@ function App() {
         {studioLayer}
         {ticketsLayer}
         {accountLayer}
+        {inquiryLayer}
         {giftLayer}
         {collabLayer}
         {revealLayer}

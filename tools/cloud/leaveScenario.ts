@@ -9,6 +9,7 @@ import type { PayDeps } from './payment.ts';
 import { plazaPost, roomOpen } from './plaza.ts';
 import { chatSend, mailSend, pidOf, plazaMute, plazaReport } from './plazaChat.ts';
 import { itemReport } from './report.ts';
+import { inquirySend } from './inquiry.ts';
 import type { CloudFiles, CloudStore, ItemDoc, JobDoc } from './store.ts';
 import { signIn } from './studioCore.ts';
 import type { CoreDeps } from './studioCore.ts';
@@ -104,6 +105,7 @@ export function leaveWorld(store: CloudStore, files: CloudFiles, webp: string, t
     await plazaReport(deps, PAL, pal, { room, mail: await pid(ME) });
     ok((await plazaReport(deps, PAL, pal, { room, doll: 'moved', pid: await pid(ME) })).status);
     ok((await itemReport(deps, ME, named, 'my:dress')).status);
+    ok((await inquirySend(deps, ME, named, { text: 'こまっています', mail: 'me@example.com' })).status);
     await plazaMute(deps, PAL, { room, pid: await pid(ME) });
     await store.updateRoom(room, (r) => ({ ...r, out: [ME] }));
     await store.putPushTarget(ME, { deviceId: 'd1', token: 'tok', createdAt: clock.now });

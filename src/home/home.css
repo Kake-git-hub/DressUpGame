@@ -1,5 +1,15 @@
-/* ホーム画面（シンプルに: 大きなボタンと、小さめの「ともだちにおしえる」） */
+/* ホーム画面: 大きな絵のボタン 6 つ、小さな絵 2 つ、つかいかた、吹き出し */
+/* 大きさの決め方（v0.112.0）: 絵のボタン（4:3）は、置ける幅と「置ける高さ ÷ 段の数」の小さいほう。1 画面に収める */
 .home-screen {
+  --cols: var(--cols-tall);
+  --gap: clamp(8px, 2.6vmin, 22px);
+  --vh: 100vh;
+  --top: calc(var(--top-inset, 0px) + 20px);
+  --bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  --title: clamp(26px, 8.4vmin, 60px);
+  --small: clamp(50px, 15vmin, 96px); /* 小さな絵の一辺 */
+  /* 絵のボタンのほかに要る高さ: 題・小さな絵と名前・つかいかた・吹き出し・すきま */
+  --rest: calc(var(--top) + var(--bottom) + var(--title) * 1.35 + var(--small) + 124px + var(--gap) * 2);
   position: fixed;
   inset: 0;
   z-index: 900;
@@ -7,44 +17,59 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: clamp(20px, 5vmin, 40px);
-  padding: calc(var(--top-inset, 0px) + 24px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  justify-content: safe center;
+  overflow-y: auto; /* とても低い画面では、送って下の吹き出しを押せるように */
+  gap: var(--gap);
+  padding: var(--top) 16px var(--bottom);
   box-sizing: border-box;
   background: linear-gradient(180deg, #fff5fa 0%, #f3ecff 100%);
   user-select: none;
   -webkit-user-select: none;
 }
+@supports (height: 100dvh) {
+  .home-screen {
+    --vh: 100dvh;
+  }
+}
+.home-screen > * {
+  flex-shrink: 0;
+}
 .home-title {
   margin: 0;
-  font-size: clamp(32px, 9vmin, 64px);
+  font-size: var(--title);
+  line-height: 1.35;
   color: #ff69b4;
   letter-spacing: 0.1em;
 }
 .home-main-buttons {
+  --cols: var(--cols-tall);
+  --rows: var(--rows-tall);
   display: flex;
-  gap: clamp(16px, 4vmin, 32px);
   flex-wrap: wrap;
   justify-content: center;
+  gap: var(--gap);
+  /* ちょうど列の数だけ並ぶ幅 */
+  --tile: max(96px, min(300px, (100vw - 32px - var(--gap) * (var(--cols) - 1)) / var(--cols), ((var(--vh) - var(--rest) - var(--gap) * (var(--rows) - 1)) / var(--rows)) * 1.339));
+  width: calc(var(--tile) * var(--cols) + var(--gap) * (var(--cols) - 1) + 1px);
 }
-@media (orientation: portrait) {
-  .home-screen .home-main-buttons {
-    flex-direction: column;
+@media (orientation: landscape) {
+  .home-main-buttons {
+    --cols: var(--cols-wide);
+    --rows: var(--rows-wide);
   }
 }
 .home-button {
   white-space: nowrap;
-  /* 絵（640×478）と同じ縦横の比にして、絵が見切れないようにする。幅は「置ける幅」と「置ける高さ × 比」の小さいほう */
-  --art-ratio: calc(640 / 478);
+  /* 絵（640×478）と同じ縦横の比にして、絵が見切れないようにする */
   aspect-ratio: 640 / 478;
   box-sizing: border-box;
-  width: min(clamp(200px, 36vmin, 300px), clamp(110px, 22vmin, 180px) * var(--art-ratio));
+  width: var(--tile);
   height: auto;
-  font-size: clamp(32px, 8vmin, 56px);
   font-weight: bold;
   color: white;
   border: none;
-  border-radius: 32px;
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12);
+  border-radius: calc(var(--tile) * 0.16);
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.12);
   cursor: pointer;
   touch-action: manipulation;
   /* 字ではなく絵（v0.78.0）: 絵を、ボタンいっぱいに敷く。読み込むまでは、下のボタンの色が見える */
@@ -68,13 +93,14 @@
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 0.28em 4px 0.32em;
-  font-size: clamp(15px, 3.4vmin, 24px);
+  padding: 0.28em 10% 0.32em;
+  font-size: clamp(13px, calc(var(--tile) * 0.088), 24px);
   line-height: 1.2;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
+  overflow: hidden;
+  text-overflow: ellipsis; /* 長い名前（ログイン中） */
   color: #5a4a66;
   background: rgba(255, 255, 255, 0.86);
-  border-radius: 0 0 32px 32px;
   pointer-events: none;
 }
 .home-button:active {
@@ -88,14 +114,16 @@
   background: linear-gradient(135deg, #9370db 0%, #b89cf0 100%);
 }
 .home-closet {
-  position: relative;
   background: linear-gradient(135deg, #3cb8a6 0%, #7fd9c4 100%);
-  /* 「クローゼット」は 6 文字。ほかのボタンと同じ大きさに収める */
-  font-size: clamp(24px, 6vmin, 44px);
 }
 .home-album {
-  position: relative;
   background: linear-gradient(135deg, #ff9f43 0%, #ffc988 100%);
+}
+.home-plaza {
+  background: #bbe7ff;
+}
+.home-account {
+  background: #d6f6d6;
 }
 /* 新しい服・絵がある・作っている途中の印 */
 .home-dot {
@@ -109,152 +137,112 @@
   border: 3px solid #fff;
   z-index: 1;
 }
-/* ボタンが 3 つのとき、縦では、背を低くして 1 画面に収める */
-@media (orientation: portrait) {
-  .home-screen .home-main-buttons.many .home-button {
-    width: min(clamp(200px, 36vmin, 300px), clamp(72px, 15vmin, 150px) * var(--art-ratio));
-  }
-  .home-screen .home-main-buttons.many {
-    gap: clamp(10px, 3vmin, 24px);
-  }
+/* 下の段: 小さな絵（チケット・ともだちにおしえる）、つかいかた、いちばん下に吹き出し */
+.home-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
-/* ボタンが 3 つのとき、横では、1 列に並べる（せまい画面では、幅を 3 等分まで細くする） */
-@media (orientation: landscape) {
-  .home-screen .home-main-buttons.many {
-    flex-wrap: nowrap;
-  }
-  .home-screen .home-main-buttons.many .home-button {
-    width: min(clamp(110px, 22vmin, 180px) * var(--art-ratio), calc((100vw - 32px - 2 * clamp(16px, 4vmin, 32px)) / 3));
-    padding: 0;
-  }
-  .home-screen .home-main-buttons.many .home-closet {
-    font-size: min(clamp(24px, 6vmin, 44px), calc((100vw - 64px) / 20));
-  }
+.home-small-buttons {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr; /* 同じ幅にして、まんなかにそろえる */
+  gap: clamp(8px, 3vmin, 24px);
 }
-/* ボタンが 4 つのとき: 縦は 2 × 2。押しやすいよう、ボタンは大きく、すきまは広く */
-@media (orientation: portrait) {
-  .home-screen .home-main-buttons.four {
-    display: grid;
-    grid-template-columns: repeat(2, auto);
-    justify-content: center;
-    gap: clamp(20px, 6vw, 48px);
-  }
-  .home-screen .home-main-buttons.four .home-button {
-    width: min((min(94vw, 720px) - clamp(20px, 6vw, 48px)) / 2, clamp(88px, min(34vw, 20vh), 240px) * var(--art-ratio));
-    padding: 0;
-    font-size: min(clamp(26px, 7vmin, 56px), 7.5vw);
-  }
-  /* 「クローゼット」（6 文字）は、ボタンの幅に 1 行で収める */
-  .home-screen .home-main-buttons.four .home-closet {
-    font-size: min(clamp(24px, 6vmin, 48px), calc((min(94vw, 720px) - clamp(20px, 6vw, 48px)) / 2 / 7));
-  }
-}
-/* ボタンが 4 つのとき: 背の高い横（タブレットの横）も 2 × 2 */
-@media (orientation: landscape) and (min-height: 560px) {
-  .home-screen .home-main-buttons.four {
-    display: grid;
-    grid-template-columns: repeat(2, auto);
-    justify-content: center;
-    gap: clamp(24px, 5vh, 48px) clamp(32px, 5vw, 64px);
-  }
-  .home-screen .home-main-buttons.four .home-button {
-    width: min((min(84vw, 800px) - clamp(32px, 5vw, 64px)) / 2, clamp(120px, 24vh, 240px) * var(--art-ratio));
-    padding: 0;
-    font-size: clamp(32px, 6.5vh, 56px);
-  }
-  .home-screen .home-main-buttons.four .home-closet {
-    font-size: clamp(28px, 5.5vh, 48px);
-  }
-}
-/* ボタンが 4 つのとき: 背の低い横（スマホの横）は 1 列に 4 つ。幅を 4 等分し、文字も幅に合わせる */
-@media (orientation: landscape) and (max-height: 559.98px) {
-  .home-screen .home-main-buttons.four {
-    --four-gap: clamp(16px, 3vw, 32px);
-    --four-w: min(300px, calc((100vw - 32px - 3 * var(--four-gap)) / 4));
-    gap: var(--four-gap);
-  }
-  .home-screen .home-main-buttons.four .home-button {
-    width: min(var(--four-w), clamp(110px, 34vh, 180px) * var(--art-ratio));
-    padding: 0;
-    font-size: min(clamp(24px, 7vh, 44px), calc(var(--four-w) / 7));
-  }
-}
-/* 背の低い横の画面（小さいスマホの横）では、すきまを詰めて 1 画面に収める */
-@media (orientation: landscape) and (max-height: 340px) {
-  .home-screen {
-    gap: 10px;
-    padding-top: calc(var(--top-inset, 0px) + 12px);
-    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
-  }
-}
-.home-share-button {
-  padding: 10px 22px;
-  font-size: 18px;
+.home-small-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: var(--small);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: clamp(12px, 3.2vmin, 17px);
   font-weight: bold;
-  color: #9370db;
-  background: white;
-  border: 2px solid #d9c8f5;
-  border-radius: 999px;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: #5a4a66;
   cursor: pointer;
   touch-action: manipulation;
 }
-.home-small-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px 14px;
+.home-small-button img {
+  width: var(--small);
+  height: var(--small);
+  object-fit: cover;
+  border-radius: 24%;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12);
+  -webkit-user-drag: none;
 }
-/* せまい画面: 小さいボタン 3 つ（チケット・ログイン・ともだちにおしえる）が、1 行に入るように、つめる */
-@media (max-width: 520px), (orientation: landscape) and (max-height: 340px) {
-  .home-small-buttons {
-    gap: 8px;
-  }
-  .home-small-buttons .home-share-button {
-    padding: 8px 12px;
-    font-size: 15px;
-  }
-}
-/* ひろばの ●（おてがみ・ハートが、まだ見ていない。v0.97.0）: 小さいボタンなので、右上の角に小さく重ねる */
-.home-plaza-button {
-  position: relative;
-}
-.home-plaza-button .home-dot {
-  top: -9px;
-  right: -8px;
-  width: 22px;
-  height: 22px;
-  border-width: 3px;
-}
-.home-tickets-button {
-  color: #c2571a;
-  border-color: #ffd3a8;
-}
-.home-account-button {
-  color: #2f7a5c;
-  border-color: #bfe5d3;
-  max-width: 70vw;
-}
-.home-account-name {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.home-share-button:active {
+.home-small-button:active {
   transform: scale(0.96);
 }
-
 /* つかいかた: 操作ガイドを、また出す（小さく） */
 .home-guide-button {
-  margin-top: 10px;
-  padding: 6px 16px;
-  font-size: 15px;
+  min-height: 32px;
+  padding: 4px 16px;
+  font-size: 14px;
+  white-space: nowrap;
   color: #a05a8a;
   background: transparent;
   border: none;
   text-decoration: underline;
   cursor: pointer;
   touch-action: manipulation;
+}
+/* といあわせ・ようぼう（v0.112.0）: 吹き出し */
+.home-inquiry-button {
+  position: relative;
+  min-height: 44px;
+  padding: 8px 18px;
+  font-size: 15px;
+  font-weight: bold;
+  color: #7a5bb5;
+  background: #fff;
+  border: 2px solid #d9c8f5;
+  border-radius: 22px;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.home-inquiry-button::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 11px;
+  height: 11px;
+  background: #fff;
+  border: solid #d9c8f5;
+  border-width: 0 2px 2px 0;
+  transform: translateX(-50%) rotate(45deg);
+}
+.home-inquiry-button:active {
+  transform: scale(0.97);
+}
+/* 背の低い横向き（スマホ）: 下の段を 1 行に */
+@media (orientation: landscape) and (max-height: 520px) {
+  .home-screen {
+    --gap: 8px;
+    --top: calc(var(--top-inset, 0px) + 8px);
+    --bottom: calc(env(safe-area-inset-bottom, 0px) + 14px);
+    --title: 24px;
+    --small: 44px;
+    --rest: calc(var(--top) + var(--bottom) + var(--title) * 1.35 + var(--small) + 4px + var(--gap) * 2);
+  }
+  .home-foot {
+    flex-direction: row;
+    gap: clamp(6px, 2vw, 20px);
+  }
+  .home-small-buttons {
+    display: flex;
+    gap: clamp(10px, 2vw, 18px);
+  }
+  .home-small-button {
+    flex-direction: row;
+    gap: 8px;
+  }
 }
 
 /* ともだちにおしえる: QR コードと URL */
@@ -407,7 +395,8 @@ p.install-hint-steps {
 
 /* 遊べない間（v0.94.0）: ボタンを押せなくして、うすくする。読んでいる間は、すぐ終わることが多いので、少し待ってから うすくする */
 .home-button:disabled,
-.home-share-button:disabled {
+.home-small-button:disabled,
+.home-inquiry-button:disabled {
   cursor: default;
   opacity: 0.4;
   filter: grayscale(0.6);
@@ -417,7 +406,8 @@ p.install-hint-steps {
   box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12);
 }
 .home-screen[data-blocked='loading'] .home-button:disabled,
-.home-screen[data-blocked='loading'] .home-share-button:disabled {
+.home-screen[data-blocked='loading'] .home-small-button:disabled,
+.home-screen[data-blocked='loading'] .home-inquiry-button:disabled {
   opacity: 1;
   filter: none;
   animation: home-dim 0.3s ease 0.8s forwards;
@@ -428,7 +418,16 @@ p.install-hint-steps {
     filter: grayscale(0.6);
   }
 }
+/* 絵のボタンの上に重ねる（出たり消えたりしても、ボタンの場所・大きさが動かないように） */
 .home-blocked {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  box-sizing: border-box;
+  box-shadow: 0 2px 12px rgba(90, 60, 100, 0.2);
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;

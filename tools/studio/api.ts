@@ -527,6 +527,19 @@ export class StudioApi {
         if (typeof b.id !== 'string' || !b.id.trim()) throw new HttpError(400, 'id を指定してください');
         return json(await this.cloud({ op: 'reportDone', id: b.id.trim() }));
       }
+      // といあわせ・ようぼう（v0.112.0）: 一覧（続きは before）・済み（一覧から消す）
+      case 'GET /api/cloud/inquiries': {
+        const text = req.query.get('before');
+        if (text === null) return json(await this.cloud({ op: 'inquiries' }));
+        const before = text.trim() === '' ? NaN : Number(text);
+        if (!Number.isFinite(before)) throw new HttpError(400, 'before は、数で指定してください');
+        return json(await this.cloud({ op: 'inquiries', before }));
+      }
+      case 'POST /api/cloud/inquiries/done': {
+        const b = this.body<{ id: string }>(req);
+        if (typeof b.id !== 'string' || !b.id.trim()) throw new HttpError(400, 'id を指定してください');
+        return json(await this.cloud({ op: 'inquiryDone', id: b.id.trim() }));
+      }
       case 'POST /api/cloud/tickets': {
         // 利用者に、チケットを配る
         const b = this.body<{ code: string; count: number }>(req);

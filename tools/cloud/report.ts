@@ -4,7 +4,7 @@
  */
 import type { WireReport } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
-import { alertOwner } from './ownerAlert.ts';
+import { alertLate, alertSoon } from './ownerAlert.ts';
 import { overLimit } from './plaza.ts';
 import type { ItemDoc, JobDoc, ReportDoc, ReportPic } from './store.ts';
 import { PHOTO_THEME, REMAKE_THEME } from './studioCore.ts';
@@ -13,7 +13,6 @@ import type { CoreDeps } from './studioCore.ts';
 export const REPORT_PER_DAY = 20; // 言葉・ドール・自分の絵を合わせて
 export const GUEST_REPORT_PER_DAY = 5; // ログインしていない人（番号を作り直して、いくらでも送れてしまうので、少なく）
 export const COPY_PER_DAY = 300; // 絵を写す通報の数（みんなで 1 日）。こえたら、絵なしで受ける
-const ALERT_WAIT_MS = 2500; // 作者への知らせを待つ長さ（知らせた子の返事を、これより遅らせない）
 const SAME_LOOK = 50; // 同じ通報を探すときに読む数
 const DAY_MS = 86_400_000;
 export const REPORT_PICS: readonly ReportPic[] = ['doll', 'dollBig', 'background', 'item'];
@@ -52,17 +51,10 @@ export async function fileReport(deps: CoreDeps, doc: Omit<ReportDoc, 'id' | 'pi
   }
   // 写している間に「済み」が押されていたら、写しも消す
   if (copied.length > 0 && !(await deps.store.setReportPics(id, copied))) await deps.files.removeAll(reportPrefix(id));
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([alertOwner(deps, 'report'), new Promise<void>((resolve) => (timer = setTimeout(resolve, ALERT_WAIT_MS)))]);
-  clearTimeout(timer);
+  await alertSoon(deps, 'report');
 }
 
-// 毎時の見回り: 前の知らせから 1 時間たっていなくて、知らせなかった通報があれば、ここで知らせる（1 日より前の物は、もう知らせない）
-export async function reportSweep(deps: CoreDeps): Promise<void> {
-  const [newest] = await deps.store.listReports(1);
-  if (!newest || newest.at < deps.now() - DAY_MS) return;
-  if (newest.at > ((await deps.store.lastAlert('report')) ?? 0)) await alertOwner(deps, 'report');
-}
+export const reportSweep = async (deps: CoreDeps): Promise<void> => alertLate(deps, 'report', (await deps.store.listReports(1))[0]?.at);
 
 // 絵 → 記録の順（間で落ちても、もう一度 消せるように）
 export async function dropReport(deps: CoreDeps, id: string): Promise<void> {

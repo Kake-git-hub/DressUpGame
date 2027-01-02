@@ -43,6 +43,17 @@ export interface CloudRoomLook {
   chat?: { userCode: string; text: string; at: number }[];
 }
 // つうほう（v0.96.0）。room = あいことば、lines = そのときの言葉の写し
+// といあわせ・ようぼう（v0.112.0）。mail = 本人が書いたアドレス、account.email = ログインのアドレス
+export interface CloudInquiry {
+  id: string;
+  at: number;
+  byCode: string;
+  text: string;
+  mail?: string;
+  version?: string;
+  device?: string;
+  account: { kind: string; email?: string };
+}
 export interface CloudReport {
   id: string;
   at: number;
@@ -239,6 +250,8 @@ export const api = {
   cloudRoomRemove: (code: string) => send<{ ok: true }>('POST', '/cloud/rooms/remove', { code }),
   // つうほう（v0.96.0）: 一覧（1 回に 30 件。続きは before に、最後の at）・済み（一覧から消す）
   cloudReports: (before?: number) => get<{ reports: CloudReport[]; more?: boolean }>(before === undefined ? '/cloud/reports' : `/cloud/reports?${q({ before: String(before) })}`),
+  cloudInquiries: (before?: number) => get<{ inquiries: CloudInquiry[]; more?: boolean }>(before === undefined ? '/cloud/inquiries' : `/cloud/inquiries?${q({ before: String(before) })}`),
+  cloudInquiryDone: (id: string) => send<{ ok: true }>('POST', '/cloud/inquiries/done', { id }),
   cloudReportPicUrl: (id: string, name: string) => `${API_BASE}/cloud/reports/pic?${q({ id, name })}`,
   cloudReportDone: (id: string) => send<{ ok: true }>('POST', '/cloud/reports/done', { id }),
   cloudImageUrl: (code: string, id: string, size: 'thumb' | 'full' = 'thumb') => `${API_BASE}/cloud/image?${q({ code, id, size })}`,

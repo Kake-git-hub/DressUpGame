@@ -72,6 +72,7 @@ export interface RoomDoc {
   chatOff?: true; // 作った人が、おはなし を切った（v0.96.0）
   out?: string[]; // 作った人が、ひろばから出した uid（50 人まで）
   chatAt?: number; // さいごのチャットの時刻（新しい言葉が無ければ、chat を読まない）
+  chatN?: number; // 書かれたコメントの通し番号（ときどき、あふれた分を消すため。v0.112.0）
 }
 // ── ひろばの言葉（v0.96.0。フレンドひろば だけ）。room = あいことば ──
 // チャット（rooms/{room}/chat/{id}）
@@ -105,6 +106,7 @@ export interface MailboxDoc {
   last?: Record<string, { text: string; at: number; mine: boolean }>; // 相手の uid → さいごの 1 通
   ahead?: Record<string, number>; // 相手の uid → 返事の前に送った数（-1 = もう数えない）
   sayAt?: number; // さいごに送った時刻（連投）
+  said?: { id: string; text: string; at: number }; // さいごのコメント（吹き出し）。次を書くまで残る（chat からあふれて消えても。v0.112.0）
   same?: { text: string; n: number }; // 続けて送った、同じ言葉
   chatNew?: number; // まだ見ていない、はじめのコメント（チャット）の時刻（v0.101.0。新着の知らせ）
   showNew?: number; // まだ見ていない、さいごの「ドール・背景が変わった」の時刻（v0.103.0。新着の知らせ。消えるのは、ひろば を読んだとき）
@@ -132,6 +134,16 @@ export interface ReportDoc {
   moved?: true;
   own?: true;
 }
+// といあわせ・ようぼう（inquiries/{id}。v0.112.0）。mail = 返事がほしい人が、自分で書いたアドレス（ログインのアドレスは、ここには書かない）
+export interface InquiryDoc {
+  id: string;
+  at: number;
+  by: string;
+  text: string;
+  mail?: string;
+  version?: string; // アプリの版
+  device?: string; // 端末の種類（ユーザーエージェント）
+}
 // 支払い（purchases/{Checkout Session の ID}）。expiresAt = 買ったチケットの期限
 export interface PurchaseDoc {
   id: string;
@@ -152,7 +164,7 @@ export interface PurchaseDoc {
 // サブスク（subscriptions/{Stripe の ID}）。正しいのは Stripe で、これは写し（payment.ts の syncSub が、聞き直して書く）
 //   active = 続いている、ending = 次の支払いの日（nextAt）で終わる、late = 支払いができていない、ended = 終わった
 // 利用者ごとの、1 日の回数の記録の種類（文書の名前は `{種類}-{日付}-{利用者}`）。countUse に新しい種類を足したら、ここにも足す（古い日の分を、見回りが消す）
-export const COUNT_KINDS = ['trade', 'share', 'share-take', 'collab', 'collab-join', 'room', 'roomMiss', 'plaza', 'chat', 'mail', 'report', 'reportCopy', 'heartGive'] as const;
+export const COUNT_KINDS = ['trade', 'share', 'share-take', 'collab', 'collab-join', 'room', 'roomMiss', 'plaza', 'chat', 'mail', 'report', 'reportCopy', 'inquiry', 'heartGive'] as const;
 export type CountKind = Exclude<(typeof COUNT_KINDS)[number], 'trade'>;
 export interface SubscriptionDoc {
   id: string;
@@ -500,8 +512,9 @@ export interface CloudStore {
   getChat(room: string, id: string): Promise<ChatDoc | null>;
   deleteChat(room: string, id: string): Promise<void>;
   deleteChatBy(room: string, uid: string): Promise<void>;
-  // 全部の ひろば から: at < before の分（古い順）・その人の分
-  listChatBefore(before: number, max: number): Promise<ChatDoc[]>;
+  // 新しい keep 件より古い分を消す（1 回に max 件まで）
+  pruneChat(room: string, keep: number, max: number): Promise<void>;
+  // 全部の ひろば から、その人の分
   listChatOf(uid: string, max: number): Promise<ChatDoc[]>;
   addMail(doc: Omit<MailDoc, 'id'>): Promise<string>;
   // その 2 人の、新しい max 件を、古い順で
@@ -589,6 +602,11 @@ export interface CloudStore {
   claimAlert(kind: string, now: number, gapMs: number): Promise<boolean>;
   releaseAlert(kind: string): Promise<void>;
   lastAlert(kind: string): Promise<number | null>;
+  // といあわせ・ようぼう（v0.112.0）。一覧は新しい順
+  addInquiry(doc: Omit<InquiryDoc, 'id'>): Promise<string>;
+  listInquiries(max: number, before?: number): Promise<InquiryDoc[]>;
+  deleteInquiry(id: string): Promise<void>;
+  deleteInquiriesBefore(before: number): Promise<void>;
   listFailures(limit: number): Promise<FailureDoc[]>;
   listAiUsage(): Promise<{ day: string; counts: Record<string, number> }[]>;
   // 支払い（limit 件まで）

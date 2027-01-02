@@ -1,0 +1,49 @@
+/* といあわせ・ようぼう の窓（v0.112.0） */
+.home-share-panel.inquiry-panel {
+  gap: 10px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.inquiry-panel .nick-title {
+  padding: 4px 42px 0; /* ✕ と重ならないように */
+  font-size: clamp(16px, 4.8vmin, 21px);
+  white-space: nowrap;
+}
+.inquiry-text,
+.inquiry-mail input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 2px solid #f0d6e6;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 16px; /* 16px 以上（iPhone が、打つときに拡大しないように） */
+  font-weight: normal;
+  line-height: 1.5;
+  color: #444;
+  background: #fff;
+}
+.inquiry-text {
+  min-height: 84px;
+  resize: vertical;
+}
+.inquiry-mail {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  font-size: 14px;
+  font-weight: bold;
+  line-height: 1.5;
+  color: #7a4a6a;
+}
+.inquiry-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #7a5a70;
+}
+.inquiry-contact {
+  font-size: 15px;
+  color: #7a5bb5;
+}

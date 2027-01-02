@@ -5,9 +5,9 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { handleAdmin } from './adminApi.ts';
 import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
-import { sweep } from './studioCore.ts';
+import { CHAT_LOG_MAX } from '../../src/cloud/wire.ts';
 import { plazaLeave, plazaPost, plazaPulse, plazaRemove, plazaView, roomClose, roomOpen } from './plaza.ts';
-import { CHAT_DAYS, CHAT_GAP_MS, CHAT_PER_DAY, GIVE_PER_DAY, MAIL_AHEAD, MAIL_DAYS, OUT_MAX, REPORT_DAYS, chatLog, chatRemove, chatSend, chatSweep, mailList, mailRead, mailSend, pidOf, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
+import { CHAT_GAP_MS, CHAT_PER_DAY, GIVE_PER_DAY, MAIL_AHEAD, MAIL_DAYS, OUT_MAX, REPORT_DAYS, chatLog, chatRemove, chatSend, chatSweep, mailList, mailRead, mailSend, pidOf, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
 import { REPORT_PER_DAY } from './report.ts';
 import type { CoreDeps } from './studioCore.ts';
 
@@ -423,6 +423,40 @@ describe('作った子', () => {
   }, 20_000);
 });
 
+describe('コメントの残し方（v0.112.0）', () => {
+  // b が、続けて n 件書く
+  const chatter = async (n: number) => {
+    for (let i = 0; i < n; i++) expect(await say('b', `b${i}`)).toBe('ok');
+  };
+  it('何日たっても読める。あふれたら古い物から消え、静かな子の さいごの言葉は、次を書くまで残る', async () => {
+    await say('a', 'まえの');
+    await say('a', 'しずかな ひとこと');
+    clock += 20 * DAY;
+    expect(await texts('owner')).toEqual(['まえの', 'しずかな ひとこと']);
+    await chatter(CHAT_LOG_MAX + 30);
+    expect(store.chats.size).toBeLessThanOrEqual(CHAT_LOG_MAX + 20);
+    const seen = await texts('owner');
+    expect(seen[0]).toBe('しずかな ひとこと');
+    expect(seen).toHaveLength(CHAT_LOG_MAX + 1);
+    // あふれた言葉も、通報できる
+    const id = (await chatLog(deps, 'owner', room)).lines[0].id;
+    expect(await plazaReport(deps, 'owner', named, { room, chat: id })).toEqual({ status: 'ok' });
+    expect((await store.listReports(1))[0]).toMatchObject({ about: 'a', lines: [{ text: 'しずかな ひとこと' }] });
+    // 作った子が消すと、吹き出しにも戻らない
+    await chatRemove(deps, 'owner', { room, id });
+    expect(await texts('owner')).toHaveLength(CHAT_LOG_MAX);
+    await say('a', 'つぎ');
+    expect((await texts('owner')).at(-1)).toBe('つぎ');
+  }, 20_000);
+  it('ひろばから出した子の さいごの言葉は、残さない', async () => {
+    await say('a', 'いやなこと');
+    await chatter(CHAT_LOG_MAX + 30);
+    await roomOut(deps, 'owner', await pid('a'));
+    expect(await texts('owner')).not.toContain('いやなこと');
+    expect((await store.getMailbox(room, 'a'))?.said).toBeUndefined();
+  }, 20_000);
+});
+
 describe('消える', () => {
   it('ひろば を閉じると、言葉は全部消える', async () => {
     await say('a', 'あ');
@@ -430,14 +464,14 @@ describe('消える', () => {
     await roomClose(deps, 'owner');
     expect(store.chats.size + store.mails.size + store.mailboxes.size).toBe(0);
   });
-  it('掃除: チャットは 3 日、おてがみ は 30 日、通報は 90 日', async () => {
+  it('掃除: チャットは日数では消えない（v0.112.0）、おてがみ は 30 日、通報は 90 日', async () => {
     await say('a', 'ふるい');
     await write('a', 'b', 'ふるい');
     await plazaReport(deps, 'b', named, { room, mail: await pid('a') });
-    clock += CHAT_DAYS * DAY + 1;
+    clock += 10 * DAY;
     await say('a', 'あたらしい');
     await chatSweep(deps);
-    expect([...store.chats.values()].map((c) => c.text)).toEqual(['あたらしい']);
+    expect(await texts('b')).toEqual(['ふるい', 'あたらしい']);
     expect(store.mails.size).toBe(1);
     clock += MAIL_DAYS * DAY;
     await chatSweep(deps);
@@ -492,12 +526,6 @@ describe('受け口（handleCall）', () => {
     const key = (await plazaView(deps, 'a', room)).dolls.find((d) => !d.mine)!.key!;
     await call('a', { op: 'plazaPulse', room, heartTo: key });
     expect([...(await store.listPlaza(10, undefined, room))].reduce((sum, d) => sum + (d.hearts ?? 0), 0)).toBe(1);
-  });
-  it('毎時の掃除が、古い言葉も消す', async () => {
-    await say('a', 'ふるい');
-    clock += CHAT_DAYS * DAY + 1;
-    await sweep(deps).catch(() => undefined);
-    expect(store.chats.size).toBe(0);
   });
 });
 

@@ -27,12 +27,13 @@
 
 <h2>1. What we collect</h2>
 <ul>
-<li><strong>Account</strong>: When you sign in with Google or Apple, we store the ID that identifies your account. Our sign-in service (Firebase Authentication) keeps the name, email address and icon provided by Google. When you sign in with Apple, we do not receive your name or email address. We use this only for signing in.</li>
+<li><strong>Account</strong>: When you sign in with Google or Apple, we store the ID that identifies your account. Our sign-in service (Firebase Authentication) keeps the name, email address and icon provided by Google. When you sign in with Apple, we do not receive your name or email address. We use this only for signing in and, when a reply to your inquiry is needed, for sending you an email.</li>
 <li><strong>Things you make</strong>: The clothes you make (pictures, names, colors), the text you enter as a theme, and your ticket balance and history.</li>
 <li><strong>Purchases</strong>: When you bought which pack and whether it was paid. For subscriptions, the plan, its status and the next payment date.</li>
 <li><strong>Plaza</strong>: The doll picture you post, your nickname, comments, letters and hearts. People who know the same plaza code can see them (letters are seen only by the person you send them to).</li>
 <li><strong>Notifications</strong>: A delivery address for each device that receives notifications.</li>
 <li><strong>Reports</strong>: The IDs of the person who reported and the person reported, and copies of the reported content (the doll picture, nickname, messages and plaza background). If you report a picture you made, a copy of that picture, its name, and the text you entered to make it.</li>
+<li><strong>Questions and requests (といあわせ・ようぼう)</strong>: Your message, your ID, the date and time, the app version and the type of device. If you enter an email address for a reply, that address.</li>
 <li><strong>Activity log</strong>: A log used to fix problems. It normally stays on your device. It leaves your device only if you press the report button and post it on the GitHub page that opens. <strong>Anything you post there is visible to everyone.</strong> Please do not include names or contact details.</li>
 </ul>
 
@@ -59,10 +60,10 @@
 <p>Data is stored in Google's Firebase. The things you make and your records are kept on servers in Japan; sign-in information (name, email address, ID) may be handled on servers outside Japan, such as in the United States. Payments use Stripe, and the AI is Google's Gemini. We do not give data to anyone else except where the law requires it.</p>
 
 <h2>6. How long we keep it, and deleting it</h2>
-<p>We keep data while you use your account. Some things are deleted sooner: plaza comments after 3 days, letters after 30 days, unused plazas and dolls after 30 days, and reports after 90 days.</p>
-<p id="delete"><strong>You can delete your account in the app at any time.</strong> On the home screen, tap your name (or "ログイン") at the top right, then tap "アカウントを消す" at the bottom (if you are not signed in, "この端末で作ったものを消す"). See also <a href="delete.en.html">How to delete your account</a>.</p>
+<p>We keep data while you use your account. Some things are deleted sooner: letters after 30 days, unused plazas and dolls after 30 days, reports after 90 days, and questions and requests after 1 year. Plaza comments are not deleted by age. They stay until newer comments push them out (about the latest 50 in each plaza; each person's last comment stays until they write another), and they are deleted together with the plaza.</p>
+<p id="delete"><strong>You can delete your account in the app at any time.</strong> On the home screen, tap the "ログイン" picture (your name, if you are signed in), then tap "アカウントを消す" at the bottom (if you are not signed in, "この端末で作ったものを消す"). See also <a href="delete.en.html">How to delete your account</a>.</p>
 <table>
-<tr><th>Deleted</th><td>Clothes, backgrounds, photos and outfits you made; tickets and their history (including tickets you bought; there is no refund); theme text; your plaza dolls, comments and letters (including letters sent to you); plazas you created (together with other people's dolls in them); notification addresses; and sign-in details (name, email address, ID). A subscription stops immediately.</td></tr>
+<tr><th>Deleted</th><td>Clothes, backgrounds, photos and outfits you made; tickets and their history (including tickets you bought; there is no refund); theme text; your plaza dolls, comments and letters (including letters sent to you); plazas you created (together with other people's dolls in them); questions and requests you sent; notification addresses; and sign-in details (name, email address, ID). A subscription stops immediately.</td></tr>
 <tr><th>Kept</th><td><ul>
 <li>Clothes you gave to friends and photos you share with them (they belong to your friends)</li>
 <li>Purchase and subscription records (date, number of tickets, amount, ID; no name or email address): up to 7 years, for bookkeeping rules</li>
@@ -78,6 +79,7 @@
 <p>Making clothes and buying tickets are for parents and guardians. If you are under 18, please use them together with a parent or guardian.</p>
 
 <h2 id="contact">8. Contact</h2>
+<p>You can write to us from "といあわせ・ようぼう" at the bottom of the home screen. We reply by email only when needed. You can also email us.</p>
 <p>dammy.acount.kk@gmail.com</p>
 <p class="note">Operator: 掛村 賢吾 (sole developer, Japan)</p>
 <p style="margin-top:32px"><a href="../">Back to the app</a></p>

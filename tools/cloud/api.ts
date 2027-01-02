@@ -17,6 +17,7 @@ import { chatLog, chatRemove, chatSend, mailList, mailRead, mailSend, plazaMute,
 import { publicNotes } from './failureLog.ts';
 import { setNick } from './nick.ts';
 import { itemReport } from './report.ts';
+import { inquirySend } from './inquiry.ts';
 import { leave, leaveLook, recallOnce } from './leave.ts';
 import { noticesCall, pushOff, pushOn, pushState, pushTest } from './notices.ts';
 import { plazaBig, plazaLeave, plazaPost, plazaPulse, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
@@ -352,6 +353,8 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       return { ok: true };
     case 'plazaReport':
       return await plazaReport(deps, uid, caller, { room: str(d.room, 40), ...(typeof d.chat === 'string' ? { chat: str(d.chat, 100) } : {}), ...(typeof d.doll === 'string' ? { doll: str(d.doll, 40), ...(typeof d.pid === 'string' ? { pid: str(d.pid, 40) } : {}) } : {}), ...(typeof d.mail === 'string' ? { mail: str(d.mail, 40) } : {}) });
+    case 'inquiry':
+      return await inquirySend(deps, uid, caller, { text: str(d.text, 4000), ...(typeof d.mail === 'string' && d.mail ? { mail: str(d.mail, 254) } : {}), ...(typeof d.version === 'string' ? { version: d.version.slice(0, 20) } : {}), ...(typeof d.device === 'string' ? { device: d.device.slice(0, 300) } : {}) });
     case 'itemReport':
       return await itemReport(deps, uid, caller, str(d.id, 100));
     case 'roomChat':

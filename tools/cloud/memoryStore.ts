@@ -2,7 +2,7 @@
  * メモリの中の置き場（テストと、手元の確認用）。本物（Firestore・Storage）と同じ形。
  */
 import { ADOPTED_MAX, CloudError, COUNT_KINDS } from './store.ts';
-import type { CountKind, ReportPic, ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from './store.ts';
+import type { CountKind, InquiryDoc, ReportPic, ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CloudFiles, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, CollabDoc, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from './store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from './wallet.ts';
 import type { Wallet } from './wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -38,6 +38,7 @@ export class MemoryStore implements CloudStore {
   readonly mails = new Map<string, MailDoc>();
   readonly mailboxes = new Map<string, MailboxDoc>(); // `${room}/${uid}`
   readonly reports = new Map<string, ReportDoc>();
+  readonly inquiries = new Map<string, InquiryDoc>();
   private talkIds = 0;
   private dollsOf(room?: string): Map<string, PlazaDoc> {
     if (room === undefined) return this.plaza;
@@ -477,8 +478,9 @@ export class MemoryStore implements CloudStore {
   async deleteChatBy(room: string, uid: string): Promise<void> {
     for (const [key, doc] of this.chats) if (doc.room === room && doc.uid === uid) this.chats.delete(key);
   }
-  async listChatBefore(before: number, max: number): Promise<ChatDoc[]> {
-    return [...this.chats.values()].filter((c) => c.at < before).sort((a, b) => a.at - b.at).slice(0, max).map(clone);
+  async pruneChat(room: string, keep: number, max: number): Promise<void> {
+    const old = [...this.chats].filter(([, c]) => c.room === room).sort(([, a], [, b]) => b.at - a.at).slice(keep, keep + max);
+    for (const [key] of old) this.chats.delete(key);
   }
   async listChatOf(uid: string, max: number): Promise<ChatDoc[]> {
     return [...this.chats.values()].filter((c) => c.uid === uid).slice(0, max).map(clone);
@@ -691,6 +693,7 @@ export class MemoryStore implements CloudStore {
       drop(this.collabCodes, (row) => row.collabId === c.id);
     }
     drop(this.failures, (f) => f.uid === uid);
+    drop(this.inquiries, (q) => q.by === uid);
     drop(this.usage, (_, key) => key.endsWith(`:${uid}`));
     for (const [other, user] of this.users) {
       if (!user.plazaMuted?.includes(uid)) continue;
@@ -801,6 +804,20 @@ export class MemoryStore implements CloudStore {
     if (at !== undefined && now - at < gapMs) return false;
     this.alerts.set(kind, now);
     return true;
+  }
+  async addInquiry(doc: Omit<InquiryDoc, 'id'>): Promise<string> {
+    const id = `q${this.inquiries.size + 1}-${doc.at}`;
+    this.inquiries.set(id, clone({ ...doc, id }));
+    return id;
+  }
+  async listInquiries(max: number, before?: number): Promise<InquiryDoc[]> {
+    return [...this.inquiries.values()].filter((q) => before === undefined || q.at < before).sort((a, b) => b.at - a.at).slice(0, max).map(clone);
+  }
+  async deleteInquiry(id: string): Promise<void> {
+    this.inquiries.delete(id);
+  }
+  async deleteInquiriesBefore(before: number): Promise<void> {
+    for (const [id, q] of [...this.inquiries]) if (q.at < before) this.inquiries.delete(id);
   }
   async lastAlert(kind: string): Promise<number | null> {
     return this.alerts.get(kind) ?? null;

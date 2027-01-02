@@ -8,7 +8,13 @@ export const NOTICE_TITLE = 'あたらしい おしらせが あるよ';
 /** 作者への連絡（管理者の端末にだけ届く。わけの印は tools/cloud/ownerAlert.ts の OwnerAlert）。知らない印は、ふつうの知らせとして出す */
 export const ALERT_TITLE = '【かんり】AI で つくれなく なっています';
 export const REPORT_TITLE = '【かんり】つうほう が とどきました';
+export const INQUIRY_TITLE = '【かんり】といあわせ・ようぼう が とどきました';
+const TITLES = new Map([
+  ['report', REPORT_TITLE],
+  ['inquiry', INQUIRY_TITLE],
+]);
 const ALERTS = new Map([
+  ['inquiry', 'PC のスタジオの「利用者の服」の「といあわせ・ようぼう を見る」で読めます'],
   ['cap', 'Gemini API の月の上限額に達しました。ai.studio/spend で上限を上げてください'],
   ['credit', 'Gemini API の残高がなくなりました。aistudio.google.com/billing で足してください'],
   ['key', 'Gemini API のキーが使えません。サーバーの GEMINI_API_KEY を確かめてください'],
@@ -19,7 +25,8 @@ function alertFromPush(data: PushData): { title: string; body: string; tag: stri
     const kind = (data?.json() as { data?: { alert?: string } } | null)?.data?.alert ?? '';
     const body = ALERTS.get(kind);
     if (body === undefined) return undefined;
-    return kind === 'report' ? { title: REPORT_TITLE, body, tag: 'report' } : { title: ALERT_TITLE, body, tag: 'alert' };
+    const title = TITLES.get(kind);
+    return title ? { title, body, tag: kind } : { title: ALERT_TITLE, body, tag: 'alert' };
   } catch {
     return undefined;
   }

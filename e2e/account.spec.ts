@@ -415,7 +415,7 @@ test('縦のスマホ（390×844）: 欄のボタンが、画面の幅に収ま�
 test('ログアウトのボタンは、ホームのアカウントの窓の中だけ。「つくる」「チケット」には、ログイン・ログアウトの欄が無い', async ({ page }) => {
   await openHome(page);
   await linkGoogle(page);
-  await expect(page.getByTestId('home-account')).toHaveText(`👤 ${NAME}`);
+  await expect(page.getByTestId('home-account')).toHaveText(NAME);
   await openStudio(page);
   await expect(page.getByTestId('account-section')).toHaveCount(0);
   await expect(page.getByTestId('account-logout')).toHaveCount(0);

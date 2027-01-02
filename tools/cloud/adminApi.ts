@@ -211,6 +211,18 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
       if (!pic) throw refused('この絵の写しは、ありません');
       return { type: pic.type, data: pic.data.toString('base64') };
     }
+    // といあわせ・ようぼう（v0.112.0）: 新しい順。account = いまのログインの方法とメールアドレス（返事を書くため。ここで引くだけで、残さない）
+    case 'inquiries': {
+      const docs = await deps.store.listInquiries(ADMIN_REPORT_PAGE + 1, d.before === undefined ? undefined : num(d.before));
+      const page = docs.slice(0, ADMIN_REPORT_PAGE);
+      const uids = [...new Set(page.map((q) => q.by))];
+      const codes = await codesOf(deps, uids);
+      const accounts = deps.accounts && uids.length > 0 ? await deps.accounts(uids).catch(() => new Map<string, WireStatsAccount>()) : new Map<string, WireStatsAccount>();
+      return { inquiries: page.map(({ by, ...q }) => ({ ...q, byCode: codes.get(by) ?? '?', account: accounts.get(by) ?? { kind: 'unknown' } })), more: docs.length > ADMIN_REPORT_PAGE };
+    }
+    case 'inquiryDone':
+      await deps.store.deleteInquiry(str(d.id, 100));
+      return { ok: true };
     case 'roomRemove':
       // ひろばを消して、作った人を、ひろばに出せなく（作れなく）する
       if (!(await roomRemove(deps, str(d.code, 40)))) throw refused('この あいことば の ひろば は、ありません');

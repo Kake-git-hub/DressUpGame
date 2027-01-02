@@ -601,6 +601,15 @@ describe('服の追加', () => {
     await get('/api/cloud/reports/pic', { id: 'r1', name: 'doll' });
     expect(sent.at(-1)).toEqual({ op: 'reportPic', id: 'r1', name: 'doll' });
     expect((await get('/api/cloud/reports/pic', { id: 'r1' })).status).toBe(400);
+    // といあわせ・ようぼう（v0.112.0）
+    await get('/api/cloud/inquiries');
+    expect(sent.at(-1)).toEqual({ op: 'inquiries' });
+    await get('/api/cloud/inquiries', { before: '88' });
+    expect(sent.at(-1)).toEqual({ op: 'inquiries', before: 88 });
+    expect((await get('/api/cloud/inquiries', { before: 'x' })).status).toBe(400);
+    expect((await post('/api/cloud/inquiries/done', { id: 'q1' })).status).toBe(200);
+    expect(sent.at(-1)).toEqual({ op: 'inquiryDone', id: 'q1' });
+    expect((await post('/api/cloud/inquiries/done', {})).status).toBe(400);
     // 共通の ひろば の一覧・背景は、もう無い（v0.102.0）
     for (const gone of ['/api/cloud/plaza', '/api/cloud/plaza/stage']) expect((await get(gone)).status).toBe(404);
   }, 30_000);

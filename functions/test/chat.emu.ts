@@ -33,10 +33,11 @@ describe('ひろばの言葉の記録（Firestore）', () => {
     expect((await store.listChat(R, 2, 10)).map((c) => c.text)).toEqual(['t3', 't4', 't5']);
     expect((await store.listChat(R, 0, 2)).map((c) => c.text)).toEqual(['t4', 't5']);
     expect((await store.getChat(R, ids[0]))?.text).toBe('t1');
-    expect(ours(await store.listChatBefore(4, 1000)).map((c) => c.text).sort()).toEqual(['t1', 't2', 't3']);
     expect((await store.listChatOf(u('b'), 10)).map((c) => `${c.room === S}:${c.text}`)).toEqual(['true:よそ']);
     await store.deleteChat(R, ids[0]);
     expect(await store.getChat(R, ids[0])).toBeNull();
+    await store.pruneChat(R, 2, 10);
+    expect((await store.listChat(R, 0, 10)).map((c) => c.text)).toEqual(['t4', 't5']);
     await store.deleteChatBy(R, u('a'));
     expect(await store.listChat(R, 0, 10)).toEqual([]);
     expect((await store.listChat(S, 0, 10)).length).toBe(1);
@@ -104,6 +105,14 @@ describe('ひろばの言葉の記録（Firestore）', () => {
     expect(await store.changeUserMuted(u('nobody'), (now) => [...now, 'x'])).toEqual([]);
 
     const at = Date.now();
+    const q = await store.addInquiry({ at, by: u('q'), text: 'こまった' });
+    await store.addInquiry({ at: at - 5, by: u('r'), text: 'ふるい' });
+    const asked = async () => (await store.listInquiries(1000)).filter((x) => [u('q'), u('r')].includes(x.by)).map((x) => x.text);
+    expect(await asked()).toEqual(['こまった', 'ふるい']);
+    await store.deleteInquiriesBefore(at - 1);
+    expect(await asked()).toEqual(['こまった']);
+    await store.deleteInquiry(q);
+    expect(await asked()).toEqual([]);
     const a = await store.addReport({ at, by: u('a'), about: u('b'), room: R, kind: 'chat', lines: [{ from: u('b'), text: 'x', at }] });
     await store.addReport({ at: at + 1, by: u('a'), about: u('c'), room: R, kind: 'mail', lines: [] });
     const mine = (await store.listReports(1000)).filter((r) => r.room === R);

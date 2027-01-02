@@ -10,6 +10,7 @@ import { plazaSweep, roomSweep, setRoomBackground } from './plaza.ts';
 import { chatSweep } from './plazaChat.ts';
 import { leaveSweep } from './leave.ts';
 import { reportSweep } from './report.ts';
+import { inquirySweep } from './inquiry.ts';
 import sharp from 'sharp';
 import type { Manifest, ManifestDoll, ManifestItem } from '../../src/content/manifest.ts';
 import { isBackHairCategory } from '../../src/pipeline/hairSplit.ts';
@@ -1398,6 +1399,7 @@ export async function sweep(deps: CoreDeps): Promise<number> {
   // 失敗は、記録に残す（索引が無いと、ここだけ ずっと失敗して、言葉が消えないままになる）
   await chatSweep(deps).catch((error: unknown) => console.error('chatSweep に失敗', error));
   await reportSweep(deps).catch((error: unknown) => console.error('reportSweep に失敗', error));
+  await inquirySweep(deps).catch((error: unknown) => console.error('inquirySweep に失敗', error));
   await leaveSweep(deps).catch((error: unknown) => console.error('leaveSweep に失敗', error));
   return open.length;
 }

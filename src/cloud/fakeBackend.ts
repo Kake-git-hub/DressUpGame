@@ -900,6 +900,11 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       setProviders([]);
       return { status: 'done' as const };
     },
+    async sendInquiry(input) {
+      online();
+      if (options.oldServer) throw new BackendError('unknown', 'その操作はできません');
+      return input.mail && !input.mail.includes('@') ? 'mail' : 'ok';
+    },
     async setNick(nick) {
       online();
       if (options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);

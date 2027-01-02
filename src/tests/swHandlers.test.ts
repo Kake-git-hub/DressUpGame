@@ -3,7 +3,7 @@
  * （memo-note の src/notify/swHandlers.test.ts を下敷きに、題名・開く先・setAppBadge(1) を合わせたもの）
  */
 import { describe, expect, it, vi } from 'vitest';
-import { badgeFromPush, handleNotificationClick, handlePush, ALERT_TITLE, NOTICE_TITLE, REPORT_TITLE, type WorkerScope } from '../notify/swHandlers';
+import { badgeFromPush, handleNotificationClick, handlePush, ALERT_TITLE, INQUIRY_TITLE, NOTICE_TITLE, REPORT_TITLE, type WorkerScope } from '../notify/swHandlers';
 
 function scope(withBadge = true) {
   const s = {
@@ -62,6 +62,9 @@ describe('handlePush', () => {
     const report = scope();
     await handlePush(report, push({ data: { badge: '1', alert: 'report' } }));
     expect(report.registration.showNotification).toHaveBeenCalledWith(REPORT_TITLE, { body: expect.stringContaining('つうほう'), tag: 'report' });
+    const asked = scope();
+    await handlePush(asked, push({ data: { badge: '1', alert: 'inquiry' } }));
+    expect(asked.registration.showNotification).toHaveBeenCalledWith(INQUIRY_TITLE, { body: expect.stringContaining('といあわせ'), tag: 'inquiry' });
     const other = scope();
     await handlePush(other, push({ data: { badge: '1', alert: 'toString' } }));
     expect(other.registration.showNotification).toHaveBeenCalledWith(NOTICE_TITLE, { silent: true, tag: 'n' });

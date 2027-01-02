@@ -24,7 +24,7 @@
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import type { DocumentReference, Firestore, Query, Transaction } from 'firebase-admin/firestore';
 import { ADOPTED_MAX, CloudError, COUNT_KINDS } from '../../tools/cloud/store.ts';
-import type { CountKind, ReportPic, ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
+import type { CountKind, InquiryDoc, ReportPic, ChatDoc, MailDoc, MailboxDoc, ReportDoc, PlazaDoc, RoomDoc, CollabDoc, CloudStore, Draw, FailureDoc, LeavingDoc, OnceDoc, HandoffClaim, HandoffDoc, ItemDoc, JobDoc, Lot, PurchaseDoc, PushTargetDoc, ShareDoc, SubscriptionDoc, TradeDoc, UserDoc } from '../../tools/cloud/store.ts';
 import { addFree, addLot, draw, expire, merge, readWallet, reclaim, refundTicket, usable, walletFields } from '../../tools/cloud/wallet.ts';
 import type { Wallet } from '../../tools/cloud/wallet.ts';
 import { albumExtraOf } from '../../src/cloud/wire.ts';
@@ -619,9 +619,9 @@ export class FirestoreStore implements CloudStore {
   async deleteChatBy(room: string, uid: string): Promise<void> {
     await this.wipe(this.chatAll(room).where('uid', '==', uid));
   }
-  async listChatBefore(before: number, max: number): Promise<ChatDoc[]> {
-    const snap = await this.db.collectionGroup('chat').where('at', '<', before).orderBy('at', 'asc').limit(max).get();
-    return snap.docs.map((doc) => doc.data() as ChatDoc);
+  async pruneChat(room: string, keep: number, max: number): Promise<void> {
+    const snap = await this.chatAll(room).orderBy('at', 'desc').offset(keep).limit(max).get();
+    for (const doc of snap.docs) await doc.ref.delete();
   }
   async listChatOf(uid: string, max: number): Promise<ChatDoc[]> {
     const snap = await this.db.collectionGroup('chat').where('uid', '==', uid).limit(max).get();
@@ -995,6 +995,7 @@ export class FirestoreStore implements CloudStore {
     await this.wipe(all('trades').where('b.uid', '==', uid));
     await this.wipe(all('shares').where('uid', '==', uid));
     await this.wipe(all('failures').where('uid', '==', uid));
+    await this.wipe(all('inquiries').where('by', '==', uid));
     for (const field of ['uid', 'joined.uid']) {
       for (const doc of (await all('collabs').where(field, '==', uid).get()).docs) {
         await this.wipe(all('collabCodes').where('collabId', '==', (doc.data() as CollabDoc).id));
@@ -1060,6 +1061,22 @@ export class FirestoreStore implements CloudStore {
       tx.set(ref, { at: now });
       return true;
     });
+  }
+  async addInquiry(doc: Omit<InquiryDoc, 'id'>): Promise<string> {
+    const ref = this.db.collection('inquiries').doc();
+    await ref.set({ ...doc, id: ref.id });
+    return ref.id;
+  }
+  async listInquiries(max: number, before?: number): Promise<InquiryDoc[]> {
+    const all = this.db.collection('inquiries');
+    const snap = await (before === undefined ? all : all.where('at', '<', before)).orderBy('at', 'desc').limit(max).get();
+    return snap.docs.map((doc) => doc.data() as InquiryDoc);
+  }
+  async deleteInquiry(id: string): Promise<void> {
+    await this.db.collection('inquiries').doc(docId(id)).delete();
+  }
+  async deleteInquiriesBefore(before: number): Promise<void> {
+    await this.wipe(this.db.collection('inquiries').where('at', '<', before));
   }
   async lastAlert(kind: string): Promise<number | null> {
     const at = (await this.db.collection('system').doc(`alert-${docId(kind)}`).get()).data()?.at as unknown;

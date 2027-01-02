@@ -8,7 +8,7 @@
  */
 import { LEAVE_API, REPORT_API, BIG_API, CHAT_API, HEART_API, NOTICE_API, ROOM_API, NICK_API } from './wire';
 import { vapidKey } from './firebaseConfig';
-import type { WireLeave, WireLeaveLook, TalkStatus, WireNotices, WirePushTest, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
+import type { WireInquiry, WireLeave, WireLeaveLook, TalkStatus, WireNotices, WirePushTest, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
 import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
@@ -242,6 +242,10 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       if (!(await atLeast(NICK_API))) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       const { status } = took(await transport.call<{ status: 'ok' | 'guest' | 'refused'; user?: WireUser }>({ op: 'setNick', nick }));
       return status === 'ok' || status === 'guest' ? status : 'refused';
+    },
+    async sendInquiry(input) {
+      const { status } = await transport.call<WireInquiry>({ op: 'inquiry', ...input });
+      return status === 'ok' || status === 'limit' || status === 'mail' ? status : 'refused';
     },
     canLeave: () => atLeast(LEAVE_API),
     leaveLook: () => transport.call<WireLeaveLook>({ op: 'leaveLook' }),

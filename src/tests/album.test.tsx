@@ -92,14 +92,13 @@ describe('アルバムの並び・ホームの印', () => {
 });
 
 describe('ホーム: アルバム', () => {
-  it('「アルバム」のボタンと印。4 つのとき four が付く。onAlbum が無ければ、出ない', () => {
+  it('「アルバム」のボタンと印。onAlbum が無ければ、出ない', () => {
     const onAlbum = vi.fn();
-    const { rerender, container } = render(<HomeScreen onPlay={() => undefined} onCreate={() => undefined} onCloset={() => undefined} onAlbum={onAlbum} albumDot />);
+    const { rerender } = render(<HomeScreen onPlay={() => undefined} onCreate={() => undefined} onCloset={() => undefined} onAlbum={onAlbum} albumDot />);
     // 字ではなく絵（v0.78.0）。絵の下の端に、名前の帯（v0.84.0）。呼び名は aria-label
     expect([screen.getByTestId('home-album').textContent, screen.getByTestId('home-album').getAttribute('aria-label'), screen.getByTestId('home-album').querySelectorAll('img.home-button-art').length]).toEqual(['アルバム', 'アルバム', 1]);
     expect(['home-play', 'home-create', 'home-closet'].map((id) => `${screen.getByTestId(id).getAttribute('aria-label')}:${screen.getByTestId(id).textContent}:${screen.getByTestId(id).querySelectorAll('img').length}`)).toEqual(['あそぶ:あそぶ:1', 'つくる:つくる:1', 'クローゼット:クローゼット:1']);
     expect(screen.getByTestId('home-album-dot')).toBeTruthy();
-    expect(container.querySelector('.home-main-buttons')!.className).toContain('four');
     fireEvent.click(screen.getByTestId('home-album'));
     expect(onAlbum).toHaveBeenCalledTimes(1);
     rerender(<HomeScreen onPlay={() => undefined} />);
@@ -113,7 +112,8 @@ describe('ホーム: アルバム', () => {
     fireEvent.click(screen.getByTestId('home-account'));
     expect(onAccount).toHaveBeenCalledTimes(1);
     rerender(<HomeScreen onPlay={() => undefined} onAccount={onAccount} accountName="ためし はなこ" />);
-    expect(screen.getByTestId('home-account').textContent).toBe('👤 ためし はなこ');
+    expect(screen.getByTestId('home-account').textContent).toBe('ためし はなこ');
+    expect(screen.getByTestId('home-account').getAttribute('aria-label')).toBe('アカウント（ためし はなこ）');
     rerender(<HomeScreen onPlay={() => undefined} />);
     expect(screen.queryByTestId('home-account')).toBeNull();
   });

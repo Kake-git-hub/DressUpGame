@@ -1,4 +1,4 @@
-# 引き継ぎ（2027-01-02 時点、v0.111.0）
+# 引き継ぎ（2027-01-02 時点、v0.112.0）
 
 **0 章が、いまの状態。** 1 章から下は、v0.28.0（2026-11-20）までの記録で、0 章と食い違う所は 0 章が正しい。
 
@@ -8,6 +8,14 @@
 - ロードマップ: `docs/superpowers/plans/2026-11-16-roadmap.md`（順番と「残り」。マージの決まりは、この文書の 5 章のほうが新しい）
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
+
+## 0-CO. v0.112.0: ホームの絵のボタン・といあわせ・コメントの残し方（2027-01-02。作業ブランチ `claude/nifty-cannon-ijuhch`。**公開は、作者の返事待ち**。v0.111.0 も まだ公開していないので、出すときは 2 つ いっしょ）
+
+- **作者の頼みと決めたこと**: 設計 `specs/2027-01-02-home-icons-inquiry-design.md`、計画 `plans/2027-01-02-home-icons-inquiry.md`。
+- **絵**: `src/assets/home/{plaza,login,tickets,share}.webp`（`tools/art/homeArt.ts` で 1 枚ずつ。1 回で決まり）。
+- **ホームの大きさ**: `home.css` の `--tile`（幅と、高さ ÷ 段の数の小さいほう）。下の段の高さを変えたら、`--rest` も直す（`e2e/home-layout.spec.ts` が 8 つの画面で、収まる・重ならないを確かめる）。「よみこみちゅう」などの札は、絵の上に重ねる（出入りで、ボタンが動かないように）。
+- **といあわせ**: `tools/cloud/inquiry.ts`、記録 `inquiries/{id}`。ログインのメールアドレスは記録に書かず、作者が一覧を開いたときに Firebase から引く。作者への知らせは、通報と同じ `alertSoon`・`alertLate`（`ownerAlert.ts`）。画面 `src/home/InquiryAsk.tsx`、PC `src/studio/InquiryPanel.tsx`。古いサーバーでは送れず、メールの道（規約のページ）が出る。
+- **コメント**: 日数の掃除（`CHAT_DAYS`・`listChatBefore`）をやめた。20 件書くごとに `pruneChat`（新しい 50 件より古い分を消す）。ひとりごとの最後の言葉は `mailbox.said`。作った子が消す・ひろばから出す ときは、`said` も消す。**ひろば・ドールが 30 日で消える決まりは、そのまま**。
 
 ## 0-CN. v0.111.0: 絵の通報（2027-01-02。作業ブランチ `claude/nifty-cannon-ijuhch`。**公開は、作者の返事待ち**）
 

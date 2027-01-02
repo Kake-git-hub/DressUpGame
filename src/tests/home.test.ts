@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import HomeScreen from '../home/HomeScreen';
 import { startsOnHome } from '../home/homeMode';
@@ -37,6 +37,31 @@ describe('ともだちにおしえる', () => {
     expect(await copyText('abc', denied)).toBe(false);
     document.execCommand = vi.fn().mockReturnValue(true);
     expect(await copyText('abc', denied)).toBe(true);
+  });
+});
+
+describe('ホームの並び（v0.112.0）', () => {
+  afterEach(cleanup);
+  const all = { onPlay: () => undefined, onCreate: () => undefined, onCloset: () => undefined, onAlbum: () => undefined, onPlaza: () => undefined, onAccount: () => undefined, onTickets: () => undefined };
+  it('大きな絵は 6 つ（ひろば・ログインも）。チケット・おしえるは小さな絵。いちばん下が、といあわせ の吹き出し', () => {
+    const onInquiry = vi.fn();
+    const { rerender } = render(createElement(HomeScreen, { ...all, onGuideReset: () => undefined, onInquiry }));
+    const ids = screen.getAllByRole('button').map((b) => b.getAttribute('data-testid'));
+    expect(ids).toEqual(['home-play', 'home-create', 'home-closet', 'home-album', 'home-plaza', 'home-account', 'home-tickets', 'home-share', 'home-guide', 'home-inquiry']);
+    expect([...screen.getByTestId('home-main').children].map((b) => b.querySelectorAll('img').length)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(screen.getByTestId('home-main').getAttribute('style')).toContain('--rows-tall: 3; --cols-wide: 3; --rows-wide: 2');
+    fireEvent.click(screen.getByTestId('home-inquiry'));
+    expect(onInquiry).toHaveBeenCalledTimes(1);
+    // サーバーの具合が悪いときも、開ける（メールの道を出すため）。つながっていないときは、押せない
+    rerender(createElement(HomeScreen, { ...all, onInquiry, blocked: 'server' }));
+    expect([(screen.getByTestId('home-inquiry') as HTMLButtonElement).disabled, (screen.getByTestId('home-plaza') as HTMLButtonElement).disabled]).toEqual([false, true]);
+    rerender(createElement(HomeScreen, { ...all, onInquiry, blocked: 'offline' }));
+    expect((screen.getByTestId('home-inquiry') as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('「つくる」を隠した端末では、あそぶ だけが まんなかに出る', () => {
+    render(createElement(HomeScreen, { onPlay: () => undefined }));
+    expect(screen.getByTestId('home-main').getAttribute('style')).toContain('--cols-tall: 1');
+    expect(screen.queryByTestId('home-inquiry')).toBeNull();
   });
 });
 

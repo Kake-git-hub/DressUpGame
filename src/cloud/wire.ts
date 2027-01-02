@@ -49,7 +49,13 @@ import type { SetRef, StudioUser } from './backend';
 //   38 = コラボの写真を ひみつに（collabOpen に hidePhotos。collabView は、写真（photos）を空にして hidePhotos を返す。v0.107.0）
 //   39 = アカウントを消す（op: 'leaveLook'・'leave'。消した人の呼び出しは、理由 gone で断る。v0.110.0）
 //   40 = 絵の通報（op: 'plazaReport' の doll・pid、'itemReport'。v0.111.0）
-export const SERVER_API = 40;
+//   41 = といあわせ・ようぼう（op: 'inquiry'。v0.112.0）
+export const SERVER_API = 41;
+// といあわせ・ようぼう の字数と返事。mail = メールアドレスの形がちがう、limit = 1 日の上限（ログインしていない人だけ）
+export const INQUIRY_MAX = 500;
+export interface WireInquiry {
+  status: 'ok' | 'limit' | 'mail' | 'refused';
+}
 // 絵の通報が使える版
 export const REPORT_API = 40;
 // 通報の返事。limit = 1 日の上限、refused = その相手・絵が無い
