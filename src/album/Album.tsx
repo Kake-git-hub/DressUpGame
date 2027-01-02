@@ -797,7 +797,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                     </p>
                   ) : collabNow?.status === 'joined' ? (
                     <p className="trade-small" data-testid="album-collab-mine-joined">
-                      {collabNow.name ?? t('あいて')}{t('が えらんだよ！ つくっているよ')}
+                      {t('{name}が えらんだよ！ つくっているよ', { name: collabNow.name ?? t('あいて') })}
                     </p>
                   ) : (
                     <p className="trade-small" data-testid="album-collab-mine-none">

@@ -15,6 +15,7 @@ import { diag } from '../services/diag';
 import { forgetSession, pendingSession } from './payReturn';
 import type { PayReturn } from './payReturn';
 import { inLang } from '../i18n/t';
+import { t } from '../i18n/t';
 
 export type ReturnStatus = 'checking' | 'paid' | 'slow' | 'other' | 'expired' | 'cancel';
 export interface PayReturnState {
@@ -83,7 +84,7 @@ export function usePay(session: CloudSession, payReturn: PayReturn | null) {
 
     // 足されたことを知らせて、伝えた印を付ける
     const credited = async (id: string, tickets: number, notify = true) => {
-      if (notify) add(`チケットが ${tickets} 枚 ふえました`);
+      if (notify) add(t('チケットが {tickets} 枚 ふえました', { tickets }));
       forgetSession();
       await backend.shopAck(id).catch(() => undefined);
       // サブスクの申し込みだったら、その欄が出るように、お店の様子を聞き直す
@@ -137,7 +138,7 @@ export function usePay(session: CloudSession, payReturn: PayReturn | null) {
         // 覚えた番号が無い端末（Safari で戻った・別の端末）でも分かるように、まだ伝えていない分を 1 つずつ知らせる
         for (const a of got.announce) {
           if (a.session === returnId) continue;
-          add(`チケットが ${a.tickets} 枚 ふえました`);
+          add(t('チケットが {tickets} 枚 ふえました', { tickets: a.tickets }));
           await backend.shopAck(a.session).catch(() => undefined);
         }
         if (cancelled) return;
@@ -167,7 +168,7 @@ export function usePay(session: CloudSession, payReturn: PayReturn | null) {
     welcomed.current = welcome;
     // 外（つなぎ役）から届いた 1 回かぎりの知らせを、画面の知らせにする
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    add(`ようこそ！ チケットを ${welcome} まい プレゼント`);
+    add(t('ようこそ！ チケットを {welcome} まい プレゼント', { welcome }));
     session.clearWelcome();
   }, [welcome, session]);
 
@@ -180,7 +181,7 @@ export function usePay(session: CloudSession, payReturn: PayReturn | null) {
     if (soon.length === 0) return;
     writeNoticed([...noticed, ...soon.map((lot) => lot.expiresAt)]);
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    for (const lot of soon) add(`${lot.left} 枚の チケットが ${formatJstDate(lot.expiresAt)}で つかえなくなります`);
+    for (const lot of soon) add(t('{left} 枚の チケットが {expiresAt}で つかえなくなります', { left: lot.left, expiresAt: formatJstDate(lot.expiresAt) }));
   }, [user]);
 
   // サブスクをやめる（失敗したら、投げる）
@@ -188,7 +189,7 @@ export function usePay(session: CloudSession, payReturn: PayReturn | null) {
     const sub = await session.backend.cancelSub();
     diag.note('pay', 'sub', `cancel ${sub?.state ?? 'ended'}`);
     setShop((now) => (now ? { ...now, sub: sub ?? undefined } : now));
-    add('サブスクを やめました');
+    add(t('サブスクを やめました'));
   };
 
   return { shop, returned, cancelSub, notices, dismiss: (id: number) => setNotices((list) => list.filter((n) => n.id !== id)) };

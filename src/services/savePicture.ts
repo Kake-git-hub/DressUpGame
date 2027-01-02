@@ -4,6 +4,7 @@
  *   downloadPicture = 共有の窓を通さず、そのままダウンロード（アルバムの「ダウンロード」）
  *   canSharePicture = 共有の窓が使える端末か（アルバムの「きょうゆう」を出すか）
  */
+import { t } from '../i18n/t';
 const sharable = (file: File) => typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] });
 
 export function canSharePicture(): boolean {
@@ -50,9 +51,9 @@ export async function toPng(blob: Blob): Promise<Blob> {
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('えを かえられなかったよ');
+    if (!ctx) throw new Error(t('えを かえられなかったよ'));
     ctx.drawImage(bitmap, 0, 0);
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((out) => (out ? resolve(out) : reject(new Error('えを かえられなかったよ'))), 'image/png'));
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((out) => (out ? resolve(out) : reject(new Error(t('えを かえられなかったよ')))), 'image/png'));
   } finally {
     bitmap.close();
   }

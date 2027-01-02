@@ -17,6 +17,7 @@ import type { BackgroundData, ClothingItemData } from '../types';
 import { diag } from '../services/diag';
 import { byClosetOrder, isBackgroundItem, isPoseItem } from './backend';
 import type { MyItem } from './backend';
+import { t } from '../i18n/t';
 
 const DATABASE = 'dressup-library';
 const STORE = 'items';
@@ -53,7 +54,7 @@ const bytesOf = (blob: Blob): Promise<ArrayBuffer> =>
     : new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result as ArrayBuffer);
-        reader.onerror = () => reject(new Error('絵を読めませんでした'));
+        reader.onerror = () => reject(new Error(t('絵を読めませんでした')));
         reader.readAsArrayBuffer(blob);
       });
 async function pack(item: MyItem): Promise<StoredItem> {
@@ -200,7 +201,7 @@ export function openLibrary(factory: IDBFactory | null = globalThis.indexedDB ??
         await run(target, (s) => void s.delete(id));
       } catch (error) {
         console.error('自分の服を消せませんでした:', error);
-        throw new Error('この たんまつから、ふくを けせなかったよ');
+        throw new Error(t('この たんまつから、ふくを けせなかったよ'));
       }
     },
   };
@@ -212,7 +213,7 @@ function toDataUrl(source: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('えを よめなかったよ'));
+    reader.onerror = () => reject(new Error(t('えを よめなかったよ')));
     reader.readAsDataURL(blob);
   });
 }
@@ -234,14 +235,14 @@ function loadPixels(url: string, maxSide = 256): Promise<{ canvas: HTMLCanvasEle
         canvas.width = Math.max(1, Math.round(image.naturalWidth * k));
         canvas.height = Math.max(1, Math.round(image.naturalHeight * k));
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) return reject(new Error('えを よめなかったよ'));
+        if (!ctx) return reject(new Error(t('えを よめなかったよ')));
         ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
         resolve({ canvas, ctx, data: ctx.getImageData(0, 0, canvas.width, canvas.height) });
       } catch (error) {
         reject(error instanceof Error ? error : new Error(String(error)));
       }
     };
-    image.onerror = () => reject(new Error('えを よめなかったよ'));
+    image.onerror = () => reject(new Error(t('えを よめなかったよ')));
     image.src = url;
   });
 }

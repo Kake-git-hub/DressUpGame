@@ -107,7 +107,7 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
           <BlobImage blob={item.thumb} alt="" hue={item.hue} keepSkin={face} dollId={item.dollId} />
         </span>
         {done && <span className="trade-new">NEW</span>}
-        <span className="trade-name">{item.name}</span>
+        <span className="trade-name">{t(item.name)}</span>
       </div>
     </div>
   );
@@ -155,7 +155,7 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
       <>
         {card}
         <p className="trade-big" data-testid="share-take-ask">
-          {item?.name ?? t('この ふく')}{t('を もらう？')}
+          {t('{name}を もらう？', { name: t(item?.name ?? 'この ふく') })}
         </p>
         {problem && (
           <p className="trade-message" role="alert" data-testid="share-take-message">

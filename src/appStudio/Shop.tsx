@@ -77,7 +77,7 @@ export function Shop({ backend, packs, plan, adultAt, onClose, onLogin, go = (ur
     } catch (error) {
       const reason = error instanceof BackendError ? error.payRefusal : undefined;
       diag.note('pay', op, reason ? `refused reason=${reason}` : 'failed');
-      setMessage({ text: reason && REFUSED[reason] ? REFUSED[reason] : reason === 'other' ? REFUSED.closed : FAILED, login: reason === 'login' });
+      setMessage({ text: reason && REFUSED[reason] ? REFUSED[reason] : reason === 'other' ? REFUSED.closed : t(FAILED), login: reason === 'login' });
       setBusy(false);
     }
   };

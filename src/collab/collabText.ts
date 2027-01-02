@@ -1,5 +1,5 @@
 // コラボの画面の文（部品のファイルからは、部品だけを出すため、ここに分ける）
-import { inLang } from '../i18n/t';
+import { inLang, t } from '../i18n/t';
 
 export const COLLAB_ORDER_TEXT = inLang({
   note: 'あいてが しゃしんを えらんだら、🎫 1 まい つかうよ',
@@ -30,4 +30,4 @@ export const COLLAB_JOIN_TEXT = inLang({
 
 // さそう人が送る・コピーする文（v0.94.0 から、コードだけ。ひろばの あいことば（「ひろば:ABCD-2345」）と見分けられるように、前置きを付ける）
 export const COLLAB_PREFIX = 'コラボ';
-export const collabInviteText = (short: string): string => `${COLLAB_PREFIX}:${short}`;
+export const collabInviteText = (short: string): string => `${t(COLLAB_PREFIX)}:${short}`;

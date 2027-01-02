@@ -166,11 +166,11 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
       {style && (
         <p className="collab-style" data-testid="collab-join-style">
           <span>
-            {t('おだい:')}{' '}<b>{style.pose === 'custom' ? style.poseText : GROUP_POSE_NAMES[style.pose]}</b>
+            {t('おだい:')}{' '}<b>{style.pose === 'custom' ? style.poseText : t(GROUP_POSE_NAMES[style.pose])}</b>
           </span>
           {style.look && (
             <span>
-              {tx('えの ふんいき: <b>{n}</b>', { n: PHOTO_LOOK_NAMES[style.look] })}
+              {tx('えの ふんいき: <b>{n}</b>', { n: t(PHOTO_LOOK_NAMES[style.look]) })}
             </span>
           )}
         </p>

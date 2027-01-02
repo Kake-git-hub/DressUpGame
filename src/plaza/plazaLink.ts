@@ -2,6 +2,7 @@
  * フレンドひろば の リンク（v0.92.0）: ゲームの URL に `?plaza={あいことば}` を付ける（コラボの `?collab=` と同じ作り）
  */
 import { ROOM_CODE_LENGTH } from '../cloud/wire';
+import { t } from '../i18n/t';
 
 // あいことば: 英数字 8 文字（裏側は、まぎらわしい字を除いて作る。ここでは、形だけ見る）
 const CODE_RE = new RegExp(`^[A-Z0-9]{${ROOM_CODE_LENGTH}}$`);
@@ -22,9 +23,9 @@ export const showCode = (code: string) => (code.length === ROOM_CODE_LENGTH ? `$
 
 // コピー・共有する文（v0.94.0）: リンクは付けない。コラボのコード（「コラボ:1234」）と見分けられるように、前置きを付ける
 export const PLAZA_PREFIX = 'ひろば';
-export const plazaShareText = (code: string) => `${PLAZA_PREFIX}:${showCode(code)}`;
+export const plazaShareText = (code: string) => `${t(PLAZA_PREFIX)}:${showCode(code)}`;
 // コラボのコードを、まちがえて貼ったか（「コラボ:1234」）
-export const looksLikeCollab = (typed: string) => /コラボ\s*[:：]/.test(typed);
+export const looksLikeCollab = (typed: string) => /(コラボ|Collab)\s*[:：]/i.test(typed);
 
 // さそうリンク。origin と、アプリの置き場所（/DressUpGame/）から作る
 export function plazaUrl(origin: string, base: string, code: string): string {

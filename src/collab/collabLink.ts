@@ -87,7 +87,7 @@ export function forgetInvited(code: string): void {
 }
 
 // ひろばの あいことば を、まちがえて貼ったか（「ひろば:ABCD-2345」）
-export const looksLikePlaza = (text: string) => /ひろば\s*[:：]/.test(text);
+export const looksLikePlaza = (text: string) => /(ひろば|Plaza)\s*[:：]/i.test(text);
 
 // 手で入れたコード（v0.90.0）: 全角の数字は半角に直し、数字のほかは落として、4 けたまで
 export const COLLAB_SHORT_LENGTH = 4;

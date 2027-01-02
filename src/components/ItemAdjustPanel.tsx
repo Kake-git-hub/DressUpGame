@@ -1045,11 +1045,11 @@ export function ItemAdjustPanel({
                   onPointerUp={(e) => endRowDrag(e, true)}
                   onPointerCancel={(e) => endRowDrag(e, false)}
                   onContextMenu={(e) => e.preventDefault()} // 長押しのメニューを出さない
-                  title={i.name}
+                  title={t(i.name)}
                   data-dragging={rowDrag?.id === i.id ? 'true' : undefined}
                   data-testid="adjust-picker-item"
                 >
-                  <img src={i.thumbnailUrl || i.imageUrl} alt={i.name} draggable={false} />
+                  <img src={i.thumbnailUrl || i.imageUrl} alt={t(i.name)} draggable={false} />
                   {/* 選んでいる服: つかんで上下に動かせる印 */}
                   {i.id === item.id && <span className="item-adjust-picker-grip" aria-hidden="true">⇅</span>}
                 </button>

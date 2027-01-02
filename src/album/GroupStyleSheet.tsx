@@ -36,7 +36,7 @@ export function GroupStyleSheet({ prefix, pose, poseText, look, canLook, onPose,
           {GROUP_POSE_TILES.map((tile) => (
             <button key={tile.id} type="button" className="album-style-tile" aria-pressed={pose === tile.id} onClick={() => onPose(tile.id)} data-testid={`${prefix}-pose`} data-pose={tile.id}>
               <span className="album-style-emoji" aria-hidden="true">{tile.emoji}</span>
-              <span>{tile.label}</span>
+              <span>{t(tile.label)}</span>
             </button>
           ))}
         </div>
@@ -45,12 +45,12 @@ export function GroupStyleSheet({ prefix, pose, poseText, look, canLook, onPose,
         )}
         {canLook && (
           <>
-            <p className="album-look-title">{LOOK_TITLE}</p>
-            <div className="album-look-tiles" role="group" aria-label={LOOK_TITLE}>
+            <p className="album-look-title">{t(LOOK_TITLE)}</p>
+            <div className="album-look-tiles" role="group" aria-label={t(LOOK_TITLE)}>
               {LOOK_TILES.map((tile) => (
                 <button key={tile.id} type="button" className="album-style-tile album-look-tile" aria-pressed={look === tile.id} onClick={() => onLook(tile.id)} data-testid={`${prefix}-look`} data-look={tile.id}>
                   <span className="album-style-emoji" aria-hidden="true">{tile.emoji}</span>
-                  <span>{tile.label}</span>
+                  <span>{t(tile.label)}</span>
                 </button>
               ))}
             </div>

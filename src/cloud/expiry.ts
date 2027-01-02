@@ -1,3 +1,5 @@
+import { lang } from '../i18n/lang';
+
 // 買ったチケットの期限の計算（アプリと、サーバー側の財布で同じ計算を使う）
 export const LOT_MONTHS = 6;
 
@@ -16,8 +18,9 @@ export function addMonthsJst(at: number, months: number): number {
   );
 }
 
-// 日本時間の暦の「2027年5月25日」
+// 日本時間の暦の「2027年5月25日」。英語では「May 25, 2027 (Japan time)」
 export function formatJstDate(at: number): string {
   const d = new Date(at + JST);
+  if (lang() === 'en') return `${d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })} (Japan time)`;
   return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
 }

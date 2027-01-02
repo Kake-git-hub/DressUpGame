@@ -1,4 +1,5 @@
-/**
+
+import { lang } from '../i18n/lang';/**
  * 「つくる」を出す端末かどうか
  *
  * 「つくる」と「クローゼット」は、だれにでも出す（v0.50.0 から。何も覚えていなければ、本物の裏側）。
@@ -68,6 +69,9 @@ export function bootsAtStart(mode: StudioMode | null, storage: Pick<Storage, 'ge
 
 // 入口の問い: 2 けた × 1 けた の掛け算を、漢数字で出す（子どもには読みにくく、大人にはすぐ解ける）
 const KANJI = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+// 英語では、数字ではなく、つづりで
+const TEENS = ['eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const DIGITS = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 export interface GateQuestion {
   text: string;
   answer: number;
@@ -75,5 +79,6 @@ export interface GateQuestion {
 export function gateQuestion(random: () => number = Math.random): GateQuestion {
   const a = 11 + Math.floor(random() * 9); // 11〜19
   const b = 2 + Math.floor(random() * 8); // 2〜9
+  if (lang() === 'en') return { text: `What is ${TEENS[a - 11]} times ${DIGITS[b - 2]}?`, answer: a * b };
   return { text: `十${KANJI[a - 10]} かける ${KANJI[b]} は？`, answer: a * b };
 }

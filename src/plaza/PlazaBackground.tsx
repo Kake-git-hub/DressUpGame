@@ -53,7 +53,7 @@ export function PlazaBackground({ backend, backgrounds, onChanged, onMake, onGon
           {backgrounds.map((bg) => (
             <button type="button" className="plaza-bg-tile" key={bg.id} onClick={() => void pick(bg.id)} disabled={busy} data-testid="plaza-bg-item">
               <img src={bg.thumbnailUrl} alt="" />
-              <span>{bg.name}</span>
+              <span>{t(bg.name)}</span>
             </button>
           ))}
         </div>

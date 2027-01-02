@@ -108,7 +108,7 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
         <div className="trade-body">
           {phase === 'joined' ? (
             <div data-testid="collab-joined">
-              <p className="trade-big">{name ?? t('あいて')}{t('が えらんだよ！ つくっているよ')}</p>
+              <p className="trade-big">{t('{name}が えらんだよ！ つくっているよ', { name: name ?? t('あいて') })}</p>
               <p className="trade-small">{t('できたら、アルバムに とどくよ')}</p>
               <button type="button" className="trade-btn" onClick={onClose} data-testid="collab-invite-ok">
                 OK

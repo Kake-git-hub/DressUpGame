@@ -80,8 +80,8 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
 
   // 知らせは、少しすると ひとりでに消す（背景を作っている間の知らせだけは、できるまで出しておく。v0.94.1）
   useEffect(() => {
-    if (note === null || note === MAKING_TEXT) return;
-    const timer = window.setTimeout(() => setNote(null), note.startsWith(CODE_NOTE) ? NOTE_LONG_MS : NOTE_MS);
+    if (note === null || note === t(MAKING_TEXT)) return;
+    const timer = window.setTimeout(() => setNote(null), note.startsWith(t(CODE_NOTE)) ? NOTE_LONG_MS : NOTE_MS);
     return () => window.clearTimeout(timer);
   }, [note]);
 
@@ -99,7 +99,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
   const share = async (code: string) => {
     const text = plazaShareText(code);
     const copied = await copyText(text);
-    setNote(copied ? t('{max}{showCode}（コピーしたよ）', { max: CODE_NOTE, showCode: showCode(code) }) : `${CODE_NOTE}${text}`);
+    setNote(copied ? t('{max}{showCode}（コピーしたよ）', { max: t(CODE_NOTE), showCode: showCode(code) }) : `${t(CODE_NOTE)}${text}`);
     if (typeof navigator.share !== 'function') return;
     try {
       await navigator.share({ text });
@@ -172,7 +172,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
           {maker((jobId) => {
             setSheet(null);
             if (jobId === null) return;
-            setNote(MAKING_TEXT);
+            setNote(t(MAKING_TEXT));
             onJob?.(jobId);
             setMaking(jobId);
           })}

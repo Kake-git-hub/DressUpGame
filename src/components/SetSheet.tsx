@@ -59,7 +59,7 @@ export function SetSheet({ sets, ready = [], onOverwriteReady, onRestoreReady, c
             <ul className="set-sheet-list">
               {sets.map((set) => (
                 <li key={set.id} data-testid="set-sheet-row">
-                  <span className="set-sheet-name">{set.name}</span>
+                  <span className="set-sheet-name">{t(set.name)}</span>
                   {asking?.id === set.id ? (
                     <span className="set-sheet-ask">
                       <span>{asking.kind === 'delete' ? t('けす？') : t('うわがき する？')}</span>
@@ -101,7 +101,7 @@ export function SetSheet({ sets, ready = [], onOverwriteReady, onRestoreReady, c
               {ready.map((set) => (
                 <li key={set.id} data-testid="set-sheet-ready" data-overwritten={set.overwritten ? 'true' : undefined}>
                   <span className="set-sheet-name">
-                    {set.name}
+                    {t(set.name)}
                     {set.overwritten && <small className="set-sheet-mark">{t('（うわがき ずみ）')}</small>}
                   </span>
                   {askingReady?.id === set.id ? (

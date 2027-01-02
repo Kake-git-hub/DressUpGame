@@ -89,7 +89,7 @@ export function GroupOrder({ session, picked, askAdult, onLogin, onCancel, onDon
     setChoosing(false);
     setLines([
       t('しゅうごうしゃしん（{n}にん）', { n: itemIds.length }),
-      pose === 'custom' ? said : GROUP_POSE_NAMES[pose],
+      pose === 'custom' ? said : t(GROUP_POSE_NAMES[pose]),
     ]);
     setPhase({ kind: 'ordering' });
     const started = Date.now();

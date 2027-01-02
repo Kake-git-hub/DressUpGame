@@ -59,7 +59,7 @@ export function ShareGive({ item, backend, face = false, onClose }: ShareGivePro
     setNote(null);
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: t('きせかえアプリ'), text: t('「{name}」を あげるね！', { name: item.item.name }), url });
+        await navigator.share({ title: t('きせかえアプリ'), text: t('「{name}」を あげるね！', { name: t(item.item.name) }), url });
         return;
       } catch (error) {
         if ((error as { name?: string } | null)?.name === 'AbortError') return; // 自分でやめた
@@ -85,7 +85,7 @@ export function ShareGive({ item, backend, face = false, onClose }: ShareGivePro
               <span className="trade-thumb">
                 <BlobImage blob={item.files[item.item.thumb]} alt="" hue={item.hue} keepSkin={face} dollId={item.dollId} />
               </span>
-              <span className="trade-name">{item.item.name}</span>
+              <span className="trade-name">{t(item.item.name)}</span>
             </div>
             {opened.kind === 'ready' && <div className="trade-qr share-qr" data-testid="share-qr" role="img" aria-label={t('くばる QR コード')} dangerouslySetInnerHTML={{ __html: svg }} />}
           </div>

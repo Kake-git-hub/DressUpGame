@@ -233,7 +233,7 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
           <div className="closet-dolls" role="tablist">
             {tabs.map((doll) => (
               <button key={doll.id} type="button" role="tab" aria-selected={doll.id === dollId} className={doll.usable ? '' : 'unusable'} onClick={() => setChosenDoll(doll.id)} data-testid="closet-doll">
-                {doll.name}
+                {t(doll.name)}
               </button>
             ))}
           </div>
@@ -253,14 +253,14 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
         ) : (
           groups.map((group) => (
             <section key={group.categoryId || 'other'} className="closet-group" data-testid="closet-group" data-category={group.categoryId}>
-              <h3>{group.label}</h3>
+              <h3>{t(group.label)}</h3>
               <div className="closet-grid">
                 {comingHere
                   .filter((slot) => slot.categoryId === group.categoryId)
                   .map((slot) => (
                     <div key={slot.key} className="closet-item closet-making-item" data-testid="closet-making">
                       <MakingTile slot={slot} className="closet-thumb" />
-                      <span className="closet-name">{slot.name}</span>
+                      <span className="closet-name">{t(slot.name)}</span>
                     </div>
                   ))}
                 {group.items.map((item) => (
@@ -282,7 +282,7 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
                         NEW
                       </span>
                     )}
-                    <span className="closet-name">{item.item.name}</span>
+                    <span className="closet-name">{t(item.item.name)}</span>
                   </button>
                 ))}
               </div>

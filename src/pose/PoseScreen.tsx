@@ -159,7 +159,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
     ordering.current = true;
     setError(null);
     // 伝票: ポーズの呼び名 1 行（「じゆうに」は、書いた文）
-    setLines([isCustom ? poseText : (POSE_TILES.find((t) => t.id === chosen)?.label ?? '')]);
+    setLines([isCustom ? poseText : (t(POSE_TILES.find((tile) => tile.id === chosen)?.label ?? ''))]);
     setPhase({ kind: 'ordering' });
     const started = Date.now();
     const shown = () => new Promise((resolve) => setTimeout(resolve, Math.max(0, ORDER_MIN_MS - (Date.now() - started))));
@@ -234,7 +234,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
               {POSE_TILES.map((tile) => (
                 <button type="button" key={tile.id} className="studio-tile" aria-pressed={chosen === tile.id} disabled={!dressed} onClick={() => choose(tile.id)} data-testid="pose-tile" data-pose={tile.id}>
                   <span className="studio-tile-emoji" aria-hidden="true">{tile.emoji}</span>
-                  <span>{tile.label}</span>
+                  <span>{t(tile.label)}</span>
                 </button>
               ))}
             </div>
@@ -245,12 +245,12 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
 
             {chosen && canLook && asIs === 'idle' && (
               <div className="pose-looks" data-testid="pose-looks">
-                <p className="pose-looks-title">{LOOK_TITLE}</p>
-                <div className="pose-look-tiles" role="group" aria-label={LOOK_TITLE}>
+                <p className="pose-looks-title">{t(LOOK_TITLE)}</p>
+                <div className="pose-look-tiles" role="group" aria-label={t(LOOK_TITLE)}>
                   {LOOK_TILES.map((tile) => (
                     <button type="button" key={tile.id} className="pose-look-tile" aria-pressed={look === tile.id} onClick={() => setLook(tile.id)} data-testid="pose-look" data-look={tile.id}>
                       <span className="pose-look-emoji" aria-hidden="true">{tile.emoji}</span>
-                      <span>{tile.label}</span>
+                      <span>{t(tile.label)}</span>
                     </button>
                   ))}
                 </div>

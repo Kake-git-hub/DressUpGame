@@ -5,6 +5,7 @@ import { BACKGROUND_CATEGORY, BACKGROUND_LABEL, isBackgroundItem, isPoseItem, PO
 import type { MyItem, StudioJob } from '../cloud/backend';
 import type { ManifestCategory } from '../content/manifest';
 import type { DollData } from '../types';
+import { t, tm } from '../i18n/t';
 
 export interface RevealView {
   kind: 'arrived' | 'failed-only'; // failed-only = 1 点もできなかった（とびらは出さず、知らせだけ出す）
@@ -29,13 +30,13 @@ export function revealView(job: StudioJob, library: MyItem[], dolls: DollData[],
   const items = kept
     .flatMap((c) => (c.itemId && byId.has(c.itemId) ? [byId.get(c.itemId)!] : []))
     .sort((a, b) => (categoryOf(a.item.category)?.layer ?? 0) - (categoryOf(b.item.category)?.layer ?? 0));
-  const labelOf = (id: string) => (id === BACKGROUND_CATEGORY ? BACKGROUND_LABEL : id === POSE_CATEGORY ? POSE_LABEL : (categoryOf(id)?.label ?? id));
-  const failed = job.candidates.filter((c) => c.status === 'failed').map((c) => ({ label: labelOf(c.categoryId), note: c.notes.join(' '), ...(job.mirror ? { noRefund: true } : {}) }));
+  const labelOf = (id: string) => (id === BACKGROUND_CATEGORY ? t(BACKGROUND_LABEL) : id === POSE_CATEGORY ? t(POSE_LABEL) : t(categoryOf(id)?.label ?? id));
+  const failed = job.candidates.filter((c) => c.status === 'failed').map((c) => ({ label: labelOf(c.categoryId), note: c.notes.map(tm).join(' '), ...(job.mirror ? { noRefund: true } : {}) }));
   return {
     kind: kept.length > 0 ? 'arrived' : 'failed-only',
     items,
     failed,
-    warnings: kept.flatMap((c) => c.notes),
+    warnings: kept.flatMap((c) => c.notes.map(tm)),
     missing: kept.length - items.length,
     doll: dolls.find((doll) => doll.id === job.dollId) ?? null,
     title: job.set?.name ?? items[0]?.item.name ?? kept[0]?.name ?? '',

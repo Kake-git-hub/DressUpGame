@@ -25,7 +25,7 @@ import { jobNotice } from './jobNotice';
 import { OrderShow } from './OrderShow';
 import type { OrderPhase, ShopArt } from './OrderShow';
 import { usePay } from './usePay';
-import { inLang, t } from '../i18n/t';
+import { inLang, t, tm } from '../i18n/t';
 import './shop.css';
 
 interface Props {
@@ -152,7 +152,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const [canMulti, setCanMulti] = useState(false); // 色を複数（v0.83.0）選べるサーバーか（聞くまでは、1 つだけ）
   // 選んだ色（選んだ順）。色を出せないサーバーなら、空。複数を知らないサーバーなら、さいごに選んだ 1 つ
   const picked = !canColor ? [] : colorIds.flatMap((id) => colors.find((c) => c.id === id) ?? []).slice(canMulti ? 0 : -1);
-  const colorLabel = picked.map((c) => c.label).join('・');
+  const colorLabel = picked.map((c) => c.label).join(t('・'));
   const ready = state.status === 'ready';
   useEffect(() => {
     if (!ready) return;
@@ -269,11 +269,11 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const goNext = () => setStep((now) => steps[Math.min(steps.length - 1, steps.indexOf(now) + 1)] ?? now);
   const goBack = () => setStep((now) => steps[Math.max(0, steps.indexOf(now) - 1)] ?? now);
 
-  const labelOf = (forDoll: string, id: string) => (id === BG ? BACKGROUND_LABEL : id === POSE_CATEGORY ? POSE_LABEL : (categoriesByDoll[forDoll]?.find((c) => c.id === id)?.label ?? id));
+  const labelOf = (forDoll: string, id: string) => (id === BG ? t(BACKGROUND_LABEL) : id === POSE_CATEGORY ? t(POSE_LABEL) : t(categoriesByDoll[forDoll]?.find((c) => c.id === id)?.label ?? id));
   const make = async () => {
     if (blocked || phase || !doll) return;
-    const style = STYLE_PRESETS.find((s) => s.id === styleId)?.label ?? '';
-    setLines([`${plaza ? PLAZA_LABEL : isSet ? t('セット（{n} てん）', { n: chosen.length }) : labelOf(doll.id, target)} ・ ${style}`, `「${text}」${picked.length ? ` ・ ${colorLabel}` : ''}`]);
+    const style = t(STYLE_PRESETS.find((s) => s.id === styleId)?.label ?? '');
+    setLines([`${plaza ? t(PLAZA_LABEL) : isSet ? t('セット（{n} てん）', { n: chosen.length }) : labelOf(doll.id, target)} ・ ${style}`, `${t('「{text}」', { text })}${picked.length ? ` ・ ${colorLabel}` : ''}`]);
     setPhase({ kind: 'ordering' });
     const started = clock();
     const shown = () => new Promise((resolve) => setTimeout(resolve, Math.max(0, ORDER_MIN_MS - (clock() - started))));
@@ -297,14 +297,14 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
 
   // 作りかけの仕事（どのドールの分も）。終わった仕事は、ここには出さない（届いた知らせが出る）
   const making = state.jobs.filter((job) => !job.done);
-  const dollName = (id: string) => dolls.find((d) => d.id === id)?.name ?? t('いまは えらべない ドール');
+  const dollName = (id: string) => t(dolls.find((d) => d.id === id)?.name ?? 'いまは えらべない ドール');
   const ticketText = user ? (user.admin ? t('管理者（制限なし）・🎫 のこり {tickets} まい', { tickets: user.tickets }) : t('🎫 のこり {tickets} まい', { tickets: user.tickets })) : '';
 
   return (
     <div className="studio-screen" data-testid="app-studio">
       <div className="studio-panel" inert={phase !== null}>
         <header className="studio-header">
-          <h2>{plaza ? `⛲ ${PLAZA_LABEL}` : t('✨ つくる')}</h2>
+          <h2>{plaza ? `⛲ ${t(PLAZA_LABEL)}` : t('✨ つくる')}</h2>
           {user && (
             <span className="studio-tickets" data-testid="studio-tickets">
               {ticketText}
@@ -375,9 +375,9 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
               {step === 'doll' && (
                 <div className="studio-tiles" data-testid="studio-doll">
                   {dolls.map((d) => (
-                    <button type="button" key={d.id} className="studio-tile studio-tile-doll" data-value={d.id} aria-pressed={d.id === doll?.id} aria-label={d.name} onClick={() => { if (d.id !== doll?.id) changeDoll(d.id); goNext(); }}>
+                    <button type="button" key={d.id} className="studio-tile studio-tile-doll" data-value={d.id} aria-pressed={d.id === doll?.id} aria-label={t(d.name)} onClick={() => { if (d.id !== doll?.id) changeDoll(d.id); goNext(); }}>
                       <img src={d.bodyImageUrl} alt="" draggable={false} />
-                      <span>{d.name}</span>
+                      <span>{t(d.name)}</span>
                     </button>
                   ))}
                 </div>
@@ -392,9 +392,9 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                   )}
                   <div className="studio-tiles" data-testid="studio-target">
                     {targets.map((c) => (
-                      <button type="button" key={c.id} className="studio-tile" data-value={c.id} aria-pressed={target === c.id} aria-label={c.label} onClick={() => { setTarget(c.id); goNext(); }}>
-                        <Thumb src={thumbs[c.id]} label={c.label} />
-                        <span>{c.label}</span>
+                      <button type="button" key={c.id} className="studio-tile" data-value={c.id} aria-pressed={target === c.id} aria-label={t(c.label)} onClick={() => { setTarget(c.id); goNext(); }}>
+                        <Thumb src={thumbs[c.id]} label={t(c.label)} />
+                        <span>{t(c.label)}</span>
                       </button>
                     ))}
                     {targets.length >= SET_MIN && (
@@ -408,9 +408,9 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                       </button>
                     )}
                     {canBg && (
-                      <button type="button" className="studio-tile studio-tile-bg" data-value={BG} aria-pressed={isBg} aria-label={BACKGROUND_LABEL} onClick={() => { setTarget(BG); goNext(); }} data-testid="studio-target-bg">
+                      <button type="button" className="studio-tile studio-tile-bg" data-value={BG} aria-pressed={isBg} aria-label={t(BACKGROUND_LABEL)} onClick={() => { setTarget(BG); goNext(); }} data-testid="studio-target-bg">
                         {bgArt}
-                        <span>{BACKGROUND_LABEL}</span>
+                        <span>{t(BACKGROUND_LABEL)}</span>
                       </button>
                     )}
                   </div>
@@ -420,9 +420,9 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                         {targets.map((c) => {
                           const on = setCats.includes(c.id);
                           return (
-                            <button type="button" key={c.id} className="studio-tile" data-value={c.id} aria-pressed={on} aria-label={c.label} onClick={() => setSetCats((list) => (on ? list.filter((x) => x !== c.id) : [...list, c.id]))}>
-                              <Thumb src={thumbs[c.id]} label={c.label} />
-                              <span>{c.label}</span>
+                            <button type="button" key={c.id} className="studio-tile" data-value={c.id} aria-pressed={on} aria-label={t(c.label)} onClick={() => setSetCats((list) => (on ? list.filter((x) => x !== c.id) : [...list, c.id]))}>
+                              <Thumb src={thumbs[c.id]} label={t(c.label)} />
+                              <span>{t(c.label)}</span>
                               {on && <i className="studio-tile-check" aria-hidden="true">✓</i>}
                             </button>
                           );
@@ -457,7 +457,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                         <i aria-hidden="true">🎲</i>
                       </button>
                       {colors.map((c) => (
-                        <button type="button" key={c.id} className="studio-color" aria-pressed={picked.includes(c)} aria-label={c.label} title={c.label} onClick={() => setColorIds(toggleMainColor(picked.map((x) => x.id), c.id, canMulti))} data-testid="studio-color" data-value={c.id}>
+                        <button type="button" key={c.id} className="studio-color" aria-pressed={picked.includes(c)} aria-label={t(c.label)} title={t(c.label)} onClick={() => setColorIds(toggleMainColor(picked.map((x) => x.id), c.id, canMulti))} data-testid="studio-color" data-value={c.id}>
                           <i style={{ background: c.css }} aria-hidden="true" />
                         </button>
                       ))}
@@ -469,11 +469,11 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
               {step === 'style' && (
                 <div className="studio-tiles" data-testid="studio-style">
                   {styles.map((st) => (
-                    <button type="button" key={st.id} className="studio-tile studio-tile-style" data-value={st.id} aria-pressed={styleId === st.id} aria-label={st.label} onClick={() => { setStyleId(st.id); saveStyle(st.id); goNext(); }}>
+                    <button type="button" key={st.id} className="studio-tile studio-tile-style" data-value={st.id} aria-pressed={styleId === st.id} aria-label={t(st.label)} onClick={() => { setStyleId(st.id); saveStyle(st.id); goNext(); }}>
                       <span className="studio-tile-emoji" data-style={st.id} aria-hidden="true">
                         {STYLE_EMOJI[st.id] ?? '🎨'}
                       </span>
-                      <span>{st.label}</span>
+                      <span>{t(st.label)}</span>
                     </button>
                   ))}
                 </div>
@@ -484,7 +484,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                   {!plaza && dolls.length > 1 && doll && (
                     <button type="button" className="studio-summary" onClick={() => setStep('doll')} data-testid="studio-summary-doll">
                       <img src={doll.bodyImageUrl} alt="" className="studio-summary-doll" />
-                      <span>{doll.name}</span>
+                      <span>{t(doll.name)}</span>
                     </button>
                   )}
                   <button type="button" className="studio-summary" onClick={() => !plaza && setStep('what')} disabled={plaza}>
@@ -495,7 +495,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                         ? bgArt
                         : (isSet ? chosen : [target]).map((id) => <Thumb key={id} src={thumbs[id]} label={labelOf(doll?.id ?? '', id)} />)}
                     </span>
-                    <span>{plaza ? PLAZA_LABEL : isSet ? t('セット（{map}）', { map: chosen.map((id) => labelOf(doll?.id ?? '', id)).join('・') }) : labelOf(doll?.id ?? '', target)}</span>
+                    <span>{plaza ? t(PLAZA_LABEL) : isSet ? t('セット（{map}）', { map: chosen.map((id) => labelOf(doll?.id ?? '', id)).join(t('・')) }) : labelOf(doll?.id ?? '', target)}</span>
                   </button>
                   <button type="button" className="studio-summary" onClick={() => setStep('theme')}>
                     <span className="studio-tile-emoji" aria-hidden="true">💭</span>
@@ -513,7 +513,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                   )}
                   <button type="button" className="studio-summary" onClick={() => setStep('style')} data-testid="studio-summary-style">
                     <span className="studio-tile-emoji" aria-hidden="true">{STYLE_EMOJI[styleId] ?? '🎨'}</span>
-                    <span>{STYLE_PRESETS.find((st) => st.id === styleId)?.label}</span>
+                    <span>{t(STYLE_PRESETS.find((st) => st.id === styleId)?.label ?? '')}</span>
                   </button>
                 </div>
               )}
@@ -556,13 +556,13 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                       <div className="studio-candidate-side">
                         <span className="studio-hint">
                           {dollName(job.dollId)}
-                          {job.set ? t(' ・ セット「{name}」', { name: job.set.name }) : ''}
+                          {job.set ? t(' ・ セット「{name}」', { name: t(job.set.name) }) : ''}
                         </span>
                         <p data-testid="studio-job-notice">{NOTICE[jobNotice(job, now)]}</p>
                         <ul className="studio-parts">
                           {job.candidates.map((c) => (
                             <li key={c.index} data-status={c.status}>
-                              {labelOf(job.dollId, c.categoryId)}「{c.name}」: {c.status === 'kept' ? t('できたよ') : c.status === 'failed' ? (c.notes.join(' ') || t('つくれなかったよ（チケットは もどしたよ）')) : c.status === 'working' ? t('つくっているよ') : t('じゅんばんまち')}
+                              {t('{label}「{name}」: ', { label: labelOf(job.dollId, c.categoryId), name: t(c.name) })}{c.status === 'kept' ? t('できたよ') : c.status === 'failed' ? (c.notes.map(tm).join(' ') || t('つくれなかったよ（チケットは もどしたよ）')) : c.status === 'working' ? t('つくっているよ') : t('じゅんばんまち')}
                             </li>
                           ))}
                         </ul>

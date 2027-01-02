@@ -206,13 +206,13 @@ export function DressUpMenu({
                 type="button"
                 style={{ ...styles.dollButton, ...(doll.id === currentDollId ? styles.dollButtonChosen : {}) }}
                 aria-pressed={doll.id === currentDollId}
-                aria-label={doll.name}
-                title={doll.name}
+                aria-label={t(doll.name)}
+                title={t(doll.name)}
                 data-testid="doll-button"
                 data-doll={doll.id}
                 onClick={() => doll.id !== currentDollId && onDollChange(doll.id)}
               >
-                {doll.name}
+                {t(doll.name)}
               </button>
             ))}
           </div>
@@ -261,7 +261,7 @@ export function DressUpMenu({
                         )}
                         {sets.some(isSetWorn) && <div style={styles.categoryEquippedBadge}>✓</div>}
                       </div>
-                      <span style={styles.categoryButtonLabel}>{SET_LABEL}</span>
+                      <span style={styles.categoryButtonLabel}>{t(SET_LABEL)}</span>
                     </button>
                   );
                   const firstItem = (groupedItems.get(category) ?? [])[0];
@@ -278,7 +278,7 @@ export function DressUpMenu({
                         {firstItem && (
                           <img
                             src={firstItem.thumbnailUrl || firstItem.imageUrl}
-                            alt={category}
+                            alt={t(category)}
                             style={styles.categoryThumbnailImage}
                             draggable={false}
                             loading="lazy"
@@ -290,7 +290,7 @@ export function DressUpMenu({
                         {makingOf(category)[0] && <MakingBadge slot={makingOf(category)[0]} />}
                       </div>
                       {/* カテゴリ名 */}
-                      <span style={styles.categoryButtonLabel}>{category}</span>
+                      <span style={styles.categoryButtonLabel}>{t(category)}</span>
                     </button>
                   );
                 })}
@@ -460,7 +460,7 @@ function PortraitMenu({
           ) : (
             dolls.map((doll) => (
               <option key={doll.id} value={doll.id}>
-                {doll.name}
+                {t(doll.name)}
               </option>
             ))
           )}
@@ -491,7 +491,7 @@ function PortraitMenu({
             <span className="portrait-category-thumb">
               {sets[0]?.items[0] ? <img src={sets[0].items[0].thumbnailUrl || sets[0].items[0].imageUrl} alt="" draggable={false} loading="lazy" /> : <span style={styles.setAddMark} aria-hidden="true">＋</span>}
             </span>
-            <span className="portrait-category-label">{SET_LABEL}</span>
+            <span className="portrait-category-label">{t(SET_LABEL)}</span>
           </button>
           );
           const first = groupedItems.get(category)?.[0];
@@ -507,7 +507,7 @@ function PortraitMenu({
                 {first && <img src={first.thumbnailUrl || first.imageUrl} alt="" draggable={false} loading="lazy" />}
                 {makingOf(category)[0] && <MakingBadge slot={makingOf(category)[0]} />}
               </span>
-              <span className="portrait-category-label">{category}</span>
+              <span className="portrait-category-label">{t(category)}</span>
             </button>
           );
         })}
@@ -717,7 +717,7 @@ const DraggableItem = memo(function DraggableItem({ item, isEquipped, onDrop, on
         {item.mine && <div style={styles.mineBadge}>★</div>}
         <img
           src={item.thumbnailUrl || item.imageUrl}
-          alt={item.name}
+          alt={t(item.name)}
           style={styles.itemImage}
           draggable={false}
           loading="lazy"
@@ -777,7 +777,7 @@ const DraggableSet = memo(function DraggableSet({
       data-testid="set-tile"
       data-mine={set.outfit ? 'true' : undefined}
       data-worn={isWorn ? 'true' : 'false'}
-      title={set.name}
+      title={t(set.name)}
       {...drag.handlers}
     >
       <div style={styles.itemImageContainer}>
@@ -786,7 +786,7 @@ const DraggableSet = memo(function DraggableSet({
             <img key={item.id} src={item.thumbnailUrl || item.imageUrl} alt="" style={styles.setMosaicImage} draggable={false} loading="lazy" />
           ))}
         </div>
-        <span style={styles.setLabel}>{set.name}</span>
+        <span style={styles.setLabel}>{t(set.name)}</span>
         {isWorn && <div style={styles.equippedBadge}>✓</div>}
       </div>
     </div>
@@ -848,7 +848,7 @@ const DraggableBackground = memo(function DraggableBackground({
       <div style={styles.itemImageContainer}>
         <img
           src={bg.thumbnailUrl || bg.imageUrl}
-          alt={bg.name}
+          alt={t(bg.name)}
           style={styles.itemImage}
           draggable={false}
           loading="lazy"

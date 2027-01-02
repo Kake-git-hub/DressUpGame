@@ -57,8 +57,8 @@ export interface PlazaScreenProps {
 const loadPicture = (src: string) =>
   new Promise<PlazaPicture>((resolve, reject) => {
     const image = new Image();
-    image.onload = () => (fitsPlaza(image.naturalWidth, image.naturalHeight) ? resolve({ image, width: image.naturalWidth, height: image.naturalHeight }) : reject(new Error('えを よめなかったよ')));
-    image.onerror = () => reject(new Error('えを よめなかったよ'));
+    image.onload = () => (fitsPlaza(image.naturalWidth, image.naturalHeight) ? resolve({ image, width: image.naturalWidth, height: image.naturalHeight }) : reject(new Error(t('えを よめなかったよ'))));
+    image.onerror = () => reject(new Error(t('えを よめなかったよ')));
     image.src = src;
   });
 
@@ -80,8 +80,8 @@ const loadStage = (src: string) =>
   new Promise<PlazaPicture>((resolve, reject) => {
     const image = new Image();
     const ok = () => image.naturalWidth > 0 && image.naturalHeight > 0 && image.naturalWidth <= STAGE_MAX && image.naturalHeight <= STAGE_MAX;
-    image.onload = () => (ok() ? resolve({ image, width: image.naturalWidth, height: image.naturalHeight }) : reject(new Error('えを よめなかったよ')));
-    image.onerror = () => reject(new Error('えを よめなかったよ'));
+    image.onload = () => (ok() ? resolve({ image, width: image.naturalWidth, height: image.naturalHeight }) : reject(new Error(t('えを よめなかったよ'))));
+    image.onerror = () => reject(new Error(t('えを よめなかったよ')));
     image.src = src;
   });
 
@@ -370,7 +370,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         setStaged(backdrop ? backdrop.horizon : null);
       } catch (e) {
         // 裏側が古い（フレンドひろば を、まだ使えない）ときは、そう知らせる
-        if (alive && !quiet) setError(e instanceof BackendError && e.code === 'old-server' ? OLD_TEXT : FAIL_TEXT);
+        if (alive && !quiet) setError(e instanceof BackendError && e.code === 'old-server' ? t(OLD_TEXT) : t(FAIL_TEXT));
       } finally {
         if (alive) {
           setReady(true);
@@ -734,7 +734,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     setCard(null);
     backend.plazaMute(room, pid).then(
       () => setNote(t('この子の ことばは、もう とどかないよ')),
-      () => setNote(FAIL_TEXT),
+      () => setNote(t(FAIL_TEXT)),
     );
   };
   // つうほう: チャットの 1 件・その子との おてがみ・ドール（絵と なまえ と ことば の写しが、作者に届く）
@@ -742,7 +742,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     setCard(null);
     backend.plazaReport(room, what).then(
       (status) => setNote(status === 'ok' ? t('つうほう したよ。おしえてくれて ありがとう') : status === 'limit' ? t('きょうは ここまで。また あした') : 'doll' in what ? t('この子は もう いないみたい') : t('つうほう できる ことばが ないよ')),
-      () => setNote(FAIL_TEXT),
+      () => setNote(t(FAIL_TEXT)),
     );
   };
   // 札の「つうほう」: ドールを、まるごと。古いサーバーなら、その子の さいごのチャット。無ければ、その子との おてがみ
@@ -755,7 +755,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   // 作った子: チャットの 1 件を消す・ひろばから出す・おはなし の入り切り
   const removeLine = (line: PlazaChatLine) => {
     dropLines((l) => l.id !== line.id);
-    backend.chatRemove(room, line.id).catch(() => setNote(FAIL_TEXT));
+    backend.chatRemove(room, line.id).catch(() => setNote(t(FAIL_TEXT)));
   };
   const putOut = async (doll: Doll) => {
     setOutAsk(null);
@@ -768,7 +768,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       bubblesRef.current.delete(pid);
       dropLines((line) => line.pid !== pid);
     } catch {
-      setNote(FAIL_TEXT);
+      setNote(t(FAIL_TEXT));
     }
   };
   const toggleChat = async () => {
@@ -777,7 +777,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       await backend.roomChat(!next);
       setChatOff(next);
     } catch {
-      setNote(FAIL_TEXT);
+      setNote(t(FAIL_TEXT));
     }
   };
   useEffect(() => {
@@ -847,7 +847,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       setMine(false);
       setTalk(false);
     } catch {
-      setError(FAIL_TEXT);
+      setError(t(FAIL_TEXT));
     } finally {
       setLeaving(false);
     }
@@ -864,7 +864,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         <div className="plaza-room-bar" data-testid="plaza-bar">
           {ready && (
             <span className="plaza-room-host" data-testid="plaza-host">
-              {host ? t('{host}の ひろば', { host }) : owner ? t('じぶんの ひろば') : FRIEND_ROOM}
+              {host ? t('{host}の ひろば', { host }) : owner ? t('じぶんの ひろば') : t(FRIEND_ROOM)}
             </span>
           )}
           {/* あいことば: 字は出さない（v0.103.1）。押すと、あいことばだけをコピーして、共有の窓を開く（v0.94.0。「おくる」のボタンは、これに まとめた） */}
@@ -928,7 +928,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       )}
       {hint && (
         <p className="plaza-hint" data-testid="plaza-hint">
-          {HINT_TEXT}
+          {t(HINT_TEXT)}
         </p>
       )}
       {chatArea && talk && !chatOff && (

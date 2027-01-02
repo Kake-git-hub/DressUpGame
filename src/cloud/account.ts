@@ -18,6 +18,7 @@ import { syncBadge, unsubscribePush } from '../notify/push';
 import type { WireLeave } from './wire';
 import { ACKED_KEY, NEW_KEY } from './session';
 import { inLang } from '../i18n/t';
+import { t } from '../i18n/t';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -25,7 +26,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export type AccountInfo = { kind: 'guest' } | { kind: 'user'; providers: Provider[]; email: string; name: string };
 export const PROVIDER_NAME: Record<Provider, string> = { google: 'Google', apple: 'Apple' };
 // 画面に出す名前（名前が無いときは「ログイン中」）
-export const accountLabel = (info: AccountInfo | null): string | null => (info?.kind === 'user' ? info.name.trim() || 'ログイン中' : null);
+export const accountLabel = (info: AccountInfo | null): string | null => (info?.kind === 'user' ? info.name.trim() || t('ログイン中') : null);
 export type LoginOutcome = 'linked' | 'switched' | 'taken' | 'cancelled' | 'not-ready' | 'no-popup' | 'failed' | 'merged' | 'merge-later' | 'taken-old-server' | 'press-again' | 'added' | 'add-taken' | 'add-cancelled' | 'leave-ready' | 'leave-cancelled' | 'leave-other' | 'leave-failed' | 'add-failed';
 export interface LoginResult {
   outcome: LoginOutcome;
@@ -43,26 +44,26 @@ const MERGED_TAIL = 'この端末のチケットと服を、アカウントに�
 export const loginMessages = (provider: Provider): Record<LoginOutcome, string> => {
   const name = PROVIDER_NAME[provider];
   return {
-    linked: `${name} のアカウントでログインしました`,
-    switched: `${name} のアカウントでログインしました`,
-    merged: `${name} のアカウントでログインしました。${MERGED_TAIL}`,
-    'merge-later': `${name} のアカウントでログインしました。この端末のチケットと服は、インターネットにつながったときに、合わせます`,
-    'taken-old-server': `この ${name} のアカウントは、ほかの端末で使われています。サーバーが古い版のため、まだ合わせられません（作者が載せ直す必要があります）`,
-    'press-again': 'もう一度「小さい窓でログイン」を押すと、この端末のチケットと服を合わせて、ログインします',
-    taken: `この ${name} のアカウントは、ほかの端末で使われています。合わせる準備ができませんでした。少し待ってから、もう一度ログインしてください`,
-    cancelled: 'ログインを やめました',
-    'not-ready': `${name} のログインの準備が、まだできていません（作者の設定待ちです）`,
-    'no-popup': '小さい窓を開けませんでした。方法 2 を試してください',
-    failed: 'ログインできませんでした。少し待ってから、もう一度ためしてください',
-    added: `${name} でも ログインできるように なりました`,
-    'add-taken': `この ${name} は、ほかの アカウントで つかっているよ。つなげませんでした`,
-    'add-cancelled': 'つなぐのを やめました',
-    'add-failed': 'つなげませんでした。少し待ってから、もう一度ためしてください',
+    linked: t('{name} のアカウントでログインしました', { name }),
+    switched: t('{name} のアカウントでログインしました', { name }),
+    merged: t('{name} のアカウントでログインしました。{x}', { name, x: t(MERGED_TAIL) }),
+    'merge-later': t('{name} のアカウントでログインしました。この端末のチケットと服は、インターネットにつながったときに、合わせます', { name }),
+    'taken-old-server': t('この {name} のアカウントは、ほかの端末で使われています。サーバーが古い版のため、まだ合わせられません（作者が載せ直す必要があります）', { name }),
+    'press-again': t('もう一度「小さい窓でログイン」を押すと、この端末のチケットと服を合わせて、ログインします'),
+    taken: t('この {name} のアカウントは、ほかの端末で使われています。合わせる準備ができませんでした。少し待ってから、もう一度ログインしてください', { name }),
+    cancelled: t('ログインを やめました'),
+    'not-ready': t('{name} のログインの準備が、まだできていません（作者の設定待ちです）', { name }),
+    'no-popup': t('小さい窓を開けませんでした。方法 2 を試してください'),
+    failed: t('ログインできませんでした。少し待ってから、もう一度ためしてください'),
+    added: t('{name} でも ログインできるように なりました', { name }),
+    'add-taken': t('この {name} は、ほかの アカウントで つかっているよ。つなげませんでした', { name }),
+    'add-cancelled': t('つなぐのを やめました'),
+    'add-failed': t('つなげませんでした。少し待ってから、もう一度ためしてください'),
     // アカウントを消すときの、Apple の画面からの戻り（どれも、まだ何も消していない）
     'leave-ready': '',
-    'leave-cancelled': '消すのを やめました。何も消していません',
-    'leave-other': `いまのアカウントとは ちがう ${name} でした。何も消していません`,
-    'leave-failed': `${name} で確認できませんでした。何も消していません。少し待ってから、もう一度ためしてください`,
+    'leave-cancelled': t('消すのを やめました。何も消していません'),
+    'leave-other': t('いまのアカウントとは ちがう {name} でした。何も消していません', { name }),
+    'leave-failed': t('{name} で確認できませんでした。何も消していません。少し待ってから、もう一度ためしてください', { name }),
   };
 };
 export const LOGIN_MESSAGES = loginMessages('google');
@@ -452,7 +453,7 @@ export async function leaveAccount(deps: LeaveDeps, options: { appleKept?: boole
     }
     deps.note('leave', status);
     if (status !== 'done' && status !== 'working') return status;
-    await clearDevice(deps, userCode, (status === 'done' ? LEFT_MESSAGE : LEFT_LATER) + (options.appleKept ? APPLE_KEPT : ''));
+    await clearDevice(deps, userCode, (status === 'done' ? t(LEFT_MESSAGE) : t(LEFT_LATER)) + (options.appleKept ? t(APPLE_KEPT) : ''));
     return null;
   } finally {
     leaving = false;
@@ -465,7 +466,7 @@ export async function leftElsewhere(deps: LeaveDeps): Promise<void> {
   leaving = true;
   try {
     deps.note('leave', 'gone');
-    await clearDevice(deps, codeHere(deps.local), 'このアカウントは、消してあります。はじめから あそべます');
+    await clearDevice(deps, codeHere(deps.local), t('このアカウントは、消してあります。はじめから あそべます'));
   } finally {
     leaving = false;
   }
@@ -643,7 +644,7 @@ async function settleSwitched(deps: SettleDeps, before: StudioUser | null, provi
     if (!record) {
       // 合わせるものが無い（空の端末・ふつうの入り直し）。入る前の利用者の服だけ、控えから外す
       if (before) await forgetQuietly(deps, before.userCode);
-      putNotice(session, (await wrongDoor(backend)) ? `${messages.switched}。${WRONG_DOOR_HINT}` : messages.switched);
+      putNotice(session, (await wrongDoor(backend)) ? `${messages.switched}。${t(WRONG_DOOR_HINT)}` : messages.switched);
       return null;
     }
     // 段階を switched に書き直してから adopt する（adopt の途中で落ちても、次の起動で、もう一度できる）
@@ -654,7 +655,7 @@ async function settleSwitched(deps: SettleDeps, before: StudioUser | null, provi
     } catch {
       answer = null; // 通信が切れた、など。理由は、きろくに書かない
     }
-    const adminNote = record.admin ? ADMIN_NOTE : '';
+    const adminNote = record.admin ? t(ADMIN_NOTE) : '';
     await tryBacklog(deps); // 前に積み残した合い言葉も（通った分だけ、控えから外す）
     if (answer?.status === 'done') {
       // 合わさった。サーバーでは、アカウントのものになったので、端末の控えから、元の利用者の服を外す（読み込み直しのあと、アカウントの服として取り直す）
@@ -803,13 +804,13 @@ export function resumeAdopt(deps: SettleDeps): Promise<string | null> {
         clearAdopt(local);
         await forgetQuietly(deps, record.from);
         note('adopt', 'ok', `tickets=${answer.tickets}`, `items=${answer.items}`);
-        notice = MERGED_TAIL;
+        notice = t(MERGED_TAIL);
       } else if (answer && (answer.status === 'used' || answer.status === 'unknown' || answer.status === 'refused')) {
         clearAdopt(local);
         note('adopt', answer.status);
       } // 落ちた・wait（まだ匿名）: 何もしない
     }
-    if (await tryBacklog(deps)) notice = MERGED_TAIL;
+    if (await tryBacklog(deps)) notice = t(MERGED_TAIL);
     return notice;
   })();
   resuming.set(backend, run);
@@ -850,7 +851,7 @@ export function completeRedirect(deps: { backend: StudioBackend; library: Librar
         const refused = await leaveAccount(settleDeps, { appleKept: !result.revoked });
         return refused ? LEAVE_REFUSED[refused] : null;
       } catch {
-        return LEAVE_UNSURE;
+        return t(LEAVE_UNSURE);
       }
     }
     const settled = await settleLogin(settleDeps, result, 'redirect', before);

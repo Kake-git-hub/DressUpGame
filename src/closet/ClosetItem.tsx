@@ -268,7 +268,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
                     {!known && <option value="">{t('そのほか')}</option>}
                     {categories.map((category) => (
                       <option key={category.id} value={category.id}>
-                        {category.label}
+                        {t(category.label)}
                       </option>
                     ))}
                   </select>
@@ -281,7 +281,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
                     <option value={item.dollId}>{doll?.name ?? t('いまの ドール')}</option>
                     {moveTo.map((target) => (
                       <option key={target.id} value={target.id}>
-                        {target.name}
+                        {t(target.name)}
                       </option>
                     ))}
                   </select>
@@ -340,7 +340,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
               <ReportPicture key={item.id} backend={backend} itemId={item.id} disabled={locked} />
             </div>
           )}
-          {item.set && <p className="closet-set">{t('セット「{name}」', { name: item.set.name })}</p>}
+          {item.set && <p className="closet-set">{t('セット「{name}」', { name: t(item.set.name) })}</p>}
           {error && (
             <p className="closet-error" data-testid="closet-error">
               {error}
@@ -354,7 +354,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
             <div className="closet-confirm-thumb">
               <BlobImage blob={item.files[item.item.thumb]} alt="" hue={hue} keepSkin={face} dollId={item.dollId} />
             </div>
-            <p className="closet-remake-title">{t('「{name}」を もとに、あたらしい ふくを つくるよ', { name: item.item.name })}</p>
+            <p className="closet-remake-title">{t('「{name}」を もとに、あたらしい ふくを つくるよ', { name: t(item.item.name) })}</p>
             <label className="closet-remake-comment">
               <span>{t('なおしたい ところ（かかなくても つくれるよ）')}</span>
               <textarea
@@ -393,7 +393,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
         {remake && (remaking === 'ordering' || remaking === 'done') && (
           <OrderShow
             phase={remaking === 'done' ? { kind: 'ticket', cost: remakeCost?.cost ?? 1, left: remakeCost?.left ?? 0, admin: remakeCost?.admin ?? false } : { kind: 'ordering' }}
-            lines={[t('リメイク: {name}', { name: item.item.name }), ...(comment.trim() ? [t('なおす ところ: {comment}', { comment: comment.trim() })] : [])]}
+            lines={[t('リメイク: {name}', { name: t(item.item.name) }), ...(comment.trim() ? [t('なおす ところ: {comment}', { comment: comment.trim() })] : [])]}
             art={remake.art}
             onDone={remake.onOrdered}
           />
@@ -405,7 +405,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
               <BlobImage blob={item.files[item.item.thumb]} alt="" hue={hue} keepSkin={face} dollId={item.dollId} />
             </div>
             <p>
-              {t('「{name}」を けす？', { name: item.item.name })}
+              {t('「{name}」を けす？', { name: t(item.item.name) })}
               <br />
               {t('（もとに もどせないよ）')}
             </p>

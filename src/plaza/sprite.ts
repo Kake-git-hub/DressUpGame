@@ -4,6 +4,7 @@
  * WebP で書き出せる端末は WebP、書き出せない端末（Safari の一部）は PNG。大きさの上限に収まるまで、高さを下げる
  */
 import { PLAZA_BIG_BYTES, PLAZA_BIG_HEIGHT, PLAZA_BIG_WIDTH, PLAZA_SPRITE_BYTES, PLAZA_SPRITE_HEIGHT, PLAZA_SPRITE_WIDTH } from '../cloud/wire';
+import { t } from '../i18n/t';
 
 export const SPRITE_HEIGHTS = [PLAZA_SPRITE_HEIGHT, 320, 256];
 // 大きい絵（v0.95.0。ドールを押したときに見せる）の高さ。上限に収まるまで、下げる
@@ -52,7 +53,7 @@ const load = (src: string) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('えを よめなかったよ'));
+    image.onerror = () => reject(new Error(t('えを よめなかったよ')));
     image.src = src;
   });
 

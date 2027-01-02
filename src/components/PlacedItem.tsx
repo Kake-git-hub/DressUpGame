@@ -11,6 +11,7 @@ import type { Hide } from '../engine/hides';
 import { isFaceLabel } from '../pipeline/recolor';
 import { cutOut, itemOrigin, itemPivotOnCanvas } from './placement';
 import type { CanvasGeometry, ItemLook } from './placement';
+import { t } from '../i18n/t';
 
 // 切り抜き画像を、元キャンバスの中での位置に置いて表示する。
 // 外枠が元キャンバス全体の大きさなので、外枠の中心＝元キャンバスの中心（PixiEngine の原点と同じ）。
@@ -130,7 +131,7 @@ export function PlacedItem({ item, look, geometry, dollTransform, zIndex, classN
       )}
       <PlacedImage
         src={item.imageUrl}
-        alt={item.name}
+        alt={t(item.name)}
         hue={alwaysHue || look.hue !== 0 ? look.hue : undefined}
         dark={dark}
         onDark={onDark}

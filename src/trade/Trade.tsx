@@ -497,7 +497,7 @@ function Card({ item, isNew = false, face = false }: { item: TradeItem | undefin
         <BlobImage blob={item.thumb} alt="" hue={item.hue} keepSkin={face} dollId={item.dollId} />
       </span>
       {isNew && <span className="trade-new">NEW</span>}
-      <span className="trade-name">{item.name}</span>
+      <span className="trade-name">{t(item.name)}</span>
     </div>
   );
 }
@@ -562,21 +562,21 @@ function Picker({ items, dolls, categoriesByDoll, onPick, hasMaking, disabled }:
         <div className="trade-dolls" role="tablist">
           {tabs.map((doll) => (
             <button key={doll.id} type="button" role="tab" aria-selected={doll.id === dollId} onClick={() => setChosenDoll(doll.id)}>
-              {doll.name}
+              {t(doll.name)}
             </button>
           ))}
         </div>
       )}
       {groups.map((group) => (
         <section key={group.categoryId || 'other'} data-category={group.categoryId}>
-          <h3>{group.label}</h3>
+          <h3>{t(group.label)}</h3>
           <div className="trade-grid">
             {group.items.map((item) => (
               <button key={item.id} type="button" className="trade-item" onClick={() => onPick(item)} disabled={disabled} data-testid="trade-pick-item">
                 <span className="trade-thumb">
                   <BlobImage blob={item.files[item.item.thumb]} alt="" hue={item.hue} keepSkin={isFaceLabel(group.label)} dollId={item.dollId} />
                 </span>
-                <span className="trade-name">{item.item.name}</span>
+                <span className="trade-name">{t(item.item.name)}</span>
               </button>
             ))}
           </div>

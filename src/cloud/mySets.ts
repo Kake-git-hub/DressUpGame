@@ -11,6 +11,7 @@
 import { BackendError } from './backend';
 import { byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_ID_PREFIX, OUTFIT_MAX } from './wire';
 import type { UserOutfit } from './wire';
+import { t } from '../i18n/t';
 
 export const MY_SETS_KEY = 'dressup_my_sets';
 export type MySetDraft = Omit<UserOutfit, 'updatedAt'>;
@@ -96,10 +97,10 @@ export const newMySetId = (random: () => number = Math.random, now: number = Dat
 // 登録・上書き（同じ ID は上書き）。形が違う・新しく足すのに上限なら Error（何も書かない）
 export function saveMySet(draft: MySetDraft, now: number = Date.now(), storage: Store | null = defaultStore()): UserOutfit {
   const outfit = normalizeOutfit(draft);
-  if (!outfit) throw new Error('セットを つくれなかったよ');
+  if (!outfit) throw new Error(t('セットを つくれなかったよ'));
   const saved = read(storage);
   const rest = saved.list.filter((o) => o.id !== outfit.id);
-  if (rest.length === saved.list.length && saved.list.length >= OUTFIT_MAX) throw new Error(OUTFIT_FULL);
+  if (rest.length === saved.list.length && saved.list.length >= OUTFIT_MAX) throw new Error(t(OUTFIT_FULL));
   const made: UserOutfit = { ...outfit, updatedAt: now };
   write(storage, { list: [...rest, made], queue: [...saved.queue.filter((op) => (op.op === 'save' ? op.outfit.id : op.id) !== outfit.id), { op: 'save', outfit }] });
   return made;

@@ -2,6 +2,7 @@
  * 端末が覚える フレンドひろば（v0.92.0）: 入ったことのある ひろば の あいことば（新しい順。ROOMS_MAX 個まで）
  */
 import { showCode, tidyCode } from './plazaLink';
+import { t } from '../i18n/t';
 
 export const ROOMS_MAX = 10;
 export const FRIEND_ROOM = 'ともだちの ひろば'; // 作った子の なまえ が分からないときの名前
@@ -63,7 +64,7 @@ export function rememberHosts(storage: Pick<Storage, 'getItem' | 'setItem'>, hos
 // 一覧に出す名前（v0.103.1）: 「○○の ひろば」。なまえを知らなければ「ともだちの ひろば」。あいことばは、出さない。
 // 同じ名前が 2 つ以上あるときだけ、見分けられるように、あいことばを mark に入れる
 export function roomTitles(codes: string[], hosts: Record<string, string>): { code: string; title: string; mark?: string }[] {
-  const titleOf = (code: string) => (hosts[code] ? `${hosts[code]}の ひろば` : FRIEND_ROOM);
+  const titleOf = (code: string) => (hosts[code] ? t('{n}の ひろば', { n: hosts[code] }) : t(FRIEND_ROOM));
   return codes.map((code) => {
     const title = titleOf(code);
     return { code, title, ...(codes.some((other) => other !== code && titleOf(other) === title) ? { mark: showCode(code) } : {}) };

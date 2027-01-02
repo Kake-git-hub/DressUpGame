@@ -10,6 +10,7 @@ import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
 import { BACKGROUND_CATEGORY, COLLAB_FILE, GROUP_FILE, POSE_CATEGORY } from './wire';
 import type { WireAdminInquiries, CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireSub, WireTrade } from './wire';
+import { tm } from '../i18n/t';
 
 export interface StudioUser {
   userCode: string; // 作者に伝えると、チケットや服を届けてもらえる短い文字列
@@ -102,7 +103,9 @@ export class BackendError extends Error {
   // 支払いを断られたときの理由（サーバーが `pay:{理由}` で返したもの）
   readonly payRefusal?: PayRefusal;
   constructor(code: BackendErrorCode, message: string, options: { uncertain?: boolean; tradeRefusal?: TradeRefusal; payRefusal?: PayRefusal } = {}) {
-    super(message);
+    // サーバーの文は日本語。ここで画面の言葉にする（先に付いている `trade:{理由} ` などの印は、読む側のために残す）
+    const mark = /^(?:trade|pay):\S+\s*/.exec(message)?.[0] ?? '';
+    super(mark + tm(message.slice(mark.length)));
     this.code = code;
     this.uncertain = options.uncertain ?? false;
     if (options.tradeRefusal) this.tradeRefusal = options.tradeRefusal;

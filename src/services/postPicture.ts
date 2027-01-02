@@ -10,9 +10,10 @@
  */
 import qrcode from 'qrcode-generator';
 import { downloadPicture } from './savePicture';
+import { t } from '../i18n/t';
 
 export const POST_TEXT = 'きせかえアプリで つくったよ！ #きせかえ #DressUpGame';
-export const postCaption = (url: string) => `${POST_TEXT}\n${url}`;
+export const postCaption = (url: string) => `${t(POST_TEXT)}\n${url}`;
 // X の投稿画面（文と URL 入り。絵は付けられない）
 export const xIntentUrl = (url: string) => `https://x.com/intent/post?text=${encodeURIComponent(POST_TEXT)}&url=${encodeURIComponent(url)}`;
 export const INSTAGRAM_URL = 'https://www.instagram.com/';
@@ -41,7 +42,7 @@ export async function stampPicture(blob: Blob, url: string): Promise<Blob> {
     canvas.width = bitmap.width;
     canvas.height = bitmap.height + band;
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('えを かえられなかったよ');
+    if (!ctx) throw new Error(t('えを かえられなかったよ'));
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bitmap, 0, 0);
@@ -65,9 +66,9 @@ export async function stampPicture(blob: Blob, url: string): Promise<Blob> {
     };
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    line(STAMP_NAME, Math.round(band * 0.28), bitmap.height + band * 0.32, '#e8862a');
+    line(t(STAMP_NAME), Math.round(band * 0.28), bitmap.height + band * 0.32, '#e8862a');
     line(stampAddress(url), Math.round(band * 0.2), bitmap.height + band * 0.68, '#4a4050');
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((out) => (out ? resolve(out) : reject(new Error('えを かえられなかったよ'))), 'image/png'));
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((out) => (out ? resolve(out) : reject(new Error(t('えを かえられなかったよ')))), 'image/png'));
   } finally {
     bitmap.close();
   }

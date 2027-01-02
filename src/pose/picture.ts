@@ -2,6 +2,7 @@
  * AI に送る絵（ドールの絵）を、長い辺 POSE_PICTURE_SIDE 以下に縮める。透明のままの PNG
  */
 import { POSE_PICTURE_SIDE } from '../cloud/wire';
+import { t } from '../i18n/t';
 
 // 長い辺が side 以下なら、そのまま（大きくしない）
 export function fitInside(w: number, h: number, side: number): { w: number; h: number } {
@@ -15,7 +16,7 @@ const load = (src: string) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('えを よめなかったよ'));
+    image.onerror = () => reject(new Error(t('えを よめなかったよ')));
     image.src = src;
   });
 
@@ -27,7 +28,7 @@ export async function shrinkPicture(dataUrl: string, side: number = POSE_PICTURE
   canvas.width = size.w;
   canvas.height = size.h;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('えを ちいさく できなかったよ');
+  if (!ctx) throw new Error(t('えを ちいさく できなかったよ'));
   ctx.drawImage(image, 0, 0, size.w, size.h);
   return canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
 }

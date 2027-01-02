@@ -6,6 +6,7 @@ import { HUNT_CATEGORY } from '../cloud/wire';
 import type { MyItem } from '../cloud/backend';
 import type { ManifestCategory } from '../content/manifest';
 import type { DollData } from '../types';
+import { t } from '../i18n/t';
 
 export interface ClosetDoll {
   id: string;
@@ -30,7 +31,7 @@ export function closetDolls(items: MyItem[], dolls: DollData[], currentDollId: s
   const owned = new Set([...items.filter((item) => !isPoseItem(item)).map((item) => item.dollId), ...making]);
   const usable = dolls.filter((doll) => owned.has(doll.id)).map((doll): ClosetDoll => ({ id: doll.id, name: doll.name, usable: true }));
   const known = new Set(dolls.map((doll) => doll.id));
-  const gone = [...owned].filter((id) => !known.has(id)).sort().map((id): ClosetDoll => ({ id, name: UNUSABLE_DOLL_NAME, usable: false }));
+  const gone = [...owned].filter((id) => !known.has(id)).sort().map((id): ClosetDoll => ({ id, name: t(UNUSABLE_DOLL_NAME), usable: false }));
   return [...usable.filter((doll) => doll.id === currentDollId), ...usable.filter((doll) => doll.id !== currentDollId), ...gone];
 }
 
@@ -45,10 +46,10 @@ export function closetGroups(items: MyItem[], dollId: string, categories: Manife
     .map((category): ClosetGroup => ({ categoryId: category.id, label: category.label, items: mine.filter((item) => item.item.category === category.id) }))
     .filter((group) => group.items.length > 0 || coming.has(group.categoryId));
   const backgrounds = mine.filter(isBackgroundItem);
-  if (backgrounds.length > 0 || coming.has(BACKGROUND_CATEGORY)) groups.push({ categoryId: BACKGROUND_CATEGORY, label: BACKGROUND_LABEL, items: backgrounds });
+  if (backgrounds.length > 0 || coming.has(BACKGROUND_CATEGORY)) groups.push({ categoryId: BACKGROUND_CATEGORY, label: t(BACKGROUND_LABEL), items: backgrounds });
   const known = new Set(categories.map((category) => category.id));
   const others = mine.filter((item) => !known.has(item.item.category) && !isBackgroundItem(item));
-  return others.length > 0 ? [...groups, { categoryId: '', label: OTHER_LABEL, items: others }] : groups;
+  return others.length > 0 ? [...groups, { categoryId: '', label: t(OTHER_LABEL), items: others }] : groups;
 }
 
 // ドラッグでならびかえ（v0.77.0）: fromId を、toId の前（after = false）・後ろ（after = true）へ動かしたあとの ID の並び。

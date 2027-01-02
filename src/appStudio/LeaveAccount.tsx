@@ -14,7 +14,7 @@ import type { CloudSession } from '../cloud/session';
 import type { WireLeaveLook } from '../cloud/wire';
 import { baseHref } from './legal';
 import { gateQuestion } from './unlock';
-import { t } from '../i18n/t';
+import { t, tx } from '../i18n/t';
 
 const LOOK_FAILED = 'いまの数を聞けませんでした。インターネットを確かめて、もう一度ひらいてください';
 
@@ -51,7 +51,7 @@ export function LeaveAccount({ session, library, onClose, reload = () => window.
         setInfo(now);
       },
       () => {
-        if (alive) setMessage(LOOK_FAILED);
+        if (alive) setMessage(t(LOOK_FAILED));
       },
     );
     return () => {
@@ -97,7 +97,7 @@ export function LeaveAccount({ session, library, onClose, reload = () => window.
           setRound((n) => n + 1);
         }
       },
-      () => show(LEAVE_UNSURE),
+      () => show(t(LEAVE_UNSURE)),
     );
   };
 
@@ -114,7 +114,7 @@ export function LeaveAccount({ session, library, onClose, reload = () => window.
       {look && info && (
         <>
           <p>
-            {t('消すと、')}<strong>{t('元に戻せません')}</strong>。
+            {tx('消すと、<b>元に戻せません</b>。')}
           </p>
           <section>
             <h4>{t('消えるもの')}</h4>
