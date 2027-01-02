@@ -73,7 +73,7 @@ test('ホームの「つかいかた」で、ガイドがまた出る', async ({
   await page.getByTestId('guide-skip').click();
   await page.getByTestId('home-back-button').click();
   await page.getByTestId('home-guide').click();
-  await expect(page.getByTestId('home-guide')).toHaveText('つかいかたを また だすよ');
+  await expect(page.getByTestId('home-guide')).toHaveText('また だすよ');
   expect(await seen(page)).toEqual([]);
   await page.getByTestId('home-play').click();
   await expect(guide(page)).toHaveAttribute('data-guide', 'play', { timeout: 20_000 });
