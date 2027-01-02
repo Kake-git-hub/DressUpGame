@@ -56,7 +56,7 @@ vi.mock('firebase/auth', () => ({
   },
 }));
 
-import { createAuthPort, createFirebaseTransport, lookupClientId } from '../cloud/firebaseTransport';
+import { createAuthPort, createFirebaseTransport, lookupClientId, revokeAppleCode } from '../cloud/firebaseTransport';
 import { GOOGLE_CLIENT_ID } from '../cloud/firebaseConfig';
 
 const AUTH_URI = 'https://accounts.google.com/o/oauth2/auth?client_id=123-abc.apps.googleusercontent.com&x=1';
@@ -326,5 +326,52 @@ describe('口の本物', () => {
     const port = createAuthPort({ auth: m.auth as never, resetSignIn: () => undefined, fetchImpl: fetchImpl as unknown as typeof fetch, apiKey: 'K', clientId: 'configured', appleClientId: '', continueUri: 'u' });
     expect(await port.clientId('google')).toBe('configured');
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('アカウントを消す（v0.110.0）', () => {
+  it('Apple の許可の取り消し: 公開の受け口に、1 回だけの code と、いまの人の証明を送る。断られたら auth/revoke-番号 で投げる', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({}));
+    await revokeAppleCode(fetchImpl as unknown as typeof fetch, 'key-1', { code: 'c1', redirectUri: 'https://app.test/', idToken: 't1' });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, { body: string }];
+    expect(url).toBe('https://identitytoolkit.googleapis.com/v2/accounts:revokeToken?key=key-1');
+    expect(JSON.parse(init.body)).toEqual({ providerId: 'apple.com', tokenType: 'CODE', token: 'c1', redirectUri: 'https://app.test/', idToken: 't1' });
+    fetchImpl.mockResolvedValueOnce(jsonResponse({}, 400));
+    await expect(revokeAppleCode(fetchImpl as unknown as typeof fetch, 'key-1', { code: 'c1', redirectUri: 'x', idToken: 't1' })).rejects.toEqual({ code: 'auth/revoke-400' });
+  });
+
+  it('ログインが無くなっていたら、前の番号を signIn に付けて聞く。消されていれば gone。ちがえば、新しい番号を覚える', async () => {
+    const answers: unknown[] = [];
+    const call = vi.fn(async (_data: unknown) => ({ data: answers.shift() ?? { user: {} } }));
+    m.httpsCallable.mockReturnValue(call as never);
+    const start = () => createFirebaseTransport({ config: { apiKey: 'k' } });
+    localStorage.clear();
+    // ふつう: 番号を覚える。was は付かない
+    await start().call({ op: 'signIn' });
+    expect(call).toHaveBeenLastCalledWith({ op: 'signIn' });
+    expect(localStorage.getItem('dressup_uid')).toBe('u1');
+    // ログインが無くなった
+    const anonymous = () => {
+      m.auth.currentUser = null;
+      m.signInAnonymously.mockImplementation(async () => void (m.auth.currentUser = { uid: 'u2', providerData: [] }));
+    };
+    anonymous();
+    answers.push({ gone: true });
+    const gone = start();
+    await expect(gone.call({ op: 'signIn' })).rejects.toMatchObject({ code: 'gone' });
+    expect(call).toHaveBeenLastCalledWith({ op: 'signIn', was: 'u1' });
+    expect(localStorage.getItem('dressup_uid')).toBe('u1'); // 片付けが済むまで、覚えておく
+    answers.push({ gone: true });
+    await expect(start().call({ op: 'signIn' })).rejects.toMatchObject({ code: 'gone' }); // 途中で閉じても、次にまた聞く
+    await (await gone.auth!()).signOut();
+    expect(localStorage.getItem('dressup_uid')).toBeNull();
+    // 消されたのではない（ブラウザが忘れただけ）
+    localStorage.setItem('dressup_uid', 'u1');
+    anonymous();
+    const fine = start();
+    await fine.call({ op: 'signIn' });
+    expect(localStorage.getItem('dressup_uid')).toBe('u2');
+    await fine.call({ op: 'signIn' });
+    expect(call).toHaveBeenLastCalledWith({ op: 'signIn' });
   });
 });

@@ -168,6 +168,8 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
     case 'leave':
       return await leave(deps, uid, caller);
     case 'signIn': {
+      // was = この端末が前に使っていた利用者（ログインが無くなっていたとき）。消したものなら、端末を片付けてもらう（利用者は、まだ作らない）
+      if (typeof d.was === 'string' && d.was !== '' && d.was.length <= 128 && d.was !== uid && (await deps.store.getLeaving(d.was))) return { gone: true };
       const view = await user();
       if (caller.anonymous) return { user: view, api: SERVER_API };
       // 名前のある利用者の印（古い合い言葉で、ほかへ移されないように）と、もらった元に残っている分を移す。

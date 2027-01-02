@@ -18,7 +18,7 @@ import { redirectUriOf } from './googleRedirect';
 import type { Provider } from './googleRedirect';
 import type { StudioTransport } from './remoteBackend';
 
-const CODES: BackendErrorCode[] = ['offline', 'no-tickets', 'limit', 'refused', 'unknown', 'old-server'];
+const CODES: BackendErrorCode[] = ['offline', 'no-tickets', 'limit', 'refused', 'unknown', 'old-server', 'gone'];
 // 端末はつながっているのに、返事が無い。関数がまだ載っていない・起動に失敗した、でもこうなる（ブラウザからは、通信の失敗と見分けられない）
 const NO_ANSWER = 'サーバーから返事がありません。少し待って、開き直してください（続くときは、サーバーの準備ができていないかもしれません。作者に知らせてください）';
 const NOT_READY = 'サーバーの準備ができていません（作者の設定が終わっていないか、更新の途中です）';
@@ -75,6 +75,17 @@ export async function lookupClientId(fetchImpl: typeof fetch, apiKey: string, co
   } catch {
     return null;
   }
+}
+
+// Apple のログインの許可を、Firebase の公開の受け口（accounts:revokeToken）に頼んで取り消す。Apple の秘密の鍵は Firebase が持っているので、ここには要らない。
+// 部品の revokeAccessToken は、番号の種類が ACCESS_TOKEN に決まっているので使えない（Web の Apple がくれるのは、1 回だけの CODE）
+export async function revokeAppleCode(fetchImpl: typeof fetch, apiKey: string, input: { code: string; redirectUri: string; idToken: string }): Promise<void> {
+  const response = await fetchImpl(`https://identitytoolkit.googleapis.com/v2/accounts:revokeToken?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ providerId: PROVIDER_ID.apple, tokenType: 'CODE', token: input.code, redirectUri: input.redirectUri, idToken: input.idToken }),
+  });
+  if (!response.ok) throw { code: `auth/revoke-${response.status}` };
 }
 
 export interface AuthPortDeps {
@@ -169,6 +180,12 @@ export function createAuthPort(deps: AuthPortDeps): AuthPort {
       await signOut(auth);
       deps.resetSignIn();
     },
+    appleSub: () => auth.currentUser?.providerData.find((p) => p.providerId === PROVIDER_ID.apple)?.uid ?? null,
+    async revokeApple(code: string, redirectUri: string): Promise<void> {
+      const user = auth.currentUser;
+      if (!user) throw NO_CURRENT_USER;
+      await revokeAppleCode(deps.fetchImpl, deps.apiKey, { code, redirectUri, idToken: await user.getIdToken() });
+    },
     clientId(provider: Provider): Promise<string | null> {
       if (provider === 'apple') return Promise.resolve(deps.appleClientId || null);
       if (deps.clientId) return Promise.resolve(deps.clientId);
@@ -177,6 +194,25 @@ export function createAuthPort(deps: AuthPortDeps): AuthPort {
     },
   };
 }
+
+// いま使っている利用者の番号の覚え（localStorage）。番号が、いまのログインとちがう = ほかの端末で消された（か、別のアカウントに入った・ブラウザが忘れた）。
+// signIn のときにサーバーへ聞いて、消されていたら gone にする（端末を片付けるのは App.tsx）。ログアウトしたら消す
+const UID_KEY = 'dressup_uid';
+const readUid = (): string | null => {
+  try {
+    return localStorage.getItem(UID_KEY);
+  } catch {
+    return null;
+  }
+};
+const writeUid = (uid: string | null): void => {
+  try {
+    if (uid) localStorage.setItem(UID_KEY, uid);
+    else localStorage.removeItem(UID_KEY);
+  } catch {
+    // 覚えられなくても動く
+  }
+};
 
 export interface FirebaseTransportOptions {
   config?: FirebaseOptions;
@@ -194,10 +230,13 @@ export function createFirebaseTransport(options: FirebaseTransportOptions = {}):
 
   // 匿名のログイン（前に開いたときの利用者が残っていれば、そのまま使う）
   let signing: Promise<void> | null = null;
+  let lost: string | null = null; // 前の利用者の番号（いまのログインとちがうとき）
   const ready = (): Promise<void> => {
     signing ??= (async () => {
       await auth.authStateReady();
+      const before = readUid();
       if (!auth.currentUser) await signInAnonymously(auth);
+      lost = before !== null && before !== auth.currentUser?.uid ? before : null;
     })().catch((error: unknown) => {
       signing = null;
       throw error;
@@ -210,7 +249,12 @@ export function createFirebaseTransport(options: FirebaseTransportOptions = {}):
     async call<T>(data: Record<string, unknown>): Promise<T> {
       try {
         await ready();
-        return (await studio(data)).data as T;
+        if (data.op !== 'signIn') return (await studio(data)).data as T;
+        const answer = (await studio(lost ? { ...data, was: lost } : data)).data as T;
+        if ((answer as { gone?: unknown } | null)?.gone === true) throw new BackendError('gone', 'このアカウントは、消しました');
+        lost = null;
+        writeUid(auth.currentUser?.uid ?? null);
+        return answer;
       } catch (error) {
         throw toBackendError(error);
       }
@@ -231,6 +275,8 @@ export function createFirebaseTransport(options: FirebaseTransportOptions = {}):
       port ??= createAuthPort({
         auth,
         resetSignIn: () => {
+          lost = null;
+          writeUid(null);
           signing = null;
         },
         fetchImpl: (...args) => fetch(...args),

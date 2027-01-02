@@ -96,8 +96,14 @@ describe('buildAppleAuthUrl', () => {
 });
 
 describe('parseReturn', () => {
-  it('Apple の戻りの code は、受け取らない（使わないので、どこにも残さない）', () => {
-    expect(parseReturn('#state=s&code=secret-code&id_token=a.b.c')).toEqual({ state: 's', idToken: 'a.b.c' });
+  it('Apple の戻りの code は、アカウントを消すとき（intent が leave）だけ残す。ほかでは、どこにも残さない', () => {
+    for (const [intent, kept] of [['leave', true], ['link', false], ['signin', false], ['add', false]] as const) {
+      sessionStorage.clear();
+      localStorage.clear();
+      savePending(localStorage, { state: 's', rawNonce: 'r', intent, at: 1, provider: 'apple' });
+      captureReturn({ location: { hash: '#state=s&code=secret-code&id_token=a.b.c', pathname: '/', search: '' }, history: { replaceState: () => undefined }, session: sessionStorage, local: localStorage });
+      expect((sessionStorage.getItem(RETURN_KEY) ?? '').includes('secret-code'), intent).toBe(kept);
+    }
   });
   it('証明つきの戻りを読む', () => {
     expect(parseReturn('#state=s1&id_token=aaa.bbb.ccc')).toEqual({ state: 's1', idToken: 'aaa.bbb.ccc' });

@@ -161,12 +161,13 @@ export interface Draw {
   lot?: string;
   n: number;
 }
-// 消している・消した利用者の印（leaving/{uid}。leave.ts）。doneAt = 消し終えた、againAt = もう一度見た
+// 消している・消した利用者の印（leaving/{uid}。leave.ts）。stage: open = 消しているところ、done = 1 回消し終えた、again = 遅れて書かれた分も見た。
+// next = 見回りが次に見る時刻（again のときは、印を消す時刻）
 export interface LeavingDoc {
   uid: string;
   at: number;
-  doneAt?: number;
-  againAt?: number;
+  stage: 'open' | 'done' | 'again';
+  next: number;
 }
 // 前に消した人の印（once/{元に戻せない印}）。はじめのチケットを、もう配らない。blocked = ひろばに出せなくされていた
 export interface OnceDoc {
@@ -543,7 +544,7 @@ export interface CloudStore {
   // ── アカウントを消す（leave.ts）──
   putLeaving(doc: LeavingDoc): Promise<void>;
   getLeaving(uid: string): Promise<LeavingDoc | null>;
-  listLeaving(max: number): Promise<LeavingDoc[]>; // 古い順
+  listLeaving(now: number, max: number): Promise<LeavingDoc[]>; // next が来たものを、早い順
   deleteLeaving(uid: string): Promise<void>;
   putOnce(mark: string, doc: OnceDoc): Promise<void>; // もうあれば、blocked は残して、at を新しくする
   getOnce(mark: string): Promise<OnceDoc | null>;

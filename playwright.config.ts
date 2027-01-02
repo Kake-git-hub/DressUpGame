@@ -27,7 +27,7 @@ export default defineConfig({
           localStorage: [
             { name: 'dressup_guide_seen', value: '["play","worn","adjust","studio"]' },
             { name: 'dressup_install_hint', value: '{"closed":0,"done":true}' },
-            // 「おしらせを うけとろう」の札も出さない（札のテストは e2e/home.spec.ts）
+            // 「通知を受け取ろう」の札も出さない（札のテストは e2e/home.spec.ts）
             { name: 'dressup_push_off', value: '1' },
           ],
         },

@@ -19,6 +19,9 @@ export const FIRST_Y = imgY(400);
 export const SECOND_Y = imgY(550);
 
 export interface FakeOptions {
+  appleOther?: boolean;
+  noLeave?: boolean;
+  gone?: boolean;
   delayMs?: number;
   planMs?: number;
   failCategories?: string[];

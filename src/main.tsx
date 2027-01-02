@@ -18,6 +18,13 @@ import './home/installBoot'
 const loginReturned = captureReturn({
   location: window.location,
   history: window.history,
+  local: (() => {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  })(),
   session: (() => {
     try {
       return window.sessionStorage;

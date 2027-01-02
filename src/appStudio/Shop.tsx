@@ -15,6 +15,7 @@ import type { WireShop } from '../cloud/wire';
 import { diag } from '../services/diag';
 import { rememberSession } from './payReturn';
 import './shop.css';
+import { baseHref, LEGAL } from './legal';
 
 export type Pack = WireShop['packs'][number];
 
@@ -37,14 +38,8 @@ const REFUSED: Record<string, string> = {
   limit: 'きょうは、これいじょう お支払いの ページを つくれません。あしたに なってから ためしてね',
 };
 const FAILED = '支払いの ページを ひらけませんでした。インターネットを たしかめて、もう一度 ためしてね';
-const LEGAL = [
-  { id: 'tokushoho', href: 'legal/tokushoho.html', label: '特定商取引法に基づく表記' },
-  { id: 'terms', href: 'legal/terms.html', label: '利用規約' },
-  { id: 'privacy', href: 'legal/privacy.html', label: 'プライバシーポリシー' },
-];
 const yen = (n: number) => `${n.toLocaleString('ja-JP')} 円`;
 const perTicket = (p: Pack) => `1 枚 ${yen(Math.round(p.price / p.tickets))}`;
-const baseHref = (path: string) => `${import.meta.env.BASE_URL}${path}`;
 
 export function Shop({ backend, packs, plan, adultAt, onClose, onLogin, go = (url) => window.location.assign(url) }: ShopProps) {
   const [pack, setPack] = useState<Pack | null>(null); // 選んだもの（パックか、サブスク）

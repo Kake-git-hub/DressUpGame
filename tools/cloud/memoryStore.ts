@@ -639,8 +639,8 @@ export class MemoryStore implements CloudStore {
     const doc = this.leaving.get(uid);
     return doc ? clone(doc) : null;
   }
-  async listLeaving(max: number): Promise<LeavingDoc[]> {
-    return [...this.leaving.values()].sort((a, b) => a.at - b.at).slice(0, max).map(clone);
+  async listLeaving(now: number, max: number): Promise<LeavingDoc[]> {
+    return [...this.leaving.values()].filter((doc) => doc.next <= now).sort((a, b) => a.next - b.next).slice(0, max).map(clone);
   }
   async deleteLeaving(uid: string): Promise<void> {
     this.leaving.delete(uid);

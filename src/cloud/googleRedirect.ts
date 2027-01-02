@@ -13,8 +13,9 @@ export const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 export const APPLE_AUTH_URL = 'https://appleid.apple.com/auth/authorize';
 
 export type Provider = 'google' | 'apple'; // どこのアカウントで入るか
-// 結び付ける（匿名の利用者をアカウントにする）/ 入る / つなぐ（もう入っているアカウントに、もう 1 つ足す）
-export type LoginIntent = 'link' | 'signin' | 'add';
+// 結び付ける（匿名の利用者をアカウントにする）/ 入る / つなぐ（もう入っているアカウントに、もう 1 つ足す）/
+// 消す（アカウントを消す前に、Apple の許可を取り消すための番号をもらう。v0.110.0）
+export type LoginIntent = 'link' | 'signin' | 'add' | 'leave';
 // 合わせるときの行き来の段階。silent = 画面なしで入る 2 回めの行き来、chooser = アカウントを選ぶ画面つきの 3 回め。無ければ、最初の行き来
 export type LoginStep = 'silent' | 'chooser';
 export interface PendingLogin {
@@ -28,6 +29,7 @@ export interface PendingLogin {
 export interface LoginReturn {
   state: string;
   idToken?: string;
+  code?: string; // Apple だけ。アカウントを消すとき（intent が leave）にだけ使う
   error?: string;
 }
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -61,7 +63,7 @@ export function buildAuthUrl(input: { clientId: string; redirectUri: string; sta
 }
 
 // Apple へ移る URL。scope（名前・メール）は頼まない: 頼むと、戻りが # でなくサーバーへの送信（form_post）だけになる。
-// id_token だけを頼むことはできないので code も頼むが、code は使わない（parseReturn が捨てる）
+// id_token だけを頼むことはできないので code も頼む。code は、アカウントを消すとき（許可の取り消し）にだけ使い、ほかでは captureReturn が捨てる
 export function buildAppleAuthUrl(input: { clientId: string; redirectUri: string; state: string; nonce: string }): string {
   const params = { client_id: input.clientId, redirect_uri: input.redirectUri, response_type: 'code id_token', response_mode: 'fragment', nonce: input.nonce, state: input.state };
   const query = Object.entries(params).map(([key, value]) => `${key}=${encodeURIComponent(value)}`);
@@ -76,7 +78,8 @@ export function parseReturn(hash: string): LoginReturn | null {
   const state = params.get('state');
   if (!state) return null;
   const idToken = params.get('id_token');
-  if (idToken) return { state, idToken };
+  const code = params.get('code');
+  if (idToken) return { state, idToken, ...(code ? { code } : {}) };
   const error = params.get('error');
   if (error) return { state, error };
   return null;
@@ -106,9 +109,11 @@ const remove = (store: Store | null, key: string): void => {
 };
 
 // 起動のいちばん最初に呼ぶ。戻りなら、URL から # を消して（きろく・共有・履歴に残さない。search は残す）、中身を session に置く
-export function captureReturn(env: { location: Pick<Location, 'hash' | 'pathname' | 'search'>; history: Pick<History, 'replaceState'>; session: Store | null }): boolean {
+export function captureReturn(env: { location: Pick<Location, 'hash' | 'pathname' | 'search'>; history: Pick<History, 'replaceState'>; session: Store | null; local?: Store | null }): boolean {
   const parsed = parseReturn(env.location.hash);
   if (!parsed) return false;
+  // code は、アカウントを消すときのほかは使わないので、どこにも残さない
+  if (readPending(env.local ?? null)?.intent !== 'leave') delete parsed.code;
   try {
     env.history.replaceState(null, '', env.location.pathname + env.location.search);
   } catch {
@@ -126,7 +131,7 @@ export function savePending(local: Store | null, pending: PendingLogin): void {
   write(local, PENDING_KEY, JSON.stringify(pending));
 }
 
-const isIntent = (v: unknown): v is LoginIntent => v === 'link' || v === 'signin' || v === 'add';
+const isIntent = (v: unknown): v is LoginIntent => v === 'link' || v === 'signin' || v === 'add' || v === 'leave';
 const isProvider = (v: unknown): v is Provider => v === 'google' || v === 'apple';
 const isStep = (v: unknown): v is LoginStep => v === 'silent' || v === 'chooser';
 function readPending(local: Store | null): PendingLogin | null {
@@ -153,7 +158,7 @@ function readReturned(session: Store | null): LoginReturn | null {
 
 // error のとき、step・intent・provider は、覚えの state が合っていたときだけ付く（どの行き来が断られたか分かるように）
 export type ReturnCheck =
-  | { ok: true; idToken: string; rawNonce: string; intent: LoginIntent; step?: LoginStep; provider?: Provider }
+  | { ok: true; idToken: string; rawNonce: string; intent: LoginIntent; step?: LoginStep; provider?: Provider; code?: string }
   | { ok: false; reason: 'none' | 'mismatch' | 'expired' | 'error'; error?: string; step?: LoginStep; intent?: LoginIntent; provider?: Provider };
 
 // error の語は、きろくに書くので、英数字と _ だけを通す（40 文字まで）
@@ -171,7 +176,7 @@ export async function readReturn(env: { session: Store | null; local: Store | nu
   if (returned.error !== undefined || !returned.idToken) return { ok: false, reason: 'error', error: safeWord(returned.error ?? ''), intent: saved.intent, ...extra };
   const nonce = nonceOf(returned.idToken);
   if (!nonce || nonce !== (await sha256Hex(saved.rawNonce))) return { ok: false, reason: 'mismatch' };
-  return { ok: true, idToken: returned.idToken, rawNonce: saved.rawNonce, intent: saved.intent, ...extra };
+  return { ok: true, idToken: returned.idToken, rawNonce: saved.rawNonce, intent: saved.intent, ...extra, ...(returned.code ? { code: returned.code } : {}) };
 }
 
 export function clearReturn(env: { session: Store | null; local: Store | null }): void {

@@ -27,15 +27,15 @@
 ## Task 1: サーバー（消す・断る・見回り）
 **Files:** Create `tools/cloud/leave.ts`, `tools/cloud/leave.test.ts`; Modify `store.ts`・`memoryStore.ts`・`api.ts`・`studioCore.ts`（sweep・CoreDeps）・`payment.ts`・`src/cloud/wire.ts`
 **Produces:**
-- `LeavingDoc { uid; at; also: string[]; doneAt?: number; againAt?: number }`
-- CloudStore: `putLeaving(doc)`・`getLeaving(uid)`・`listLeaving(max)`・`deleteLeaving(uid)`・`putOnce(mark, { at, blocked? })`・`getOnce(mark)`・`deleteOnceBefore(at)`・`listOpenPurchases(uid)`・`eraseUser(uid)`（その人の記録を全部。何度でも同じ）
+- `LeavingDoc { uid; at; stage: 'open' | 'done' | 'again'; next }`（作りながら変えた: 合わせた匿名の人は、1 人ずつ印を書く。見回りは `next` の早い順）
+- CloudStore: `putLeaving(doc)`・`getLeaving(uid)`・`listLeaving(now, max)`・`deleteLeaving(uid)`・`putOnce(mark, { at, blocked? })`・`getOnce(mark)`・`deleteOnceBefore(at)`・`listOpenPurchases(uid)`・`eraseUser(uid)`（その人の記録を全部。何度でも同じ）
 - CoreDeps: `deleteLogin?(uid): Promise<void>`。Caller: `ids?: string[]`（`google.com:{sub}` の形）
 - op `leaveLook` → `WireLeaveLook { items; photos; tickets; bought; room?: string; sub?: true; admin?: true }`、op `leave` → `WireLeave { status: 'done' | 'working' | 'admin' | 'sub' | 'paid' }`
 - [x] 失敗するテスト → 実装 → 通す
 
 ## Task 2: 本物の置き場（Firestore・Auth）
 **Files:** Modify `functions/src/firestoreStore.ts`・`functions/src/index.ts`、Create `functions/test/leave.emu.ts`
-- [ ] エミュレーターで、Task 1 と同じ「番号が 1 つも残らない」を、全部の文書を読んで確かめる
+- [x] エミュレーターで、Task 1 と同じ「番号が 1 つも残らない」を、全部の文書を読んで確かめる
 
 ## Task 3: アプリ（窓・Apple の行き来・ほかの端末）
 **Files:** Create `src/appStudio/LeaveAccount.tsx`; Modify `googleRedirect.ts`（`LoginIntent` に `'leave'`・戻りの `code`）・`account.ts`（`confirmLeave`・`revokeApple`・`forgetEverything`）・`firebaseTransport.ts`・`fakeAuth.ts`・`fakeBackend.ts`・`remoteBackend.ts`・`backend.ts`・`Account.tsx`・`App.tsx`、E2E `e2e/leaveAccount.spec.ts`

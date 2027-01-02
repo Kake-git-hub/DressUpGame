@@ -18,7 +18,7 @@ import type { CoreDeps } from './studioCore.ts';
 import { readWallet, usable } from './wallet.ts';
 
 const HOUR_MS = 3_600_000;
-export const LEAVING_MS = 48 * HOUR_MS; // 印を残す長さ（ログインの証明は 1 時間、列の仕事は 30 分で切れる）
+export const LEAVING_MS = 30 * 24 * HOUR_MS; // 印を残す長さ。ログインの証明は 1 時間で切れるが、ほかの端末が次に開いたとき、消えたことを伝えて片付けるために、長めに残す（番号だけ）
 export const AGAIN_MS = HOUR_MS; // 消し終えてから、もう一度見るまで
 export const ONCE_MS = 365 * 24 * HOUR_MS; // 「はじめのチケットを配った」印を残す長さ
 const LEAVE_BUDGET_MS = 100_000; // 1 回の呼び出しで消す時間（関数の時間切れは 180 秒）
@@ -86,9 +86,9 @@ export async function leave(deps: CoreDeps, uid: string, caller: Caller): Promis
     }
     // 前に合わせた、匿名の利用者（同じ人の、前の端末）の残りも消す。その印を先に書く（途中で落ちると、たどれなくなるため）
     for (const from of user?.adopted ?? []) {
-      if ((await deps.store.getUser(from))?.movedTo === uid) await deps.store.putLeaving({ uid: from, at: started });
+      if ((await deps.store.getUser(from))?.movedTo === uid) await deps.store.putLeaving({ uid: from, at: started, stage: 'open', next: started });
     }
-    await deps.store.putLeaving({ uid, at: started });
+    await deps.store.putLeaving({ uid, at: started, stage: 'open', next: started });
     for (const from of user?.adopted ?? []) if ((await deps.store.getLeaving(from)) && !(await finish(deps, from, started + LEAVE_BUDGET_MS))) left = true;
   }
   const mine = await finish(deps, uid, started + LEAVE_BUDGET_MS);
@@ -123,7 +123,8 @@ async function finish(deps: CoreDeps, uid: string, until: number): Promise<boole
     await deps.deleteLogin?.(uid);
     const now = deps.now();
     const doc = await store.getLeaving(uid);
-    if (doc) await store.putLeaving({ ...doc, ...(doc.doneAt ? { againAt: now } : { doneAt: now }) });
+    if (doc?.stage === 'open') await store.putLeaving({ ...doc, stage: 'done', next: now + AGAIN_MS });
+    else if (doc?.stage === 'done' && now >= doc.next) await store.putLeaving({ ...doc, stage: 'again', next: doc.at + LEAVING_MS });
     return true;
   } catch (error) {
     console.error('leave: 消しきれませんでした（見回りで続けます）', String((error as Error | null)?.message ?? 'unknown').slice(0, 200));
@@ -131,13 +132,12 @@ async function finish(deps: CoreDeps, uid: string, until: number): Promise<boole
   }
 }
 
-// 毎時の見回り: 残りを消す → 1 時間後にもう一度（遅れて書かれた分）→ 2 日後に印を消す。1 年たった once の印も消す
+// 毎時の見回り: 残りを消す → 1 時間後にもう一度（遅れて書かれた分）→ 30 日後に印を消す。1 年たった once の印も消す
 export async function leaveSweep(deps: CoreDeps): Promise<void> {
   const now = deps.now();
-  for (const doc of await deps.store.listLeaving(SWEEP_LEAVING_MAX)) {
-    if (doc.againAt !== undefined) {
-      if (now - doc.at > LEAVING_MS) await deps.store.deleteLeaving(doc.uid);
-    } else if (doc.doneAt === undefined || now - doc.doneAt > AGAIN_MS) await finish(deps, doc.uid, now + LEAVE_BUDGET_MS);
+  for (const doc of await deps.store.listLeaving(now, SWEEP_LEAVING_MAX)) {
+    if (doc.stage === 'again') await deps.store.deleteLeaving(doc.uid);
+    else if (!(await finish(deps, doc.uid, now + LEAVE_BUDGET_MS))) await deps.store.putLeaving({ ...doc, next: now + 1 }); // 消せない 1 人が、あとの人をふさがないように、列の後ろへ
   }
   await deps.store.deleteOnceBefore(now - ONCE_MS);
 }

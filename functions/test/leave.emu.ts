@@ -61,12 +61,12 @@ describe('アカウントを消す（Firestore）', () => {
     expect((await call('signIn', PAL, pal)).user).toBeTruthy();
     expect(await call('plazaView', PAL, pal, { room })).toBeTruthy();
     expect((await call('signIn', `uid-2-${run}`, named)).welcome).toBeUndefined();
-    // 見回り: 2 回めを消して、2 日後に印も消える
+    // 見回り: 2 回めを消して、30 日後に印も消える
     world.clock.now += 3_600_001;
     await sweep(world.deps);
     world.clock.now += LEAVING_MS;
     await sweep(world.deps);
-    expect(await store.listLeaving(10)).toEqual([]);
+    expect(await store.listLeaving(Number.MAX_SAFE_INTEGER, 10)).toEqual([]);
   });
   it('ゲストも消せる', async () => {
     const world = leaveWorld(store, new MemoryFiles(), webp, `-${run}b`);

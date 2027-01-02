@@ -32,6 +32,10 @@ export interface FakeOptions {
   loginFail?: string; // ログインを、この auth/… の語で失敗させる（方法 2 では、access_denied が Google の「キャンセル」のまね）
   googleTaken?: boolean; // 「結び付ける」を、いつも「もう使われている」にする
   apple?: boolean; // Apple のログインの設定が済んだことにする（既定は まだ = ボタンを出さない）
+  appleOther?: boolean; // Apple の画面で、いまのアカウントとは別の Apple の人で戻ったことにする（アカウントを消すとき）
+  noLeave?: boolean; // アカウントを消すのを知らない、古い版（38）のサーバーのときの動き（「消す」を出さない）
+  leaveResult?: 'sub' | 'paid' | 'admin'; // 「消す」を、このわけで断る
+  gone?: boolean; // ほかの端末で消されたことにする（ログアウトするまで、gone で断る。片付けたあとは、新しい利用者）
   appleTaken?: boolean; // Apple を「結び付ける・つなぐ」のを、いつも「もう使われている」にする
   noAdopt?: boolean; // 合わせる（offerHandoff）が、サーバーが古い版のときの動き（old-server）
   adoptFail?: number; // adopt を、この回数だけ、つながらない（offline）で失敗させる（残りの数は、端末に覚える）
@@ -563,8 +567,11 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       }
       setProviders(parked && both ? ['google', 'apple'] : [provider]);
     },
+    revoked: (code) => localStorage.setItem('dressup_fake_revoked', code),
     signOut() {
-      try {
+      if (options.gone) localStorage.setItem('dressup_fake_gone', '1'); // 片付けた
+      // 消したあと・ゲストは、置いておく世界が無い
+      if (providers.length > 0) try {
         localStorage.setItem(providers.includes('google') ? GOOGLE_KEY : APPLE_KEY, JSON.stringify(state));
         if (providers.length === 2) localStorage.setItem(BOTH_KEY, '1');
       } catch {
@@ -578,7 +585,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   };
   const account = createAccount(
     async () => createFakeAuthPort(world, { loginFail: options.loginFail, googleTaken: options.googleTaken, appleTaken: options.appleTaken, apple: options.apple, stashed: options.stashed }),
-    browserAccountEnv((url) => fakeGoTo(url, window, { loginFail: options.loginFail, silentFail: options.silentFail })),
+    browserAccountEnv((url) => fakeGoTo(url, window, { loginFail: options.loginFail, silentFail: options.silentFail, appleOther: options.appleOther })),
   );
 
   const toInfo = (saved: SavedItem): MyItemInfo => ({
@@ -855,6 +862,9 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async signIn() {
       online();
       if (options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      if (options.gone && localStorage.getItem('dressup_fake_gone') === null) {
+        throw new BackendError('gone', 'このアカウントは、消しました');
+      }
       refresh();
       // ようこその枚数（ログインしている利用者に、1 回だけ）
       if (options.welcome && options.welcome > 0 && options.anonymous !== true && !state.welcomed) {
@@ -869,6 +879,26 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
         notifyUser();
       }
       return { ...state.user };
+    },
+    canLeave: async () => {
+      if (options.oldServer || options.noLeave) return false;
+      await backend.signIn(); // 本物も、サーバーの版を聞くために signIn を呼ぶ
+      return true;
+    },
+    async leaveLook() {
+      online();
+      const photos = state.items.filter(isPose).length;
+      const now = Date.now();
+      const bought = (state.user.lots ?? []).filter((lot) => lot.expiresAt > now).reduce((n, lot) => n + lot.left, 0);
+      const sub = currentSub();
+      return { items: state.items.length - photos, photos, tickets: state.user.tickets, bought, ...(state.room ? { room: FAKE_MY_ROOM } : {}), ...(sub ? { sub: true as const } : {}), ...(state.user.admin ? { admin: true as const } : {}) };
+    },
+    async leave() {
+      online();
+      if (options.leaveResult) return { status: options.leaveResult };
+      adopt({ user: { userCode: newCode(), tickets: 0, free: 0, lots: [], admin: false, albumMax: ALBUM_MAX, ticketsWritten: 0 }, jobs: [], items: [], seen: [], counter: 0 });
+      setProviders([]);
+      return { status: 'done' as const };
     },
     async setNick(nick) {
       online();

@@ -14,6 +14,8 @@ import type { LoginIntent, LoginStep, Provider } from './googleRedirect';
 import { redirectUriOf } from './googleRedirect';
 import type { Library } from './library';
 import { VIEWER_KEY } from '../content/viewer';
+import { syncBadge, unsubscribePush } from '../notify/push';
+import type { WireLeave } from './wire';
 import { ACKED_KEY, NEW_KEY } from './session';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -23,13 +25,14 @@ export type AccountInfo = { kind: 'guest' } | { kind: 'user'; providers: Provide
 export const PROVIDER_NAME: Record<Provider, string> = { google: 'Google', apple: 'Apple' };
 // 画面に出す名前（名前が無いときは「ログイン中」）
 export const accountLabel = (info: AccountInfo | null): string | null => (info?.kind === 'user' ? info.name.trim() || 'ログイン中' : null);
-export type LoginOutcome = 'linked' | 'switched' | 'taken' | 'cancelled' | 'not-ready' | 'no-popup' | 'failed' | 'merged' | 'merge-later' | 'taken-old-server' | 'press-again' | 'added' | 'add-taken' | 'add-cancelled' | 'add-failed';
+export type LoginOutcome = 'linked' | 'switched' | 'taken' | 'cancelled' | 'not-ready' | 'no-popup' | 'failed' | 'merged' | 'merge-later' | 'taken-old-server' | 'press-again' | 'added' | 'add-taken' | 'add-cancelled' | 'leave-ready' | 'leave-cancelled' | 'leave-other' | 'leave-failed' | 'add-failed';
 export interface LoginResult {
   outcome: LoginOutcome;
   code?: string; // auth/… の語だけ（きろく用）
   step?: LoginStep; // 画面を移る方法の戻りのとき、どの行き来の戻りか（無ければ、最初の行き来）
   hint?: string; // Google の結び付けが taken だったときだけ、証明の sub（次の行き来の login_hint 用。きろくには出さない）
   provider?: Provider; // apple のときだけ付く（無ければ google）
+  revoked?: boolean; // leave-ready のとき: Apple の許可を取り消せた
 }
 const tagOf = (provider: Provider | undefined): { provider?: Provider } => (provider === 'apple' ? { provider } : {});
 
@@ -54,6 +57,11 @@ export const loginMessages = (provider: Provider): Record<LoginOutcome, string> 
     'add-taken': `この ${name} は、ほかの アカウントで つかっているよ。つなげませんでした`,
     'add-cancelled': 'つなぐのを やめました',
     'add-failed': 'つなげませんでした。少し待ってから、もう一度ためしてください',
+    // アカウントを消すときの、Apple の画面からの戻り（どれも、まだ何も消していない）
+    'leave-ready': '',
+    'leave-cancelled': '消すのを やめました。何も消していません',
+    'leave-other': `いまのアカウントとは ちがう ${name} でした。何も消していません`,
+    'leave-failed': `${name} で確認できませんでした。何も消していません。少し待ってから、もう一度ためしてください`,
   };
 };
 export const LOGIN_MESSAGES = loginMessages('google');
@@ -68,6 +76,8 @@ export interface AuthPort {
   // 「もう使われている」と断られたときに Firebase が返した証明で、そのアカウントに入る。証明が無ければ false。入れなければ、投げる
   signInWithStashed(): Promise<boolean>;
   signOut(): Promise<void>;
+  appleSub(): string | null; // いまのアカウントにつないである Apple の番号。無ければ null
+  revokeApple(code: string, redirectUri: string): Promise<void>; // Apple のログインの許可を取り消す（アカウントを消すとき）
   clientId(provider: Provider): Promise<string | null>; // 方法 2 の client_id。分からない・まだ設定していなければ null
 }
 
@@ -132,7 +142,9 @@ const REFUSED_BY_USER = new Set(['access_denied', 'user_cancelled_authorize']);
 // つなぐ のときの結果は、ログインの結果と分ける: 「もう使われている」でも、そのアカウントに入らない・合わせない。
 // 文も「ログイン」にしない（ログアウトしたように読める）
 const ADD_OUTCOME: Partial<Record<LoginOutcome, LoginOutcome>> = { taken: 'add-taken', cancelled: 'add-cancelled', failed: 'add-failed' };
-const resultFor = (intent: LoginIntent | undefined, result: LoginResult): LoginResult => (intent === 'add' ? { ...result, outcome: ADD_OUTCOME[result.outcome] ?? result.outcome } : result);
+const LEAVE_OUTCOME: Partial<Record<LoginOutcome, LoginOutcome>> = { cancelled: 'leave-cancelled', failed: 'leave-failed', 'not-ready': 'leave-failed' };
+const resultFor = (intent: LoginIntent | undefined, result: LoginResult): LoginResult => 
+  intent === 'add' || intent === 'leave' ? { ...result, outcome: (intent === 'add' ? ADD_OUTCOME : LEAVE_OUTCOME)[result.outcome] ?? result.outcome } : result;
 
 export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): StudioAccount {
   let portPromise: Promise<AuthPort> | null = null;
@@ -175,6 +187,21 @@ export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): S
       }
       env.note('back', 'ok');
       const auth = await getPort();
+      // アカウントを消す前の確認: いまのアカウントにつないである Apple の人だけ。ここでは、許可を取り消すだけ（消すのは leaveAccount）
+      if (check.intent === 'leave') {
+        const sub = auth.appleSub();
+        if (!sub || subOf(check.idToken) !== sub) return { ...noteResult({ outcome: 'leave-other' }), ...extra };
+        let revoked = false;
+        try {
+          if (check.code) {
+            await auth.revokeApple(check.code, env.redirectUri);
+            revoked = true;
+          }
+        } catch (error) {
+          env.note('revoke', 'failed', outcomeOf(error).code ?? ''); // 取り消せなくても、消すのは続ける（画面で、自分で外せることを伝える）
+        }
+        return { ...noteResult({ outcome: 'leave-ready' }), revoked, ...extra };
+      }
       // 途中でログアウトしていたら、つながない。いまの（空の）匿名の利用者に付くと、そのアカウントは、もう元の人につなげない
       if (check.intent === 'add' && auth.current().kind === 'guest') return { ...noteResult({ outcome: 'add-failed' }), ...extra };
       try {
@@ -182,7 +209,7 @@ export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): S
       } catch {
         // 聞けなければ、覚えていたとおりにする
       }
-      await auth.withToken(intent === 'add' ? 'link' : intent, check.idToken, check.rawNonce, provider);
+      await auth.withToken(intent === 'signin' ? 'signin' : 'link', check.idToken, check.rawNonce, provider);
       return { ...noteResult(succeeded(intent)), ...extra };
     } catch (error) {
       const result = failedOrLinked(intent, error);
@@ -359,6 +386,89 @@ export async function forgetAccount(library: Library, userCode: string, local: S
 }
 
 export const NOTICE_KEY = 'dressup_login_notice'; // sessionStorage: 読み込み直しのあとに出す知らせの文
+
+// ---- アカウントを消す（v0.110.0） ----
+
+// アカウントに付いていた、端末の覚え。「あそぶ」の着せ替え・作風の好み・通知を自分でオフにした印は、端末のものなので残す
+const LEAVE_KEYS = ['dressup_my_sets', 'dressup_plaza_rooms', 'dressup_plaza_hosts', 'dressup_push_on', 'dressup_push_device', 'dressup_pay_pending', 'dressup_gift_pending', 'dressup_collab_invited', 'dressup_collab_pending', 'dressup_lot_noticed', 'dressup_adopt_pending', 'dressup_adopt_backlog', 'dressup_cloud_used'];
+export const LEFT_MESSAGE = 'アカウントを消しました';
+const LEFT_LATER = 'アカウントを消しています。この端末からは、もう消えました。のこりは、1 時間ほどで消えます';
+const APPLE_KEPT = '。Apple の許可は外せませんでした。iPhone の「設定」の、自分の名前 →「サインインとセキュリティ」→「Apple でサインイン」から外せます';
+
+// 消せなかったわけの文（どれも、何も消えていない）
+export const LEAVE_REFUSED: Record<'admin' | 'sub' | 'paid', string> = {
+  admin: '管理者のアカウントは、アプリからは消せません',
+  sub: 'サブスクを止められなかったので、何も消していません。少し待ってから、もう一度ためしてください',
+  paid: 'お支払いが、ちょうど届きました。何も消していません。チケットの数を確かめてから、もう一度えらんでください',
+};
+
+export const LEAVE_UNSURE = '消せたか、分かりませんでした。インターネットを確かめて、もう一度「アカウントを消す」を押してください（続きから消します）';
+
+type LeaveDeps = Pick<SettleDeps, 'backend' | 'library' | 'session' | 'local' | 'reload' | 'note'>;
+let leaving = false; // この端末で、いま消しているところ（同じ端末のほかの呼び出しが gone と言われても、後片付けを重ねない）
+
+// 消えたあとの、端末の後片付け: ログアウト → 控え → 覚え → 読み込み直す
+async function clearDevice(deps: LeaveDeps, userCode: string | null, notice: string): Promise<void> {
+  const { backend, library, session, local, reload } = deps;
+  syncBadge(false);
+  await unsubscribePush();
+  await backend.account.logout(); // できなければ投げる（消したアカウントのまま読み込み直すと、また同じ所に来るため）
+  try {
+    if (userCode) await forgetAccount(library, userCode, local);
+  } catch {
+    // 控えが読めなくても進む
+  }
+  for (const key of LEAVE_KEYS) {
+    try {
+      local?.removeItem(key);
+    } catch {
+      // 消せなくても進む
+    }
+  }
+  putNotice(session, notice);
+  reload();
+}
+const codeHere = (local: Store | null): string | null => {
+  try {
+    return local?.getItem(VIEWER_KEY) ?? null;
+  } catch {
+    return null;
+  }
+};
+
+// 消す。消えたら null（読み込み直す）、消せなければ、わけ。通信が切れたら投げる（消えたか分からない。もう一度呼べば、続きになる）
+export async function leaveAccount(deps: LeaveDeps, options: { appleKept?: boolean } = {}): Promise<'admin' | 'sub' | 'paid' | null> {
+  leaving = true;
+  try {
+    let userCode = codeHere(deps.local);
+    let status: WireLeave['status'];
+    try {
+      userCode = (await deps.backend.signIn()).userCode;
+      status = (await deps.backend.leave()).status;
+    } catch (error) {
+      if (!(error instanceof BackendError && error.code === 'gone')) throw error;
+      status = 'done'; // もう消えている（ほかの端末・前の呼び出しで）
+    }
+    deps.note('leave', status);
+    if (status !== 'done' && status !== 'working') return status;
+    await clearDevice(deps, userCode, (status === 'done' ? LEFT_MESSAGE : LEFT_LATER) + (options.appleKept ? APPLE_KEPT : ''));
+    return null;
+  } finally {
+    leaving = false;
+  }
+}
+
+// ほかの端末で消された（呼び出しが gone と断られた）: この端末も片付けて、はじめの状態に戻す
+export async function leftElsewhere(deps: LeaveDeps): Promise<void> {
+  if (leaving) return;
+  leaving = true;
+  try {
+    deps.note('leave', 'gone');
+    await clearDevice(deps, codeHere(deps.local), 'このアカウントは、消してあります。はじめから あそべます');
+  } finally {
+    leaving = false;
+  }
+}
 
 // ---- 合わせる（2 台めの端末のチケットと服を、アカウントに移してもらう。設計書 8.4） ----
 
@@ -734,6 +844,14 @@ export function completeRedirect(deps: { backend: StudioBackend; library: Librar
       return saved === 'signin' && !(await deviceEmpty(backend)) ? 'link' : saved;
     });
     if (!result) return null;
+    if (result.outcome === 'leave-ready') {
+      try {
+        const refused = await leaveAccount(settleDeps, { appleKept: !result.revoked });
+        return refused ? LEAVE_REFUSED[refused] : null;
+      } catch {
+        return LEAVE_UNSURE;
+      }
+    }
     const settled = await settleLogin(settleDeps, result, 'redirect', before);
     return settled ? loginMessages(settled.provider ?? 'google')[settled.outcome] : null;
   })();

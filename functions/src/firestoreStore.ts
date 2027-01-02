@@ -15,7 +15,7 @@
  *   trades/{id}                 交換（双方の uid・服・状態・読み取りの印）
  *   purchases/{session}         支払い（Checkout Session の ID。サブスクの 2 か月め以降は、請求書の ID。買った人・枚数・状態）
  *   subscriptions/{id}          サブスク（Stripe の ID。だれの・毎月の枚数・状態の写し）
- *   leaving/{uid}               アカウントを消している・消した印（2 日で消える）
+ *   leaving/{uid}               アカウントを消している・消した印（30 日で消える）
  *   once/{元に戻せない印}       前に消した人の印（はじめのチケットを、もう配らない。1 年で消える）
  *   checkouts/{uid}_{日付}      その人がその日に作った支払いページの回数
  *
@@ -947,8 +947,8 @@ export class FirestoreStore implements CloudStore {
     const snap = await this.leaving(uid).get();
     return snap.exists ? (snap.data() as LeavingDoc) : null;
   }
-  async listLeaving(max: number): Promise<LeavingDoc[]> {
-    const snap = await this.db.collection('leaving').orderBy('at', 'asc').limit(max).get();
+  async listLeaving(now: number, max: number): Promise<LeavingDoc[]> {
+    const snap = await this.db.collection('leaving').where('next', '<=', now).orderBy('next', 'asc').limit(max).get();
     return snap.docs.map((doc) => doc.data() as LeavingDoc);
   }
   async deleteLeaving(uid: string): Promise<void> {

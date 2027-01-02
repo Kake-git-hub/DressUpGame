@@ -335,6 +335,70 @@
   color: #5a3a86;
 }
 
+/* アカウントの窓のいちばん下: 規約と「アカウントを消す」（まちがえて押さないよう、文字だけ） */
+.studio-account-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding-top: 8px;
+  border-top: 1px solid #e6dcec;
+  font-size: 14px;
+}
+.studio-account-foot a,
+.studio-account-foot button.studio-account-leave {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #5b3a8c;
+  font-size: 14px;
+  text-decoration: underline;
+}
+.studio-account-foot button.studio-account-leave {
+  flex-basis: 100%;
+  justify-content: flex-start;
+  color: #b3202e;
+}
+.studio-leave {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.studio-leave h3,
+.studio-leave h4,
+.studio-leave p,
+.studio-leave ul {
+  margin: 0;
+}
+.studio-leave section {
+  padding: 10px 12px;
+  background: #faf5ff;
+  border-radius: 10px;
+  font-size: 14px;
+}
+.studio-leave h4 {
+  color: #7a4fb0;
+}
+.studio-leave ul {
+  padding-left: 1.3em;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.studio-leave a {
+  color: #5b3a8c;
+}
+.studio-leave button.studio-leave-yes {
+  background: #b3202e;
+  border-color: #b3202e;
+  color: #fff;
+}
+.studio-leave button.studio-leave-yes:disabled {
+  opacity: 0.45;
+}
+
 /* 注文の段（1 段ずつ、絵をタップして選ぶ） */
 .studio-wizard {
   display: flex;

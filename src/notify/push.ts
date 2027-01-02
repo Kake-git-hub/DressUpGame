@@ -116,6 +116,10 @@ export async function isPushEnabled(backend: StudioBackend): Promise<boolean> {
   return backend.pushState(deviceId())
 }
 
+/** この端末の受信の登録をやめる（サーバーの宛先には触らない）。投げない */
+export async function unsubscribePush(): Promise<void> {
+  await unsubscribe().catch(() => undefined)
+}
 async function unsubscribe(): Promise<void> {
   const registration = await nav()?.serviceWorker?.getRegistration()
   const subscription = await registration?.pushManager?.getSubscription()

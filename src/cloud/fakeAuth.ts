@@ -15,6 +15,7 @@ export interface FakeWorld {
   link(provider: Provider): void;
   signin(provider: Provider): void;
   signOut(): void;
+  revoked?(code: string): void; // Apple の許可を取り消した（E2E が確かめるため、覚えるだけ）
   providers(): Provider[]; // google・apple の順。空 = ログインしていない
 }
 
@@ -50,6 +51,8 @@ export function createFakeAuthPort(world: FakeWorld, options: { loginFail?: stri
       return true;
     },
     signOut: async () => world.signOut(),
+    appleSub: () => (world.providers().includes('apple') ? 'fake-sub-apple' : null),
+    revokeApple: async (code) => world.revoked?.(code),
     clientId: async (provider) => (provider === 'google' ? 'fake-client' : options.apple ? 'fake-apple' : null),
   };
 }
@@ -57,13 +60,13 @@ export function createFakeAuthPort(world: FakeWorld, options: { loginFail?: stri
 const b64url = (text: string) => btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 // にせの「Google・Apple の画面」: 移る URL から state と nonce を読み、戻りの # を付けて、読み込み直す（いまの search は変えない）
-export function fakeGoTo(url: string, win: Pick<Window, 'location'>, options: { loginFail?: string; silentFail?: boolean }): void {
+export function fakeGoTo(url: string, win: Pick<Window, 'location'>, options: { loginFail?: string; silentFail?: boolean; appleOther?: boolean }): void {
   const params = new URL(url).searchParams;
   const apple = url.startsWith(APPLE_AUTH_URL);
   const state = params.get('state') ?? '';
   const nonce = params.get('nonce') ?? '';
   // 画面なし（prompt=none）は、silentFail なら、Google が「画面が要る」と断ったまね
   if (params.get('prompt') === 'none' && options.silentFail) win.location.hash = `#error=interaction_required&state=${state}`;
-  else win.location.hash = options.loginFail === 'access_denied' ? `#error=${apple ? 'user_cancelled_authorize' : 'access_denied'}&state=${state}` : `#state=${state}${apple ? '&code=fake-code' : ''}&id_token=x.${b64url(JSON.stringify({ nonce, email: FAKE_EMAIL, sub: 'fake-sub' }))}.x`;
+  else win.location.hash = options.loginFail === 'access_denied' ? `#error=${apple ? 'user_cancelled_authorize' : 'access_denied'}&state=${state}` : `#state=${state}${apple ? '&code=fake-code' : ''}&id_token=x.${b64url(JSON.stringify({ nonce, email: FAKE_EMAIL, sub: apple ? (options.appleOther ? 'fake-sub-other' : 'fake-sub-apple') : 'fake-sub' }))}.x`;
   win.location.reload();
 }

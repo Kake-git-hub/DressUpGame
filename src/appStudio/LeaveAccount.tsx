@@ -1,0 +1,183 @@
+/**
+ * アカウントを消す画面（アカウントの窓の中。v0.110.0）。大人向けの文。
+ *
+ * 1. サーバーに、消える物の本当の数を聞いて見せる。残る物も書く。聞けなければ、先へ進めない
+ * 2. 大人の問い（漢数字の掛け算）に答えると「消す」が押せる。それ以上、難しくしない（Apple の決まり）
+ * 3. Apple をつないでいる人は、Apple の画面へ 1 回移る（許可を取り消すため）。戻りは account.ts の completeRedirect が受け取って、消す
+ * 4. 消えたら、account.ts の leaveAccount が端末も片付けて、読み込み直す
+ */
+import { useEffect, useRef, useState } from 'react';
+import { browserSettleDeps, LEAVE_REFUSED, LEAVE_UNSURE, leaveAccount, loginMessages } from '../cloud/account';
+import type { AccountInfo } from '../cloud/account';
+import type { Library } from '../cloud/library';
+import type { CloudSession } from '../cloud/session';
+import type { WireLeaveLook } from '../cloud/wire';
+import { baseHref } from './legal';
+import { gateQuestion } from './unlock';
+
+const LOOK_FAILED = 'いまの数を聞けませんでした。インターネットを確かめて、もう一度ひらいてください';
+
+interface Props {
+  session: CloudSession;
+  library: Library;
+  onClose: () => void;
+  reload?: () => void;
+}
+
+export function LeaveAccount({ session, library, onClose, reload = () => window.location.reload() }: Props) {
+  const { backend } = session;
+  const [look, setLook] = useState<WireLeaveLook | null>(null);
+  const [info, setInfo] = useState<AccountInfo | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [question, setQuestion] = useState(gateQuestion);
+  const [answer, setAnswer] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [round, setRound] = useState(0); // 数を聞き直す
+  const mounted = useRef(true);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([backend.leaveLook(), backend.account.prepare()]).then(
+      ([next, now]) => {
+        if (!alive) return;
+        setLook(next);
+        setInfo(now);
+      },
+      () => {
+        if (alive) setMessage(LOOK_FAILED);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [backend, round]);
+
+  const guest = info?.kind !== 'user';
+  const title = guest ? 'この端末で作ったものを消す' : 'アカウントを消す';
+  const apple = info?.kind === 'user' && info.providers.includes('apple');
+  const show = (text: string) => {
+    if (!mounted.current) return;
+    setBusy(false);
+    setMessage(text);
+  };
+
+  const submit = () => {
+    if (!look || busy) return;
+    if (Number(answer.trim()) !== question.answer) {
+      // まちがえたら、問いを替える
+      setAnswer('');
+      setQuestion(gateQuestion());
+      setMessage('答えが違います。もう一度どうぞ。');
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    if (apple) {
+      // 画面が移れば、返らない。返ってきたら、移れなかった・戻るボタンで戻った
+      void backend.account.startRedirect('leave', { provider: 'apple' }).then(
+        (result) => show(loginMessages('apple')[result.outcome]),
+        () => show(loginMessages('apple')['leave-failed']),
+      );
+      return;
+    }
+    void leaveAccount(browserSettleDeps(backend, library, reload)).then(
+      (refused) => {
+        if (!refused) return; // 読み込み直すので、待ちのまま
+        show(LEAVE_REFUSED[refused]);
+        if (refused === 'paid' && mounted.current) {
+          setAnswer('');
+          setLook(null);
+          setRound((n) => n + 1);
+        }
+      },
+      () => show(LEAVE_UNSURE),
+    );
+  };
+
+  return (
+    <form
+      className="studio-leave"
+      data-testid="leave-account"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <h3 data-testid="leave-title">{info ? title : '消す'}</h3>
+      {look && info && (
+        <>
+          <p>
+            消すと、<strong>元に戻せません</strong>。
+          </p>
+          <section>
+            <h4>消えるもの</h4>
+            <ul data-testid="leave-gone">
+              <li>
+                作った服 {look.items} 点・写真 {look.photos} 枚
+              </li>
+              <li>
+                チケット {look.tickets} 枚{look.bought > 0 && `（うち、買った分 ${look.bought} 枚。返金はありません）`}
+              </li>
+              <li>ひろばのドール・コメント・おてがみ</li>
+              {look.room && <li>あなたが作った ひろば（あいことば {look.room}）。ほかの人のドールも、いっしょに消えます</li>}
+              {!guest && <li>ログインの情報（名前・メールアドレス・番号）</li>}
+            </ul>
+          </section>
+          {look.sub && (
+            <section data-testid="leave-sub">
+              <h4>サブスク</h4>
+              <ul>
+                <li>いますぐ止まり、つぎのお支払いはありません（日割りの返金もありません）</li>
+              </ul>
+            </section>
+          )}
+          <section>
+            <h4>残るもの</h4>
+            <ul>
+              <li>お友だちに わたした服・いっしょの写真（お友だちのもの）</li>
+              <li>購入の記録（帳簿のため。名前やメールアドレスは入っていません）</li>
+              <li>
+                くわしくは、
+                <a href={baseHref('legal/privacy.html#delete')} target="_blank" rel="noopener noreferrer">
+                  プライバシーポリシー
+                </a>
+              </li>
+            </ul>
+          </section>
+          {look.admin ? (
+            <p className="studio-account-message">{LEAVE_REFUSED.admin}</p>
+          ) : (
+            <label className="studio-gate-question">
+              <span data-testid="leave-question">{question.text}</span>
+              <input inputMode="numeric" autoComplete="off" value={answer} onChange={(e) => setAnswer(e.target.value.replace(/[^0-9]/g, ''))} placeholder="数字で答える" disabled={busy} data-testid="leave-answer" />
+            </label>
+          )}
+          {apple && !look.admin && <p className="studio-hint">「消す」を押すと、Apple の画面へ 1 回移ります。そこで確認すると、消えます。</p>}
+        </>
+      )}
+      {!look && !message && <p className="studio-hint">準備しています…</p>}
+      {busy && <p className="studio-hint">消しています。このまま、お待ちください…</p>}
+      {message && (
+        <p className="studio-account-message" role="status" data-testid="leave-message">
+          {message}
+        </p>
+      )}
+      <div className="studio-row">
+        <button type="button" onClick={onClose} disabled={busy} data-testid="leave-cancel">
+          やめる
+        </button>
+        {look && !look.admin && (
+          <button type="submit" className="studio-leave-yes" disabled={busy || !answer.trim()} data-testid="leave-yes">
+            消す
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}

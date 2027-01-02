@@ -165,7 +165,7 @@ describe('途中で落ちる・あとから書かれる', () => {
       expect(world.logins).toContain(ME);
     }
   });
-  it('作成中だった仕事が、消したあとに服を書いても、次の見回りで消える。印は 2 日で消える', async () => {
+  it('作成中だった仕事が、消したあとに服を書いても、次の見回りで消える。印は 30 日で消える', async () => {
     await world.useEverything();
     await call('leave');
     await world.putItem(ME, 'my:late');
@@ -175,9 +175,13 @@ describe('途中で落ちる・あとから書かれる', () => {
     expect(await store.getItem(ME, 'my:late')).toBeNull();
     expect(files.files.has(`users/${ME}/items/my_late/a.webp`)).toBe(false);
     expect(await codeOf(call('signIn'))).toBe('gone');
+    // 別の端末: ログインが無くなっていたので、新しい匿名の人で聞く → 片付けてもらう。利用者は作らない
+    expect(await call('signIn', 'new-anon', guest, { was: ME })).toEqual({ gone: true });
+    expect(store.users.has('new-anon')).toBe(false);
     world.clock.now += LEAVING_MS;
     await sweep(world.deps);
     expect(store.leaving.size).toBe(0);
+    expect((await call('signIn', 'new-anon', guest, { was: ME })).user).toBeTruthy();
   });
 });
 

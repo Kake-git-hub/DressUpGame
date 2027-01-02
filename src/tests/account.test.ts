@@ -70,6 +70,8 @@ function fakePort() {
     withToken: vi.fn<AuthPort['withToken']>(async () => undefined),
     signInWithStashed: vi.fn<AuthPort['signInWithStashed']>(async () => true),
     signOut: vi.fn(async (): Promise<void> => undefined),
+    appleSub: vi.fn((): string | null => 'apple-sub-1'),
+    revokeApple: vi.fn<AuthPort['revokeApple']>(async () => undefined),
     clientId: vi.fn(async (): Promise<string | null> => 'client-1.apps.googleusercontent.com'),
   };
 }
@@ -85,15 +87,51 @@ function setup() {
   return { account, port, makePort, env, session, local, goTo, advance: (ms: number) => (t += ms) };
 }
 // Google から戻って来た状態を作る（覚え + 戻りの中身）
-async function plantReturn(s: ReturnType<typeof setup>, over: { intent?: LoginIntent; state?: string; returnState?: string; at?: number; error?: string; nonce?: string; step?: 'silent' | 'chooser'; sub?: string; provider?: Provider } = {}) {
+async function plantReturn(s: ReturnType<typeof setup>, over: { intent?: LoginIntent; state?: string; returnState?: string; at?: number; error?: string; nonce?: string; step?: 'silent' | 'chooser'; sub?: string; provider?: Provider; code?: string } = {}) {
   const rawNonce = 'raw-nonce-secret-0123456789abcdef';
   const state = over.state ?? 'state-secret-123';
   const idToken = jwt({ nonce: over.nonce ?? (await sha256Hex(rawNonce)), email: 'a@example.com', ...(over.sub ? { sub: over.sub } : {}) });
   secrets.push(rawNonce, state, idToken);
   if (over.at !== -1) savePending(s.local, { state, rawNonce, intent: over.intent ?? 'link', at: over.at ?? s.env.now(), ...(over.step ? { step: over.step } : {}), ...(over.provider ? { provider: over.provider } : {}) });
-  s.session.setItem(RETURN_KEY, JSON.stringify(over.error ? { state: over.returnState ?? state, error: over.error } : { state: over.returnState ?? state, idToken }));
+  s.session.setItem(RETURN_KEY, JSON.stringify(over.error ? { state: over.returnState ?? state, error: over.error } : { state: over.returnState ?? state, idToken, ...(over.code ? { code: over.code } : {}) }));
   return { rawNonce, idToken, state };
 }
+
+describe('アカウントを消す前の、Apple の確認（intent: leave）', () => {
+  const plant = (s: ReturnType<typeof setup>, over: object = {}) => plantReturn(s, { intent: 'leave', provider: 'apple', sub: 'apple-sub-1', code: 'code-secret-1', ...over });
+  const finish = (s: ReturnType<typeof setup>) => s.account.finishRedirect(async () => 'link');
+  beforeEach(() => void secrets.push('code-secret-1', 'apple-sub-1'));
+
+  it('同じ Apple の人: 許可を取り消して leave-ready。結び付け・入るは しない。戻りは消える', async () => {
+    const s = setup();
+    await plant(s);
+    expect(await finish(s)).toMatchObject({ outcome: 'leave-ready', revoked: true, provider: 'apple' });
+    expect(s.port.revokeApple).toHaveBeenCalledWith('code-secret-1', 'https://x.example/app/');
+    expect(s.port.withToken).not.toHaveBeenCalled();
+    expect(s.session.getItem(RETURN_KEY)).toBeNull();
+  });
+  it('取り消せなくても、進む（revoked: false）。code が無いときも', async () => {
+    const s = setup();
+    s.port.revokeApple.mockRejectedValueOnce({ code: 'auth/revoke-400' });
+    await plant(s);
+    expect(await finish(s)).toMatchObject({ outcome: 'leave-ready', revoked: false });
+    await plant(s, { code: undefined });
+    expect(await finish(s)).toMatchObject({ outcome: 'leave-ready', revoked: false });
+  });
+  it('別の Apple の人・Apple をつないでいない・やめた・こわれた戻り: 進まない。何も取り消さない', async () => {
+    const s = setup();
+    await plant(s, { sub: 'someone-else' });
+    expect(await finish(s)).toMatchObject({ outcome: 'leave-other' });
+    s.port.appleSub.mockReturnValueOnce(null);
+    await plant(s);
+    expect(await finish(s)).toMatchObject({ outcome: 'leave-other' });
+    await plant(s, { error: 'user_cancelled_authorize' });
+    expect(await finish(s)).toMatchObject({ outcome: 'leave-cancelled' });
+    await plant(s, { nonce: 'bad' });
+    expect((await finish(s))?.outcome).not.toBe('leave-ready');
+    expect(s.port.revokeApple).not.toHaveBeenCalled();
+  });
+});
 
 describe('outcomeOf（結果の分け方）', () => {
   const table: Array<[string, LoginOutcome]> = [

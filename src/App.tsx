@@ -599,6 +599,12 @@ function App() {
   const nick = cloud?.user?.nick;
   // Apple からは名前を受け取らないので、決めた なまえ で代わりにする
   const accountName = loginName === null ? null : loginName || nick || 'ログイン中';
+  // ほかの端末で、このアカウントを消した（v0.110.0）: この端末も片付けて、はじめの状態に戻す
+  const accountGone = cloud?.problemCode === 'gone';
+  useEffect(() => {
+    if (!session || !accountGone) return;
+    void import('./cloud/account').then((m) => m.leftElsewhere(m.browserSettleDeps(session.backend, library))).catch(() => undefined);
+  }, [session, accountGone]);
   const nickAsked = useRef(false);
   const cloudOn = cloud?.status === 'ready';
   useEffect(() => {

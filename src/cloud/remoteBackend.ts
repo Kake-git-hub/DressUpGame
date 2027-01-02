@@ -6,9 +6,9 @@
  *   - 生成を進めるのは、サーバーの列。アプリは「進める」を呼ばない（閉じていても、最後まで進む）
  *   - 絵は base64 で届くので、保存用の Blob に直す
  */
-import { BIG_API, CHAT_API, HEART_API, NOTICE_API, ROOM_API, NICK_API } from './wire';
+import { LEAVE_API, BIG_API, CHAT_API, HEART_API, NOTICE_API, ROOM_API, NICK_API } from './wire';
 import { vapidKey } from './firebaseConfig';
-import type { TalkStatus, WireNotices, WirePushTest, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
+import type { WireLeave, WireLeaveLook, TalkStatus, WireNotices, WirePushTest, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
 import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
@@ -243,6 +243,9 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       const { status } = took(await transport.call<{ status: 'ok' | 'guest' | 'refused'; user?: WireUser }>({ op: 'setNick', nick }));
       return status === 'ok' || status === 'guest' ? status : 'refused';
     },
+    canLeave: () => atLeast(LEAVE_API),
+    leaveLook: () => transport.call<WireLeaveLook>({ op: 'leaveLook' }),
+    leave: () => transport.call<WireLeave>({ op: 'leave' }),
     onUser(listener) {
       userListeners.add(listener);
       return () => userListeners.delete(listener);

@@ -4,7 +4,7 @@
  * アプリは、裏側をこの形としてだけ知る。本物は Firebase（段階 E3）、テストと開発は端末の中だけで動く偽物（fakeBackend.ts）。
  * チケットの残り・生成・保存は、どれも裏側が決める（アプリの側では増減しない）。
  */
-import type { PlazaPostStatus, RoomOpenStatus, TalkStatus, WireNotices, WirePushTest } from './wire';
+import type { WireLeave, WireLeaveLook, PlazaPostStatus, RoomOpenStatus, TalkStatus, WireNotices, WirePushTest } from './wire';
 import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
@@ -89,8 +89,9 @@ export interface MyItem {
 // 一覧に載る中身（絵は含まない）
 export type MyItemInfo = Omit<MyItem, 'files' | 'owner'>;
 
+// gone = このアカウントは、消してある（消しているところ）。端末も片付ける（account.ts の leftElsewhere）
 // old-server = サーバーが古い版（生成を、サーバーの列で進めない版）。作者が載せ直すまで、作れない
-export type BackendErrorCode = 'offline' | 'no-tickets' | 'limit' | 'refused' | 'unknown' | 'old-server';
+export type BackendErrorCode = 'offline' | 'no-tickets' | 'limit' | 'refused' | 'unknown' | 'old-server' | 'gone';
 export class BackendError extends Error {
   readonly code: BackendErrorCode;
   // 結果が分からない失敗（返事が届かなかった、など。サーバーの側では、もう済んでいるかもしれない）。
@@ -164,6 +165,10 @@ export interface StudioBackend {
   signIn(): Promise<StudioUser>;
   // なまえを決める・変える（v0.103.0。ログインした人だけ）。refused = 空・長すぎる。サーバーが NICK_API 未満なら BackendError('old-server')
   setNick(nick: string): Promise<'ok' | 'guest' | 'refused'>;
+  // アカウントを消す（v0.110.0）。canLeave = 使える版、leaveLook = 消える物の数、leave = 消す（もう一度呼ぶと、続きから）
+  canLeave(): Promise<boolean>;
+  leaveLook(): Promise<WireLeaveLook>;
+  leave(): Promise<WireLeave>;
   // チケットの残りなどが変わったら知らせる。返り値を呼ぶと、知らせを止める
   onUser(listener: (user: StudioUser) => void): () => void;
   // 生成を始める。チケットは、ここで引かれる（できなかった品目の分は、あとで戻る）。
