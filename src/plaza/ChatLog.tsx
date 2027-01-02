@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PlazaChatLine } from '../cloud/backend';
 import { CloseX } from '../components/CloseX';
+import { t } from '../i18n/t';
 
 export interface ChatLogProps {
   lines: PlazaChatLine[];
@@ -27,7 +28,7 @@ export function ChatLog({ lines, faces, owner, onReport, onMute, onRemove, onClo
     <div className="plaza-chat-log plaza-chat-above" data-testid="plaza-chat-log">
       <CloseX onClick={onClose} testId="plaza-chat-log-close" />
       <div className="plaza-chat-lines">
-        {lines.length === 0 && <p className="plaza-chat-empty">まだ だれも はなしていないよ</p>}
+        {lines.length === 0 && <p className="plaza-chat-empty">{t('まだ だれも はなしていないよ')}</p>}
         {lines.map((line) => {
           const face = faces.get(line.pid);
           return (
@@ -42,7 +43,7 @@ export function ChatLog({ lines, faces, owner, onReport, onMute, onRemove, onClo
                 {line.text}
               </p>
               {(!line.mine || owner) && (
-                <button type="button" className="plaza-chat-more" onClick={() => setOpen(open === line.id ? null : line.id)} aria-label="そのほか" data-testid="plaza-chat-more">
+                <button type="button" className="plaza-chat-more" onClick={() => setOpen(open === line.id ? null : line.id)} aria-label={t('そのほか')} data-testid="plaza-chat-more">
                   ⋯
                 </button>
               )}
@@ -50,17 +51,17 @@ export function ChatLog({ lines, faces, owner, onReport, onMute, onRemove, onClo
                 <div className="plaza-chat-menu" data-testid="plaza-chat-menu">
                   {!line.mine && (
                     <button type="button" onClick={() => (setOpen(null), onReport(line))} data-testid="plaza-chat-report">
-                      🚩 つうほう
+                      {t('🚩 つうほう')}
                     </button>
                   )}
                   {!line.mine && (
                     <button type="button" onClick={() => (setOpen(null), onMute(line))} data-testid="plaza-chat-mute">
-                      🙅 うけとらない
+                      {t('🙅 うけとらない')}
                     </button>
                   )}
                   {owner && (
                     <button type="button" onClick={() => (setOpen(null), onRemove(line))} data-testid="plaza-chat-remove">
-                      🗑 けす
+                      {t('🗑 けす')}
                     </button>
                   )}
                 </div>

@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { copyText } from '../home/share';
 import { externalUrl } from './shareLink';
+import { inLang, t } from '../i18n/t';
 
 export interface ShareInAppProps {
   app: string; // どのアプリの中か（LINE・Instagram など）
@@ -13,11 +14,11 @@ export interface ShareInAppProps {
   onClose: () => void;
   words?: { icon: string; title: string; body: string; here: string }; // 文を替える（コラボ。無ければ、くばる の文）
 }
-const GIFT_WORDS = { icon: '🎁', title: 'ふくが とどいたよ', body: 'で もらうと、いつもの クローゼットに はいらないよ。', here: 'このまま ここで もらう' };
+const GIFT_WORDS = inLang({ icon: '🎁', title: 'ふくが とどいたよ', body: 'で もらうと、いつもの クローゼットに はいらないよ。', here: 'このまま ここで もらう' });
 
 export function ShareInApp({ app, url, onHere, onClose, words = GIFT_WORDS }: ShareInAppProps) {
   const [note, setNote] = useState<string | null>(null);
-  const copy = async () => setNote((await copyText(url)) ? 'コピーしたよ。いつもの ブラウザに はりつけてね' : 'コピーできなかったよ');
+  const copy = async () => setNote((await copyText(url)) ? t('コピーしたよ。いつもの ブラウザに はりつけてね') : t('コピーできなかったよ'));
   return (
     <div className="trade-overlay share-overlay" data-testid="share-inapp">
       <div className="trade-panel">
@@ -25,23 +26,23 @@ export function ShareInApp({ app, url, onHere, onClose, words = GIFT_WORDS }: Sh
           <h2>
             <span aria-hidden="true">{words.icon}</span> {words.title}
           </h2>
-          <button type="button" className="trade-close" onClick={onClose} aria-label="とじる" data-testid="share-inapp-close">
+          <button type="button" className="trade-close" onClick={onClose} aria-label={t('とじる')} data-testid="share-inapp-close">
             ✕
           </button>
         </header>
         <div className="trade-body">
-          <p className="trade-big">いつもの ブラウザで ひらいてね</p>
+          <p className="trade-big">{t('いつもの ブラウザで ひらいてね')}</p>
           <p className="trade-small">
-            ここ（{app} の なか）{words.body}
+            {t('ここ（{app} の なか）{body}', { app, body: words.body })}
             <br />
-            おとなの ひとに きいてね
+            {t('おとなの ひとに きいてね')}
           </p>
           <div className="trade-row">
             <a className="trade-btn share-link-btn" href={externalUrl(url, navigator.userAgent)} target="_blank" rel="noopener noreferrer" data-testid="share-inapp-open">
-              ブラウザで ひらく
+              {t('ブラウザで ひらく')}
             </a>
             <button type="button" className="trade-btn plain" onClick={() => void copy()} data-testid="share-inapp-copy">
-              リンクを コピー
+              {t('リンクを コピー')}
             </button>
           </div>
           {note && (
@@ -50,7 +51,7 @@ export function ShareInApp({ app, url, onHere, onClose, words = GIFT_WORDS }: Sh
             </p>
           )}
           <p className="trade-small share-adult">
-            ひらかないときは、がめんの みぎうえ（または みぎした）の「…」や きょうゆうの ボタンから「ブラウザで開く」「Safari で開く」を えらんでね
+            {t('ひらかないときは、がめんの みぎうえ（または みぎした）の「…」や きょうゆうの ボタンから「ブラウザで開く」「Safari で開く」を えらんでね')}
           </p>
           <button type="button" className="share-here" onClick={onHere} data-testid="share-inapp-here">
             {words.here}

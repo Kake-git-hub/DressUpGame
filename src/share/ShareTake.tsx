@@ -9,6 +9,7 @@ import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
 import type { ManifestCategory } from '../content/manifest';
 import { isFaceLabel } from '../pipeline/recolor';
+import { inLang, t } from '../i18n/t';
 
 export interface ShareTakeProps {
   code: string;
@@ -20,7 +21,7 @@ export interface ShareTakeProps {
   onLogin?: () => void; // ログインしていない人に出す「ログイン」（無ければ、出さない。v0.77.1）
 }
 
-const TEXT = {
+const TEXT = inLang({
   unknown: 'よめない リンクだよ',
   self: 'じぶんの リンクだよ。ともだちに おくってね',
   taken: 'この ふくは もう もらったよ',
@@ -30,7 +31,7 @@ const TEXT = {
   old: 'もらうのは まだ つかえないよ（サーバーが ふるい はんだよ）',
   offline: 'いまは サーバーに つながっていないよ',
   other: 'うまく いかなかったよ。もういちど ためしてね',
-};
+});
 const errorText = (error: unknown): string => {
   const code = error instanceof BackendError ? error.code : '';
   return code === 'old-server' ? TEXT.old : code === 'offline' ? TEXT.offline : TEXT.other;
@@ -115,11 +116,11 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
   if (done) {
     body = (
       <div data-testid="share-take-done">
-        <p className="trade-big">もらったよ！</p>
+        <p className="trade-big">{t('もらったよ！')}</p>
         {card}
         {onOpenCloset && (
           <button type="button" className="trade-btn" onClick={onOpenCloset} data-testid="share-take-closet">
-            クローゼットで みる
+            {t('クローゼットで みる')}
           </button>
         )}
       </div>
@@ -131,11 +132,11 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
           {problem}
         </p>
         <button type="button" className="trade-btn plain" onClick={() => (setProblem(null), setAttempt((n) => n + 1))} data-testid="share-take-retry">
-          もういちど
+          {t('もういちど')}
         </button>
       </>
     ) : (
-      <p className="trade-big">よみこみちゅう…</p>
+      <p className="trade-big">{t('よみこみちゅう…')}</p>
     );
   } else if (view.status !== 'ok') {
     body = (
@@ -145,7 +146,7 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
           {TEXT[view.status]}
         </p>
         <button type="button" className="trade-btn plain" onClick={onClose} data-testid="share-take-ok">
-          とじる
+          {t('とじる')}
         </button>
       </>
     );
@@ -154,7 +155,7 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
       <>
         {card}
         <p className="trade-big" data-testid="share-take-ask">
-          {item?.name ?? 'この ふく'}を もらう？
+          {item?.name ?? t('この ふく')}{t('を もらう？')}
         </p>
         {problem && (
           <p className="trade-message" role="alert" data-testid="share-take-message">
@@ -163,18 +164,18 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
         )}
         {onLogin && (
           <p className="share-guest" data-testid="share-take-guest">
-            ログインして いないよ。この ブラウザにだけ はいるよ
+            {t('ログインして いないよ。この ブラウザにだけ はいるよ')}
             <button type="button" onClick={onLogin} disabled={busy} data-testid="share-take-login">
-              ログイン
+              {t('ログイン')}
             </button>
           </p>
         )}
         <div className="trade-row">
           <button type="button" className="trade-btn plain" onClick={onClose} disabled={busy} data-testid="share-take-no">
-            やめる
+            {t('やめる')}
           </button>
           <button type="button" className="trade-btn" onClick={() => void take()} disabled={busy} data-testid="share-take-yes">
-            {busy ? 'もらっているよ…' : 'もらう'}
+            {busy ? t('もらっているよ…') : t('もらう')}
           </button>
         </div>
       </>
@@ -186,9 +187,9 @@ export function ShareTake({ code, session, categoriesByDoll, onClose, onLibraryC
       <div className="trade-panel">
         <header className="trade-header">
           <h2>
-            <span aria-hidden="true">🎁</span> ふくが とどいたよ
+            <span aria-hidden="true">🎁</span>{' '}{t('ふくが とどいたよ')}
           </h2>
-          <button type="button" className="trade-close" onClick={onClose} aria-label="とじる" data-testid="share-take-close">
+          <button type="button" className="trade-close" onClick={onClose} aria-label={t('とじる')} data-testid="share-take-close">
             ✕
           </button>
         </header>

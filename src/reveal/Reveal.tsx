@@ -8,6 +8,7 @@ import { useItemLayers } from '../cloud/itemLayers';
 import { Stage } from '../cloud/Stage';
 import { playArriveSound } from '../services/sound';
 import type { RevealView } from './revealView';
+import { t } from '../i18n/t';
 
 export interface RevealProps {
   view: RevealView;
@@ -22,7 +23,7 @@ export interface RevealProps {
 
 const stageSize = () => Math.max(150, Math.min(300, Math.floor(Math.min(window.innerWidth * 0.56, window.innerHeight * 0.4))));
 
-export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum, albumLabel = 'アルバムで みる', onClose }: RevealProps) {
+export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum, albumLabel = t('アルバムで みる'), onClose }: RevealProps) {
   const layers = useItemLayers(view.items);
   const arrived = view.kind === 'arrived';
   useEffect(() => {
@@ -39,10 +40,10 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
             <h2 className="reveal-title">
               {/* せまい画面で 2 行になるときは、「…が」と「とどいたよ！」の間で折り返す（v0.84.0） */}
               <span className="reveal-title-part">
-                <span aria-hidden="true">✨</span> {view.pose ? 'あたらしい しゃしんが' : view.background ? 'あたらしい はいけいが' : 'あたらしい ふくが'}
+                <span aria-hidden="true">✨</span> {view.pose ? t('あたらしい しゃしんが') : view.background ? t('あたらしい はいけいが') : t('あたらしい ふくが')}
               </span>{' '}
               <span className="reveal-title-part">
-                とどいたよ！ <span aria-hidden="true">✨</span>
+                {t('とどいたよ！')}{' '}<span aria-hidden="true">✨</span>
               </span>
             </h2>
             <div className="reveal-scene">
@@ -63,19 +64,19 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
             </p>
           </>
         ) : (
-          <h2 className="reveal-title sorry">つくれなかったよ</h2>
+          <h2 className="reveal-title sorry">{t('つくれなかったよ')}</h2>
         )}
 
         {arrived &&
           view.warnings.map((note, i) => (
             <p key={`w${i}`} className="reveal-reason" data-testid="reveal-warning">
-              ちゅうい: {note}
+              {t('ちゅうい: {note}', { note })}
             </p>
           ))}
         {view.failed.map((failed, i) => (
           <div key={i} className="reveal-failed-box">
             <p className="reveal-failed" data-testid="reveal-failed">
-              {failed.noRefund ? failed.note || 'つくれなかったよ' : `${arrived ? `${failed.label}は つくれなかったよ。` : `${failed.label}: `}チケットは もどしたよ`}
+              {failed.noRefund ? failed.note || t('つくれなかったよ') : t('{n}チケットは もどしたよ', { n: arrived ? t('{label}は つくれなかったよ。', { label: failed.label }) : `${failed.label}: ` })}
             </p>
             {/* 理由・案内（くわしい理由は、サーバーが子ども向けの案内に替えて返す。tools/cloud/failureLog.ts の publicNotes） */}
             {failed.note && !failed.noRefund && (
@@ -87,19 +88,19 @@ export function Reveal({ view, art, canTryOn, onTryOn, onOpenCloset, onOpenAlbum
         ))}
         {view.missing > 0 && arrived && (
           <p className="reveal-failed" data-testid="reveal-store-failed">
-            まだ この たんまつに とどいていないよ。アプリを ひらきなおすと とどくよ
+            {t('まだ この たんまつに とどいていないよ。アプリを ひらきなおすと とどくよ')}
           </p>
         )}
 
         <div className="reveal-buttons">
           {arrived && !view.pose && canTryOn && (
             <button type="button" className="primary" onClick={onTryOn} data-testid="reveal-try">
-              {view.background ? 'つかってみる' : 'きせてみる'}
+              {view.background ? t('つかってみる') : t('きせてみる')}
             </button>
           )}
           {arrived && !view.pose && (
             <button type="button" onClick={onOpenCloset} data-testid="reveal-closet">
-              クローゼットをみる
+              {t('クローゼットをみる')}
             </button>
           )}
           {arrived && view.pose && (

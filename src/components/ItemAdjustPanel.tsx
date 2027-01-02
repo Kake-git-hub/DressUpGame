@@ -23,6 +23,7 @@ import { drawOrder, isBehindDoll, reorderShown, sortByLayer } from '../engine/la
 import type { LayerChange, Sheet } from '../engine/layers';
 import { adjustBaseId, isPairedBack, partnerOf } from '../engine/pairs';
 import { angleFrom, distanceFrom, rotateBy, scaleBy } from './adjustMath';
+import { t } from '../i18n/t';
 
 // 調整中の服の枠の層（服の重なりは 50〜、下の一覧とボタンは 300）
 const FRAME_Z = 190;
@@ -614,8 +615,8 @@ export function ItemAdjustPanel({
             style={{ transform: handleAt(-1, -1) }}
             {...stopGesture}
             onClick={() => onRemove(item.id)}
-            title="ぬがせる"
-            aria-label="ぬがせる"
+            title={t('ぬがせる')}
+            aria-label={t('ぬがせる')}
             data-testid="sticker-remove"
           >
             ×
@@ -626,8 +627,8 @@ export function ItemAdjustPanel({
           style={{ transform: handleAt(1, -1) }}
           {...stopGesture}
           onClick={handleResetAll}
-          title="リセット"
-          aria-label="もとに もどす"
+          title={t('リセット')}
+          aria-label={t('もとに もどす')}
           data-testid="sticker-reset"
         >
           ↺
@@ -640,8 +641,8 @@ export function ItemAdjustPanel({
           onPointerMove={moveHandle}
           onPointerUp={endHandle}
           onPointerCancel={endHandle}
-          title="ひっぱって まわす"
-          aria-label="まわす"
+          title={t('ひっぱって まわす')}
+          aria-label={t('まわす')}
           data-testid="sticker-rotate"
         >
           {ROTATE_ICON}
@@ -654,8 +655,8 @@ export function ItemAdjustPanel({
           onPointerMove={moveHandle}
           onPointerUp={endHandle}
           onPointerCancel={endHandle}
-          title="ひっぱって おおきさを かえる"
-          aria-label="おおきさ"
+          title={t('ひっぱって おおきさを かえる')}
+          aria-label={t('おおきさ')}
           data-testid="sticker-scale"
         >
           ⤡
@@ -935,7 +936,7 @@ export function ItemAdjustPanel({
             {doll ? (
               <PlacedImage
                 src={doll.bodyImageUrl}
-                alt="ドールプレビュー"
+                alt={t('ドールプレビュー')}
                 canvasW={doll.canvasW}
                 canvasH={doll.canvasH}
                 box={doll.box}
@@ -968,13 +969,13 @@ export function ItemAdjustPanel({
 
       {/* 右上ボタン（完了・リセット・カラー） */}
       <div className="item-adjust-top-buttons">
-        <button className="item-adjust-done-btn-small" onClick={handleClose} title="できた">
+        <button className="item-adjust-done-btn-small" onClick={handleClose} title={t('できた')}>
           ✓
         </button>
         {/* リセット（1 つだけ）: 位置・大きさ・向き・重なり・色を、全部もどす */}
-        <button className="item-adjust-reset-btn-small" onClick={handleResetAll} title="リセット" aria-label="リセット" data-testid="adjust-reset">
+        <button className="item-adjust-reset-btn-small" onClick={handleResetAll} title={t('リセット')} aria-label={t('リセット')} data-testid="adjust-reset">
           <span className="item-adjust-reset-icon" aria-hidden="true">↺</span>
-          <span className="item-adjust-reset-label">リセット</span>
+          <span className="item-adjust-reset-label">{t('リセット')}</span>
         </button>
         {/* 手の前後（ひじから先の無い型紙で描いた服だけ）: 手を、この服の前に出す・後ろにする */}
         {!isDollMode && !fitMode && item?.armsFree && (
@@ -985,13 +986,13 @@ export function ItemAdjustPanel({
               setHandsBack(next);
               onAdjustRef.current({ handsBack: next });
             }}
-            title="ての まえ・うしろ"
+            title={t('ての まえ・うしろ')}
             aria-pressed={handsBack !== 1}
             data-testid="adjust-hands"
             data-hands={handsBack === 1 ? 'back' : 'front'}
           >
             <span className="item-adjust-reset-icon" aria-hidden="true">✋</span>
-            <span className="item-adjust-reset-label">{handsBack === 1 ? 'て うしろ' : 'て まえ'}</span>
+            <span className="item-adjust-reset-label">{handsBack === 1 ? t('て うしろ') : t('て まえ')}</span>
           </button>
         )}
         {/* 色相スライダー（アイテムモードのみ） */}
@@ -1012,7 +1013,7 @@ export function ItemAdjustPanel({
               onChange={(e) => setColorHue(Number(e.target.value))}
               className="hue-slider-vertical"
               style={hueTrackStyle}
-              title={`色相: ${colorHue}°`}
+              title={t('色相: {colorHue}°', { colorHue })}
             />
             <div className="hue-value">{colorHue}°</div>
           </div>
@@ -1023,14 +1024,14 @@ export function ItemAdjustPanel({
           上下のボタンで、調整中の服の重なりを前後に入れ替える。ドールより下へ動かすと、ドールの後ろに回る */}
       {!isDollMode && item && !fitMode && (
         <div className="item-adjust-picker" onTouchStart={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()} data-testid="adjust-picker">
-          <button className="item-adjust-layer-btn" onClick={() => moveLayer(1)} disabled={!canMove(1)} title="まえへ" aria-label="まえへ" data-testid="layer-front">
+          <button className="item-adjust-layer-btn" onClick={() => moveLayer(1)} disabled={!canMove(1)} title={t('まえへ')} aria-label={t('まえへ')} data-testid="layer-front">
             ▲
           </button>
           <div ref={pickerItemsRef} className={`item-adjust-picker-items${rowDrag ? ' sorting' : ''}`} data-testid="adjust-picker-items" data-overflow={overflow ? 'true' : 'false'}>
             {shownRows.map((i, index) =>
               i === null ? (
-                <div key="doll" className="item-adjust-picker-doll" style={rowStyle(index)} title="ドール（これより したは、ドールの うしろ）" data-testid="adjust-picker-doll">
-                  {doll && <img src={doll.bodyImageUrl} alt="ドール" draggable={false} />}
+                <div key="doll" className="item-adjust-picker-doll" style={rowStyle(index)} title={t('ドール（これより したは、ドールの うしろ）')} data-testid="adjust-picker-doll">
+                  {doll && <img src={doll.bodyImageUrl} alt={t('ドール')} draggable={false} />}
                 </div>
               ) : (
                 <button
@@ -1055,7 +1056,7 @@ export function ItemAdjustPanel({
               ),
             )}
           </div>
-          <button className="item-adjust-layer-btn" onClick={() => moveLayer(-1)} disabled={!canMove(-1)} title="うしろへ" aria-label="うしろへ" data-testid="layer-back">
+          <button className="item-adjust-layer-btn" onClick={() => moveLayer(-1)} disabled={!canMove(-1)} title={t('うしろへ')} aria-label={t('うしろへ')} data-testid="layer-back">
             ▼
           </button>
         </div>

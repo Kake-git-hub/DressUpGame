@@ -8,6 +8,7 @@ import { POSE_TEXT_MAX } from '../cloud/wire';
 import type { GroupPoseId, PhotoLookId } from '../cloud/wire';
 import { LOOK_TILES, LOOK_TITLE } from '../pose/looks';
 import { GROUP_POSE_TILES } from './groupStyles';
+import { t } from '../i18n/t';
 
 export interface GroupStyleSheetProps {
   prefix: string;
@@ -30,8 +31,8 @@ export function GroupStyleSheet({ prefix, pose, poseText, look, canLook, onPose,
   return (
     <div className="album-confirm album-style" data-testid={`${prefix}-style`} inert={inert}>
       <div className="album-confirm-card album-style-card">
-        <CloseX onClick={onBack} testId={`${prefix}-style-back`} label="もどる" />
-        <div className="album-style-tiles" role="group" aria-label="ポーズ">
+        <CloseX onClick={onBack} testId={`${prefix}-style-back`} label={t('もどる')} />
+        <div className="album-style-tiles" role="group" aria-label={t('ポーズ')}>
           {GROUP_POSE_TILES.map((tile) => (
             <button key={tile.id} type="button" className="album-style-tile" aria-pressed={pose === tile.id} onClick={() => onPose(tile.id)} data-testid={`${prefix}-pose`} data-pose={tile.id}>
               <span className="album-style-emoji" aria-hidden="true">{tile.emoji}</span>
@@ -40,7 +41,7 @@ export function GroupStyleSheet({ prefix, pose, poseText, look, canLook, onPose,
           ))}
         </div>
         {pose === 'custom' && (
-          <input className="album-style-text" value={poseText} maxLength={POSE_TEXT_MAX} onChange={(e) => onPoseText(e.target.value)} placeholder="れい: うみで みんなで てを つないで ジャンプ" aria-label="ポーズ" data-testid={`${prefix}-pose-text`} />
+          <input className="album-style-text" value={poseText} maxLength={POSE_TEXT_MAX} onChange={(e) => onPoseText(e.target.value)} placeholder={t('れい: うみで みんなで てを つないで ジャンプ')} aria-label={t('ポーズ')} data-testid={`${prefix}-pose-text`} />
         )}
         {canLook && (
           <>

@@ -25,6 +25,7 @@ import { jobNotice } from './jobNotice';
 import { OrderShow } from './OrderShow';
 import type { OrderPhase, ShopArt } from './OrderShow';
 import { usePay } from './usePay';
+import { inLang, t } from '../i18n/t';
 import './shop.css';
 
 interface Props {
@@ -74,15 +75,15 @@ const saveStyle = (id: string) => {
     // 保存できなくても、そのまま使える
   }
 };
-const STEP_TITLE: Record<Step, string> = {
+const STEP_TITLE: Record<Step, string> = inLang({
   doll: 'どのこに つくる？',
   what: 'なにを つくる？',
   theme: 'どんな テーマ？',
   style: 'どんな えに する？',
   check: 'これで つくる？',
-};
+});
 // テーマの例（タップで入る）
-const THEME_IDEAS = [
+const THEME_IDEAS = inLang([
   { emoji: '🌊', word: 'うみ' },
   { emoji: '👑', word: 'おひめさま' },
   { emoji: '🍰', word: 'おかし' },
@@ -93,17 +94,17 @@ const THEME_IDEAS = [
   { emoji: '🎃', word: 'ハロウィン' },
   { emoji: '🎄', word: 'クリスマス' },
   { emoji: '🦄', word: 'ユニコーン' },
-];
+]);
 const STYLE_EMOJI: Record<string, string> = { anime: '✨', manga: '✒️', real: '📷', pastel: '🦄', picturebook: '🎨', pop: '🍭', crayon: '🖍️', felt: '🧵', papercut: '✂️', clay: '🧸', pixel: '👾', origami: '🦢' };
 // カテゴリの絵（そのカテゴリの先頭の服のサムネイル）。無ければ、名前の 1 文字め
 function Thumb({ src, label }: { src: string | undefined; label: string }) {
   return src ? <img className="studio-thumb" src={src} alt="" draggable={false} /> : <span className="studio-thumb studio-thumb-none" aria-hidden="true">{label.slice(0, 1)}</span>;
 }
-const NOTICE = {
+const NOTICE = inLang({
   waiting: 'じゅんばんを まっているよ…',
   working: 'つくっているよ…（1 ぷんくらい）',
   crowded: 'こみあっているよ。できたら、クローゼットに はいるよ',
-};
+});
 
 export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOTHING, backgrounds = NO_BACKGROUNDS, initialDollId, onClose, onOrdered, plaza = false, demo = false, art }: Props) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
@@ -240,30 +241,30 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const cost = ticketCost(current);
   const text = theme.trim();
   const problem =
-    state.status === 'problem' ? (state.problemCode === 'offline' ? `${state.problem ?? ''}（インターネットに つながっているか たしかめて、ひらきなおしてね）` : (state.problem ?? 'うまく いかなかったよ')) : null;
+    state.status === 'problem' ? (state.problemCode === 'offline' ? t('{n}（インターネットに つながっているか たしかめて、ひらきなおしてね）', { n: state.problem ?? '' }) : (state.problem ?? t('うまく いかなかったよ'))) : null;
   // 「作る」を押せない理由（押せるなら null）
   const blocked = !user
-    ? 'じゅんびしているよ…'
+    ? t('じゅんびしているよ…')
     : !doll || (targets.length === 0 && !isBg)
-      ? 'この ドールには、つくれる ものが ないよ'
+      ? t('この ドールには、つくれる ものが ないよ')
       : !text
-        ? 'テーマを いれてね'
+        ? t('テーマを いれてね')
         : isSet && (chosen.length < SET_MIN || chosen.length > SET_MAX)
-          ? `セットに いれる ものを ${SET_MIN}〜${SET_MAX} こ えらんでね（いま ${chosen.length} こ）`
+          ? t('セットに いれる ものを {max}〜{max2} こ えらんでね（いま {n} こ）', { max: SET_MIN, max2: SET_MAX, n: chosen.length })
           : !user.admin && user.tickets < cost
-            ? `チケットが たりないよ（のこり ${user.tickets} まい、いるのは ${cost} まい）`
+            ? t('チケットが たりないよ（のこり {tickets} まい、いるのは {cost} まい）', { tickets: user.tickets, cost })
             : null;
 
   // この段から先へ進めない理由（進めるなら null）
   const stepBlocked =
     step === 'what'
       ? targets.length === 0 && !isBg
-        ? 'この ドールには、つくれる ものが ないよ'
+        ? t('この ドールには、つくれる ものが ないよ')
         : isSet && (chosen.length < SET_MIN || chosen.length > SET_MAX)
-          ? `セットに いれる ものを ${SET_MIN}〜${SET_MAX} こ えらんでね（いま ${chosen.length} こ）`
+          ? t('セットに いれる ものを {max}〜{max2} こ えらんでね（いま {n} こ）', { max: SET_MIN, max2: SET_MAX, n: chosen.length })
           : null
       : step === 'theme' && !text
-        ? 'テーマを いれてね'
+        ? t('テーマを いれてね')
         : null;
   const goNext = () => setStep((now) => steps[Math.min(steps.length - 1, steps.indexOf(now) + 1)] ?? now);
   const goBack = () => setStep((now) => steps[Math.max(0, steps.indexOf(now) - 1)] ?? now);
@@ -272,7 +273,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
   const make = async () => {
     if (blocked || phase || !doll) return;
     const style = STYLE_PRESETS.find((s) => s.id === styleId)?.label ?? '';
-    setLines([`${plaza ? PLAZA_LABEL : isSet ? `セット（${chosen.length} てん）` : labelOf(doll.id, target)} ・ ${style}`, `「${text}」${picked.length ? ` ・ ${colorLabel}` : ''}`]);
+    setLines([`${plaza ? PLAZA_LABEL : isSet ? t('セット（{n} てん）', { n: chosen.length }) : labelOf(doll.id, target)} ・ ${style}`, `「${text}」${picked.length ? ` ・ ${colorLabel}` : ''}`]);
     setPhase({ kind: 'ordering' });
     const started = clock();
     const shown = () => new Promise((resolve) => setTimeout(resolve, Math.max(0, ORDER_MIN_MS - (clock() - started))));
@@ -296,39 +297,39 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
 
   // 作りかけの仕事（どのドールの分も）。終わった仕事は、ここには出さない（届いた知らせが出る）
   const making = state.jobs.filter((job) => !job.done);
-  const dollName = (id: string) => dolls.find((d) => d.id === id)?.name ?? 'いまは えらべない ドール';
-  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} まい` : `🎫 のこり ${user.tickets} まい`) : '';
+  const dollName = (id: string) => dolls.find((d) => d.id === id)?.name ?? t('いまは えらべない ドール');
+  const ticketText = user ? (user.admin ? t('管理者（制限なし）・🎫 のこり {tickets} まい', { tickets: user.tickets }) : t('🎫 のこり {tickets} まい', { tickets: user.tickets })) : '';
 
   return (
     <div className="studio-screen" data-testid="app-studio">
       <div className="studio-panel" inert={phase !== null}>
         <header className="studio-header">
-          <h2>{plaza ? `⛲ ${PLAZA_LABEL}` : '✨ つくる'}</h2>
+          <h2>{plaza ? `⛲ ${PLAZA_LABEL}` : t('✨ つくる')}</h2>
           {user && (
             <span className="studio-tickets" data-testid="studio-tickets">
               {ticketText}
             </span>
           )}
-          <button type="button" onClick={onClose} aria-label={plaza ? 'ひろばへ もどる' : 'ホームへ'} data-testid="studio-close">
+          <button type="button" onClick={onClose} aria-label={plaza ? t('ひろばへ もどる') : t('ホームへ')} data-testid="studio-close">
             {plaza ? '✕' : '🏠'}
           </button>
         </header>
         {user && user.lots.length > 0 && (
           <div className="shop-lots" data-testid="studio-lots">
             <span data-testid="studio-lot">
-              うち {user.lots[0].left} まいは {formatJstDate(user.lots[0].expiresAt)}まで
+              {t('うち {left} まいは {expiresAt}まで', { left: user.lots[0].left, expiresAt: formatJstDate(user.lots[0].expiresAt) })}
             </span>
             {user.lots.length > 1 && (
               <>
                 {' '}
                 <button type="button" onClick={() => setMoreLots((v) => !v)} aria-expanded={moreLots} data-testid="studio-lots-more">
-                  ほか
+                  {t('ほか')}
                 </button>
                 {moreLots && (
                   <ul data-testid="studio-lots-list">
                     {user.lots.slice(1).map((lot) => (
                       <li key={lot.expiresAt}>
-                        うち {lot.left} まいは {formatJstDate(lot.expiresAt)}まで
+                        {t('うち {left} まいは {expiresAt}まで', { left: lot.left, expiresAt: formatJstDate(lot.expiresAt) })}
                       </li>
                     ))}
                   </ul>
@@ -355,12 +356,12 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
           <>
             {demo && (
               <p className="studio-demo" data-testid="studio-demo">
-                確認用の画面です。絵は色の四角で、AI は使いません。チケットも、この端末の中だけのにせものです。
+                {t('確認用の画面です。絵は色の四角で、AI は使いません。チケットも、この端末の中だけのにせものです。')}
               </p>
             )}
 
             <section className="studio-wizard" data-testid="studio-step" data-step={step}>
-              <ol className="studio-steps" aria-label="すすみぐあい">
+              <ol className="studio-steps" aria-label={t('すすみぐあい')}>
                 {steps.map((id, i) => (
                   <li key={id} data-on={i === stepIndex ? 'true' : undefined} data-done={i < stepIndex ? 'true' : undefined}>
                     <button type="button" onClick={() => i < stepIndex && setStep(id)} disabled={i >= stepIndex} aria-label={STEP_TITLE[id]}>
@@ -386,7 +387,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                 <>
                   {(targets.length > 0 || canBg) && (
                     <button type="button" className="studio-dice" onClick={roll} data-testid="studio-dice">
-                      <span aria-hidden="true">🎲</span> ぜんぶ おまかせ
+                      <span aria-hidden="true">🎲</span>{' '}{t('ぜんぶ おまかせ')}
                     </button>
                   )}
                   <div className="studio-tiles" data-testid="studio-target">
@@ -397,13 +398,13 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                       </button>
                     ))}
                     {targets.length >= SET_MIN && (
-                      <button type="button" className="studio-tile studio-tile-set" data-value={SET} aria-pressed={isSet} aria-label="セット" onClick={() => setTarget(SET)}>
+                      <button type="button" className="studio-tile studio-tile-set" data-value={SET} aria-pressed={isSet} aria-label={t('セット')} onClick={() => setTarget(SET)}>
                         <span className="studio-tile-collage" aria-hidden="true">
                           {targets.filter((c) => thumbs[c.id]).slice(0, 4).map((c) => (
                             <img key={c.id} src={thumbs[c.id]} alt="" draggable={false} />
                           ))}
                         </span>
-                        <span>セット</span>
+                        <span>{t('セット')}</span>
                       </button>
                     )}
                     {canBg && (
@@ -436,8 +437,8 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                 <div className="studio-group">
                   <div className="studio-theme-row">
                     {/* 長いテーマも、せまい画面で全部読めるように 2 行。改行は入れない（1 つの文のまま頼む） */}
-                    <textarea className="studio-theme-text" rows={2} value={theme} maxLength={THEME_MAX} onChange={(e) => setTheme(e.target.value.replace(/[\r\n]+/g, ''))} placeholder="れい: うみの おひめさま" aria-label="テーマ" data-testid="studio-theme" />
-                    <button type="button" className="studio-theme-dice" onClick={() => setTheme(rollTheme(theme))} aria-label="テーマを おまかせ" title="テーマを おまかせ" data-testid="studio-theme-dice">
+                    <textarea className="studio-theme-text" rows={2} value={theme} maxLength={THEME_MAX} onChange={(e) => setTheme(e.target.value.replace(/[\r\n]+/g, ''))} placeholder={t('れい: うみの おひめさま')} aria-label={t('テーマ')} data-testid="studio-theme" />
+                    <button type="button" className="studio-theme-dice" onClick={() => setTheme(rollTheme(theme))} aria-label={t('テーマを おまかせ')} title={t('テーマを おまかせ')} data-testid="studio-theme-dice">
                       <span aria-hidden="true">🎲</span>
                     </button>
                   </div>
@@ -450,9 +451,9 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                     ))}
                   </div>
                   {canColor && (
-                    <div className="studio-colors" role="group" aria-label="メインカラー" data-testid="studio-colors">
+                    <div className="studio-colors" role="group" aria-label={t('メインカラー')} data-testid="studio-colors">
                       {/* ことばは出さない: 色の丸だけ（v0.78.0）。はじめの 🎲 は、おまかせ（色を決めない） */}
-                      <button type="button" className="studio-color studio-color-any" aria-pressed={picked.length === 0} aria-label="おまかせ" title="おまかせ" onClick={() => setColorIds([])} data-testid="studio-color" data-value="">
+                      <button type="button" className="studio-color studio-color-any" aria-pressed={picked.length === 0} aria-label={t('おまかせ')} title={t('おまかせ')} onClick={() => setColorIds([])} data-testid="studio-color" data-value="">
                         <i aria-hidden="true">🎲</i>
                       </button>
                       {colors.map((c) => (
@@ -494,7 +495,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                         ? bgArt
                         : (isSet ? chosen : [target]).map((id) => <Thumb key={id} src={thumbs[id]} label={labelOf(doll?.id ?? '', id)} />)}
                     </span>
-                    <span>{plaza ? PLAZA_LABEL : isSet ? `セット（${chosen.map((id) => labelOf(doll?.id ?? '', id)).join('・')}）` : labelOf(doll?.id ?? '', target)}</span>
+                    <span>{plaza ? PLAZA_LABEL : isSet ? t('セット（{map}）', { map: chosen.map((id) => labelOf(doll?.id ?? '', id)).join('・') }) : labelOf(doll?.id ?? '', target)}</span>
                   </button>
                   <button type="button" className="studio-summary" onClick={() => setStep('theme')}>
                     <span className="studio-tile-emoji" aria-hidden="true">💭</span>
@@ -507,7 +508,7 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
                           <i key={c.id} className="studio-color-dot" style={{ background: c.css }} />
                         ))}
                       </span>
-                      <span>メインカラー: {colorLabel}</span>
+                      <span>{t('メインカラー: {colorLabel}', { colorLabel })}</span>
                     </button>
                   )}
                   <button type="button" className="studio-summary" onClick={() => setStep('style')} data-testid="studio-summary-style">
@@ -520,22 +521,22 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
               <div className="studio-row studio-nav">
                 {stepIndex > 0 && (
                   <button type="button" onClick={goBack} data-testid="studio-back">
-                    ← もどる
+                    {t('← もどる')}
                   </button>
                 )}
                 {step === 'check' && rolled && (
                   <button type="button" className="studio-dice-again" onClick={roll} data-testid="studio-dice-again">
-                    <span aria-hidden="true">🎲</span> もういちど
+                    <span aria-hidden="true">🎲</span>{' '}{t('もういちど')}
                   </button>
                 )}
                 {step === 'check' ? (
                   <button type="button" className="primary studio-make" onClick={() => void make()} disabled={phase !== null || blocked !== null} data-testid="studio-make">
-                    {phase?.kind === 'ordering' ? 'じゅんびちゅう…' : `✨ つくる（チケット ${cost} まい）`}
+                    {phase?.kind === 'ordering' ? t('じゅんびちゅう…') : t('✨ つくる（チケット {cost} まい）', { cost })}
                   </button>
                 ) : (
                   // 「つぎへ」は、どの段にもある（絵を押しても進む。印の付いた ままで よければ、「つぎへ」）
                   <button type="button" className="primary" onClick={goNext} disabled={stepBlocked !== null} data-testid="studio-next">
-                    つぎへ →
+                    {t('つぎへ →')}
                   </button>
                 )}
               </div>
@@ -548,20 +549,20 @@ export function AppStudio({ session, dolls, categoriesByDoll, clothing = NO_CLOT
 
             {making.length > 0 && (
               <section data-testid="studio-making">
-                <h3>つくっている もの</h3>
+                <h3>{t('つくっている もの')}</h3>
                 <div className="studio-cards">
                   {making.map((job) => (
                     <div key={job.id} className="studio-candidate" data-testid="studio-job" data-notice={jobNotice(job, now)}>
                       <div className="studio-candidate-side">
                         <span className="studio-hint">
                           {dollName(job.dollId)}
-                          {job.set ? ` ・ セット「${job.set.name}」` : ''}
+                          {job.set ? t(' ・ セット「{name}」', { name: job.set.name }) : ''}
                         </span>
                         <p data-testid="studio-job-notice">{NOTICE[jobNotice(job, now)]}</p>
                         <ul className="studio-parts">
                           {job.candidates.map((c) => (
                             <li key={c.index} data-status={c.status}>
-                              {labelOf(job.dollId, c.categoryId)}「{c.name}」: {c.status === 'kept' ? 'できたよ' : c.status === 'failed' ? (c.notes.join(' ') || 'つくれなかったよ（チケットは もどしたよ）') : c.status === 'working' ? 'つくっているよ' : 'じゅんばんまち'}
+                              {labelOf(job.dollId, c.categoryId)}「{c.name}」: {c.status === 'kept' ? t('できたよ') : c.status === 'failed' ? (c.notes.join(' ') || t('つくれなかったよ（チケットは もどしたよ）')) : c.status === 'working' ? t('つくっているよ') : t('じゅんばんまち')}
                             </li>
                           ))}
                         </ul>

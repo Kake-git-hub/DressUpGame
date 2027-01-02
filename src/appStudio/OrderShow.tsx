@@ -11,6 +11,7 @@
 import './orderShow.css';
 import { CLOTHES_SHOP } from './shopWords';
 import type { ShopWords } from './shopWords';
+import { t } from '../i18n/t';
 
 export type OrderPhase =
   | { kind: 'ordering' } // サーバーの返事を待っている
@@ -49,7 +50,7 @@ export function OrderShow({ phase, lines, art, words = CLOTHES_SHOP, onDone }: P
 
           {phase.kind === 'ordering' && (
             <div className="order-slip" data-testid="order-slip">
-              <div className="order-slip-head">ごちゅうもん</div>
+              <div className="order-slip-head">{t('ごちゅうもん')}</div>
               {lines.map((line, i) => (
                 <div key={i} className="order-slip-line" style={{ animationDelay: `${0.25 + i * 0.35}s` }}>
                   {line}
@@ -74,10 +75,10 @@ export function OrderShow({ phase, lines, art, words = CLOTHES_SHOP, onDone }: P
         {phase.kind === 'ordering' && (
           <>
             <p className="order-text">
-              ごちゅうもんを つたえています…<span className="order-dots" aria-hidden="true" />
+              {t('ごちゅうもんを つたえています…')}<span className="order-dots" aria-hidden="true" />
             </p>
             <p className="order-warning">
-              <span aria-hidden="true">⚠ </span>この がめんを とじないでね
+              <span aria-hidden="true">⚠ </span>{t('この がめんを とじないでね')}
             </p>
           </>
         )}
@@ -86,15 +87,15 @@ export function OrderShow({ phase, lines, art, words = CLOTHES_SHOP, onDone }: P
           <>
             {!phase.admin && (
               <>
-                <p className="order-snip">チョキン！</p>
+                <p className="order-snip">{t('チョキン！')}</p>
                 <p className="order-text" data-testid="order-ticket-count">
-                  チケット {phase.cost} まい つかったよ（のこり {phase.left} まい）
+                  {t('チケット {cost} まい つかったよ（のこり {left} まい）', { cost: phase.cost, left: phase.left })}
                 </p>
               </>
             )}
-            <p className="order-done">ごちゅうもん かんりょう！</p>
-            <p className="order-text">もう とじても だいじょうぶ。</p>
-            <p className="order-text">{`できたら ${words.home}に とどくよ`}</p>
+            <p className="order-done">{t('ごちゅうもん かんりょう！')}</p>
+            <p className="order-text">{t('もう とじても だいじょうぶ。')}</p>
+            <p className="order-text">{t('できたら {home}に とどくよ', { home: words.home })}</p>
             <button type="button" className="order-button" onClick={onDone} data-testid="order-ok">
               OK
             </button>
@@ -103,26 +104,26 @@ export function OrderShow({ phase, lines, art, words = CLOTHES_SHOP, onDone }: P
 
         {phase.kind === 'unsure' && (
           <>
-            <p className="order-done">ごちゅうもんが とどいたか わからないよ</p>
-            <p className="order-text">{`チケットの のこりと ${words.home}を たしかめてね。`}</p>
+            <p className="order-done">{t('ごちゅうもんが とどいたか わからないよ')}</p>
+            <p className="order-text">{t('チケットの のこりと {home}を たしかめてね。', { home: words.home })}</p>
             <p className="order-reason" data-testid="order-reason">
               {phase.message}
             </p>
             <button type="button" className="order-button" onClick={onDone} data-testid="order-back">
-              もどる
+              {t('もどる')}
             </button>
           </>
         )}
 
         {phase.kind === 'refused' && (
           <>
-            <p className="order-done">ごちゅうもんを うけられなかったよ</p>
-            <p className="order-text">チケットは つかっていないよ</p>
+            <p className="order-done">{t('ごちゅうもんを うけられなかったよ')}</p>
+            <p className="order-text">{t('チケットは つかっていないよ')}</p>
             <p className="order-reason" data-testid="order-reason">
               {phase.message}
             </p>
             <button type="button" className="order-button" onClick={onDone} data-testid="order-back">
-              もどる
+              {t('もどる')}
             </button>
           </>
         )}

@@ -14,6 +14,7 @@ import { PlazaScreen } from './PlazaScreen';
 import type { PlazaPicture } from './PlazaScreen';
 import { plazaShareText, showCode } from './plazaLink';
 import { forgetRoom, readHosts, readRooms, rememberHost, rememberRoom } from './rooms';
+import { t } from '../i18n/t';
 import './plaza.css';
 
 export type PlazaStart = { kind: 'lobby' } | { kind: 'room'; code: string };
@@ -98,7 +99,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
   const share = async (code: string) => {
     const text = plazaShareText(code);
     const copied = await copyText(text);
-    setNote(copied ? `${CODE_NOTE}${showCode(code)}（コピーしたよ）` : `${CODE_NOTE}${text}`);
+    setNote(copied ? t('{max}{showCode}（コピーしたよ）', { max: CODE_NOTE, showCode: showCode(code) }) : `${CODE_NOTE}${text}`);
     if (typeof navigator.share !== 'function') return;
     try {
       await navigator.share({ text });
@@ -117,7 +118,7 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
       setAt({ kind: 'lobby' });
     } catch {
       setSheet(null);
-      setNote('うまく いかなかったよ');
+      setNote(t('うまく いかなかったよ'));
     } finally {
       setBusy(false);
     }
@@ -180,12 +181,12 @@ export default function PlazaRoot({ backend, start, onClose, onLogin, background
       {sheet === 'close' && (
         <div className="plaza-sheet-overlay plaza-over" data-testid="plaza-close-sheet">
           <div className="plaza-sheet">
-            <p className="plaza-close-text">この ひろばを とじる？<br />みんなの ドールも、きえるよ</p>
+            <p className="plaza-close-text">{t('この ひろばを とじる？')}<br />{t('みんなの ドールも、きえるよ')}</p>
             <button type="button" className="plaza-sheet-button" onClick={() => void closeRoom(room)} disabled={busy} data-testid="plaza-close-yes">
-              とじる
+              {t('とじる')}
             </button>
             <button type="button" className="plaza-sheet-plain" onClick={() => setSheet(null)} disabled={busy} data-testid="plaza-close-no">
-              やめる
+              {t('やめる')}
             </button>
           </div>
         </div>

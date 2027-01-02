@@ -4,14 +4,15 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { StudioBackend } from '../cloud/backend';
+import { inLang, t } from '../i18n/t';
 import './reportPicture.css';
 
-const SAID = {
+const SAID = inLang({
   ok: 'しらせたよ。おしえてくれて ありがとう',
   limit: 'きょうは ここまで。また あした',
   refused: 'この えは、しらせられないよ',
   failed: 'サーバーに つながらないよ。すこし まってから、ためしてね',
-};
+});
 
 interface Props {
   backend: Pick<StudioBackend, 'canReportPicture' | 'reportItem'>;
@@ -47,13 +48,13 @@ export function ReportPicture({ backend, itemId, disabled = false, dark = false 
     <div className={`report-picture${dark ? ' dark' : ''}`} data-testid="report-picture">
       {asking ? (
         <div className="report-picture-ask" role="group" data-testid="report-picture-ask">
-          <p>この えを、アプリを つくった ひとに しらせる？ えと、つくるときに かいた ことばが とどくよ</p>
+          <p>{t('この えを、アプリを つくった ひとに しらせる？ えと、つくるときに かいた ことばが とどくよ')}</p>
           <div className="report-picture-row">
             <button type="button" className="report-picture-yes" disabled={disabled || step === 'sending'} onClick={send} data-testid="report-picture-yes">
-              {step === 'sending' ? 'おくっているよ…' : 'しらせる'}
+              {step === 'sending' ? t('おくっているよ…') : t('しらせる')}
             </button>
             <button type="button" disabled={step === 'sending'} onClick={() => setStep('idle')} data-testid="report-picture-no">
-              やめる
+              {t('やめる')}
             </button>
           </div>
         </div>
@@ -66,7 +67,7 @@ export function ReportPicture({ backend, itemId, disabled = false, dark = false 
           )}
           {step !== 'ok' && (
             <button type="button" className="report-picture-open" disabled={disabled} onClick={() => setStep('ask')} data-testid="report-picture-open">
-              🚩 へんな えを しらせる
+              {t('🚩 へんな えを しらせる')}
             </button>
           )}
         </>

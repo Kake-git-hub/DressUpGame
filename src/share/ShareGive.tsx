@@ -8,6 +8,7 @@ import type { MyItem, StudioBackend } from '../cloud/backend';
 import { BlobImage } from '../cloud/Stage';
 import { copyText, qrSvg } from '../home/share';
 import { giftUrl } from './shareLink';
+import { inLang, t } from '../i18n/t';
 
 export interface ShareGiveProps {
   item: MyItem;
@@ -18,13 +19,13 @@ export interface ShareGiveProps {
 
 type Opened = { kind: 'loading' } | { kind: 'ready'; url: string; left: number } | { kind: 'problem'; text: string };
 
-const PROBLEMS = {
+const PROBLEMS = inLang({
   'not-movable': 'この ふくは くばれないよ',
   limit: 'きょうは もう くばれないよ。あした また ためしてね',
   old: 'くばるのは まだ つかえないよ（サーバーが ふるい はんだよ）',
   offline: 'いまは サーバーに つながっていないよ',
   other: 'うまく いかなかったよ。もういちど ためしてね',
-};
+});
 
 export function ShareGive({ item, backend, face = false, onClose }: ShareGiveProps) {
   const [opened, setOpened] = useState<Opened>({ kind: 'loading' });
@@ -52,13 +53,13 @@ export function ShareGive({ item, backend, face = false, onClose }: ShareGivePro
 
   const url = opened.kind === 'ready' ? opened.url : '';
   const svg = useMemo(() => (url ? qrSvg(url) : ''), [url]);
-  const copy = async () => setNote((await copyText(url)) ? 'リンクを コピーしたよ。LINE などに はりつけてね' : 'コピーできなかったよ');
+  const copy = async () => setNote((await copyText(url)) ? t('リンクを コピーしたよ。LINE などに はりつけてね') : t('コピーできなかったよ'));
   // 端末の共有メニュー（LINE・インスタなど）。無い端末・開けなかったときは、コピー
   const send = async () => {
     setNote(null);
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: 'きせかえアプリ', text: `「${item.item.name}」を あげるね！`, url });
+        await navigator.share({ title: t('きせかえアプリ'), text: t('「{name}」を あげるね！', { name: item.item.name }), url });
         return;
       } catch (error) {
         if ((error as { name?: string } | null)?.name === 'AbortError') return; // 自分でやめた
@@ -72,9 +73,9 @@ export function ShareGive({ item, backend, face = false, onClose }: ShareGivePro
       <div className="trade-panel">
         <header className="trade-header">
           <h2>
-            <span aria-hidden="true">🎁</span> くばる
+            <span aria-hidden="true">🎁</span>{' '}{t('くばる')}
           </h2>
-          <button type="button" className="trade-close" onClick={onClose} aria-label="とじる" data-testid="share-close">
+          <button type="button" className="trade-close" onClick={onClose} aria-label={t('とじる')} data-testid="share-close">
             ✕
           </button>
         </header>
@@ -86,33 +87,33 @@ export function ShareGive({ item, backend, face = false, onClose }: ShareGivePro
               </span>
               <span className="trade-name">{item.item.name}</span>
             </div>
-            {opened.kind === 'ready' && <div className="trade-qr share-qr" data-testid="share-qr" role="img" aria-label="くばる QR コード" dangerouslySetInnerHTML={{ __html: svg }} />}
+            {opened.kind === 'ready' && <div className="trade-qr share-qr" data-testid="share-qr" role="img" aria-label={t('くばる QR コード')} dangerouslySetInnerHTML={{ __html: svg }} />}
           </div>
-          {opened.kind === 'loading' && <p className="trade-big">よみこみちゅう…</p>}
+          {opened.kind === 'loading' && <p className="trade-big">{t('よみこみちゅう…')}</p>}
           {opened.kind === 'problem' && (
             <>
               <p className="trade-big" data-testid="share-message">
                 {opened.text}
               </p>
               <button type="button" className="trade-btn plain" onClick={() => (setOpened({ kind: 'loading' }), setAttempt((n) => n + 1))} data-testid="share-retry">
-                もういちど
+                {t('もういちど')}
               </button>
             </>
           )}
           {opened.kind === 'ready' && (
             <>
-              <p className="trade-big">リンクを おくって くばろう</p>
+              <p className="trade-big">{t('リンクを おくって くばろう')}</p>
               <p className="trade-small">
-                リンクを ひらいた ひとに、この ふくの コピーが とどくよ。じぶんの ふくは のこるよ。
+                {t('リンクを ひらいた ひとに、この ふくの コピーが とどくよ。じぶんの ふくは のこるよ。')}
                 <br />
-                <span data-testid="share-left">あと {opened.left} にんに くばれるよ</span>
+                <span data-testid="share-left">{t('あと {left} にんに くばれるよ', { left: opened.left })}</span>
               </p>
               <div className="trade-row">
                 <button type="button" className="trade-btn" onClick={() => void send()} data-testid="share-send">
-                  <span aria-hidden="true">📤</span> おくる
+                  <span aria-hidden="true">📤</span>{' '}{t('おくる')}
                 </button>
                 <button type="button" className="trade-btn plain" onClick={() => void copy()} data-testid="share-copy">
-                  リンクを コピー
+                  {t('リンクを コピー')}
                 </button>
               </div>
               {note && (

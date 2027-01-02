@@ -16,6 +16,7 @@ import { COLLAB_MAX_EACH, GROUP_POSE_NAMES, PHOTO_LOOK_NAMES } from '../cloud/wi
 import type { CollabStatus } from '../cloud/wire';
 import { cleanShortCode, COLLAB_SHORT_LENGTH, forgetInvited, looksLikePlaza, rememberInvited } from './collabLink';
 import { COLLAB_JOIN_TEXT } from './collabText';
+import { t, tx } from '../i18n/t';
 
 export interface CollabJoinProps {
   code: string | null; // null = コードを入れる段から
@@ -131,12 +132,12 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
   };
   const declineButton = (
     <button type="button" className="collab-revoke" onClick={decline} disabled={busy} data-testid="collab-join-decline">
-      さんかしない
+      {t('さんかしない')}
     </button>
   );
   const playButton = onPlay && (
     <button type="button" className="trade-btn plain" onClick={onPlay} disabled={busy} data-testid="collab-join-play">
-      <span aria-hidden="true">👗</span> あそびに いって つくる
+      <span aria-hidden="true">👗</span>{' '}{t('あそびに いって つくる')}
     </button>
   );
   const style = view?.style;
@@ -145,31 +146,31 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
       {view.hidePhotos && (
         <p className="collab-hidden" data-testid="collab-join-hidden">
           <span aria-hidden="true">❓</span>
-          あいての しゃしんは ひみつ
+          {t('あいての しゃしんは ひみつ')}
         </p>
       )}
       {view.photos.length > 0 && <div className="collab-photos big" data-testid="collab-join-photos" data-count={view.photos.length}>
         {view.photos.map((photo, index) => (
           <span key={index} className="collab-photo">
-            <BlobImage blob={photo} alt="あいての しゃしん" />
+            <BlobImage blob={photo} alt={t('あいての しゃしん')} />
           </span>
         ))}
       </div>}
       {view.secret && (
         <p className="collab-style" data-testid="collab-join-secret">
           <span>
-            おだい: <b>ひみつ</b>（できてからの おたのしみ）
+            {tx('おだい: <b>ひみつ</b>（できてからの おたのしみ）')}
           </span>
         </p>
       )}
       {style && (
         <p className="collab-style" data-testid="collab-join-style">
           <span>
-            おだい: <b>{style.pose === 'custom' ? style.poseText : GROUP_POSE_NAMES[style.pose]}</b>
+            {t('おだい:')}{' '}<b>{style.pose === 'custom' ? style.poseText : GROUP_POSE_NAMES[style.pose]}</b>
           </span>
           {style.look && (
             <span>
-              えの ふんいき: <b>{PHOTO_LOOK_NAMES[style.look]}</b>
+              {tx('えの ふんいき: <b>{n}</b>', { n: PHOTO_LOOK_NAMES[style.look] })}
             </span>
           )}
         </p>
@@ -187,7 +188,7 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
           go();
         }}
       >
-        <p className="trade-big">コラボコードを いれてね</p>
+        <p className="trade-big">{t('コラボコードを いれてね')}</p>
         <input
           className="collab-code-input"
           value={typed}
@@ -201,13 +202,13 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
           autoComplete="off"
           enterKeyHint="go"
           placeholder="0000"
-          aria-label="コラボコード（すうじ 4 けた）"
+          aria-label={t('コラボコード（すうじ 4 けた）')}
           autoFocus
           data-testid="collab-code-input"
         />
         {plazaCode && (
           <p className="trade-message" role="alert" data-testid="collab-code-plaza">
-            これは ひろばの あいことばだよ。「ひろば」に いれてね
+            {t('これは ひろばの あいことばだよ。「ひろば」に いれてね')}
           </p>
         )}
         {wrong && (
@@ -217,10 +218,10 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
         )}
         <div className="trade-row">
           <button type="button" className="trade-btn plain" onClick={onClose} data-testid="collab-code-no">
-            やめる
+            {t('やめる')}
           </button>
           <button type="submit" className="trade-btn" disabled={typed.length !== COLLAB_SHORT_LENGTH} data-testid="collab-code-go">
-            すすむ
+            {t('すすむ')}
           </button>
         </div>
       </form>
@@ -228,9 +229,9 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
   } else if (done) {
     body = (
       <div data-testid="collab-join-done">
-        <p className="trade-big">つくっているよ！ できたら アルバムに とどくよ</p>
+        <p className="trade-big">{t('つくっているよ！ できたら アルバムに とどくよ')}</p>
         <button type="button" className="trade-btn" onClick={onClose} data-testid="collab-join-close-ok">
-          とじる
+          {t('とじる')}
         </button>
       </div>
     );
@@ -241,11 +242,11 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
           {problem}
         </p>
         <button type="button" className="trade-btn plain" onClick={() => (setProblem(null), setAttempt((n) => n + 1))} data-testid="collab-join-retry">
-          もういちど
+          {t('もういちど')}
         </button>
       </>
     ) : (
-      <p className="trade-big">よみこみちゅう…</p>
+      <p className="trade-big">{t('よみこみちゅう…')}</p>
     );
   } else if (view.status !== 'ok') {
     body = (
@@ -254,7 +255,7 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
           {COLLAB_JOIN_TEXT[view.status]}
         </p>
         <button type="button" className="trade-btn plain" onClick={onClose} data-testid="collab-join-ok">
-          とじる
+          {t('とじる')}
         </button>
       </>
     );
@@ -267,7 +268,7 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
         </p>
         <div className="trade-row">
           <button type="button" className="trade-btn plain" onClick={onClose} data-testid="collab-join-ok">
-            あとで
+            {t('あとで')}
           </button>
           {playButton}
         </div>
@@ -279,9 +280,9 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
       <>
         {theirs}
         <p className="trade-big" data-testid="collab-join-ask">
-          いっしょに うつる しゃしんを えらんでね
+          {t('いっしょに うつる しゃしんを えらんでね')}
         </p>
-        <div className="collab-picks" role="group" aria-label="じぶんの しゃしん">
+        <div className="collab-picks" role="group" aria-label={t('じぶんの しゃしん')}>
           {mine.map((item) => (
             <button
               key={item.id}
@@ -306,18 +307,18 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
         )}
         {onLogin && (
           <p className="share-guest" data-testid="collab-join-guest">
-            ログインして いないよ。この ブラウザの アルバムにだけ はいるよ
+            {t('ログインして いないよ。この ブラウザの アルバムにだけ はいるよ')}
             <button type="button" onClick={onLogin} disabled={busy} data-testid="collab-join-login">
-              ログイン
+              {t('ログイン')}
             </button>
           </p>
         )}
         <div className="trade-row">
           <button type="button" className="trade-btn plain" onClick={onClose} disabled={busy} data-testid="collab-join-no">
-            あとで
+            {t('あとで')}
           </button>
           <button type="button" className="trade-btn" onClick={() => void make()} disabled={busy || chosen.length < 1} data-testid="collab-join-make">
-            {busy ? 'おくっているよ…' : 'つくる（チケットは つかわないよ）'}
+            {busy ? t('おくっているよ…') : t('つくる（チケットは つかわないよ）')}
           </button>
         </div>
         {declineButton}
@@ -330,9 +331,9 @@ export function CollabJoin({ code: given, session, library, onClose, onPlay, onL
       <div className="trade-panel">
         <header className="trade-header">
           <h2>
-            <span aria-hidden="true">🤝</span> {code === null ? 'コラボ' : view?.name ? `${view.name}からの おさそい` : 'コラボしゃしんの おさそい'}
+            <span aria-hidden="true">🤝</span> {code === null ? t('コラボ') : view?.name ? t('{name}からの おさそい', { name: view.name }) : t('コラボしゃしんの おさそい')}
           </h2>
-          <button type="button" className="trade-close" onClick={onClose} aria-label="とじる" data-testid="collab-join-close">
+          <button type="button" className="trade-close" onClick={onClose} aria-label={t('とじる')} data-testid="collab-join-close">
             ✕
           </button>
         </header>

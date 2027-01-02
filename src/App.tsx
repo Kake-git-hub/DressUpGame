@@ -70,6 +70,7 @@ import { DEFAULT_DOLL_TRANSFORM } from './types';
 import { APP_VERSION } from './version';
 import { CloseX } from './components/CloseX';
 import { diag, diagReport, reportIssueUrl } from './services/diag';
+import { t } from './i18n/t';
 import './App.css';
 
 
@@ -199,8 +200,8 @@ class StudioBoundary extends Component<{ children: ReactNode; onClose: () => voi
     return (
       <div className="studio-loading" data-testid="studio-load-failed">
         <div className="studio-load-failed">
-          <p>がめんを よみこめなかったよ。インターネットに つながっているか たしかめて、もういちど ためしてね</p>
-          <button onClick={this.props.onClose}>とじる</button>
+          <p>{t('がめんを よみこめなかったよ。インターネットに つながっているか たしかめて、もういちど ためしてね')}</p>
+          <button onClick={this.props.onClose}>{t('とじる')}</button>
         </div>
       </div>
     );
@@ -367,7 +368,7 @@ function App() {
       if (invitedCode()) setCollabBack(true);
     }
   };
-  const backLabel = collabPlay ? 'コラボに もどる' : undefined;
+  const backLabel = collabPlay ? t('コラボに もどる') : undefined;
   // ひろば（v0.89.0）: 画面（ホームの上に重ねる）と、遊ぶ画面の「ひろばに だす」の札
   // v0.92.0: plazaStart = 開く場所（いりぐち・あいことばの ひろば）。plazaRooms = 出す先に選べる ひろば（端末が覚えている分）。plazaTarget = 選んだ出す先（null = じぶんの ひろば。v0.102.0）
   // plazaMine = 自分の作った ひろば の あいことば（undefined = まだ分からない、null = まだ作っていない）。plazaOld = サーバーが古くて、出せない
@@ -601,7 +602,7 @@ function App() {
   // 端末で結び付けたすぐあとは、つなぎ役の利用者に まだ印が無いので、1 回だけ聞き直す（返事は onUser で届く）
   const nick = cloud?.user?.nick;
   // Apple からは名前を受け取らないので、決めた なまえ で代わりにする
-  const accountName = loginName === null ? null : loginName || nick || 'ログイン中';
+  const accountName = loginName === null ? null : loginName || nick || t('ログイン中');
   // ほかの端末で、このアカウントを消した（v0.110.0）: この端末も片付けて、はじめの状態に戻す
   const accountGone = cloud?.problemCode === 'gone';
   useEffect(() => {
@@ -1089,7 +1090,7 @@ function App() {
     badgeTaps.current = [...badgeTaps.current.filter((t) => now - t < UNLOCK_WINDOW_MS), now];
     if (badgeTaps.current.length < UNLOCK_TAPS) return;
     badgeTaps.current = [];
-    const word = window.prompt('あいことばを入れてください');
+    const word = window.prompt(t('あいことばを入れてください'));
     // 「log」: 端末の上で起きたことの覚え書きを出す（作者の端末でしか起きない不具合を調べるため）
     if ((word ?? '').trim().toLowerCase() === 'log') {
       setDiagText(diagReport(diag, { version: APP_VERSION, userAgent: navigator.userAgent, standalone: isStandalone(), viewport: viewportText(), gl: readGl() }));
@@ -1113,18 +1114,18 @@ function App() {
         <div className="diag-panel" data-testid="diag-panel">
           {/* ほうこく: GitHub の「新しい Issue」が、きろく入りで開く。そこで「Submit new issue」を押すと、リポジトリに残る */}
           <div className="diag-report">
-            <input type="text" value={diagNote} onChange={(e) => setDiagNote(e.target.value)} placeholder="なにが おきましたか？" maxLength={200} />
+            <input type="text" value={diagNote} onChange={(e) => setDiagNote(e.target.value)} placeholder={t('なにが おきましたか？')} maxLength={200} />
             <a href={reportIssueUrl(diagText, diagNote, APP_VERSION)} target="_blank" rel="noopener noreferrer">
-              GitHub に ほうこくする
+              {t('GitHub に ほうこくする')}
             </a>
           </div>
-          <p className="diag-hint">ひらいた GitHub の画面で「Submit new issue」（みどりのボタン）を おすと、ほうこくが のこります。</p>
+          <p className="diag-hint">{t('ひらいた GitHub の画面で「Submit new issue」（みどりのボタン）を おすと、ほうこくが のこります。')}</p>
           <div className="diag-buttons">
             <button type="button" onClick={() => void navigator.clipboard?.writeText(diagText).catch(() => undefined)}>
-              コピー
+              {t('コピー')}
             </button>
             <button type="button" onClick={() => setDiagText(null)}>
-              とじる
+              {t('とじる')}
             </button>
           </div>
           <pre>{diagText}</pre>
@@ -1287,7 +1288,7 @@ function App() {
   // クローゼット（ホームから開く。ホームの上に重ねる）
   const closetLayer = closetOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setClosetOpen(false)}>
-      <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
+      <Suspense fallback={<div className="studio-loading">{t('よみこみちゅう…')}</div>}>
         {session && loadState === 'ready' ? (
           <ClosetRoot
             session={session}
@@ -1304,7 +1305,7 @@ function App() {
         ) : (
           // 素材を読めていない間は、開かない（ドールが分からないと、どの服も「いまは つかえない ドール」になる）。閉じられる
           <div className="studio-loading">
-            {loadState === 'error' ? 'インターネットに つないでね' : 'よみこみちゅう…'}
+            {loadState === 'error' ? t('インターネットに つないでね') : t('よみこみちゅう…')}
             <CloseX onClick={() => setClosetOpen(false)} testId="closet-loading-close" home />
           </div>
         )}
@@ -1327,7 +1328,7 @@ function App() {
   // アルバム（ホームから開く。ホームの上に重ねる）
   const albumLayer = albumOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setAlbumOpen(false)}>
-      <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
+      <Suspense fallback={<div className="studio-loading">{t('よみこみちゅう…')}</div>}>
         {session ? (
           <AlbumRoot
             key={collabBack ? 'collab' : 'album'}
@@ -1347,7 +1348,7 @@ function App() {
             onSeen={nudgeNotices}
           />
         ) : (
-          <div className="studio-loading">よみこみちゅう…</div>
+          <div className="studio-loading">{t('よみこみちゅう…')}</div>
         )}
       </Suspense>
     </StudioBoundary>
@@ -1370,7 +1371,7 @@ function App() {
   const plazaChoices = allBackgrounds.filter((bg) => bg.isCustom).map((bg) => ({ id: bg.id, name: bg.name, thumbnailUrl: bg.thumbnailUrl ?? bg.imageUrl }));
   const plazaLayer = plazaOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setPlazaOpen(false)}>
-      <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
+      <Suspense fallback={<div className="studio-loading">{t('よみこみちゅう…')}</div>}>
         {session ? (
           <PlazaRoot
             backend={session.backend}
@@ -1408,7 +1409,7 @@ function App() {
         ) : (
           // つなぎ役を待つ間も、閉じられる（つながらないときに、閉じ込めない）
           <div className="studio-loading">
-            よみこみちゅう…
+            {t('よみこみちゅう…')}
             <CloseX onClick={() => setPlazaOpen(false)} testId="plaza-loading-close" home />
           </div>
         )}
@@ -1475,12 +1476,12 @@ function App() {
         <CloseX onClick={() => setPlazaSheet(false)} testId="plaza-sheet-close" disabled={plazaBusy} />
         {plazaError && (
           <p className="plaza-sheet-error" data-testid="plaza-post-error">
-            うまく いかなかったよ
+            {t('うまく いかなかったよ')}
           </p>
         )}
         {plazaScene && (
           <p className="plaza-sheet-error" data-testid="plaza-post-scene">
-            この しゃしんは、はいけいが あるから だせないよ。はいけいの ない（しろい）しゃしんを えらんでね
+            {t('この しゃしんは、はいけいが あるから だせないよ。はいけいの ない（しろい）しゃしんを えらんでね')}
           </p>
         )}
         {session && guest ? (
@@ -1495,23 +1496,23 @@ function App() {
             }}
             data-testid="plaza-login"
           >
-            ログイン
+            {t('ログイン')}
           </button>
         ) : plazaOld ? (
           <p className="plaza-sheet-error" data-testid="plaza-post-old">
-            いまは つかえないよ
+            {t('いまは つかえないよ')}
           </p>
         ) : (
           <>
             {plazaGone && (
               <p className="plaza-sheet-error" data-testid="plaza-post-gone">
-                その ひろばは、もう ないよ
+                {t('その ひろばは、もう ないよ')}
               </p>
             )}
-            <div className="plaza-dests" role="group" aria-label="だす ばしょ">
+            <div className="plaza-dests" role="group" aria-label={t('だす ばしょ')}>
               <button type="button" className="plaza-dest" aria-pressed={dests.picked === null} onClick={() => setPlazaTarget(null)} disabled={plazaBusy} data-testid="plaza-dest" data-room="">
-                🏡 じぶんの ひろば
-                {plazaMine === null && <small>あたらしく つくる</small>}
+                {t('🏡 じぶんの ひろば')}
+                {plazaMine === null && <small>{t('あたらしく つくる')}</small>}
               </button>
               {roomTitles(dests.rooms, plazaHosts).map(({ code, title, mark }) => (
                 <button type="button" className="plaza-dest" key={code} aria-pressed={dests.picked === code} onClick={() => setPlazaTarget(code)} disabled={plazaBusy} data-testid="plaza-dest" data-room={code}>
@@ -1521,7 +1522,7 @@ function App() {
               ))}
             </div>
             <button type="button" className="plaza-sheet-button" onClick={() => void postToPlaza()} disabled={!session || !plazaSource || plazaBusy} data-testid="plaza-post">
-              ⛲ ひろばに だす
+              {t('⛲ ひろばに だす')}
             </button>
           </>
         )}
@@ -1533,7 +1534,7 @@ function App() {
   // 素材の読み込みが済むまでは「よみこみちゅう…」。読めなかったら、やり直すか、閉じる
   const studioLayer = studioOpen && STUDIO_MODE && (
     <StudioBoundary onClose={closeStudio}>
-      <Suspense fallback={<div className="studio-loading studio-loading-screen">よみこみちゅう…</div>}>
+      <Suspense fallback={<div className="studio-loading studio-loading-screen">{t('よみこみちゅう…')}</div>}>
         {session && currentDoll ? (
           <StudioRoot
             session={session}
@@ -1553,12 +1554,12 @@ function App() {
           />
         ) : loadState === 'error' ? (
           <div className="status-screen studio-loading-screen" data-testid="studio-load-error">
-            <p>インターネットにつないでね</p>
-            <button onClick={handleRetryLoad}>もういちど</button>
+            <p>{t('インターネットにつないでね')}</p>
+            <button onClick={handleRetryLoad}>{t('もういちど')}</button>
             <CloseX onClick={closeStudio} testId="studio-load-close" home />
           </div>
         ) : (
-          <div className="studio-loading studio-loading-screen">よみこみちゅう…</div>
+          <div className="studio-loading studio-loading-screen">{t('よみこみちゅう…')}</div>
         )}
       </Suspense>
     </StudioBoundary>
@@ -1566,7 +1567,7 @@ function App() {
   // チケットの画面（ホームから開く、ひとつの画面。支払いから戻ったときも、ここ）
   const ticketsLayer = ticketsOpen && STUDIO_MODE && (
     <StudioBoundary onClose={closeTickets}>
-      <Suspense fallback={<div className="studio-loading studio-loading-screen">よみこみちゅう…</div>}>
+      <Suspense fallback={<div className="studio-loading studio-loading-screen">{t('よみこみちゅう…')}</div>}>
         {session ? <TicketsRoot
             session={session}
             onClose={closeTickets}
@@ -1575,19 +1576,19 @@ function App() {
               setAccountOpen(true);
             }}
             payReturn={payReturn}
-          /> : <div className="studio-loading studio-loading-screen">よみこみちゅう…</div>}
+          /> : <div className="studio-loading studio-loading-screen">{t('よみこみちゅう…')}</div>}
       </Suspense>
     </StudioBoundary>
   );
   // 「コラボ」のリンクの窓（ホームの上に重ねる。「くばる」の窓と同じ出し方。両方あるときは、くばる が先）
   const collabLayer = collabCode && !giftCode && STUDIO_MODE && !accountOpen && (
     <StudioBoundary onClose={() => setCollabCode(null)}>
-      <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
+      <Suspense fallback={<div className="studio-loading">{t('よみこみちゅう…')}</div>}>
         {IN_APP && !collabHere ? (
           <ShareInApp
             app={IN_APP}
             url={collabUrl(window.location.origin, import.meta.env.BASE_URL, collabCode)}
-            words={{ icon: '🤝', title: 'コラボしゃしんの おさそい', body: 'だと、いつもの アルバムの しゃしんを つかえないよ。', here: 'このまま ここで すすむ' }}
+            words={{ icon: '🤝', title: t('コラボしゃしんの おさそい'), body: t('だと、いつもの アルバムの しゃしんを つかえないよ。'), here: t('このまま ここで すすむ') }}
             onHere={() => {
               setCollabHere(true);
               setSessionAsked(true);
@@ -1611,7 +1612,7 @@ function App() {
             }
           />
         ) : (
-          <div className="studio-loading">よみこみちゅう…</div>
+          <div className="studio-loading">{t('よみこみちゅう…')}</div>
         )}
       </Suspense>
     </StudioBoundary>
@@ -1620,7 +1621,7 @@ function App() {
   // アカウントの窓を開いているあいだは、かくす（ログインのあと、もどる）
   const giftLayer = giftCode && STUDIO_MODE && !accountOpen && (
     <StudioBoundary onClose={() => setGiftCode(null)}>
-      <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
+      <Suspense fallback={<div className="studio-loading">{t('よみこみちゅう…')}</div>}>
         {IN_APP && !giftHere ? (
           <ShareInApp
             app={IN_APP}
@@ -1652,7 +1653,7 @@ function App() {
             }}
           />
         ) : (
-          <div className="studio-loading">よみこみちゅう…</div>
+          <div className="studio-loading">{t('よみこみちゅう…')}</div>
         )}
       </Suspense>
     </StudioBoundary>
@@ -1660,14 +1661,14 @@ function App() {
   // アカウントの窓（ホームの上に重ねる。ホームにいるときだけ）
   const accountLayer = accountOpen && STUDIO_MODE && (
     <StudioBoundary onClose={() => setAccountOpen(false)}>
-      <Suspense fallback={<div className="studio-loading">よみこみちゅう…</div>}>
-        {session ? <AccountRoot session={session} library={library} onClose={() => setAccountOpen(false)} /> : <div className="studio-loading">よみこみちゅう…</div>}
+      <Suspense fallback={<div className="studio-loading">{t('よみこみちゅう…')}</div>}>
+        {session ? <AccountRoot session={session} library={library} onClose={() => setAccountOpen(false)} /> : <div className="studio-loading">{t('よみこみちゅう…')}</div>}
       </Suspense>
     </StudioBoundary>
   );
   const inquiryLoading = (
     <div className="studio-loading">
-      よみこみちゅう…
+      {t('よみこみちゅう…')}
       <CloseX onClick={() => setInquiryOpen(false)} testId="inquiry-loading-close" home />
     </div>
   );
@@ -1746,11 +1747,11 @@ function App() {
         {versionBadge}
         <div className="status-screen" data-testid="status-screen">
           {loadState === 'loading' ? (
-            <p>よみこみちゅう…</p>
+            <p>{t('よみこみちゅう…')}</p>
           ) : (
             <>
-              <p>インターネットにつないでね</p>
-              <button onClick={handleRetryLoad}>もういちど</button>
+              <p>{t('インターネットにつないでね')}</p>
+              <button onClick={handleRetryLoad}>{t('もういちど')}</button>
             </>
           )}
         </div>
@@ -1764,7 +1765,7 @@ function App() {
 
   // ボタン（横では画面の右、縦では下のボタンの行に置く）
   const screenshotButton = currentDoll && (
-    <button className="screenshot-button" onClick={STUDIO_MODE ? () => setPoseOpen(true) : handleScreenshot} title="スクショ" data-testid="screenshot-button">
+    <button className="screenshot-button" onClick={STUDIO_MODE ? () => setPoseOpen(true) : handleScreenshot} title={t('スクショ')} data-testid="screenshot-button">
       📷
     </button>
   );
@@ -1773,24 +1774,24 @@ function App() {
     <button
       className="reset-button-fixed"
       onClick={() => {
-        if (window.confirm('きている ふくを、ぜんぶ ぬぐ？')) {
+        if (window.confirm(t('きている ふくを、ぜんぶ ぬぐ？'))) {
           handleReset();
         }
       }}
-      title="リセット"
+      title={t('リセット')}
     >
       🔄
     </button>
   );
   // 服を着ているときだけ出す（ドールそのものを動かすボタンは、やめた。v0.88.0）
   const adjustButton = currentDoll && equippedItems.length > 0 && (
-    <button className="tool-button" onClick={handleAdjustButtonClick} title="ふくを なおす" aria-label="ふくを なおす" data-testid="adjust-button">
+    <button className="tool-button" onClick={handleAdjustButtonClick} title={t('ふくを なおす')} aria-label={t('ふくを なおす')} data-testid="adjust-button">
       👗
     </button>
   );
   // ホームにもどる
   const homeButton = (
-    <button className="home-back-button" onClick={() => setOnHome(true)} title="ホーム" aria-label="ホームへ" data-testid="home-back-button">
+    <button className="home-back-button" onClick={() => setOnHome(true)} title={t('ホーム')} aria-label={t('ホームへ')} data-testid="home-back-button">
       🏠
     </button>
   );
@@ -1840,7 +1841,7 @@ function App() {
         {/* コラボの さそいの途中: 写真を撮ったら（撮らなくても）、参加の窓に もどれる（v0.107.0） */}
         {collabPlay && !isAdjustingItem && (
           <button type="button" className="collab-back" onClick={openAlbumFromPlay} data-testid="collab-back">
-            <span aria-hidden="true">🤝</span> コラボに もどる
+            <span aria-hidden="true">🤝</span>{' '}{t('コラボに もどる')}
           </button>
         )}
         {/* 横: 右のボタンの列（ホーム・調整・写真・リセット）。上から下まで等間隔の 4 つの決まった場所に置く
@@ -1943,13 +1944,13 @@ function App() {
         <SetSheet
           sets={plainSets}
           ready={readySets}
-          onOverwriteReady={(setId) => keepSet(overrideId(setId), overrideName(readySets.find((set) => set.id === setId)?.name ?? 'セット'))}
+          onOverwriteReady={(setId) => keepSet(overrideId(setId), overrideName(readySets.find((set) => set.id === setId)?.name ?? t('セット')))}
           onRestoreReady={(setId) => dropSet(overrideId(setId))}
           canSave={equippedItems.length > 0}
-          defaultName={`セット ${plainSets.length + 1}`}
+          defaultName={t('セット {n}', { n: plainSets.length + 1 })}
           error={setSheetError}
           onRegister={(name) => keepSet(null, name)}
-          onOverwrite={(id) => keepSet(id, dollSets.find((set) => set.id === id)?.name ?? 'セット')}
+          onOverwrite={(id) => keepSet(id, dollSets.find((set) => set.id === id)?.name ?? t('セット'))}
           onDelete={dropSet}
           onClose={() => setSetSheetOpen(false)}
         />
@@ -1968,24 +1969,24 @@ function guideSteps(name: GuideName, portrait: boolean): GuideStep[] {
   switch (name) {
     case 'play':
       return [
-        { target: portrait ? '[data-testid="portrait-categories"]' : '.palette-section', text: 'ここから ふくを えらぼう' },
-        { target: portrait ? '[data-testid="portrait-categories"]' : '.palette-section', text: 'ふくを タップするか、ドールまで ひっぱると きられるよ' },
+        { target: portrait ? '[data-testid="portrait-categories"]' : '.palette-section', text: t('ここから ふくを えらぼう') },
+        { target: portrait ? '[data-testid="portrait-categories"]' : '.palette-section', text: t('ふくを タップするか、ドールまで ひっぱると きられるよ') },
       ];
     case 'worn':
-      return [{ target: '[data-testid="adjust-button"]', text: 'ここを おすと、いちや おおきさを かえられるよ' }];
+      return [{ target: '[data-testid="adjust-button"]', text: t('ここを おすと、いちや おおきさを かえられるよ') }];
     case 'adjust':
       return [
-        { target: '[data-testid="sticker-frame"]', text: 'ふくを なぞって うごかそう' },
-        { target: '[data-testid="sticker-rotate"]', text: 'ひっぱって まわそう' },
-        { target: '[data-testid="sticker-scale"]', text: 'ひっぱって おおきさを かえよう' },
-        { target: '[data-testid="adjust-picker"]', text: 'かさなりの じゅんばん。▲で まえへ、▼で うしろへ' },
-        { target: '[data-testid="adjust-reset"]', text: 'ぜんぶ もとに もどすよ' },
-        { target: '.item-adjust-done-btn-small', text: 'おわったら ここを おしてね' },
+        { target: '[data-testid="sticker-frame"]', text: t('ふくを なぞって うごかそう') },
+        { target: '[data-testid="sticker-rotate"]', text: t('ひっぱって まわそう') },
+        { target: '[data-testid="sticker-scale"]', text: t('ひっぱって おおきさを かえよう') },
+        { target: '[data-testid="adjust-picker"]', text: t('かさなりの じゅんばん。▲で まえへ、▼で うしろへ') },
+        { target: '[data-testid="adjust-reset"]', text: t('ぜんぶ もとに もどすよ') },
+        { target: '.item-adjust-done-btn-small', text: t('おわったら ここを おしてね') },
       ];
     case 'studio':
       return [
-        { target: '[data-testid="studio-step"]', text: 'えを タップして すすもう' },
-        { target: '[data-testid="studio-tickets"]', text: 'ふく 1てんで、チケット 1まい つかうよ' },
+        { target: '[data-testid="studio-step"]', text: t('えを タップして すすもう') },
+        { target: '[data-testid="studio-tickets"]', text: t('ふく 1てんで、チケット 1まい つかうよ') },
       ];
   }
 }

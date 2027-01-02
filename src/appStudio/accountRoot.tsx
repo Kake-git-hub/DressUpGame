@@ -13,6 +13,7 @@ import { BackendError } from '../cloud/backend';
 import { Account } from './Account';
 import { LeaveAccount } from './LeaveAccount';
 import { baseHref, LEGAL } from './legal';
+import { t } from '../i18n/t';
 import './appStudio.css';
 import './shop.css';
 
@@ -47,8 +48,8 @@ export default function AccountRoot({ session, library, onClose }: AccountRootPr
     <div className="shop-overlay account-overlay" role="dialog" aria-modal="true" data-testid="account-dialog">
       <div className="studio-panel shop-panel">
         <header className="studio-header">
-          <h2>👤 アカウント</h2>
-          <button type="button" onClick={onClose} aria-label="とじる" data-testid="account-close">
+          <h2>{t('👤 アカウント')}</h2>
+          <button type="button" onClick={onClose} aria-label={t('とじる')} data-testid="account-close">
             ✕
           </button>
         </header>
@@ -66,11 +67,11 @@ export default function AccountRoot({ session, library, onClose }: AccountRootPr
                   </a>
                 ))}
               <a href={baseHref('legal/privacy.html#contact')} target="_blank" rel="noopener noreferrer" data-testid="account-link-contact">
-                お問い合わせ
+                {t('お問い合わせ')}
               </a>
               {can && (
                 <button type="button" className="studio-account-leave" onClick={() => setLeaving(true)} data-testid="account-leave">
-                  {guest ? 'この端末で作ったものを消す' : 'アカウントを消す'}
+                  {guest ? t('この端末で作ったものを消す') : t('アカウントを消す')}
                 </button>
               )}
             </div>

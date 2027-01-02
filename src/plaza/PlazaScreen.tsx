@@ -27,6 +27,7 @@ import type { Burst, Heart } from './hearts';
 import { CloseX } from '../components/CloseX';
 import { HALF_WIDTH, HORIZON, dollSize, drawOrder, hitWalker, newWalker, placeWalker, stepWalker } from './walk';
 import type { Walker } from './walk';
+import { t } from '../i18n/t';
 
 // 読めた絵（width・height は、絵そのものの大きさ）
 export interface PlazaPicture {
@@ -732,7 +733,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     dropLines((line) => line.pid !== pid);
     setCard(null);
     backend.plazaMute(room, pid).then(
-      () => setNote('この子の ことばは、もう とどかないよ'),
+      () => setNote(t('この子の ことばは、もう とどかないよ')),
       () => setNote(FAIL_TEXT),
     );
   };
@@ -740,7 +741,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
   const report = (what: { chat: string } | { mail: string } | { doll: string; pid?: string }) => {
     setCard(null);
     backend.plazaReport(room, what).then(
-      (status) => setNote(status === 'ok' ? 'つうほう したよ。おしえてくれて ありがとう' : status === 'limit' ? 'きょうは ここまで。また あした' : 'doll' in what ? 'この子は もう いないみたい' : 'つうほう できる ことばが ないよ'),
+      (status) => setNote(status === 'ok' ? t('つうほう したよ。おしえてくれて ありがとう') : status === 'limit' ? t('きょうは ここまで。また あした') : 'doll' in what ? t('この子は もう いないみたい') : t('つうほう できる ことばが ないよ')),
       () => setNote(FAIL_TEXT),
     );
   };
@@ -863,35 +864,35 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
         <div className="plaza-room-bar" data-testid="plaza-bar">
           {ready && (
             <span className="plaza-room-host" data-testid="plaza-host">
-              {host ? `${host}の ひろば` : owner ? 'じぶんの ひろば' : FRIEND_ROOM}
+              {host ? t('{host}の ひろば', { host }) : owner ? t('じぶんの ひろば') : FRIEND_ROOM}
             </span>
           )}
           {/* あいことば: 字は出さない（v0.103.1）。押すと、あいことばだけをコピーして、共有の窓を開く（v0.94.0。「おくる」のボタンは、これに まとめた） */}
-          <button type="button" className="plaza-room-code" onClick={onShare} aria-label={`あいことば ${showCode(room)} を コピーする・おくる`} data-testid="plaza-room-code">
-            🔑 あいことば
+          <button type="button" className="plaza-room-code" onClick={onShare} aria-label={t('あいことば {showCode} を コピーする・おくる', { showCode: showCode(room) })} data-testid="plaza-room-code">
+            {t('🔑 あいことば')}
           </button>
           {owner && onBackground && (
             <button type="button" onClick={onBackground} data-testid="plaza-bg">
-              🖼 はいけい
+              {t('🖼 はいけい')}
             </button>
           )}
           {owner && onCloseRoom && (
             <button type="button" onClick={onCloseRoom} data-testid="plaza-room-close">
-              🚪 とじる
+              {t('🚪 とじる')}
             </button>
           )}
           {mine && (
             <button type="button" onClick={leave} disabled={leaving} data-testid="plaza-leave">
-              🧸 ドールを けす
+              {t('🧸 ドールを けす')}
             </button>
           )}
           {owner && canChat && (
             <button type="button" onClick={() => void toggleChat()} aria-pressed={!chatOff} data-testid="plaza-chat-toggle">
-              💬 おはなし {chatOff ? 'なし' : 'あり'}
+              {t('💬 おはなし')}{' '}{chatOff ? t('なし') : t('あり')}
             </button>
           )}
           {(talkOn || (canChat && box)) && (
-            <button type="button" onClick={() => setMail({ start: null })} aria-label={`おてがみ ${mailCount}`} data-testid="plaza-mail-open">
+            <button type="button" onClick={() => setMail({ start: null })} aria-label={t('おてがみ {mailCount}', { mailCount })} data-testid="plaza-mail-open">
               ✉{mailCount > 0 && <span className="plaza-mail-badge" data-testid="plaza-mail-count">{mailCount}</span>}
             </button>
           )}
@@ -899,12 +900,12 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       )}
       {state === 'gone' && (
         <p className="plaza-notice" data-testid="plaza-gone">
-          この ひろばは、もう ないよ
+          {t('この ひろばは、もう ないよ')}
         </p>
       )}
       {state === 'limit' && (
         <p className="plaza-notice" data-testid="plaza-limit">
-          あいことばを たくさん まちがえたよ。あした、もういちど ためしてね
+          {t('あいことばを たくさん まちがえたよ。あした、もういちど ためしてね')}
         </p>
       )}
       {error && (
@@ -932,20 +933,20 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       )}
       {chatArea && talk && !chatOff && (
         <div className="plaza-chat-bar" data-testid="plaza-chat-bar">
-          <button type="button" className="plaza-chat-open" onClick={openLog} aria-label="おはなしの いちらん" data-testid="plaza-chat-log-open">
+          <button type="button" className="plaza-chat-open" onClick={openLog} aria-label={t('おはなしの いちらん')} data-testid="plaza-chat-log-open">
             💬
           </button>
-          <TalkInput max={CHAT_MAX} placeholder="ここに かく…" send={say} testId="plaza-chat" />
+          <TalkInput max={CHAT_MAX} placeholder={t('ここに かく…')} send={say} testId="plaza-chat" />
         </div>
       )}
       {chatArea && talk && chatOff && (
         <p className="plaza-chat-hint plaza-chat-foot" data-testid="plaza-chat-off">
-          いまは おはなし できないよ
+          {t('いまは おはなし できないよ')}
         </p>
       )}
       {chatArea && !talk && (
         <p className="plaza-chat-hint plaza-chat-foot" data-testid="plaza-chat-hint">
-          ドールを だすと、おはなし できるよ
+          {t('ドールを だすと、おはなし できるよ')}
         </p>
       )}
       {card && (
@@ -989,12 +990,12 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       {outAsk && (
         <div className="plaza-sheet-overlay plaza-over" data-testid="plaza-out-sheet">
           <div className="plaza-sheet">
-            <p className="plaza-close-text">この子を ひろばから だす？<br />もう、この ひろばには はいれなくなるよ</p>
+            <p className="plaza-close-text">{t('この子を ひろばから だす？')}<br />{t('もう、この ひろばには はいれなくなるよ')}</p>
             <button type="button" className="plaza-sheet-button" onClick={() => void putOut(outAsk)} data-testid="plaza-out-yes">
-              だす
+              {t('だす')}
             </button>
             <button type="button" className="plaza-sheet-plain" onClick={() => setOutAsk(null)} data-testid="plaza-out-no">
-              やめる
+              {t('やめる')}
             </button>
           </div>
         </div>

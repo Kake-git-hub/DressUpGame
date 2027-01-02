@@ -14,6 +14,7 @@ import type { WireShop } from '../cloud/wire';
 import { diag } from '../services/diag';
 import { forgetSession, pendingSession } from './payReturn';
 import type { PayReturn } from './payReturn';
+import { inLang } from '../i18n/t';
 
 export type ReturnStatus = 'checking' | 'paid' | 'slow' | 'other' | 'expired' | 'cancel';
 export interface PayReturnState {
@@ -30,13 +31,13 @@ export const GIVE_UP_MS = 30_000;
 const SOON_MS = 14 * 24 * 3600 * 1000;
 export const NOTICED_KEY = 'dressup_lot_noticed'; // 「もうすぐ切れる」を知らせた期限（lot ごと）
 
-export const RETURN_TEXT: Record<Exclude<ReturnStatus, 'paid'>, string> = {
+export const RETURN_TEXT: Record<Exclude<ReturnStatus, 'paid'>, string> = inLang({
   checking: 'お支払いを たしかめています…',
   slow: 'お支払いの確認に じかんが かかっています。あとで チケットの のこりを 見てね',
   other: 'お支払いは うけつけました。ホーム画面の アプリを ひらくと、チケットが ふえています',
   expired: 'お支払いは かんりょうしませんでした（チケットは ふえていません）',
   cancel: 'お支払いを やめました',
-};
+});
 
 function readNoticed(): number[] {
   try {

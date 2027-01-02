@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { TalkStatus } from '../cloud/backend';
 import { markRules, rulesSeen, talkText } from './talk';
+import { t } from '../i18n/t';
 
 export interface TalkInputProps {
   max: number;
@@ -33,7 +34,7 @@ export function TalkInput({ max, placeholder, send, onSent, testId }: TalkInputP
         onSent?.(say);
       } else setError(talkText(status));
     } catch {
-      setError('うまく いかなかったよ');
+      setError(t('うまく いかなかったよ'));
     } finally {
       setBusy(false);
     }
@@ -64,7 +65,7 @@ export function TalkInput({ max, placeholder, send, onSent, testId }: TalkInputP
           data-testid={`${testId}-input`}
         />
         <button type="submit" disabled={busy || text.trim() === ''} data-testid={`${testId}-send`}>
-          おくる
+          {t('おくる')}
         </button>
         {error && (
           <p className="plaza-talk-error" data-testid={`${testId}-error`}>
@@ -75,11 +76,11 @@ export function TalkInput({ max, placeholder, send, onSent, testId }: TalkInputP
       {rules && (
         <div className="plaza-sheet-overlay plaza-over" data-testid="plaza-rules">
           <div className="plaza-sheet">
-            <p className="plaza-rules-title">おはなしの きまり</p>
+            <p className="plaza-rules-title">{t('おはなしの きまり')}</p>
             <ul className="plaza-rules-list">
-              <li>なまえ・じゅうしょ・でんわばんごうは かかない</li>
-              <li>いやな ことばは つかわない</li>
-              <li>こまったら「つうほう」を おしてね</li>
+              <li>{t('なまえ・じゅうしょ・でんわばんごうは かかない')}</li>
+              <li>{t('いやな ことばは つかわない')}</li>
+              <li>{t('こまったら「つうほう」を おしてね')}</li>
             </ul>
             <button
               type="button"
@@ -91,10 +92,10 @@ export function TalkInput({ max, placeholder, send, onSent, testId }: TalkInputP
               }}
               data-testid="plaza-rules-ok"
             >
-              わかった
+              {t('わかった')}
             </button>
             <button type="button" className="plaza-sheet-plain" onClick={() => setRules(false)} data-testid="plaza-rules-no">
-              やめる
+              {t('やめる')}
             </button>
           </div>
         </div>

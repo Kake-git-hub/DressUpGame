@@ -2,6 +2,7 @@
  * 「つくる」のメインカラー（v0.67.0）: テーマの下の色のボタン。選ぶと、企画（文章の AI）に「この色を主役に」と足す。
  * アプリ（ボタン）とサーバー（企画への行）の両方が、ここを見る。選ばなければ、頼みの文は、いままでと 1 字も同じ。
  */
+import { inLang } from '../i18n/t';
 export interface MainColor {
   id: string;
   label: string; // ボタンと伝票の呼び名
@@ -12,7 +13,7 @@ export interface MainColor {
 
 export const RAINBOW_COLOR = 'rainbow';
 
-export const MAIN_COLORS: MainColor[] = [
+export const MAIN_COLORS: MainColor[] = inLang([
   { id: 'pink', label: 'ピンク', en: 'pink', css: '#ff8fb8' },
   { id: 'red', label: 'あか', en: 'red', css: '#e53935' },
   { id: 'orange', label: 'オレンジ', en: 'orange', css: '#ff9800' },
@@ -35,7 +36,7 @@ export const MAIN_COLORS: MainColor[] = [
       'Make every item rainbow-coloured: clearly multicoloured, with red, orange, yellow, green, blue and purple all visible together (as stripes, a gradient or colour blocks), so that each item reads as rainbow at a glance, and say "rainbow-coloured" explicitly in every description. Do not let a single colour dominate. This overrides any colour hint below; the theme still decides everything else.',
     ],
   },
-];
+]);
 
 // 知らない id・文字でないものは、無し（おまかせ）
 export const findMainColor = (id: unknown): MainColor | null => (typeof id === 'string' ? (MAIN_COLORS.find((c) => c.id === id) ?? null) : null);

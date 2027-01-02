@@ -24,6 +24,7 @@ import type { ItemFit } from '../engine/fit';
 import { closetDolls, closetGroups, moveTargets, reordered } from './closetView';
 import { useReorder } from './useReorder';
 import type { ReorderDrop } from './useReorder';
+import { t } from '../i18n/t';
 
 export interface ClosetProps {
   session: CloudSession;
@@ -209,22 +210,22 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
       <div className="closet-panel">
         <header className="closet-header">
           <h2>
-            <span aria-hidden="true">👗</span> クローゼット
+            <span aria-hidden="true">👗</span>{' '}{t('クローゼット')}
           </h2>
-          <button type="button" className="closet-close" onClick={onClose} aria-label="ホームへ" data-testid="closet-close">
+          <button type="button" className="closet-close" onClick={onClose} aria-label={t('ホームへ')} data-testid="closet-close">
             🏠
           </button>
         </header>
 
         {state.status === 'problem' && (
           <p className="closet-note" data-testid="closet-offline">
-            いまは サーバーに つながっていないよ。みることは できるよ
+            {t('いまは サーバーに つながっていないよ。みることは できるよ')}
           </p>
         )}
 
         {orderError && (
           <p className="closet-note" role="alert" data-testid="closet-order-error">
-            ならびを かえられなかったよ。もういちど ためしてね
+            {t('ならびを かえられなかったよ。もういちど ためしてね')}
           </p>
         )}
 
@@ -239,15 +240,15 @@ export function Closet({ session, library, dolls, categoriesByDoll, currentDollI
         )}
         {tabs.length === 1 && !tabs[0].usable && (
           <p className="closet-note" data-testid="closet-unusable">
-            {tabs[0].name}の ふくです（きることは できません。けすことは できます）
+            {t('{name}の ふくです（きることは できません。けすことは できます）', { name: tabs[0].name })}
           </p>
         )}
 
         {items === null ? (
-          <p className="closet-empty">よみこみちゅう…</p>
+          <p className="closet-empty">{t('よみこみちゅう…')}</p>
         ) : tabs.length === 0 ? (
           <p className="closet-empty" data-testid="closet-empty">
-            まだ ふくが ないよ。「つくる」で つくれるよ
+            {t('まだ ふくが ないよ。「つくる」で つくれるよ')}
           </p>
         ) : (
           groups.map((group) => (

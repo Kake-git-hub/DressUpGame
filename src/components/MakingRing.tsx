@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { makingProgress } from '../cloud/making';
 import type { MakingSlot } from '../cloud/making';
+import { t } from '../i18n/t';
 import './making.css';
 
 const TICK_MS = 500;
@@ -31,7 +32,7 @@ export function MakingRing({ slot, size }: MakingRingProps) {
   const length = 2 * Math.PI * r;
   const style: CSSProperties | undefined = size ? { width: size, height: size } : undefined;
   return (
-    <span className="making-ring" style={style} role="progressbar" aria-label="つくっています" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} data-testid="making-ring" data-status={slot.status}>
+    <span className="making-ring" style={style} role="progressbar" aria-label={t('つくっています')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)} data-testid="making-ring" data-status={slot.status}>
       <svg viewBox="0 0 36 36" aria-hidden="true">
         <circle className="making-ring-track" cx="18" cy="18" r={r} />
         <circle className="making-ring-bar" cx="18" cy="18" r={r} strokeDasharray={`${length * progress} ${length}`} transform="rotate(-90 18 18)" />

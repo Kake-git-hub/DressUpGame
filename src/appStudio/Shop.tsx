@@ -14,6 +14,7 @@ import { addMonthsJst, formatJstDate, LOT_MONTHS } from '../cloud/expiry';
 import type { WireShop } from '../cloud/wire';
 import { diag } from '../services/diag';
 import { rememberSession } from './payReturn';
+import { inLang, t, tx } from '../i18n/t';
 import './shop.css';
 import { baseHref, LEGAL } from './legal';
 
@@ -30,16 +31,16 @@ export interface ShopProps {
 }
 
 // 断られたときの文（サーバーの理由 → 画面の文）
-const REFUSED: Record<string, string> = {
+const REFUSED: Record<string, string> = inLang({
   login: 'ログインすると かえます',
   closed: 'いまは、チケットを かえません',
   pack: 'このパックは、いまは かえません。もどって えらびなおしてね',
   subscribed: 'もう サブスクに もうしこんでいます。「チケット」の画面を ひらきなおしてね',
   limit: 'きょうは、これいじょう お支払いの ページを つくれません。あしたに なってから ためしてね',
-};
+});
 const FAILED = '支払いの ページを ひらけませんでした。インターネットを たしかめて、もう一度 ためしてね';
-const yen = (n: number) => `${n.toLocaleString('ja-JP')} 円`;
-const perTicket = (p: Pack) => `1 枚 ${yen(Math.round(p.price / p.tickets))}`;
+const yen = (n: number) => t('{n} 円', { n: n.toLocaleString('ja-JP') });
+const perTicket = (p: Pack) => t('1 枚 {round}', { round: yen(Math.round(p.price / p.tickets)) });
 
 export function Shop({ backend, packs, plan, adultAt, onClose, onLogin, go = (url) => window.location.assign(url) }: ShopProps) {
   const [pack, setPack] = useState<Pack | null>(null); // 選んだもの（パックか、サブスク）
@@ -87,12 +88,12 @@ export function Shop({ backend, packs, plan, adultAt, onClose, onLogin, go = (ur
         <CloseX onClick={onClose} testId="shop-close" />
         {!pack ? (
           <>
-            <h2>🎫 チケットを買う</h2>
-            <p className="studio-note">チケット 1 枚で、服を 1 点 作れます。どれに しますか？</p>
+            <h2>{t('🎫 チケットを買う')}</h2>
+            <p className="studio-note">{t('チケット 1 枚で、服を 1 点 作れます。どれに しますか？')}</p>
             <div className="shop-packs">
               {packs.map((p) => (
                 <button key={p.id} type="button" className="shop-pack" onClick={() => choose(p, false)} data-testid={`shop-pack-${p.id}`}>
-                  <b>{p.tickets} 枚</b>
+                  {tx('<b>{tickets} 枚</b>', { tickets: p.tickets })}
                   <span>{yen(p.price)}</span>
                   <small>{perTicket(p)}</small>
                 </button>
@@ -100,46 +101,46 @@ export function Shop({ backend, packs, plan, adultAt, onClose, onLogin, go = (ur
             </div>
             {plan && (
               <>
-                <h3>まいつき とどく（サブスク）</h3>
+                <h3>{t('まいつき とどく（サブスク）')}</h3>
                 <div className="shop-packs">
                   <button type="button" className="shop-pack shop-plan" onClick={() => choose(plan, true)} data-testid="shop-plan">
-                    <b>毎月 {plan.tickets} 枚</b>
-                    <span>月 {yen(plan.price)}</span>
+                    {tx('<b>毎月 {tickets} 枚</b>', { tickets: plan.tickets })}
+                    <span>{t('月 {price}', { price: yen(plan.price) })}</span>
                     <small>{perTicket(plan)}</small>
                   </button>
                 </div>
-                <p className="studio-hint">自動で つづきます。いつでも やめられます。</p>
+                <p className="studio-hint">{t('自動で つづきます。いつでも やめられます。')}</p>
               </>
             )}
           </>
         ) : (
           <>
-            <h2>ごちゅうもんの 内容</h2>
-            <p className="studio-hint">支払いへ進む前に、よく読んでください。</p>
+            <h2>{t('ごちゅうもんの 内容')}</h2>
+            <p className="studio-hint">{t('支払いへ進む前に、よく読んでください。')}</p>
             <dl className="shop-confirm" data-testid="shop-confirm">
-              <dt>ご購入</dt>
-              <dd>{monthly ? `サブスク: 毎月 チケット ${pack.tickets} 枚（服 ${pack.tickets} 点ぶん）` : `チケット ${pack.tickets} 枚（服 ${pack.tickets} 点ぶん）`}</dd>
-              <dt>代金</dt>
-              <dd>{monthly ? `税込 月 ${yen(pack.price)}（1 年 つづけると ${yen(pack.price * 12)}）` : `税込 ${yen(pack.price)}`}</dd>
-              <dt>支払い</dt>
+              <dt>{t('ご購入')}</dt>
+              <dd>{monthly ? t('サブスク: 毎月 チケット {tickets} 枚（服 {tickets2} 点ぶん）', { tickets: pack.tickets, tickets2: pack.tickets }) : t('チケット {tickets} 枚（服 {tickets2} 点ぶん）', { tickets: pack.tickets, tickets2: pack.tickets })}</dd>
+              <dt>{t('代金')}</dt>
+              <dd>{monthly ? t('税込 月 {price}（1 年 つづけると {n}）', { price: yen(pack.price), n: yen(pack.price * 12) }) : t('税込 {price}', { price: yen(pack.price) })}</dd>
+              <dt>{t('支払い')}</dt>
               <dd>
-                クレジットカードなど（Stripe のページで入力します）。
-                {monthly ? '1 回めは、その場で確定します。2 回めからは、毎月 同じ日ごろに、自動で支払います（月の長さで、数日 早まることがあります。つぎの日は、「チケット」の画面に 出ます）' : '支払いは、その場で確定します'}
+                {t('クレジットカードなど（Stripe のページで入力します）。')}
+                {monthly ? t('1 回めは、その場で確定します。2 回めからは、毎月 同じ日ごろに、自動で支払います（月の長さで、数日 早まることがあります。つぎの日は、「チケット」の画面に 出ます）') : t('支払いは、その場で確定します')}
               </dd>
               {monthly && (
                 <>
-                  <dt>つづく期間</dt>
-                  <dd>期間の決まりは ありません。やめるまで、毎月 自動で つづきます</dd>
-                  <dt>やめ方</dt>
-                  <dd>「🎫 チケット」の画面の「サブスクをやめる」から、いつでも やめられます。つぎの支払いから 止まります（日割りの 返金は ありません）。とどいた チケットは、期限まで 使えます</dd>
+                  <dt>{t('つづく期間')}</dt>
+                  <dd>{t('期間の決まりは ありません。やめるまで、毎月 自動で つづきます')}</dd>
+                  <dt>{t('やめ方')}</dt>
+                  <dd>{t('「🎫 チケット」の画面の「サブスクをやめる」から、いつでも やめられます。つぎの支払いから 止まります（日割りの 返金は ありません）。とどいた チケットは、期限まで 使えます')}</dd>
                 </>
               )}
-              <dt>お渡し</dt>
-              <dd>{monthly ? `1 回めの支払いのあと、すぐに ${pack.tickets} 枚。そのあとは、毎月の支払いのたびに ${pack.tickets} 枚` : '支払いのあと、すぐに使えます'}</dd>
-              <dt>有効期限</dt>
-              <dd data-testid="shop-until">{monthly ? `とどいた日から 6 か月（1 回めの分は ${until}まで）。過ぎると使えません。あまった分は、つぎの月も使えます` : `買った日から 6 か月（${until}まで）。過ぎると使えません`}</dd>
-              <dt>返品・返金</dt>
-              <dd>買ったあとの 返品・返金はできません。服が できあがらなかった（「つくれなかったよ」と出た）ときだけ、その分の チケットは 自動で戻ります。服は AI が作るので、毎回ちがいます。できあがった服が 思っていたものと ちがっても、チケットは 戻りません。不具合のときは、ご連絡ください</dd>
+              <dt>{t('お渡し')}</dt>
+              <dd>{monthly ? t('1 回めの支払いのあと、すぐに {tickets} 枚。そのあとは、毎月の支払いのたびに {tickets2} 枚', { tickets: pack.tickets, tickets2: pack.tickets }) : t('支払いのあと、すぐに使えます')}</dd>
+              <dt>{t('有効期限')}</dt>
+              <dd data-testid="shop-until">{monthly ? t('とどいた日から 6 か月（1 回めの分は {until}まで）。過ぎると使えません。あまった分は、つぎの月も使えます', { until }) : t('買った日から 6 か月（{until}まで）。過ぎると使えません', { until })}</dd>
+              <dt>{t('返品・返金')}</dt>
+              <dd>{t('買ったあとの 返品・返金はできません。服が できあがらなかった（「つくれなかったよ」と出た）ときだけ、その分の チケットは 自動で戻ります。服は AI が作るので、毎回ちがいます。できあがった服が 思っていたものと ちがっても、チケットは 戻りません。不具合のときは、ご連絡ください')}</dd>
             </dl>
             <p className="shop-links">
               {LEGAL.map((l, i) => (
@@ -152,7 +153,7 @@ export function Shop({ backend, packs, plan, adultAt, onClose, onLogin, go = (ur
               ))}
             </p>
             <label className="studio-check">
-              <input type="checkbox" checked={agreed !== null} onChange={(e) => setAgreed(e.target.checked ? Date.now() : null)} data-testid="shop-agree" /> 上の内容と利用規約に同意します
+              <input type="checkbox" checked={agreed !== null} onChange={(e) => setAgreed(e.target.checked ? Date.now() : null)} data-testid="shop-agree" />{' '}{t('上の内容と利用規約に同意します')}
             </label>
             {message && (
               <p className="studio-error" data-testid="shop-message">
@@ -170,15 +171,15 @@ export function Shop({ backend, packs, plan, adultAt, onClose, onLogin, go = (ur
                 disabled={busy}
                 data-testid="shop-back"
               >
-                もどる
+                {t('もどる')}
               </button>
               {message?.login && onLogin ? (
                 <button type="button" className="primary" onClick={onLogin} data-testid="shop-login">
-                  ログインへ
+                  {t('ログインへ')}
                 </button>
               ) : (
                 <button type="button" className="primary" onClick={() => void pay()} disabled={agreed === null || busy} data-testid="shop-pay">
-                  {busy ? 'ひらいています…' : '支払いへ進む'}
+                  {busy ? t('ひらいています…') : t('支払いへ進む')}
                 </button>
               )}
             </div>

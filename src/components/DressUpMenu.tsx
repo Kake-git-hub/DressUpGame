@@ -10,6 +10,7 @@ import { menuSets, mergeSets, setsIndex } from './menuSets';
 import type { MenuSet } from './menuSets';
 import type { MakingSlot } from '../cloud/making';
 import { MakingRing, MakingTile } from './MakingRing';
+import { t } from '../i18n/t';
 
 interface DressUpMenuProps {
   items: ClothingItemData[];
@@ -235,7 +236,7 @@ export function DressUpMenu({
                         <div style={styles.categoryEquippedBadge}>✓</div>
                       )}
                     </div>
-                    <span style={styles.categoryButtonLabel}>はいけい</span>
+                    <span style={styles.categoryButtonLabel}>{t('はいけい')}</span>
                   </button>
                 )}
 
@@ -307,7 +308,7 @@ export function DressUpMenu({
                 onClick={() => onBackgroundChange?.(null)}
                 data-testid="background-none"
               >
-                ✕ なし
+                {t('✕ なし')}
               </button>
             )}
             {/* カテゴリを替えたら、一覧は上から（key で作り直す） */}
@@ -331,7 +332,7 @@ export function DressUpMenu({
                     ))}
                     {backgrounds.length === 0 && making.backgrounds.length === 0 && (
                       <p style={styles.emptyMessage}>
-                        はいけいが ないよ
+                        {t('はいけいが ないよ')}
                       </p>
                     )}
                   </>
@@ -363,7 +364,7 @@ export function DressUpMenu({
                 )}
                 {items.length === 0 && categories.length === 0 && selected !== PORTRAIT_BACKGROUND && selected !== SET_CATEGORY && (
                   <p style={styles.emptyMessage}>
-                    まだ ふくが ないよ
+                    {t('まだ ふくが ないよ')}
                   </p>
                 )}
               </div>
@@ -453,9 +454,9 @@ function PortraitMenu({
   return (
     <div className="portrait-menu" data-menu="dressup-menu">
       <div className="portrait-categories" data-testid="portrait-categories">
-        <select className="portrait-doll-select" value={currentDollId} onChange={(e) => onDollChange(e.target.value)} disabled={dolls.length === 0} aria-label="ドール">
+        <select className="portrait-doll-select" value={currentDollId} onChange={(e) => onDollChange(e.target.value)} disabled={dolls.length === 0} aria-label={t('ドール')}>
           {dolls.length === 0 ? (
-            <option value="">ドールなし</option>
+            <option value="">{t('ドールなし')}</option>
           ) : (
             dolls.map((doll) => (
               <option key={doll.id} value={doll.id}>
@@ -475,7 +476,7 @@ function PortraitMenu({
               🖼️
               {making.backgrounds[0] && <MakingBadge slot={making.backgrounds[0]} />}
             </span>
-            <span className="portrait-category-label">はいけい</span>
+            <span className="portrait-category-label">{t('はいけい')}</span>
           </button>
         )}
         {menuOrder.map((category) => {
@@ -510,14 +511,14 @@ function PortraitMenu({
             </button>
           );
         })}
-        {categories.length === 0 && <p className="portrait-empty">まだ ふくが ないよ</p>}
+        {categories.length === 0 && <p className="portrait-empty">{t('まだ ふくが ないよ')}</p>}
       </div>
       <div className="portrait-items" data-testid="portrait-items" style={grid}>
         {selected === PORTRAIT_BACKGROUND ? (
           <>
             {/* 「なし」は、いつも先頭に（選んだときに出てくると、絵がずれて、押した指が「なし」に当たっていた。v0.58.0） */}
             <button type="button" className="portrait-none" aria-pressed={currentBackgroundId === null} style={{ width: itemTile, height: itemTile }} onClick={() => onBackgroundChange?.(null)} data-testid="background-none">
-              ✕ なし
+              {t('✕ なし')}
             </button>
             {making.backgrounds.map((slot) => (
               <MakingTile key={slot.key} slot={slot} size={itemTile} />
@@ -799,8 +800,8 @@ function SetAddTile({ onClick, size }: { onClick: () => void; size?: number }) {
       type="button"
       style={{ ...styles.itemButton, ...styles.setAddTile, ...(size ? { width: `${size}px`, height: `${size}px`, flex: 'none' } : {}) }}
       onClick={onClick}
-      aria-label="セットに とうろく"
-      title="セットに とうろく"
+      aria-label={t('セットに とうろく')}
+      title={t('セットに とうろく')}
       data-testid="set-add"
     >
       <span style={styles.setAddMark} aria-hidden="true">＋</span>
@@ -888,13 +889,13 @@ function ScrollList({ children }: { children: React.ReactNode }) {
   };
   return (
     <>
-      <button style={{ ...styles.scrollButton, ...(edge.top ? styles.scrollButtonOff : {}) }} onClick={() => scroll(-1)} disabled={edge.top} aria-label="うえへ" data-testid="menu-scroll-up">
+      <button style={{ ...styles.scrollButton, ...(edge.top ? styles.scrollButtonOff : {}) }} onClick={() => scroll(-1)} disabled={edge.top} aria-label={t('うえへ')} data-testid="menu-scroll-up">
         ▲
       </button>
       <div style={styles.itemList} ref={ref} onScroll={update}>
         {children}
       </div>
-      <button style={{ ...styles.scrollButton, ...(edge.bottom ? styles.scrollButtonOff : {}) }} onClick={() => scroll(1)} disabled={edge.bottom} aria-label="したへ" data-testid="menu-scroll-down">
+      <button style={{ ...styles.scrollButton, ...(edge.bottom ? styles.scrollButtonOff : {}) }} onClick={() => scroll(1)} disabled={edge.bottom} aria-label={t('したへ')} data-testid="menu-scroll-down">
         ▼
       </button>
     </>

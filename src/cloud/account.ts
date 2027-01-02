@@ -17,6 +17,7 @@ import { VIEWER_KEY } from '../content/viewer';
 import { syncBadge, unsubscribePush } from '../notify/push';
 import type { WireLeave } from './wire';
 import { ACKED_KEY, NEW_KEY } from './session';
+import { inLang } from '../i18n/t';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -396,11 +397,11 @@ const LEFT_LATER = 'アカウントを消しています。この端末からは
 const APPLE_KEPT = '。Apple の許可は外せませんでした。iPhone の「設定」の、自分の名前 →「サインインとセキュリティ」→「Apple でサインイン」から外せます';
 
 // 消せなかったわけの文（どれも、何も消えていない）
-export const LEAVE_REFUSED: Record<'admin' | 'sub' | 'paid', string> = {
+export const LEAVE_REFUSED: Record<'admin' | 'sub' | 'paid', string> = inLang({
   admin: '管理者のアカウントは、アプリからは消せません',
   sub: 'サブスクを止められなかったので、何も消していません。少し待ってから、もう一度ためしてください',
   paid: 'お支払いが、ちょうど届きました。何も消していません。チケットの数を確かめてから、もう一度えらんでください',
-};
+});
 
 export const LEAVE_UNSURE = '消せたか、分かりませんでした。インターネットを確かめて、もう一度「アカウントを消す」を押してください（続きから消します）';
 

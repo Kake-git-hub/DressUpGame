@@ -3,6 +3,7 @@
  */
 import { POSE_NAMES } from '../cloud/wire';
 import type { PoseId } from '../cloud/wire';
+import { inLang } from '../i18n/t';
 
 const EMOJI: Record<PoseId, string> = {
   peace: '✌️',
@@ -21,7 +22,7 @@ const EMOJI: Record<PoseId, string> = {
 export const POSE_TILES: { id: PoseId; label: string; emoji: string }[] = (['random', 'custom'] as PoseId[]).map((id) => ({ id, label: POSE_NAMES[id], emoji: EMOJI[id] }));
 
 // 「そのまま」（いままでの保存）のタイル
-export const AS_IS = { label: 'そのまま', emoji: '📷' };
+export const AS_IS = inLang({ label: 'そのまま', emoji: '📷' });
 
 // ドレスかトップスを着ているか（ポーズは、服を着た絵を描き直すので、着ていないと頼めない）
 const CLOTHES = /ドレス|ワンピ|dress|トップス|シャツ|ブラウス|上着|tops?/i;

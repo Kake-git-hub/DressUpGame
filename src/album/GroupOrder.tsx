@@ -17,6 +17,7 @@ import { DEFAULT_PHOTO_LOOK, GROUP_MAX, GROUP_MIN, GROUP_POSE_NAMES, POSE_TEXT_M
 import type { GroupPoseId, PhotoLookId } from '../cloud/wire';
 import { DEFAULT_GROUP_POSE } from './groupStyles';
 import { GroupStyleSheet } from './GroupStyleSheet';
+import { t } from '../i18n/t';
 
 export interface GroupOrderProps {
   session: CloudSession;
@@ -87,7 +88,7 @@ export function GroupOrder({ session, picked, askAdult, onLogin, onCancel, onDon
     const style = { ...(canStyle ? { pose, ...(pose === 'custom' ? { poseText: said } : {}) } : {}), ...(canLook && look !== 'same' ? { look } : {}) };
     setChoosing(false);
     setLines([
-      `しゅうごうしゃしん（${itemIds.length}にん）`,
+      t('しゅうごうしゃしん（{n}にん）', { n: itemIds.length }),
       pose === 'custom' ? said : GROUP_POSE_NAMES[pose],
     ]);
     setPhase({ kind: 'ordering' });
@@ -121,7 +122,7 @@ export function GroupOrder({ session, picked, askAdult, onLogin, onCancel, onDon
     else void order();
   };
 
-  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} まい` : `🎫 のこり ${user.tickets} まい`) : '';
+  const ticketText = user ? (user.admin ? t('管理者（制限なし）・🎫 のこり {tickets} まい', { tickets: user.tickets }) : t('🎫 のこり {tickets} まい', { tickets: user.tickets })) : '';
   return (
     <>
       <div className="album-group-bar" data-testid="album-group-bar" inert={phase !== null || choosing}>
@@ -141,28 +142,28 @@ export function GroupOrder({ session, picked, askAdult, onLogin, onCancel, onDon
           )}
           {canGroup === false && (
             <span className="album-error" data-testid="album-group-old">
-              まだ つかえないよ
+              {t('まだ つかえないよ')}
             </span>
           )}
         </div>
         <div className="album-actions">
           {ready && guest && onLogin && (
             <button type="button" onClick={onLogin} data-testid="album-group-login">
-              ログイン
+              {t('ログイン')}
             </button>
           )}
           <button type="button" className="primary" onClick={make} disabled={!canMake} data-testid="album-group-make">
-            🎫 1 つくる
+            {t('🎫 1 つくる')}
           </button>
           <button type="button" onClick={onCancel} data-testid="album-group-cancel">
-            やめる
+            {t('やめる')}
           </button>
         </div>
       </div>
 
       {/* 保護者の確認の間は、札を隠す（確かめの窓が、札の下にならないように。選んだものは残る） */}
       {choosing && !gate && (
-        <GroupStyleSheet prefix="album-group" pose={pose} poseText={poseText} look={look} canLook={canLook} onPose={setPose} onPoseText={setPoseText} onLook={setLook} onBack={() => setChoosing(false)} onMake={make} canMake={canMake && styleReady} makeLabel="🎫 1 つくる" inert={phase !== null} />
+        <GroupStyleSheet prefix="album-group" pose={pose} poseText={poseText} look={look} canLook={canLook} onPose={setPose} onPoseText={setPoseText} onLook={setLook} onBack={() => setChoosing(false)} onMake={make} canMake={canMake && styleReady} makeLabel={t('🎫 1 つくる')} inert={phase !== null} />
       )}
 
       {gate && (

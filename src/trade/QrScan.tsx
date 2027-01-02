@@ -7,15 +7,16 @@ import jsQR from 'jsqr';
 import { diag } from '../services/diag';
 import { cameraProblemOf } from './tradeFlow';
 import type { CameraProblem } from './tradeFlow';
+import { inLang, t } from '../i18n/t';
 
 const SCAN_GAP_MS = 150;
 const MAX_SIDE = 480; // 読むときの絵の大きさ（大きいと遅い）
 
-const PROBLEM_TEXT: Record<CameraProblem, string> = {
+const PROBLEM_TEXT: Record<CameraProblem, string> = inLang({
   denied: 'カメラを つかえないよ',
   none: 'カメラが みつからないよ',
   error: 'カメラが ひらかないよ',
-};
+});
 
 interface QrScanProps {
   onCode: (code: string) => void;
@@ -95,13 +96,13 @@ export function QrScan({ onCode, test }: QrScanProps) {
       {problem ? (
         <div className="trade-camera-error" data-testid="trade-camera-error">
           <p className="trade-big">{PROBLEM_TEXT[problem]}</p>
-          <p>おとなの ひとに きいてね</p>
-          {problem === 'denied' && <p className="trade-small">たんまつの せっていで、この アプリ（ブラウザ）の カメラを つかえるように してね</p>}
+          <p>{t('おとなの ひとに きいてね')}</p>
+          {problem === 'denied' && <p className="trade-small">{t('たんまつの せっていで、この アプリ（ブラウザ）の カメラを つかえるように してね')}</p>}
         </div>
       ) : (
         <>
           <video ref={video} className="trade-video" playsInline muted />
-          <p>あいての がめんの QR コードを うつしてね</p>
+          <p>{t('あいての がめんの QR コードを うつしてね')}</p>
         </>
       )}
       {test && (
@@ -112,8 +113,8 @@ export function QrScan({ onCode, test }: QrScanProps) {
             if (typed.trim()) onCodeRef.current(typed.trim());
           }}
         >
-          <input value={typed} onChange={(event) => setTyped(event.target.value)} data-testid="trade-scan-test" aria-label="テスト用のコード" />
-          <button type="submit">よむ</button>
+          <input value={typed} onChange={(event) => setTyped(event.target.value)} data-testid="trade-scan-test" aria-label={t('テスト用のコード')} />
+          <button type="submit">{t('よむ')}</button>
         </form>
       )}
     </div>

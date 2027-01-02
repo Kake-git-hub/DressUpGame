@@ -14,6 +14,7 @@ import type { CloudSession } from '../cloud/session';
 import type { WireLeaveLook } from '../cloud/wire';
 import { baseHref } from './legal';
 import { gateQuestion } from './unlock';
+import { t } from '../i18n/t';
 
 const LOOK_FAILED = 'いまの数を聞けませんでした。インターネットを確かめて、もう一度ひらいてください';
 
@@ -59,7 +60,7 @@ export function LeaveAccount({ session, library, onClose, reload = () => window.
   }, [backend, round]);
 
   const guest = info?.kind !== 'user';
-  const title = guest ? 'この端末で作ったものを消す' : 'アカウントを消す';
+  const title = guest ? t('この端末で作ったものを消す') : t('アカウントを消す');
   const apple = info?.kind === 'user' && info.providers.includes('apple');
   const show = (text: string) => {
     if (!mounted.current) return;
@@ -73,7 +74,7 @@ export function LeaveAccount({ session, library, onClose, reload = () => window.
       // まちがえたら、問いを替える
       setAnswer('');
       setQuestion(gateQuestion());
-      setMessage('答えが違います。もう一度どうぞ。');
+      setMessage(t('答えが違います。もう一度どうぞ。'));
       return;
     }
     setBusy(true);
@@ -109,43 +110,43 @@ export function LeaveAccount({ session, library, onClose, reload = () => window.
         submit();
       }}
     >
-      <h3 data-testid="leave-title">{info ? title : '消す'}</h3>
+      <h3 data-testid="leave-title">{info ? title : t('消す')}</h3>
       {look && info && (
         <>
           <p>
-            消すと、<strong>元に戻せません</strong>。
+            {t('消すと、')}<strong>{t('元に戻せません')}</strong>。
           </p>
           <section>
-            <h4>消えるもの</h4>
+            <h4>{t('消えるもの')}</h4>
             <ul data-testid="leave-gone">
               <li>
-                作った服 {look.items} 点・写真 {look.photos} 枚
+                {t('作った服 {items} 点・写真 {photos} 枚', { items: look.items, photos: look.photos })}
               </li>
               <li>
-                チケット {look.tickets} 枚{look.bought > 0 && `（うち、買った分 ${look.bought} 枚。返金はありません）`}
+                {t('チケット {tickets} 枚', { tickets: look.tickets })}{look.bought > 0 && t('（うち、買った分 {bought} 枚。返金はありません）', { bought: look.bought })}
               </li>
-              <li>ひろばのドール・コメント・おてがみ</li>
-              {look.room && <li>あなたが作った ひろば（あいことば {look.room}）。ほかの人のドールも、いっしょに消えます</li>}
-              {!guest && <li>ログインの情報（名前・メールアドレス・番号）</li>}
+              <li>{t('ひろばのドール・コメント・おてがみ')}</li>
+              {look.room && <li>{t('あなたが作った ひろば（あいことば {room}）。ほかの人のドールも、いっしょに消えます', { room: look.room })}</li>}
+              {!guest && <li>{t('ログインの情報（名前・メールアドレス・番号）')}</li>}
             </ul>
           </section>
           {look.sub && (
             <section data-testid="leave-sub">
-              <h4>サブスク</h4>
+              <h4>{t('サブスク')}</h4>
               <ul>
-                <li>いますぐ止まり、つぎのお支払いはありません（日割りの返金もありません）</li>
+                <li>{t('いますぐ止まり、つぎのお支払いはありません（日割りの返金もありません）')}</li>
               </ul>
             </section>
           )}
           <section>
-            <h4>残るもの</h4>
+            <h4>{t('残るもの')}</h4>
             <ul>
-              <li>お友だちに わたした服・いっしょの写真（お友だちのもの）</li>
-              <li>購入の記録（帳簿のため。名前やメールアドレスは入っていません）</li>
+              <li>{t('お友だちに わたした服・いっしょの写真（お友だちのもの）')}</li>
+              <li>{t('購入の記録（帳簿のため。名前やメールアドレスは入っていません）')}</li>
               <li>
-                くわしくは、
+                {t('くわしくは、')}
                 <a href={baseHref('legal/privacy.html#delete')} target="_blank" rel="noopener noreferrer">
-                  プライバシーポリシー
+                  {t('プライバシーポリシー')}
                 </a>
               </li>
             </ul>
@@ -155,14 +156,14 @@ export function LeaveAccount({ session, library, onClose, reload = () => window.
           ) : (
             <label className="studio-gate-question">
               <span data-testid="leave-question">{question.text}</span>
-              <input inputMode="numeric" autoComplete="off" value={answer} onChange={(e) => setAnswer(e.target.value.replace(/[^0-9]/g, ''))} placeholder="数字で答える" disabled={busy} data-testid="leave-answer" />
+              <input inputMode="numeric" autoComplete="off" value={answer} onChange={(e) => setAnswer(e.target.value.replace(/[^0-9]/g, ''))} placeholder={t('数字で答える')} disabled={busy} data-testid="leave-answer" />
             </label>
           )}
-          {apple && !look.admin && <p className="studio-hint">「消す」を押すと、Apple の画面へ 1 回移ります。そこで確認すると、消えます。</p>}
+          {apple && !look.admin && <p className="studio-hint">{t('「消す」を押すと、Apple の画面へ 1 回移ります。そこで確認すると、消えます。')}</p>}
         </>
       )}
-      {!look && !message && <p className="studio-hint">準備しています…</p>}
-      {busy && <p className="studio-hint">消しています。このまま、お待ちください…</p>}
+      {!look && !message && <p className="studio-hint">{t('準備しています…')}</p>}
+      {busy && <p className="studio-hint">{t('消しています。このまま、お待ちください…')}</p>}
       {message && (
         <p className="studio-account-message" role="status" data-testid="leave-message">
           {message}
@@ -170,11 +171,11 @@ export function LeaveAccount({ session, library, onClose, reload = () => window.
       )}
       <div className="studio-row">
         <button type="button" onClick={onClose} disabled={busy} data-testid="leave-cancel">
-          やめる
+          {t('やめる')}
         </button>
         {look && !look.admin && (
           <button type="submit" className="studio-leave-yes" disabled={busy || !answer.trim()} data-testid="leave-yes">
-            消す
+            {t('消す')}
           </button>
         )}
       </div>

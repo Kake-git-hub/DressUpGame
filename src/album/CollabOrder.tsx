@@ -12,13 +12,14 @@ import type { GroupPoseId, PhotoLookId, WireCollabStyle } from '../cloud/wire';
 import { DEFAULT_GROUP_POSE, GROUP_POSE_TILES } from './groupStyles';
 import { GroupStyleSheet } from './GroupStyleSheet';
 import { COLLAB_ORDER_TEXT } from '../collab/collabText';
+import { inLang, t } from '../i18n/t';
 
 type ShowId = 'all' | 'style' | 'photo';
-const SHOWS: { id: ShowId; emoji: string; label: string }[] = [
+const SHOWS: { id: ShowId; emoji: string; label: string }[] = inLang([
   { id: 'all', emoji: '👀', label: 'ぜんぶ' },
   { id: 'style', emoji: '📝', label: 'おだいだけ' },
   { id: 'photo', emoji: '📷', label: 'しゃしんだけ' },
-];
+]);
 
 export interface CollabOrderProps {
   session: CloudSession;
@@ -115,7 +116,7 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, init
     else void open();
   };
 
-  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} まい` : `🎫 のこり ${user.tickets} まい`) : '';
+  const ticketText = user ? (user.admin ? t('管理者（制限なし）・🎫 のこり {tickets} まい', { tickets: user.tickets }) : t('🎫 のこり {tickets} まい', { tickets: user.tickets })) : '';
   return (
     <>
       <div className="album-group-bar" data-testid="album-collab-bar" inert={choosing}>
@@ -137,14 +138,14 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, init
         <div className="album-actions">
           {ready && guest && onLogin && (
             <button type="button" onClick={onLogin} data-testid="album-collab-login">
-              ログイン
+              {t('ログイン')}
             </button>
           )}
           <button type="button" className="primary" onClick={make} disabled={!canMake} data-testid="album-collab-make">
-            🤝 コードを つくる
+            {t('🤝 コードを つくる')}
           </button>
           <button type="button" onClick={onCancel} data-testid="album-collab-cancel">
-            やめる
+            {t('やめる')}
           </button>
         </div>
       </div>
@@ -162,12 +163,12 @@ export function CollabOrder({ session, picked, askAdult, onLogin, onCancel, init
           onBack={() => setChoosing(false)}
           onMake={make}
           canMake={canMake && styleReady}
-          makeLabel="🤝 コードを つくる"
+          makeLabel={t('🤝 コードを つくる')}
           note={
             <>
               {canSecret && (
-                <div className="album-collab-secret" role="group" aria-label="あいてに みせるもの">
-                  <span>あいてに みせるもの</span>
+                <div className="album-collab-secret" role="group" aria-label={t('あいてに みせるもの')}>
+                  <span>{t('あいてに みせるもの')}</span>
                   {SHOWS.filter((s) => s.id !== 'style' || canHide).map((s) => (
                     <button key={s.id} type="button" aria-pressed={show === s.id} onClick={() => setShow(s.id)} data-testid="album-collab-show" data-show={s.id}>
                       <span aria-hidden="true">{s.emoji}</span> {s.label}

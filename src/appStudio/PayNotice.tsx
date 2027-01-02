@@ -4,12 +4,13 @@
  */
 import { CloseX } from '../components/CloseX';
 import { useState } from 'react';
+import { inLang } from '../i18n/t';
 import './shop.css';
 
-const TEXT = {
+const TEXT = inLang({
   done: 'お支払いは うけつけました。ホーム画面の アプリで 「チケット」を ひらくと、チケットが ふえています',
   cancel: 'お支払いを やめました',
-};
+});
 
 export function PayNotice({ kind }: { kind: 'done' | 'cancel' }) {
   const [open, setOpen] = useState(true);

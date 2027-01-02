@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { fakeBackend } from '../cloud/createBackend';
+import { t } from '../i18n/t';
 import './shop.css';
 
 export function FakePayPage({ session }: { session: string }) {
@@ -27,14 +28,14 @@ export function FakePayPage({ session }: { session: string }) {
   return (
     <div className="fake-pay" data-testid="fake-pay">
       <div className="studio-panel shop-panel">
-        <h2>にせの お支払いページ</h2>
-        <p className="studio-demo">確認用です。ほんとうの お金は かかりません。</p>
+        <h2>{t('にせの お支払いページ')}</h2>
+        <p className="studio-demo">{t('確認用です。ほんとうの お金は かかりません。')}</p>
         <div className="studio-row">
           <button type="button" ref={pay ? first : undefined} className={pay ? 'primary' : ''} onClick={() => finish('paid')} data-testid="fake-pay-ok">
-            はらう
+            {t('はらう')}
           </button>
           <button type="button" ref={pay ? undefined : first} className={pay ? '' : 'primary'} onClick={() => finish('cancel')} data-testid="fake-pay-cancel">
-            やめる
+            {t('やめる')}
           </button>
         </div>
       </div>

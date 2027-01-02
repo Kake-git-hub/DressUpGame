@@ -2,9 +2,10 @@
  * ひろばの言葉（v0.96.0）の、計算だけの部品: 断りの文・吹き出しの場所と押した所・札の置き場所・言葉の一覧の足し方
  */
 import type { PlazaChatLine, TalkStatus } from '../cloud/backend';
+import { inLang } from '../i18n/t';
 
 // 送れなかったときの文（ok は、文なし）
-const TALK_TEXT: Record<Exclude<TalkStatus, 'ok'>, string> = {
+const TALK_TEXT: Record<Exclude<TalkStatus, 'ok'>, string> = inLang({
   guest: 'ログインすると、おはなし できるよ',
   nodoll: 'ドールを だすと、おはなし できるよ',
   off: 'いまは おはなし できないよ',
@@ -15,7 +16,7 @@ const TALK_TEXT: Record<Exclude<TalkStatus, 'ok'>, string> = {
   gone: 'この ひろばは、もう ないよ',
   wait: 'おへんじが くるまで まってね',
   away: 'いまは いないよ',
-};
+});
 export const talkText = (status: TalkStatus): string | null => (status === 'ok' ? null : TALK_TEXT[status]);
 
 // 吹き出し: 1 人に 1 つ（新しい言葉で、置きかわる）。v0.96.1: 時間では消えない（押すと閉じる。その子が次に言うと、また出る）

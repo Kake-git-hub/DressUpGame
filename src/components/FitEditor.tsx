@@ -16,6 +16,7 @@ import type { ItemFit } from '../engine/fit';
 import { stageUnit, toCanvasItem, toDollOffsets } from '../engine/units';
 import { adjustBaseId } from '../engine/pairs';
 import { sheetsAbove } from '../engine/layers';
+import { t } from '../i18n/t';
 
 export interface FitEditorProps {
   doll: DollData;
@@ -109,12 +110,12 @@ export function FitEditor({ doll, parts, fit, layout, onSave, onCancel }: FitEdi
       )}
       {/* やめる は、画面の右上の ✕（v0.58.0） */}
       <span className="fit-editor-close">
-        <CloseX onClick={onCancel} disabled={busy} testId="fit-cancel" label="やめる" />
+        <CloseX onClick={onCancel} disabled={busy} testId="fit-cancel" label={t('やめる')} />
       </span>
       <div className="fit-editor-head">
-        <span className="fit-editor-title">はじめの いち</span>
+        <span className="fit-editor-title">{t('はじめの いち')}</span>
       </div>
-      {busy && <div className="fit-editor-note">おぼえているよ…</div>}
+      {busy && <div className="fit-editor-note">{t('おぼえているよ…')}</div>}
       {error && (
         <div className="fit-editor-note fit-editor-error" data-testid="fit-error">
           {error}

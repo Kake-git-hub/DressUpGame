@@ -20,6 +20,7 @@ import type { CloudSession } from '../cloud/session';
 import { defaultPush, deviceId, devicePlatform, disablePush, enablePush, isPushEnabled, markPushOff, markPushOn, pushOffHere, pushOnHere, pushTrouble } from '../notify/push';
 import type { EnableResult } from '../notify/push';
 import type { WirePushTest } from '../cloud/wire';
+import { inLang, t } from '../i18n/t';
 import appleLogo from './appleLogo.png'; // Apple が配っている絵（appleid.cdn-apple.com の button/logo。黒）。描き変えない
 
 interface Props {
@@ -28,12 +29,12 @@ interface Props {
   reload?: () => void;
 }
 
-const TEXT = {
+const TEXT = inLang({
   preparing: '準備しています…',
   unavailable: 'いまは、ログインの準備ができません（インターネットを確かめてください）',
   busy: 'ログインしています…',
   logout: 'ログアウト',
-  logoutConfirm: (names: string) => `ログアウトすると、この端末では、チケットと作った服が見えなくなります。アカウントには残っていて、同じ ${names} でログインすると戻ります。`,
+  logoutConfirm: (names: string) => t('ログアウトすると、この端末では、チケットと作った服が見えなくなります。アカウントには残っていて、同じ {names} でログインすると戻ります。', { names }),
   logoutYes: 'ログアウトする',
   logoutNo: 'やめる',
   logoutFailed: 'ログアウトできませんでした。少し待ってから、もう一度ためしてください',
@@ -41,20 +42,20 @@ const TEXT = {
   push: '🔔 通知を受け取る',
   pushAllow: '通知を許可する',
   pushTest: 'ためしに おくる',
-};
+});
 
 // オンにした結果の文（unsupported は、iPhone の Safari と、ほかで分ける）
-const PUSH_TEXT = {
+const PUSH_TEXT = inLang({
   enabled: '通知が とどくよ',
   ask: 'あと 1 かい、「通知を許可する」を おしてね', // 端末の許可を、まだ聞いていない
   denied: 'たんまつの せっていで、通知を オンに してね',
   iphone: 'ホームがめんに おいてから、ひらいてね',
   unsupported: 'この たんまつでは つかえないよ',
   failed: 'サーバーに つながらないよ。すこし まってから、ためしてね', // サーバーに書けなかった（ホームの「つながらない」と同じ文）
-};
+});
 // ためしに送った結果の文（v0.103.2）。送れなかったわけ（error）は、作者に伝えられるように、そのまま添える
 const testText = (result: WirePushTest): string =>
-  result.status === 'sent' ? 'おくったよ。通知が でるか みてね（すこし かかるよ）' : result.status === 'none' ? 'この たんまつの とうろくが きれているよ。いちど オフに して、また オンに してね' : `おくれなかったよ（${result.error ?? 'unknown'}）`;
+  result.status === 'sent' ? t('おくったよ。通知が でるか みてね（すこし かかるよ）') : result.status === 'none' ? t('この たんまつの とうろくが きれているよ。いちど オフに して、また オンに してね') : t('おくれなかったよ（{n}）', { n: result.error ?? 'unknown' });
 const pushText = (result: EnableResult): string => (result === 'unsupported' ? (devicePlatform() === 'iphone-browser' ? PUSH_TEXT.iphone : PUSH_TEXT.unsupported) : PUSH_TEXT[result]);
 
 const safeStorage = (pick: () => Storage): Storage | null => {
@@ -69,7 +70,7 @@ const safeStorage = (pick: () => Storage): Storage | null => {
 const label = (provider: Provider) => (
   <>
     {provider === 'apple' && <img src={appleLogo} alt="" />}
-    {PROVIDER_NAME[provider]}で続ける
+    {t('{n}で続ける', { n: PROVIDER_NAME[provider] })}
   </>
 );
 
@@ -333,9 +334,9 @@ export function Account({ session, library, reload = () => window.location.reloa
           <>
             <div className="studio-row studio-account-row">
               <span className="studio-account-who">
-                <span className="studio-account-label">ログイン中の {names.join('・')} アカウント</span>
+                <span className="studio-account-label">{t('ログイン中の {names} アカウント', { names: names.join('・') })}</span>
                 <span className="studio-account-email" data-testid="account-email">
-                  {shownName ? `${shownName} でログイン中` : 'ログイン中'}
+                  {shownName ? t('{shownName} でログイン中', { shownName }) : t('ログイン中')}
                 </span>
                 {info.email.trim() && (
                   <span className="studio-account-address" data-testid="account-address">
@@ -352,20 +353,20 @@ export function Account({ session, library, reload = () => window.location.reloa
             {live.user?.nick && (
               <div className="studio-row studio-account-row">
                 <span className="studio-account-who">
-                  <span className="studio-account-label">なまえ（ひろば・コラボに でるよ）</span>
+                  <span className="studio-account-label">{t('なまえ（ひろば・コラボに でるよ）')}</span>
                   <span className="studio-account-email" data-testid="account-nick">
                     {live.user.nick}
                   </span>
                 </span>
                 <button type="button" onClick={() => setNaming(true)} disabled={busy} data-testid="account-nick-change">
-                  かえる
+                  {t('かえる')}
                 </button>
               </div>
             )}
             {!confirming &&
               addable.map((provider) => (
                 <div key={provider} className="studio-row studio-account-row">
-                  <span className="studio-account-label">{PROVIDER_NAME[provider]} でも 入れるようにする</span>
+                  <span className="studio-account-label">{t('{n} でも 入れるようにする', { n: PROVIDER_NAME[provider] })}</span>
                   <button type="button" className={`studio-account-${provider}`} onClick={() => goTo(provider, 'add')} disabled={busy} data-testid={`account-add-${provider}`}>
                     {label(provider)}
                   </button>
@@ -374,7 +375,7 @@ export function Account({ session, library, reload = () => window.location.reloa
             {naming && <NickAsk backend={session.backend} now={live.user?.nick} onDone={() => setNaming(false)} onClose={() => setNaming(false)} />}
             {confirming && (
               <div className="studio-account-confirm" data-testid="account-logout-confirm">
-                <p>{TEXT.logoutConfirm(names.join(' か '))}</p>
+                <p>{TEXT.logoutConfirm(names.join(t(' か ')))}</p>
                 <div className="studio-row">
                   <button type="button" onClick={() => void logout()} disabled={busy} data-testid="account-logout-yes">
                     {TEXT.logoutYes}

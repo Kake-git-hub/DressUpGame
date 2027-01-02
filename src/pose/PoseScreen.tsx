@@ -18,6 +18,7 @@ import { PHOTO_SHOP } from '../appStudio/shopWords';
 import type { OrderPhase, ShopArt } from '../appStudio/OrderShow';
 import { AS_IS, POSE_TILES } from './poses';
 import { LOOK_TILES, LOOK_TITLE } from './looks';
+import { t } from '../i18n/t';
 
 export interface PoseScreenProps {
   session: CloudSession | null; // null = つなぎ役を、まだ用意していない
@@ -45,7 +46,7 @@ const noSubscribe = () => () => undefined;
 const getNoState = () => NO_STATE;
 const messageOf = (e: unknown) => (e instanceof BackendError || e instanceof Error ? e.message : String(e));
 
-export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, takePicture, onSaveAsIs, onOpenAlbum, albumLabel = 'アルバムで みる', onLogin, onClose, onOrdered, art }: PoseScreenProps) {
+export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, takePicture, onSaveAsIs, onOpenAlbum, albumLabel = t('アルバムで みる'), onLogin, onClose, onOrdered, art }: PoseScreenProps) {
   const state = useSyncExternalStore(session ? session.subscribe : noSubscribe, session ? session.getState : getNoState);
   const [chosen, setChosen] = useState<PoseId | null>(null);
   const [text, setText] = useState('');
@@ -117,7 +118,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
         if (!(await session.backend.canSavePhoto())) return toDevice.current();
         const picture = await takePicture().catch(() => null);
         if (!picture) {
-          setError('しゃしんを とれなかったよ');
+          setError(t('しゃしんを とれなかったよ'));
           setAsIs('idle');
           return;
         }
@@ -170,7 +171,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
     }
     if (!picture) {
       // 頼む前の失敗: 演出を閉じて、この画面にもどる（チケットは使っていない）
-      setError((now) => now ?? 'しゃしんを とれなかったよ');
+      setError((now) => now ?? t('しゃしんを とれなかったよ'));
       setPhase(null);
       ordering.current = false;
       return;
@@ -199,18 +200,18 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
     else void order();
   };
 
-  const ticketText = user ? (user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} まい` : `🎫 のこり ${user.tickets} まい`) : '';
+  const ticketText = user ? (user.admin ? t('管理者（制限なし）・🎫 のこり {tickets} まい', { tickets: user.tickets }) : t('🎫 のこり {tickets} まい', { tickets: user.tickets })) : '';
   return (
     <div className="studio-screen" data-testid="pose-screen">
       <div className="studio-panel pose-panel" inert={phase !== null || asIs !== 'idle'}>
         <header className="studio-header">
-          <h2>📷 しゃしん</h2>
+          <h2>{t('📷 しゃしん')}</h2>
           {user && (
             <span className="studio-tickets" data-testid="pose-tickets">
               {ticketText}
             </span>
           )}
-          <button type="button" onClick={onClose} aria-label="とじる" data-testid="pose-close">
+          <button type="button" onClick={onClose} aria-label={t('とじる')} data-testid="pose-close">
             ✕
           </button>
         </header>
@@ -220,14 +221,14 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
           <div className="pose-group pose-group-free">
             <button type="button" className="pose-asis-button" onClick={pressAsIs} data-testid="pose-asis" data-saving={asIs === 'saving' ? 'true' : undefined}>
               <span className="pose-asis-button-emoji" aria-hidden="true">{AS_IS.emoji}</span>
-              <span>{AS_IS.label} とる</span>
-              <i>むりょう</i>
+              <span>{t('{label} とる', { label: AS_IS.label })}</span>
+              <i>{t('むりょう')}</i>
             </button>
           </div>
 
           <div className="pose-group pose-group-make">
             <p className="pose-group-title" data-testid="pose-make-title">
-              <span aria-hidden="true">✨</span> ポーズを つくる <i>🎫 1 まい</i>
+              <span aria-hidden="true">✨</span>{' '}{t('ポーズを つくる')}{' '}<i>{t('🎫 1 まい')}</i>
             </p>
             <div className="studio-tiles pose-tiles">
               {POSE_TILES.map((tile) => (
@@ -239,7 +240,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
             </div>
 
             {isCustom && (
-              <input className="studio-theme-input pose-text" value={text} maxLength={POSE_TEXT_MAX} onChange={(e) => setText(e.target.value)} placeholder="れい: ねこの まねを して にゃー" aria-label="ポーズ" data-testid="pose-text" />
+              <input className="studio-theme-input pose-text" value={text} maxLength={POSE_TEXT_MAX} onChange={(e) => setText(e.target.value)} placeholder={t('れい: ねこの まねを して にゃー')} aria-label={t('ポーズ')} data-testid="pose-text" />
             )}
 
             {chosen && canLook && asIs === 'idle' && (
@@ -263,7 +264,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
             )}
             {canPose === false && (
               <span className="studio-error" data-testid="pose-old">
-                まだ つかえないよ
+                {t('まだ つかえないよ')}
               </span>
             )}
             {error && (
@@ -275,11 +276,11 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
             <div className="studio-row studio-nav pose-actions">
               {chosen && ready && guest && (
                 <button type="button" onClick={onLogin} data-testid="pose-login">
-                  ログイン
+                  {t('ログイン')}
                 </button>
               )}
               <button type="button" className="primary pose-make" onClick={make} disabled={!canMake} data-testid="pose-make">
-                ✨ つくる（チケット 1 まい）
+                {t('✨ つくる（チケット 1 まい）')}
               </button>
             </div>
           </div>
@@ -296,7 +297,7 @@ export function PoseScreen({ session, onNeedSession, dollId, dressed, askAdult, 
           ) : (
             <div className="pose-asis-card" data-testid="pose-asis-done">
               <span className="pose-asis-emoji" aria-hidden="true">📷</span>
-              <strong>アルバムに いれたよ！</strong>
+              <strong>{t('アルバムに いれたよ！')}</strong>
               <div className="studio-row pose-asis-row">
                 {onOpenAlbum && (
                   <button type="button" className="primary" onClick={onOpenAlbum} data-testid="pose-asis-album">

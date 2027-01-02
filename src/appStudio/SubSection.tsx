@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { formatJstDate } from '../cloud/expiry';
 import type { WireSub } from '../cloud/wire';
+import { t, tx } from '../i18n/t';
 
 export interface SubSectionProps {
   sub: WireSub;
@@ -32,34 +33,34 @@ export function SubSection({ sub, onCancel }: SubSectionProps) {
 
   return (
     <section className="tickets-sub" data-testid="sub-section" data-state={sub.state}>
-      <h3>まいつきの チケット（サブスク）</h3>
+      <h3>{t('まいつきの チケット（サブスク）')}</h3>
       <p>
-        まいつき <b>{sub.tickets}</b> まい（月 {sub.price.toLocaleString('ja-JP')} 円）
+        {tx('まいつき <b>{tickets}</b> まい（月 {price} 円）', { tickets: sub.tickets, price: sub.price.toLocaleString('ja-JP') })}
       </p>
       <p className="studio-hint" data-testid="sub-next">
-        {sub.state === 'active' && `つぎは ${day}に お支払いを して、とどきます`}
-        {sub.state === 'ending' && `${day}で おわります。もう お支払いは ありません。とどいた チケットは、期限まで つかえます`}
-        {sub.state === 'late' && 'お支払いが できませんでした。お支払いが できるまで、チケットは とどきません。カードを かえるときは、「サブスクをやめる」を おしてから、もう一度 もうしこんでください'}
+        {sub.state === 'active' && t('つぎは {day}に お支払いを して、とどきます', { day })}
+        {sub.state === 'ending' && t('{day}で おわります。もう お支払いは ありません。とどいた チケットは、期限まで つかえます', { day })}
+        {sub.state === 'late' && t('お支払いが できませんでした。お支払いが できるまで、チケットは とどきません。カードを かえるときは、「サブスクをやめる」を おしてから、もう一度 もうしこんでください')}
       </p>
       {sub.state !== 'ending' && !asking && (
         <button type="button" onClick={() => setAsking(true)} data-testid="sub-cancel">
-          サブスクをやめる
+          {t('サブスクをやめる')}
         </button>
       )}
       {sub.state !== 'ending' && asking && (
         <div className="tickets-sub-confirm" data-testid="sub-confirm">
-          <p>サブスクを やめますか？ {sub.state === 'late' ? 'いますぐ 止まります。' : `つぎの お支払い（${day}）から 止まります。`}とどいた チケットは、期限まで つかえます。</p>
+          <p>{t('サブスクを やめますか？')}{' '}{sub.state === 'late' ? t('いますぐ 止まります。') : t('つぎの お支払い（{day}）から 止まります。', { day })}{t('とどいた チケットは、期限まで つかえます。')}</p>
           {failed && (
             <p className="studio-error" data-testid="sub-error">
-              やめられませんでした。インターネットを たしかめて、もう一度 ためしてね
+              {t('やめられませんでした。インターネットを たしかめて、もう一度 ためしてね')}
             </p>
           )}
           <div className="studio-row">
             <button type="button" onClick={() => setAsking(false)} disabled={busy} data-testid="sub-keep">
-              つづける
+              {t('つづける')}
             </button>
             <button type="button" onClick={() => void stop()} disabled={busy} data-testid="sub-stop">
-              {busy ? 'やめています…' : 'やめる'}
+              {busy ? t('やめています…') : t('やめる')}
             </button>
           </div>
         </div>

@@ -6,6 +6,7 @@ import type { StudioBackend } from '../cloud/backend';
 import { CloseX } from '../components/CloseX';
 import { looksLikeCollab, tidyCode } from './plazaLink';
 import { roomTitles } from './rooms';
+import { t } from '../i18n/t';
 
 export interface PlazaLobbyProps {
   backend: StudioBackend;
@@ -18,7 +19,7 @@ export interface PlazaLobbyProps {
 }
 
 // まだ見ていない ことがある印
-const NewDot = () => <span className="plaza-lobby-dot" data-testid="plaza-lobby-dot" role="img" aria-label="あたらしい おしらせが あるよ" />;
+const NewDot = () => <span className="plaza-lobby-dot" data-testid="plaza-lobby-dot" role="img" aria-label={t('あたらしい おしらせが あるよ')} />;
 
 export function PlazaLobby({ backend, rooms, hosts = {}, newRooms = [], onRoom, onLogin, onClose }: PlazaLobbyProps) {
   // ひろば が使えるか（null = まだ聞いている。false = サーバーが古い）。mine = 自分の作った ひろば
@@ -58,16 +59,16 @@ export function PlazaLobby({ backend, rooms, hosts = {}, newRooms = [], onRoom, 
       const made = await backend.roomOpen();
       if (made.status === 'guest') setGuest(true);
       else if (made.status === 'ok' && made.code) onRoom(made.code);
-      else setError(made.status === 'limit' ? 'きょうは、もう つくれないよ。あした ためしてね' : 'いまは、つくれないよ');
+      else setError(made.status === 'limit' ? t('きょうは、もう つくれないよ。あした ためしてね') : t('いまは、つくれないよ'));
     } catch {
-      setError('うまく いかなかったよ');
+      setError(t('うまく いかなかったよ'));
     } finally {
       setBusy(false);
     }
   };
   const enter = () => {
     const code = tidyCode(typed);
-    if (!code) return setError(looksLikeCollab(typed) ? 'これは コラボの コードだよ。アルバムの「コラボ」に いれてね' : 'あいことばは、8 もじ だよ');
+    if (!code) return setError(looksLikeCollab(typed) ? t('これは コラボの コードだよ。アルバムの「コラボ」に いれてね') : t('あいことばは、8 もじ だよ'));
     onRoom(code);
   };
   // 端末の一覧に入りきらなかった ひろば も、コメントが来ていれば出す（どこに来たか、分からなくならないように）
@@ -77,30 +78,30 @@ export function PlazaLobby({ backend, rooms, hosts = {}, newRooms = [], onRoom, 
     <div className="plaza-lobby-overlay" data-testid="plaza-lobby">
       <div className="plaza-lobby close-x-host">
         <CloseX onClick={onClose} testId="plaza-lobby-close" home />
-        <h2>⛲ ひろば</h2>
-        {canRoom === null && <p data-testid="plaza-lobby-loading">よみこみちゅう…</p>}
+        <h2>{t('⛲ ひろば')}</h2>
+        {canRoom === null && <p data-testid="plaza-lobby-loading">{t('よみこみちゅう…')}</p>}
         {canRoom === false && (
           <p className="plaza-lobby-error" data-testid="plaza-lobby-old">
-            いまは つかえないよ
+            {t('いまは つかえないよ')}
           </p>
         )}
         {canRoom && (
           <>
             <button type="button" className="plaza-lobby-main" onClick={() => void openMine()} disabled={busy} data-testid="plaza-lobby-mine">
-              {mine ? '🏡 じぶんの ひろば' : '🏡 じぶんの ひろばを つくる'}
+              {mine ? t('🏡 じぶんの ひろば') : t('🏡 じぶんの ひろばを つくる')}
               {mine && newRooms.includes(mine) && <NewDot />}
             </button>
             {guest && (
               <div className="plaza-lobby-guest">
-                <p>ひろばを つくるには、ログインが いるよ</p>
+                <p>{t('ひろばを つくるには、ログインが いるよ')}</p>
                 <button type="button" onClick={onLogin} data-testid="plaza-lobby-login">
-                  ログイン
+                  {t('ログイン')}
                 </button>
               </div>
             )}
             {others.length > 0 && (
               <div className="plaza-lobby-rooms">
-                <p>はいったことの ある ひろば</p>
+                <p>{t('はいったことの ある ひろば')}</p>
                 {roomTitles(others, hosts).map(({ code, title, mark }) => (
                   <button type="button" key={code} onClick={() => onRoom(code)} data-testid="plaza-lobby-room">
                     👭 {title}
@@ -117,11 +118,11 @@ export function PlazaLobby({ backend, rooms, hosts = {}, newRooms = [], onRoom, 
                 enter();
               }}
             >
-              <label htmlFor="plaza-lobby-code">あいことばで はいる</label>
+              <label htmlFor="plaza-lobby-code">{t('あいことばで はいる')}</label>
               <div>
                 <input id="plaza-lobby-code" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={40} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} placeholder="ABCD-2345" data-testid="plaza-lobby-code" />
                 <button type="submit" data-testid="plaza-lobby-enter">
-                  はいる
+                  {t('はいる')}
                 </button>
               </div>
             </form>

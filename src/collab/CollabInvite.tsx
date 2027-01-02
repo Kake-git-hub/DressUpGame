@@ -9,6 +9,7 @@ import type { CloudSession } from '../cloud/session';
 import { BlobImage } from '../cloud/Stage';
 import { copyText } from '../home/share';
 import { collabInviteText } from './collabText';
+import { t } from '../i18n/t';
 
 export interface CollabInviteProps {
   session: CloudSession;
@@ -65,7 +66,7 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
     };
   }, [backend, session, code, phase, pollMs]);
 
-  const copy = async (text: string) => setNote((await copyText(text)) ? 'コピーしたよ。LINE などに はりつけてね' : 'コピーできなかったよ');
+  const copy = async (text: string) => setNote((await copyText(text)) ? t('コピーしたよ。LINE などに はりつけてね') : t('コピーできなかったよ'));
   // 端末の共有メニュー（LINE・インスタなど）に、コード入りの文。無い端末・開けなかったときは、その文をコピー
   const send = async () => {
     if (!short) return;
@@ -73,7 +74,7 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
     const text = collabInviteText(short);
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: 'きせかえアプリ', text });
+        await navigator.share({ title: t('きせかえアプリ'), text });
         return;
       } catch (error) {
         if ((error as { name?: string } | null)?.name === 'AbortError') return; // 自分でやめた
@@ -87,7 +88,7 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
       await backend.collabCancel(code);
       onClose();
     } catch {
-      setNote('とりけせなかったよ。もういちど ためしてね');
+      setNote(t('とりけせなかったよ。もういちど ためしてね'));
     } finally {
       setBusy(false);
     }
@@ -98,17 +99,17 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
       <div className="trade-panel">
         <header className="trade-header">
           <h2>
-            <span aria-hidden="true">🤝</span> コラボ
+            <span aria-hidden="true">🤝</span>{' '}{t('コラボ')}
           </h2>
-          <button type="button" className="trade-close" onClick={onClose} aria-label="とじる" data-testid="collab-invite-close">
+          <button type="button" className="trade-close" onClick={onClose} aria-label={t('とじる')} data-testid="collab-invite-close">
             ✕
           </button>
         </header>
         <div className="trade-body">
           {phase === 'joined' ? (
             <div data-testid="collab-joined">
-              <p className="trade-big">{name ?? 'あいて'}が えらんだよ！ つくっているよ</p>
-              <p className="trade-small">できたら、アルバムに とどくよ</p>
+              <p className="trade-big">{name ?? t('あいて')}{t('が えらんだよ！ つくっているよ')}</p>
+              <p className="trade-small">{t('できたら、アルバムに とどくよ')}</p>
               <button type="button" className="trade-btn" onClick={onClose} data-testid="collab-invite-ok">
                 OK
               </button>
@@ -116,20 +117,20 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
           ) : phase === 'failed' ? (
             <>
               <p className="trade-big" data-testid="collab-invite-failed">
-                コラボしゃしんを つくれなかったよ
+                {t('コラボしゃしんを つくれなかったよ')}
               </p>
-              <p className="trade-small">🎫 チケットは もどしたよ。アルバムの「コラボ」から、おなじ じょうけんで もういちど さそえるよ</p>
+              <p className="trade-small">{t('🎫 チケットは もどしたよ。アルバムの「コラボ」から、おなじ じょうけんで もういちど さそえるよ')}</p>
               <button type="button" className="trade-btn plain" onClick={onClose} data-testid="collab-invite-ok">
-                とじる
+                {t('とじる')}
               </button>
             </>
           ) : phase === 'gone' ? (
             <>
               <p className="trade-big" data-testid="collab-invite-gone">
-                この コードは もう つかえないよ
+                {t('この コードは もう つかえないよ')}
               </p>
               <button type="button" className="trade-btn plain" onClick={onClose} data-testid="collab-invite-ok">
-                とじる
+                {t('とじる')}
               </button>
             </>
           ) : (
@@ -145,28 +146,28 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
               </div>
               {short ? (
                 <>
-                  <p className="trade-small">コラボコード</p>
-                  <p className="collab-code" data-testid="collab-code" aria-label={`コラボコード ${short.split('').join(' ')}`}>
+                  <p className="trade-small">{t('コラボコード')}</p>
+                  <p className="collab-code" data-testid="collab-code" aria-label={t('コラボコード {split}', { split: short.split('').join(' ') })}>
                     {short}
                   </p>
-                  <p className="trade-big">コードを おくって さそおう</p>
+                  <p className="trade-big">{t('コードを おくって さそおう')}</p>
                   <p className="trade-small">
-                    あいてが アルバムの「コラボ」→「コードを いれる」に いれて、しゃしんを えらぶと、
+                    {t('あいてが アルバムの「コラボ」→「コードを いれる」に いれて、しゃしんを えらぶと、')}
                     <br />
-                    🎫 1 まい つかって、コラボしゃしんが できるよ。ふたりの アルバムに とどくよ。とじても だいじょうぶ
+                    {t('🎫 1 まい つかって、コラボしゃしんが できるよ。ふたりの アルバムに とどくよ。とじても だいじょうぶ')}
                   </p>
                   <div className="trade-row">
                     <button type="button" className="trade-btn" onClick={() => void send()} data-testid="collab-send">
-                      <span aria-hidden="true">📤</span> おくる
+                      <span aria-hidden="true">📤</span>{' '}{t('おくる')}
                     </button>
                     <button type="button" className="trade-btn plain" onClick={() => void copy(collabInviteText(short))} data-testid="collab-copy">
-                      コードを コピー
+                      {t('コードを コピー')}
                     </button>
                   </div>
                 </>
               ) : (
                 <p className="trade-big" data-testid="collab-code-none">
-                  コードは まだ つかえないよ（サーバーが ふるい はんだよ）
+                  {t('コードは まだ つかえないよ（サーバーが ふるい はんだよ）')}
                 </p>
               )}
               {note && (
@@ -175,7 +176,7 @@ export function CollabInvite({ session, code, short: given, photos, onClose, pol
                 </p>
               )}
               <button type="button" className="collab-revoke" onClick={() => void revoke()} disabled={busy} data-testid="collab-revoke">
-                とりけす
+                {t('とりけす')}
               </button>
             </>
           )}

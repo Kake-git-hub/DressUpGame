@@ -7,6 +7,7 @@ import type { PlazaMailLine, PlazaMailThread, StudioBackend } from '../cloud/bac
 import { MAIL_MAX } from '../cloud/wire';
 import { CloseX } from '../components/CloseX';
 import { TalkInput } from './TalkInput';
+import { t } from '../i18n/t';
 
 export interface MailBoxProps {
   backend: StudioBackend;
@@ -72,10 +73,10 @@ export function MailBox({ backend, room, faces, names, start, tick, canSend, onR
     return (
       <div className="plaza-chat-log" data-testid="plaza-mail-list">
         <CloseX onClick={onClose} testId="plaza-mail-close" />
-        <p className="plaza-mail-title">✉ おてがみ</p>
+        <p className="plaza-mail-title">{t('✉ おてがみ')}</p>
         <div className="plaza-chat-lines">
-          {failed && <p className="plaza-chat-empty">うまく いかなかったよ</p>}
-          {threads?.length === 0 && <p className="plaza-chat-empty">おてがみは まだ ないよ。ドールを おして おくってみてね</p>}
+          {failed && <p className="plaza-chat-empty">{t('うまく いかなかったよ')}</p>}
+          {threads?.length === 0 && <p className="plaza-chat-empty">{t('おてがみは まだ ないよ。ドールを おして おくってみてね')}</p>}
           {threads?.map((thread) => (
             <button key={thread.pid} type="button" className="plaza-mail-row" onClick={() => (setLines(null), setWhoName(thread.name), setWho(thread.pid))} data-testid="plaza-mail-row" data-unread={thread.unread}>
               <Face src={faces.get(thread.pid)} />
@@ -101,22 +102,22 @@ export function MailBox({ backend, room, faces, names, start, tick, canSend, onR
         <span className="plaza-mail-name" data-testid="plaza-mail-name">
           {names.get(who) ?? whoName}
         </span>
-        <button type="button" className="plaza-card-plain" onClick={() => setMenu(!menu)} aria-label="そのほか" data-testid="plaza-mail-more">
+        <button type="button" className="plaza-card-plain" onClick={() => setMenu(!menu)} aria-label={t('そのほか')} data-testid="plaza-mail-more">
           ⋯
         </button>
         {menu && (
           <div className="plaza-chat-menu" data-testid="plaza-mail-menu">
             <button type="button" onClick={() => (setMenu(false), onReport(who))} data-testid="plaza-mail-report">
-              🚩 つうほう
+              {t('🚩 つうほう')}
             </button>
             <button type="button" onClick={() => (setMenu(false), onMute(who))} data-testid="plaza-mail-mute">
-              🙅 うけとらない
+              {t('🙅 うけとらない')}
             </button>
           </div>
         )}
       </div>
       <div className="plaza-chat-lines">
-        {failed && <p className="plaza-chat-empty">うまく いかなかったよ</p>}
+        {failed && <p className="plaza-chat-empty">{t('うまく いかなかったよ')}</p>}
         {lines?.map((line, i) => (
           <div key={`${line.at}-${i}`} className={line.mine ? 'plaza-chat-line plaza-chat-mine' : 'plaza-chat-line'} data-testid="plaza-mail-line" data-mine={line.mine ? '1' : '0'}>
             <p className="plaza-chat-text">{line.text}</p>
@@ -125,10 +126,10 @@ export function MailBox({ backend, room, faces, names, start, tick, canSend, onR
         <div ref={endRef} />
       </div>
       {canSend && here ? (
-        <TalkInput max={MAIL_MAX} placeholder="おてがみを かく…" send={(text) => backend.mailSend(room, who, text)} onSent={() => setReload((n) => n + 1)} testId="plaza-mail" />
+        <TalkInput max={MAIL_MAX} placeholder={t('おてがみを かく…')} send={(text) => backend.mailSend(room, who, text)} onSent={() => setReload((n) => n + 1)} testId="plaza-mail" />
       ) : (
         <p className="plaza-chat-hint" data-testid="plaza-mail-away">
-          {here ? 'いまは おくれないよ' : 'いまは いないよ'}
+          {here ? t('いまは おくれないよ') : t('いまは いないよ')}
         </p>
       )}
     </div>

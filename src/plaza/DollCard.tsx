@@ -4,6 +4,7 @@
  */
 import { useLayoutEffect, useRef, useState } from 'react';
 import { cardSpot } from './talk';
+import { t } from '../i18n/t';
 
 export interface DollCardProps {
   // ドールの頭の場所（画面の中の座標）と、画面の大きさ
@@ -52,21 +53,21 @@ export function DollCard({ x, top, width, height, name, hearts, mine, onHeart, o
           <>
             {!mine && onHeart && (
               <button type="button" onClick={onHeart} data-testid="plaza-card-heart">
-                ♥ ハート
+                {t('♥ ハート')}
               </button>
             )}
             {!mine && onMail && (
               <button type="button" onClick={onMail} data-testid="plaza-card-mail">
-                ✉ おてがみ
+                {t('✉ おてがみ')}
               </button>
             )}
             {!mine && onZoom && (
               <button type="button" onClick={onZoom} data-testid="plaza-card-zoom">
-                🔍 おおきく みる
+                {t('🔍 おおきく みる')}
               </button>
             )}
             {!mine && hasMore && (
-              <button type="button" className="plaza-card-plain" onClick={() => setMore(true)} aria-label="そのほか" data-testid="plaza-card-more">
+              <button type="button" className="plaza-card-plain" onClick={() => setMore(true)} aria-label={t('そのほか')} data-testid="plaza-card-more">
                 ⋯
               </button>
             )}
@@ -76,21 +77,21 @@ export function DollCard({ x, top, width, height, name, hearts, mine, onHeart, o
           <>
             {onMute && (
               <button type="button" onClick={onMute} data-testid="plaza-card-mute">
-                🙅 うけとらない
+                {t('🙅 うけとらない')}
               </button>
             )}
             {onReport && (
               <button type="button" onClick={onReport} data-testid="plaza-card-report">
-                🚩 {reportsPicture ? 'つうほう（え・なまえ・ことば）' : 'つうほう'}
+                🚩 {reportsPicture ? t('つうほう（え・なまえ・ことば）') : t('つうほう')}
               </button>
             )}
             {onOut && (
               <button type="button" onClick={onOut} data-testid="plaza-card-out">
-                🚪 ひろばから だす
+                {t('🚪 ひろばから だす')}
               </button>
             )}
             <button type="button" className="plaza-card-plain" onClick={() => setMore(false)} data-testid="plaza-card-back">
-              ← もどる
+              {t('← もどる')}
             </button>
           </>
         )}

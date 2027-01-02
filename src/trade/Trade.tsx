@@ -19,6 +19,7 @@ import { QrScan } from './QrScan';
 import { QrShow } from './QrShow';
 import { OLD_SERVER_TEXT, isFinished, refusalText, stageOf } from './tradeFlow';
 import type { LocalStep } from './tradeFlow';
+import { t } from '../i18n/t';
 
 export interface TradeProps {
   session: CloudSession;
@@ -44,10 +45,10 @@ const RANK: Record<TradeState['status'], number> = { open: 0, claimed: 1, joined
 function errorText(error: unknown): string {
   if (error instanceof BackendError) {
     if (error.tradeRefusal) return refusalText(error.tradeRefusal);
-    if (error.code === 'offline') return 'いまは サーバーに つながっていないよ';
+    if (error.code === 'offline') return t('いまは サーバーに つながっていないよ');
     if (error.code === 'limit') return refusalText('limit');
   }
-  return 'うまく いかなかったよ。もういちど ためしてね';
+  return t('うまく いかなかったよ。もういちど ためしてね');
 }
 
 export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLibraryChanged, offer, swapMs = SWAP_SHOW_MS }: TradeProps) {
@@ -315,7 +316,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
   const choose = (onPick: (item: MyItem) => void) => <Picker items={choosable} dolls={dolls} categoriesByDoll={categoriesByDoll} onPick={onPick} hasMaking={hasMaking || notMovable.size > 0} disabled={busy} />;
   const cancelButton = (
     <button type="button" className="trade-btn plain" onClick={() => void cancel()} disabled={busy} data-testid="trade-cancel">
-      やめる
+      {t('やめる')}
     </button>
   );
 
@@ -327,12 +328,12 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
           {loadError}
         </p>
         <button type="button" className="trade-btn" onClick={() => setAttempt((n) => n + 1)} data-testid="trade-retry">
-          もういちど
+          {t('もういちど')}
         </button>
       </>
     );
   } else if (supported === null || items === null) {
-    body = <p className="trade-big">よみこみちゅう…</p>;
+    body = <p className="trade-big">{t('よみこみちゅう…')}</p>;
   } else if (!supported) {
     body = (
       <p className="trade-big" data-testid="trade-old-server">
@@ -342,7 +343,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
   } else if (mine.length === 0) {
     body = (
       <p className="trade-big" data-testid="trade-no-items">
-        こうかんできる ふくが ないよ
+        {t('こうかんできる ふくが ないよ')}
       </p>
     );
   } else {
@@ -355,13 +356,13 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
                 <Card item={{ id: offer.id, dollId: offer.dollId, name: offer.item.name, categoryId: offer.item.category, hue: offer.hue, thumb: offer.files[offer.item.thumb] }} face={isFaceLabel(categoriesByDoll[offer.dollId]?.find((category) => category.id === offer.item.category)?.label)} />
               </div>
             )}
-            <p className="trade-big">{offer ? 'この ふくを こうかんするよ' : 'どうする？'}</p>
+            <p className="trade-big">{offer ? t('この ふくを こうかんするよ') : t('どうする？')}</p>
             <div className="trade-row">
               <button type="button" className="trade-btn" onClick={() => (offer ? void showWith(offer) : setLocal('pick-show'))} disabled={busy} data-testid="trade-show">
-                QRコードを だす
+                {t('QRコードを だす')}
               </button>
               <button type="button" className="trade-btn" onClick={() => setLocal('scan')} data-testid="trade-scan">
-                QRコードを よむ
+                {t('QRコードを よむ')}
               </button>
             </div>
           </>
@@ -370,7 +371,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
       case 'pick-show':
         body = (
           <>
-            <p className="trade-big">わたす ふくを えらんでね</p>
+            <p className="trade-big">{t('わたす ふくを えらんでね')}</p>
             {choose((item) => void showWith(item))}
           </>
         );
@@ -382,7 +383,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
         body = (
           <>
             {code && <QrShow code={code} />}
-            <p className="trade-big">あいての がめんで よんでね</p>
+            <p className="trade-big">{t('あいての がめんで よんでね')}</p>
             {cancelButton}
           </>
         );
@@ -391,7 +392,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
         body = (
           <>
             <p className="trade-big" data-testid="trade-partner-choosing">
-              あいてが ふくを えらんでいるよ
+              {t('あいてが ふくを えらんでいるよ')}
             </p>
             <Card item={trade?.mine} face={faceOf(trade?.mine)} />
             {cancelButton}
@@ -401,7 +402,7 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
       case 'choose':
         body = (
           <>
-            <p className="trade-big">わたす ふくを えらんでね</p>
+            <p className="trade-big">{t('わたす ふくを えらんでね')}</p>
             {choose((item) => void joinWith(item))}
             {cancelButton}
           </>
@@ -418,20 +419,20 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
               <Card item={trade.theirs} face={faceOf(trade.theirs)} />
             </div>
             <p className="trade-big" data-testid="trade-confirm">
-              {trade.mine?.name ?? ''} と {trade.theirs?.name ?? ''}を こうかんする？
+              {t('{n} と {n2}を こうかんする？', { n: trade.mine?.name ?? '', n2: trade.theirs?.name ?? '' })}
             </p>
             {trade.theirAccepted && (
               <p className="trade-ok" data-testid="trade-partner-ok">
-                あいては OK
+                {t('あいては OK')}
               </p>
             )}
             <div className="trade-row">
               {cancelButton}
               {trade.myAccepted ? (
-                <p className="trade-small">あいてを まっているよ…</p>
+                <p className="trade-small">{t('あいてを まっているよ…')}</p>
               ) : (
                 <button type="button" className="trade-btn" onClick={() => void accept()} disabled={busy} data-testid="trade-accept">
-                  こうかんする
+                  {t('こうかんする')}
                 </button>
               )}
             </div>
@@ -444,12 +445,12 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
           <SwapShow mine={trade.mine} theirs={trade.theirs} mineFace={faceOf(trade.mine)} theirsFace={faceOf(trade.theirs)} ms={swapMs} onDone={() => setSwapShown(true)} />
         ) : (
           <div data-testid="trade-done">
-            <p className="trade-big">こうかん できたよ！</p>
+            <p className="trade-big">{t('こうかん できたよ！')}</p>
             <div className="trade-received">
               <Card item={trade?.theirs} face={faceOf(trade?.theirs)} isNew />
             </div>
             <button type="button" className="trade-btn" onClick={onClose} data-testid="trade-to-closet">
-              クローゼットで みる
+              {t('クローゼットで みる')}
             </button>
           </div>
         );
@@ -457,12 +458,12 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
       case 'ended':
         body = (
           <p className="trade-big" data-testid="trade-ended">
-            こうかんは やめに なったよ
+            {t('こうかんは やめに なったよ')}
           </p>
         );
         break;
       default:
-        body = <p className="trade-big">よみこみちゅう…</p>;
+        body = <p className="trade-big">{t('よみこみちゅう…')}</p>;
     }
   }
 
@@ -471,9 +472,9 @@ export function Trade({ session, library, dolls, categoriesByDoll, onClose, onLi
       <div className="trade-panel">
         <header className="trade-header">
           <h2>
-            <span aria-hidden="true">🔁</span> こうかん
+            <span aria-hidden="true">🔁</span>{' '}{t('こうかん')}
           </h2>
-          <button type="button" className="trade-close" onClick={onClose} aria-label="とじる" data-testid="trade-close">
+          <button type="button" className="trade-close" onClick={onClose} aria-label={t('とじる')} data-testid="trade-close">
             ✕
           </button>
         </header>
@@ -516,9 +517,9 @@ function SwapShow({ mine, theirs, mineFace, theirsFace, ms, onDone }: { mine: Tr
   return (
     <div className="trade-show" data-testid="trade-swap-show" role="status">
       <div className="trade-show-words">
-        <p className="trade-big trade-show-going">こうかんちゅう…</p>
+        <p className="trade-big trade-show-going">{t('こうかんちゅう…')}</p>
         <p className="trade-big trade-show-yay" aria-hidden="true">
-          やったー！
+          {t('やったー！')}
         </p>
       </div>
       <div className="trade-show-stage" aria-hidden="true">
@@ -581,8 +582,8 @@ function Picker({ items, dolls, categoriesByDoll, onPick, hasMaking, disabled }:
           </div>
         </section>
       ))}
-      {items.length === 0 && <p className="trade-big">こうかんできる ふくが ないよ</p>}
-      {hasMaking && <p className="trade-small">つくっている とちゅうの ふくは、できあがってから</p>}
+      {items.length === 0 && <p className="trade-big">{t('こうかんできる ふくが ないよ')}</p>}
+      {hasMaking && <p className="trade-small">{t('つくっている とちゅうの ふくは、できあがってから')}</p>}
     </div>
   );
 }

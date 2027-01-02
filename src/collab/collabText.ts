@@ -1,6 +1,7 @@
 // コラボの画面の文（部品のファイルからは、部品だけを出すため、ここに分ける）
+import { inLang } from '../i18n/t';
 
-export const COLLAB_ORDER_TEXT = {
+export const COLLAB_ORDER_TEXT = inLang({
   note: 'あいてが しゃしんを えらんだら、🎫 1 まい つかうよ',
   pick: 'しゃしんを えらびなおしてね',
   'no-tickets': 'チケットが たりないよ',
@@ -9,9 +10,9 @@ export const COLLAB_ORDER_TEXT = {
   old: 'コラボは まだ つかえないよ（サーバーが ふるい はんだよ）',
   offline: 'いまは サーバーに つながっていないよ',
   other: 'うまく いかなかったよ。もういちど ためしてね',
-};
+});
 
-export const COLLAB_JOIN_TEXT = {
+export const COLLAB_JOIN_TEXT = inLang({
   unknown: 'コードが ちがうよ',
   self: 'じぶんの コードだよ。ともだちに おくってね',
   used: 'この コラボは もう つかわれたよ',
@@ -25,7 +26,7 @@ export const COLLAB_JOIN_TEXT = {
   old: 'コラボは まだ つかえないよ（サーバーが ふるい はんだよ）',
   offline: 'いまは サーバーに つながっていないよ',
   other: 'うまく いかなかったよ。もういちど ためしてね',
-};
+});
 
 // さそう人が送る・コピーする文（v0.94.0 から、コードだけ。ひろばの あいことば（「ひろば:ABCD-2345」）と見分けられるように、前置きを付ける）
 export const COLLAB_PREFIX = 'コラボ';

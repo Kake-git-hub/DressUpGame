@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import type { StudioBackend } from '../cloud/backend';
 import { CloseX } from '../components/CloseX';
+import { t } from '../i18n/t';
 
 export interface PlazaBackgroundChoice {
   id: string;
@@ -32,9 +33,9 @@ export function PlazaBackground({ backend, backgrounds, onChanged, onMake, onGon
       const status = await backend.roomBackground(itemId);
       if (status === 'ok') onChanged();
       else if (status === 'gone') onGone();
-      else setError('この えは、つかえないよ');
+      else setError(t('この えは、つかえないよ'));
     } catch {
-      setError('うまく いかなかったよ');
+      setError(t('うまく いかなかったよ'));
     } finally {
       setBusy(false);
     }
@@ -43,11 +44,11 @@ export function PlazaBackground({ backend, backgrounds, onChanged, onMake, onGon
     <div className="plaza-sheet-overlay plaza-over" onClick={() => !busy && onClose()} data-testid="plaza-bg-sheet">
       <div className="plaza-sheet plaza-bg-sheet close-x-host" onClick={(e) => e.stopPropagation()}>
         <CloseX onClick={onClose} testId="plaza-bg-close" disabled={busy} />
-        <h3>ひろばの はいけい</h3>
+        <h3>{t('ひろばの はいけい')}</h3>
         <div className="plaza-bg-tiles">
           <button type="button" className="plaza-bg-tile" onClick={() => void pick(null)} disabled={busy} data-testid="plaza-bg-none">
             <span className="plaza-bg-plain" aria-hidden="true" />
-            <span>なし</span>
+            <span>{t('なし')}</span>
           </button>
           {backgrounds.map((bg) => (
             <button type="button" className="plaza-bg-tile" key={bg.id} onClick={() => void pick(bg.id)} disabled={busy} data-testid="plaza-bg-item">
@@ -58,7 +59,7 @@ export function PlazaBackground({ backend, backgrounds, onChanged, onMake, onGon
         </div>
         {onMake && (
           <button type="button" className="plaza-sheet-button" onClick={onMake} disabled={busy} data-testid="plaza-bg-make">
-            ✨ あたらしく つくる（🎫1）
+            {t('✨ あたらしく つくる（🎫1）')}
           </button>
         )}
         {error && (

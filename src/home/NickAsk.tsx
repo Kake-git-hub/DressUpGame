@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { StudioBackend } from '../cloud/backend';
 import { NICK_MAX } from '../cloud/wire';
 import { CloseX } from '../components/CloseX';
+import { t } from '../i18n/t';
 import './home.css';
 
 export interface NickAskProps {
@@ -29,15 +30,15 @@ export function NickAsk({ backend, now = '', onDone, onClose }: NickAskProps) {
     try {
       const status = await backend.setNick(nick);
       if (status === 'ok') return onDone();
-      setError(status === 'guest' ? 'ログインしてから、ためしてね' : 'この なまえは つかえないよ');
+      setError(status === 'guest' ? t('ログインしてから、ためしてね') : t('この なまえは つかえないよ'));
     } catch {
-      setError('うまく いかなかったよ。もういちど ためしてね');
+      setError(t('うまく いかなかったよ。もういちど ためしてね'));
     }
     setBusy(false);
   };
 
   return (
-    <div className="home-share-overlay home-notice-overlay" role="dialog" aria-modal="true" aria-label="なまえを きめる" data-testid="nick-ask">
+    <div className="home-share-overlay home-notice-overlay" role="dialog" aria-modal="true" aria-label={t('なまえを きめる')} data-testid="nick-ask">
       <form
         className="home-share-panel nick-panel"
         onSubmit={(event) => {
@@ -46,11 +47,11 @@ export function NickAsk({ backend, now = '', onDone, onClose }: NickAskProps) {
         }}
       >
         {onClose && <CloseX onClick={onClose} testId="nick-close" disabled={busy} />}
-        <h2 className="nick-title">{onClose ? 'なまえを かえる' : 'なまえを きめてね'}</h2>
-        <p className="nick-text">ひろばや コラボで、ともだちに みえるよ。ほんとうの なまえじゃなくて いいよ</p>
-        <input className="nick-input" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" placeholder="なまえ" aria-label="なまえ" data-testid="nick-input" />
+        <h2 className="nick-title">{onClose ? t('なまえを かえる') : t('なまえを きめてね')}</h2>
+        <p className="nick-text">{t('ひろばや コラボで、ともだちに みえるよ。ほんとうの なまえじゃなくて いいよ')}</p>
+        <input className="nick-input" value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done" placeholder={t('なまえ')} aria-label={t('なまえ')} data-testid="nick-input" />
         <p className={tooLong ? 'nick-count over' : 'nick-count'} data-testid="nick-count">
-          {NICK_MAX} もじ まで（{[...nick].length}）
+          {t('{max} もじ まで（{n}）', { max: NICK_MAX, n: [...nick].length })}
         </p>
         {error && (
           <p className="nick-error" role="alert" data-testid="nick-error">
@@ -59,7 +60,7 @@ export function NickAsk({ backend, now = '', onDone, onClose }: NickAskProps) {
         )}
         <div className="home-share-actions">
           <button type="submit" className="primary" disabled={busy || nick === '' || tooLong} data-testid="nick-save">
-            {busy ? 'おくっているよ…' : 'これに する'}
+            {busy ? t('おくっているよ…') : t('これに する')}
           </button>
         </div>
       </form>

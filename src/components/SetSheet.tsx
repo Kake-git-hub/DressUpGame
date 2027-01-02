@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { CloseX } from './CloseX';
 import { OUTFIT_NAME_MAX } from '../cloud/wire';
 import type { UserOutfit } from '../cloud/wire';
+import { t } from '../i18n/t';
 
 export interface SetSheetProps {
   sets: UserOutfit[]; // このドールの、じぶんのセット（新しい順）
@@ -30,11 +31,11 @@ export function SetSheet({ sets, ready = [], onOverwriteReady, onRestoreReady, c
   const [askingReady, setAskingReady] = useState<{ id: string; kind: 'overwrite' | 'restore' } | null>(null);
   const typed = name.trim();
   return (
-    <div className="set-sheet-overlay" role="dialog" aria-modal="true" aria-label="セットに とうろく" data-testid="set-sheet" onClick={onClose}>
+    <div className="set-sheet-overlay" role="dialog" aria-modal="true" aria-label={t('セットに とうろく')} data-testid="set-sheet" onClick={onClose}>
       <div className="set-sheet" onClick={(e) => e.stopPropagation()}>
         <CloseX onClick={onClose} testId="set-sheet-close" />
-        <h2 className="set-sheet-title">セットに とうろく</h2>
-        <p className="set-sheet-lead">{canSave ? 'いま きている ふくを、セットに おぼえるよ' : 'ふくを きせてから、とうろくしてね。'}</p>
+        <h2 className="set-sheet-title">{t('セットに とうろく')}</h2>
+        <p className="set-sheet-lead">{canSave ? t('いま きている ふくを、セットに おぼえるよ') : t('ふくを きせてから、とうろくしてね。')}</p>
         <form
           className="set-sheet-new"
           onSubmit={(e) => {
@@ -42,9 +43,9 @@ export function SetSheet({ sets, ready = [], onOverwriteReady, onRestoreReady, c
             if (canSave && typed) onRegister(typed);
           }}
         >
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={OUTFIT_NAME_MAX} aria-label="セットの なまえ" placeholder="セットの なまえ" data-testid="set-sheet-name" />
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={OUTFIT_NAME_MAX} aria-label={t('セットの なまえ')} placeholder={t('セットの なまえ')} data-testid="set-sheet-name" />
           <button type="submit" className="primary" disabled={!canSave || !typed} data-testid="set-sheet-register">
-            ＋ とうろく
+            {t('＋ とうろく')}
           </button>
         </form>
         {error && (
@@ -54,14 +55,14 @@ export function SetSheet({ sets, ready = [], onOverwriteReady, onRestoreReady, c
         )}
         {sets.length > 0 && (
           <>
-            <h3 className="set-sheet-sub">じぶんの セット</h3>
+            <h3 className="set-sheet-sub">{t('じぶんの セット')}</h3>
             <ul className="set-sheet-list">
               {sets.map((set) => (
                 <li key={set.id} data-testid="set-sheet-row">
                   <span className="set-sheet-name">{set.name}</span>
                   {asking?.id === set.id ? (
                     <span className="set-sheet-ask">
-                      <span>{asking.kind === 'delete' ? 'けす？' : 'うわがき する？'}</span>
+                      <span>{asking.kind === 'delete' ? t('けす？') : t('うわがき する？')}</span>
                       <button
                         type="button"
                         className={asking.kind === 'delete' ? 'danger' : 'primary'}
@@ -72,19 +73,19 @@ export function SetSheet({ sets, ready = [], onOverwriteReady, onRestoreReady, c
                         }}
                         data-testid="set-sheet-yes"
                       >
-                        はい
+                        {t('はい')}
                       </button>
                       <button type="button" onClick={() => setAsking(null)} data-testid="set-sheet-no">
-                        やめる
+                        {t('やめる')}
                       </button>
                     </span>
                   ) : (
                     <span className="set-sheet-actions">
                       <button type="button" disabled={!canSave} onClick={() => setAsking({ id: set.id, kind: 'overwrite' })} data-testid="set-sheet-overwrite">
-                        うわがき
+                        {t('うわがき')}
                       </button>
                       <button type="button" onClick={() => setAsking({ id: set.id, kind: 'delete' })} data-testid="set-sheet-delete">
-                        けす
+                        {t('けす')}
                       </button>
                     </span>
                   )}
@@ -95,17 +96,17 @@ export function SetSheet({ sets, ready = [], onOverwriteReady, onRestoreReady, c
         )}
         {ready.length > 0 && onOverwriteReady && (
           <>
-            <h3 className="set-sheet-sub">もとから ある セット</h3>
+            <h3 className="set-sheet-sub">{t('もとから ある セット')}</h3>
             <ul className="set-sheet-list">
               {ready.map((set) => (
                 <li key={set.id} data-testid="set-sheet-ready" data-overwritten={set.overwritten ? 'true' : undefined}>
                   <span className="set-sheet-name">
                     {set.name}
-                    {set.overwritten && <small className="set-sheet-mark">（うわがき ずみ）</small>}
+                    {set.overwritten && <small className="set-sheet-mark">{t('（うわがき ずみ）')}</small>}
                   </span>
                   {askingReady?.id === set.id ? (
                     <span className="set-sheet-ask">
-                      <span>{askingReady.kind === 'restore' ? 'もとに もどす？' : 'うわがき する？'}</span>
+                      <span>{askingReady.kind === 'restore' ? t('もとに もどす？') : t('うわがき する？')}</span>
                       <button
                         type="button"
                         className="primary"
@@ -116,20 +117,20 @@ export function SetSheet({ sets, ready = [], onOverwriteReady, onRestoreReady, c
                         }}
                         data-testid="set-sheet-ready-yes"
                       >
-                        はい
+                        {t('はい')}
                       </button>
                       <button type="button" onClick={() => setAskingReady(null)} data-testid="set-sheet-ready-no">
-                        やめる
+                        {t('やめる')}
                       </button>
                     </span>
                   ) : (
                     <span className="set-sheet-actions">
                       <button type="button" disabled={!canSave} onClick={() => setAskingReady({ id: set.id, kind: 'overwrite' })} data-testid="set-sheet-ready-overwrite">
-                        うわがき
+                        {t('うわがき')}
                       </button>
                       {set.overwritten && onRestoreReady && (
                         <button type="button" onClick={() => setAskingReady({ id: set.id, kind: 'restore' })} data-testid="set-sheet-ready-restore">
-                          もとに もどす
+                          {t('もとに もどす')}
                         </button>
                       )}
                     </span>

@@ -18,6 +18,7 @@ import plazaArt from '../assets/home/plaza.webp';
 import loginArt from '../assets/home/login.webp';
 import ticketsArt from '../assets/home/tickets.webp';
 import shareArt from '../assets/home/share.webp';
+import { inLang, t, tx } from '../i18n/t';
 import './home.css';
 
 export interface HomeScreenProps {
@@ -41,7 +42,7 @@ export interface HomeScreenProps {
   onRetry?: () => void; // 「もういちど」
 }
 
-const BLOCK_TEXT = { loading: 'よみこみちゅう…', offline: 'インターネットに つないでね', server: 'サーバーに つながらないよ。すこし まってから、ためしてね' };
+const BLOCK_TEXT = inLang({ loading: 'よみこみちゅう…', offline: 'インターネットに つないでね', server: 'サーバーに つながらないよ。すこし まってから、ためしてね' });
 
 // ボタンいっぱいに敷く絵（作り方: tools/art/homeArt.ts）
 const Art = ({ src }: { src: string }) => <img className="home-button-art" src={src} alt="" draggable={false} />;
@@ -75,52 +76,52 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
   const grid = { '--cols-tall': Math.min(buttons, 2), '--rows-tall': Math.ceil(buttons / 2), '--cols-wide': Math.min(buttons, 3), '--rows-wide': Math.ceil(buttons / 3) } as CSSProperties;
   return (
     <div className="home-screen" data-testid="home-screen" data-blocked={blocked ?? undefined}>
-      <h1 className="home-title">きせかえアプリ</h1>
+      <h1 className="home-title">{t('きせかえアプリ')}</h1>
       <div className="home-main-buttons" style={grid} data-testid="home-main">
-        <button className="home-button home-play" onClick={onPlay} disabled={!canPlay} data-testid="home-play" aria-label="あそぶ">
+        <button className="home-button home-play" onClick={onPlay} disabled={!canPlay} data-testid="home-play" aria-label={t('あそぶ')}>
           <Art src={playArt} />
-          <Label>あそぶ</Label>
+          <Label>{t('あそぶ')}</Label>
         </button>
         {onCreate && (
-          <button className="home-button home-create" onClick={onCreate} disabled={off} data-testid="home-create" aria-label="つくる">
+          <button className="home-button home-create" onClick={onCreate} disabled={off} data-testid="home-create" aria-label={t('つくる')}>
             <Art src={createArt} />
-            <Label>つくる</Label>
+            <Label>{t('つくる')}</Label>
           </button>
         )}
         {onCloset && (
-          <button className="home-button home-closet" onClick={onCloset} disabled={off} data-testid="home-closet" aria-label="クローゼット">
+          <button className="home-button home-closet" onClick={onCloset} disabled={off} data-testid="home-closet" aria-label={t('クローゼット')}>
             <Art src={closetArt} />
-            <Label>クローゼット</Label>
-            {closetDot && <span className="home-dot" data-testid="home-closet-dot" aria-label="あたらしい ふくが あるよ" />}
+            <Label>{t('クローゼット')}</Label>
+            {closetDot && <span className="home-dot" data-testid="home-closet-dot" aria-label={t('あたらしい ふくが あるよ')} />}
           </button>
         )}
         {onAlbum && (
-          <button className="home-button home-album" onClick={onAlbum} disabled={off} data-testid="home-album" aria-label="アルバム">
+          <button className="home-button home-album" onClick={onAlbum} disabled={off} data-testid="home-album" aria-label={t('アルバム')}>
             <Art src={albumArt} />
-            <Label>アルバム</Label>
-            {albumDot && <span className="home-dot" data-testid="home-album-dot" aria-label="あたらしい しゃしんが あるよ" />}
+            <Label>{t('アルバム')}</Label>
+            {albumDot && <span className="home-dot" data-testid="home-album-dot" aria-label={t('あたらしい しゃしんが あるよ')} />}
           </button>
         )}
         {onPlaza && (
-          <button className="home-button home-plaza" onClick={onPlaza} disabled={off} data-testid="home-plaza" aria-label="ひろば">
+          <button className="home-button home-plaza" onClick={onPlaza} disabled={off} data-testid="home-plaza" aria-label={t('ひろば')}>
             <Art src={plazaArt} />
-            <Label>ひろば</Label>
-            {plazaDot && <span className="home-dot" data-testid="home-plaza-dot" aria-label="あたらしい おしらせが あるよ" />}
+            <Label>{t('ひろば')}</Label>
+            {plazaDot && <span className="home-dot" data-testid="home-plaza-dot" aria-label={t('あたらしい おしらせが あるよ')} />}
           </button>
         )}
         {onTickets && (
-          <button className="home-button home-tickets" onClick={onTickets} disabled={off} data-testid="home-tickets" aria-label="チケット">
+          <button className="home-button home-tickets" onClick={onTickets} disabled={off} data-testid="home-tickets" aria-label={t('チケット')}>
             <Art src={ticketsArt} />
-            <Label>チケット</Label>
+            <Label>{t('チケット')}</Label>
           </button>
         )}
       </div>
       {blocked && (
         <div className="home-blocked" role="status" data-testid="home-blocked">
-          <span>{BLOCK_TEXT[blocked]}</span>
+          <span>{t(BLOCK_TEXT[blocked])}</span>
           {blocked !== 'loading' && onRetry && (
             <button type="button" onClick={onRetry} data-testid="home-retry">
-              もういちど
+              {t('もういちど')}
             </button>
           )}
         </div>
@@ -128,17 +129,15 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
       <div className="home-foot">
         <div className="home-small-buttons">
           {onAccount && (
-            <button className="home-small-button" onClick={onAccount} disabled={off} data-testid="home-account" data-signed-in={accountName ? 'yes' : 'no'} aria-label={accountName ? `アカウント（${accountName}）` : 'ログイン'}>
+            <button className="home-small-button" onClick={onAccount} disabled={off} data-testid="home-account" data-signed-in={accountName ? 'yes' : 'no'} aria-label={accountName ? t('アカウント（{accountName}）', { accountName }) : t('ログイン')}>
               <img src={loginArt} alt="" draggable={false} />
-              <span className="home-small-name">{accountName ?? 'ログイン'}</span>
+              <span className="home-small-name">{accountName ?? t('ログイン')}</span>
             </button>
           )}
           <button className="home-small-button" onClick={openShare} data-testid="home-share">
             <img src={shareArt} alt="" draggable={false} />
             <span>
-              ともだちに
-              <wbr />
-              おしえる
+              {tx('ともだちに<wbr>おしえる')}
             </span>
           </button>
         </div>
@@ -151,12 +150,12 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
             }}
             data-testid="home-guide"
           >
-            {guideAgain ? 'また だすよ' : 'つかいかた'}
+            {guideAgain ? t('また だすよ') : t('つかいかた')}
           </button>
         )}
         {onInquiry && (
           <button className="home-inquiry-button" onClick={onInquiry} disabled={blocked === 'loading' || blocked === 'offline'} data-testid="home-inquiry">
-            💬 といあわせ・ようぼう
+            {t('💬 といあわせ・ようぼう')}
           </button>
         )}
       </div>
@@ -173,14 +172,14 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
               {url}
             </p>
             <p className="home-share-note" data-testid="home-share-note">
-              ひらいた ともだちにも、「ホームがめんに ついか」の あんないが でるよ
+              {t('ひらいた ともだちにも、「ホームがめんに ついか」の あんないが でるよ')}
             </p>
             <p className={`home-share-status ${copy}`} data-testid="home-share-status">
-              {copy === 'copied' ? 'URL をコピーしたよ！' : copy === 'failed' ? 'コピーできなかったよ。QR コードをよみとってね' : 'コピーしているよ…'}
+              {copy === 'copied' ? t('URL をコピーしたよ！') : copy === 'failed' ? t('コピーできなかったよ。QR コードをよみとってね') : t('コピーしているよ…')}
             </p>
             <div className="home-share-actions">
               {copy === 'failed' && (
-                <button onClick={() => void copyText(url).then((ok) => setCopy(ok ? 'copied' : 'failed'))}>もういちどコピー</button>
+                <button onClick={() => void copyText(url).then((ok) => setCopy(ok ? 'copied' : 'failed'))}>{t('もういちどコピー')}</button>
               )}
             </div>
           </div>

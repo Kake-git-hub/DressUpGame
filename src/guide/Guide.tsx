@@ -6,6 +6,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import type { GuideName } from './guideStore';
 import { markGuideSeen } from './guideStore';
+import { t } from '../i18n/t';
 import './guide.css';
 
 export interface GuideStep {
@@ -106,11 +107,11 @@ export function Guide({ name, steps, onDone }: { name: GuideName; steps: GuideSt
         <div className="guide-buttons">
           {!last && (
             <button type="button" className="guide-skip" onClick={finish} data-testid="guide-skip">
-              とばす
+              {t('とばす')}
             </button>
           )}
           <button type="button" className="guide-next" onClick={last ? finish : next} data-testid="guide-next">
-            {last ? 'わかった' : 'つぎへ'}
+            {last ? t('わかった') : t('つぎへ')}
           </button>
         </div>
       </div>

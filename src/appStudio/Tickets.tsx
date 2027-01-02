@@ -20,6 +20,7 @@ import type { PayReturn } from './payReturn';
 import { Shop } from './Shop';
 import { SubSection } from './SubSection';
 import { RETURN_TEXT, usePay } from './usePay';
+import { t, tx } from '../i18n/t';
 import './shop.css';
 
 export interface TicketsProps {
@@ -69,7 +70,7 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
   };
 
   const problem =
-    state.status === 'problem' ? (state.problemCode === 'offline' ? `${state.problem ?? ''}（インターネットに つながっているか たしかめて、ひらきなおしてね）` : (state.problem ?? 'うまく いかなかったよ')) : null;
+    state.status === 'problem' ? (state.problemCode === 'offline' ? t('{n}（インターネットに つながっているか たしかめて、ひらきなおしてね）', { n: state.problem ?? '' }) : (state.problem ?? t('うまく いかなかったよ'))) : null;
   // 申し込めるサブスク（もう申し込んでいれば、出さない。1 人 1 つ）
   const plan = pay.shop?.sub ? undefined : pay.shop?.plan;
   const canBuy = Boolean(pay.shop?.open && (pay.shop.packs.length > 0 || plan));
@@ -78,15 +79,15 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
     <div className="studio-screen" data-testid="tickets-screen">
       <div className="studio-panel">
         <header className="studio-header">
-          <h2>🎫 チケット</h2>
-          <button type="button" onClick={onClose} aria-label="ホームへ" data-testid="tickets-close">
+          <h2>{t('🎫 チケット')}</h2>
+          <button type="button" onClick={onClose} aria-label={t('ホームへ')} data-testid="tickets-close">
             🏠
           </button>
         </header>
 
         {pay.returned && (
           <p className="shop-banner" data-testid="pay-return" data-status={pay.returned.status}>
-            <span>{pay.returned.status === 'paid' ? `チケットが ${pay.returned.added} 枚 ふえました` : RETURN_TEXT[pay.returned.status]}</span>
+            <span>{pay.returned.status === 'paid' ? t('チケットが {added} 枚 ふえました', { added: pay.returned.added }) : RETURN_TEXT[pay.returned.status]}</span>
           </p>
         )}
         {pay.notices.map((n) => (
@@ -103,31 +104,31 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
             {problem}
           </p>
         ) : !user ? (
-          <p className="studio-hint">じゅんびしているよ…</p>
+          <p className="studio-hint">{t('じゅんびしているよ…')}</p>
         ) : (
           <>
             <section className="tickets-left">
               <p className="tickets-count" data-testid="tickets-count">
-                のこり <b>{user.tickets}</b> まい
+                {tx('のこり <b>{tickets}</b> まい', { tickets: user.tickets })}
               </p>
-              {user.admin && <p className="studio-hint">管理者（制限なし）</p>}
+              {user.admin && <p className="studio-hint">{t('管理者（制限なし）')}</p>}
               {user.lots.length > 0 && (
                 <ul className="shop-lots tickets-lots" data-testid="tickets-lots">
                   {user.lots.map((lot) => (
                     <li key={lot.expiresAt}>
-                      うち {lot.left} まいは {formatJstDate(lot.expiresAt)}まで
+                      {t('うち {left} まいは {expiresAt}まで', { left: lot.left, expiresAt: formatJstDate(lot.expiresAt) })}
                     </li>
                   ))}
                 </ul>
               )}
               {canBuy && (
                 <button type="button" className="primary tickets-buy" onClick={() => void startBuying()} data-testid="tickets-buy">
-                  チケットを買う
+                  {t('チケットを買う')}
                 </button>
               )}
               {pay.shop && !canBuy && !pay.shop.sub && (
                 <p className="studio-hint" data-testid="tickets-closed">
-                  いまは、チケットを 買えません
+                  {t('いまは、チケットを 買えません')}
                 </p>
               )}
             </section>
@@ -135,18 +136,18 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
             {pay.shop?.sub && <SubSection sub={pay.shop.sub} onCancel={pay.cancelSub} />}
 
             <section className="tickets-code">
-              <h3>利用者コード</h3>
+              <h3>{t('利用者コード')}</h3>
               <div className="studio-row">
                 <b className="tickets-code-text" data-testid="tickets-user-code">
                   {user.userCode}
                 </b>
                 <button type="button" onClick={copyCode} data-testid="tickets-code-copy">
-                  コピー
+                  {t('コピー')}
                 </button>
               </div>
               {copied !== 'idle' && (
                 <p className="studio-hint" role="status" data-testid="tickets-code-status">
-                  {copied === 'copied' ? 'コピーしたよ' : 'コピーできなかったよ。コードを ながおしして、コピーしてね'}
+                  {copied === 'copied' ? t('コピーしたよ') : t('コピーできなかったよ。コードを ながおしして、コピーしてね')}
                 </p>
               )}
             </section>
@@ -154,12 +155,12 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
             {user.admin && <GiftTickets session={session} />}
             {user.admin && (
               <button type="button" onClick={() => setStatsOpen(true)} data-testid="stats-open">
-                📊 ぶんせき（管理者だけ）
+                {t('📊 ぶんせき（管理者だけ）')}
               </button>
             )}
             {user.admin && (
               <button type="button" onClick={() => setInquiriesOpen(true)} data-testid="admin-inquiries-open">
-                💬 といあわせ・ようぼう（管理者だけ）
+                {t('💬 といあわせ・ようぼう（管理者だけ）')}
               </button>
             )}
           </>
@@ -172,14 +173,14 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
       {buying === 'login' && (
         <div className="shop-overlay" data-testid="shop-login-guide">
           <div className="studio-panel shop-panel">
-            <h2>🎫 チケットを買う</h2>
-            <p data-testid="shop-login-message">ログインすると かえます</p>
+            <h2>{t('🎫 チケットを買う')}</h2>
+            <p data-testid="shop-login-message">{t('ログインすると かえます')}</p>
             <div className="studio-row">
               <button type="button" onClick={() => setBuying(null)} data-testid="shop-login-cancel">
-                やめる
+                {t('やめる')}
               </button>
               <button type="button" className="primary" onClick={goLogin} data-testid="shop-login-go">
-                ログインへ
+                {t('ログインへ')}
               </button>
             </div>
           </div>

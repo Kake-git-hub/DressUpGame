@@ -6,6 +6,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { closeInstallHint, finishInstallHint, installKind, wantsInstallHint } from './installHint';
 import type { InstallKind, InstallPromptStore } from './installHint';
+import { inLang, t, tx } from '../i18n/t';
 
 export interface InstallHintProps {
   store: InstallPromptStore;
@@ -18,18 +19,18 @@ export interface InstallHintProps {
 
 // iPhone・iPad の「共有」の印（四角から上向きの矢印）
 const ShareIcon = () => (
-  <svg className="install-hint-icon" viewBox="0 0 24 24" aria-label="きょうゆう" role="img">
+  <svg className="install-hint-icon" viewBox="0 0 24 24" aria-label={t('きょうゆう')} role="img">
     <path d="M12 3v12M12 3l-4 4M12 3l4 4M6 11H5v9h14v-9h-1" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
-const TITLE: Record<InstallKind, string> = {
+const TITLE: Record<InstallKind, string> = inLang({
   prompt: 'ホームがめんに ついかすると、つぎから すぐ あそべるよ',
   ios: 'ホームがめんに ついかすると、つぎから すぐ あそべるよ',
   android: 'ホームがめんに ついかすると、つぎから すぐ あそべるよ',
   inapp: 'ブラウザで ひらくと、ホームがめんに ついか できるよ',
   bookmark: 'ブックマークすると、つぎから すぐ あそべるよ',
-};
+});
 
 function Steps({ kind }: { kind: InstallKind }) {
   switch (kind) {
@@ -37,22 +38,22 @@ function Steps({ kind }: { kind: InstallKind }) {
       return (
         <ol className="install-hint-steps">
           <li>
-            <ShareIcon /> を おす
+            {tx('{icon} を おす', { icon: <ShareIcon /> })}
           </li>
-          <li>「ホーム画面に追加」を えらぶ</li>
+          <li>{t('「ホーム画面に追加」を えらぶ')}</li>
         </ol>
       );
     case 'android':
       return (
         <ol className="install-hint-steps">
-          <li>ブラウザの メニュー（「︙」や「≡」）を おす</li>
-          <li>「ホーム画面に追加」を えらぶ</li>
+          <li>{t('ブラウザの メニュー（「︙」や「≡」）を おす')}</li>
+          <li>{t('「ホーム画面に追加」を えらぶ')}</li>
         </ol>
       );
     case 'inapp':
-      return <p className="install-hint-steps">メニュー（「…」や「︙」）から 「ブラウザで開く」を えらんでね</p>;
+      return <p className="install-hint-steps">{t('メニュー（「…」や「︙」）から 「ブラウザで開く」を えらんでね')}</p>;
     case 'bookmark':
-      return <p className="install-hint-steps">ブックマーク（おきにいり）に いれてね。 キーボードなら Ctrl + D （Mac は ⌘ + D）</p>;
+      return <p className="install-hint-steps">{t('ブックマーク（おきにいり）に いれてね。 キーボードなら Ctrl + D （Mac は ⌘ + D）')}</p>;
     default:
       return null;
   }
@@ -82,16 +83,16 @@ export function InstallHint({ store, storage, standalone, userAgent, maxTouchPoi
 
   return (
     <div className="home-share-overlay install-hint-overlay" onClick={later} data-testid="install-hint-overlay">
-      <div className="home-share-panel install-hint" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="ホームがめんに ついか" data-testid="install-hint" data-kind={kind}>
-        <p className="install-hint-title">{TITLE[kind]}</p>
+      <div className="home-share-panel install-hint" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={t('ホームがめんに ついか')} data-testid="install-hint" data-kind={kind}>
+        <p className="install-hint-title">{t(TITLE[kind])}</p>
         <Steps kind={kind} />
         <div className="home-share-actions">
           <button onClick={later} data-testid="install-hint-later">
-            あとで
+            {t('あとで')}
           </button>
           {kind === 'prompt' && (
             <button className="primary" onClick={add} data-testid="install-hint-add">
-              ついかする
+              {t('ついかする')}
             </button>
           )}
         </div>

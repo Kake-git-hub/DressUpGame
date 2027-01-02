@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import type { StudioBackend } from '../cloud/backend';
 import { enablePush, markPushOff, markPushOn } from '../notify/push';
+import { t } from '../i18n/t';
 import './home.css';
 
 export function PushAsk({ backend, onDone }: { backend: StudioBackend; onDone: () => void }) {
@@ -22,11 +23,11 @@ export function PushAsk({ backend, onDone }: { backend: StudioBackend; onDone: (
           return onDone();
         }
         setBusy(false);
-        setProblem(result === 'denied' ? 'たんまつの せっていで、通知を オンに してね' : 'この たんまつでは つかえないよ');
+        setProblem(result === 'denied' ? t('たんまつの せっていで、通知を オンに してね') : t('この たんまつでは つかえないよ'));
       },
       () => {
         setBusy(false);
-        setProblem('サーバーに つながらないよ。すこし まってから、ためしてね');
+        setProblem(t('サーバーに つながらないよ。すこし まってから、ためしてね'));
       },
     );
   };
@@ -36,22 +37,22 @@ export function PushAsk({ backend, onDone }: { backend: StudioBackend; onDone: (
   };
 
   return (
-    <div className="home-share-overlay home-notice-overlay" role="dialog" aria-modal="true" aria-label="通知" data-testid="push-ask">
+    <div className="home-share-overlay home-notice-overlay" role="dialog" aria-modal="true" aria-label={t('通知')} data-testid="push-ask">
       <div className="home-share-panel nick-panel">
-        <h2 className="nick-title">🔔 通知を受け取ろう</h2>
-        <p className="nick-text">{problem ?? 'ひろばの コメントや、ふくが できたことを、通知で しらせるよ。つぎに でる かくにんで「きょか」を おしてね'}</p>
+        <h2 className="nick-title">{t('🔔 通知を受け取ろう')}</h2>
+        <p className="nick-text">{problem ?? t('ひろばの コメントや、ふくが できたことを、通知で しらせるよ。つぎに でる かくにんで「きょか」を おしてね')}</p>
         <div className="home-share-actions">
           {problem ? (
             <button type="button" className="primary" onClick={onDone} data-testid="push-ask-close">
-              とじる
+              {t('とじる')}
             </button>
           ) : (
             <>
               <button type="button" className="primary" onClick={take} disabled={busy} data-testid="push-ask-yes">
-                受け取る
+                {t('受け取る')}
               </button>
               <button type="button" onClick={refuse} disabled={busy} data-testid="push-ask-no">
-                受け取らない
+                {t('受け取らない')}
               </button>
             </>
           )}

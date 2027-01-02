@@ -33,6 +33,7 @@ import { CollabOrder } from './CollabOrder';
 import { CollabInvite } from '../collab/CollabInvite';
 import { CollabJoin } from '../collab/CollabJoin';
 import { invitedCode } from '../collab/collabLink';
+import { inLang, t, tx } from '../i18n/t';
 import '../trade/trade.css';
 import '../share/share.css';
 import { CloseX } from '../components/CloseX';
@@ -59,7 +60,7 @@ export interface AlbumProps {
 }
 
 // 裏側の文（日本語）だけ、そのまま出す。ブラウザなどの文は、見せない
-const messageOf = (error: unknown) => (error instanceof BackendError && error.message ? error.message : 'うまく いかなかったよ');
+const messageOf = (error: unknown) => (error instanceof BackendError && error.message ? error.message : t('うまく いかなかったよ'));
 
 const SETTLE_MS = 220; // はなしたあと、となりの絵がすべって入る時間
 // スライドの決まり: これより少ない動きは「押した」（ボタンの上から始めたときの見分け）。幅の 2 割より多く動かすか、すばやくはじいたら進む
@@ -72,10 +73,10 @@ const DOUBLE_MS = 300;
 const DOUBLE_PX = 30;
 const REAL_POST = { x: postToX, instagram: postToInstagram, stamp: stampPicture };
 // 投稿のあとに出す、ひとこと（共有の窓を閉じたときは、何も出さない）
-const POST_HINT: Record<'x' | 'instagram', Record<PostResult, string>> = {
+const POST_HINT: Record<'x' | 'instagram', Record<PostResult, string>> = inLang({
   x: { shared: '', cancelled: '', opened: 'しゃしんを ダウンロードしたよ。X の がめんで、しゃしんを つけてね' },
   instagram: { shared: 'URL を コピーしたよ。ストーリーズの リンクや キャプションに はりつけてね', cancelled: '', opened: 'しゃしんを ダウンロードして、URL を コピーしたよ。Instagram で、しゃしんを えらんで、はりつけてね' },
-};
+});
 
 export function Album({ session, library, onClose, onLibraryChanged, save = savePicture, download = downloadPicture, canShare, post = REAL_POST, appUrl, askAdult = false, onLogin, onOrdered, art, onPlaza, onSeen, onCollabPlay, openInvited = false }: AlbumProps) {
   const seenRef = useRef(onSeen);
@@ -601,45 +602,45 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
       <div className="album-panel">
         <header className="album-header">
           <h2>
-            <span aria-hidden="true">{picking === 'collab' ? '🤝' : picking ? '👥' : selecting ? '🗑' : '📷'}</span> {picking === 'collab' ? 'コラボ' : picking ? 'しゅうごうしゃしん' : selecting ? 'えらんで けす' : 'アルバム'}
+            <span aria-hidden="true">{picking === 'collab' ? '🤝' : picking ? '👥' : selecting ? '🗑' : '📷'}</span> {picking === 'collab' ? t('コラボ') : picking ? t('しゅうごうしゃしん') : selecting ? t('えらんで けす') : t('アルバム')}
             {/* 何枚あるか（上限は、その人の albumMax。そのまま・ポーズ・集合写真を合わせて） */}
             {!picking && !selecting && items !== null && (
               <span className="album-total" data-testid="album-total" data-full={pictures.length >= albumMax ? 'true' : undefined}>
-                {pictures.length} / {albumMax} まい
+                {t('{n} / {albumMax} まい', { n: pictures.length, albumMax })}
               </span>
             )}
             {/* 枚数をふやす（チケット 1 枚で 5 枚。ふやせるサーバーに、つながっているときだけ） */}
             {!picking && !selecting && items !== null && ready && user && canMore && (
-              <button type="button" className="album-more" onClick={() => (setError(null), setAdding(true))} aria-label={`${ALBUM_STEP} まい ふやす`} data-testid="album-more">
-                ＋ ふやす
+              <button type="button" className="album-more" onClick={() => (setError(null), setAdding(true))} aria-label={t('{max} まい ふやす', { max: ALBUM_STEP })} data-testid="album-more">
+                {t('＋ ふやす')}
               </button>
             )}
           </h2>
           {/* 集合写真の入り口（選べる写真が 2 枚より少ないときは、出さない） */}
           {!picking && !selecting && pickable.size >= GROUP_MIN && (
             <button type="button" className="album-group-open" onClick={() => setPicking('group')} data-testid="album-group">
-              <span aria-hidden="true">👥</span> しゅうごうしゃしん
+              <span aria-hidden="true">👥</span>{' '}{t('しゅうごうしゃしん')}
             </button>
           )}
           {/* コラボの入り口（べつの利用者と、写真を出し合う。サーバーが古いときは、出さない）。押すと、「さそう」「コードを いれる」の札 */}
           {!picking && !selecting && canCollab && (
             <button type="button" className="album-group-open album-collab-open" onClick={() => (setError(null), setCollabMenu(true))} data-testid="album-collab">
-              <span aria-hidden="true">🤝</span> コラボ
+              <span aria-hidden="true">🤝</span>{' '}{t('コラボ')}
             </button>
           )}
           {/* まとめて消す の入り口 */}
           {!picking && !selecting && pictures.length >= 1 && (
             <button type="button" className="album-select-open" onClick={() => (setError(null), setSelecting(true))} data-testid="album-select">
-              <span aria-hidden="true">🗑</span> えらんで けす
+              <span aria-hidden="true">🗑</span>{' '}{t('えらんで けす')}
             </button>
           )}
-          <button type="button" className="album-close" onClick={onClose} aria-label="ホームへ" data-testid="album-close">
+          <button type="button" className="album-close" onClick={onClose} aria-label={t('ホームへ')} data-testid="album-close">
             🏠
           </button>
         </header>
 
         {items === null ? (
-          <p className="album-loading">よみこみちゅう…</p>
+          <p className="album-loading">{t('よみこみちゅう…')}</p>
         ) : pictures.length === 0 && making.length === 0 ? (
           <p className="album-empty" data-testid="album-empty">
             📷
@@ -664,7 +665,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
               >
                 <BlobImage blob={item.files[item.item.thumb]} alt="" />
                 {isCollabItem(item) && (
-                  <span className="album-collab-mark" data-testid="album-collab-mark" aria-label="コラボ">
+                  <span className="album-collab-mark" data-testid="album-collab-mark" aria-label={t('コラボ')}>
                     🤝
                   </span>
                 )}
@@ -708,38 +709,38 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
           <div className="trade-panel">
             <header className="trade-header">
               <h2>
-                <span aria-hidden="true">🤝</span> コラボ
+                <span aria-hidden="true">🤝</span>{' '}{t('コラボ')}
               </h2>
-              <button type="button" className="trade-close" onClick={() => setCollabMenu(false)} aria-label="とじる" data-testid="album-collab-menu-close">
+              <button type="button" className="trade-close" onClick={() => setCollabMenu(false)} aria-label={t('とじる')} data-testid="album-collab-menu-close">
                 ✕
               </button>
             </header>
             <div className="trade-body">
-              <p className="trade-small">ともだちと、しゃしんを だしあって、1 まいの しゃしんを つくるよ</p>
+              <p className="trade-small">{t('ともだちと、しゃしんを だしあって、1 まいの しゃしんを つくるよ')}</p>
               <div className="trade-row">
                 <button type="button" className="trade-btn" onClick={() => (setCollabMenu(false), void openCollab())} disabled={pickable.size < 1 || collabNow?.status === 'open'} data-testid="album-collab-invite">
-                  <span aria-hidden="true">💌</span> さそう
+                  <span aria-hidden="true">💌</span>{' '}{t('さそう')}
                 </button>
                 <button type="button" className="trade-btn" onClick={() => (setCollabMenu(false), enterCollab())} data-testid="album-collab-enter">
                   {invitedCode() ? (
                     <>
-                      <span aria-hidden="true">📩</span> さそいの つづき
+                      <span aria-hidden="true">📩</span>{' '}{t('さそいの つづき')}
                     </>
                   ) : (
                     <>
-                      <span aria-hidden="true">🔢</span> コードを いれる
+                      <span aria-hidden="true">🔢</span>{' '}{t('コードを いれる')}
                     </>
                   )}
                 </button>
               </div>
               {pickable.size < 1 && (
                 <p className="trade-small" data-testid="album-collab-empty">
-                  さそうには、さきに しゃしんを とってね
+                  {t('さそうには、さきに しゃしんを とってね')}
                 </p>
               )}
               {collabNow !== undefined && (
                 <div className="collab-mine">
-                  <p className="collab-mine-title">いま だしている コラボ</p>
+                  <p className="collab-mine-title">{t('いま だしている コラボ')}</p>
                   {collabNow?.status === 'open' ? (
                     <button type="button" className="collab-mine-row" onClick={() => (setCollabMenu(false), setInvite({ code: collabNow.code, short: collabNow.short, itemIds: collabNow.itemIds }))} data-testid="album-collab-mine">
                       <span className="collab-photos">
@@ -754,13 +755,13 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                       <span className="collab-mine-info">
                         {collabNow.short && (
                           <>
-                            <span className="collab-mine-label">コード</span>
+                            <span className="collab-mine-label">{t('コード')}</span>
                             <span className="collab-mine-code" data-testid="album-collab-mine-code">
                               {collabNow.short}
                             </span>
                           </>
                         )}
-                        <span className="collab-mine-label">あいてを まっているよ</span>
+                        <span className="collab-mine-label">{t('あいてを まっているよ')}</span>
                       </span>
                       <span className="collab-mine-go" aria-hidden="true">
                         ＞
@@ -778,8 +779,8 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                           ))}
                       </span>
                       <span className="collab-mine-info">
-                        <span className="collab-mine-label">つくれなかったよ</span>
-                        <span className="collab-mine-label">おなじ じょうけんで もういちど</span>
+                        <span className="collab-mine-label">{t('つくれなかったよ')}</span>
+                        <span className="collab-mine-label">{t('おなじ じょうけんで もういちど')}</span>
                       </span>
                       <span className="collab-mine-go" aria-hidden="true">
                         ＞
@@ -788,19 +789,19 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                   ) : null}
                   {collabNow?.status === 'open' ? (
                     <p className="trade-small" data-testid="album-collab-waiting">
-                      まっている あいだは、あたらしく さそえないよ
+                      {t('まっている あいだは、あたらしく さそえないよ')}
                     </p>
                   ) : collabNow?.status === 'failed' ? (
                     <p className="trade-small" data-testid="album-collab-mine-failed">
-                      コラボしゃしんを つくれなかったよ（🎫 は もどしたよ）。おすと、おなじ しゃしんと ポーズで さそいなおせるよ
+                      {t('コラボしゃしんを つくれなかったよ（🎫 は もどしたよ）。おすと、おなじ しゃしんと ポーズで さそいなおせるよ')}
                     </p>
                   ) : collabNow?.status === 'joined' ? (
                     <p className="trade-small" data-testid="album-collab-mine-joined">
-                      {collabNow.name ?? 'あいて'}が えらんだよ！ つくっているよ
+                      {collabNow.name ?? t('あいて')}{t('が えらんだよ！ つくっているよ')}
                     </p>
                   ) : (
                     <p className="trade-small" data-testid="album-collab-mine-none">
-                      いま だしている コラボは ないよ
+                      {t('いま だしている コラボは ないよ')}
                     </p>
                   )}
                 </div>
@@ -818,7 +819,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
         <div className="album-group-bar" data-testid="album-select-bar">
           <div className="album-group-info">
             <span className="album-group-count" data-testid="album-select-count">
-              <span aria-hidden="true">🗑</span> {doomed.length} まい
+              <span aria-hidden="true">🗑</span>{' '}{t('{n} まい', { n: doomed.length })}
             </span>
             {error && !sweeping && (
               <span className="album-error" data-testid="album-select-error">
@@ -828,10 +829,10 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
           </div>
           <div className="album-actions">
             <button type="button" className="danger" disabled={busy || doomed.length === 0} onClick={() => (setError(null), setSweeping(true))} data-testid="album-select-delete">
-              けす
+              {t('けす')}
             </button>
             <button type="button" disabled={busy} onClick={stopSelecting} data-testid="album-select-cancel">
-              やめる
+              {t('やめる')}
             </button>
           </div>
         </div>
@@ -848,16 +849,16 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                 ))}
             </div>
             <p>
-              えらんだ {doomed.length} まいの しゃしんを けす？
+              {t('えらんだ {n} まいの しゃしんを けす？', { n: doomed.length })}
               <br />
-              （もとに もどせないよ）
+              {t('（もとに もどせないよ）')}
             </p>
             <div className="album-confirm-row">
               <button type="button" className="danger" disabled={busy} onClick={() => void sweep()} data-testid="album-select-yes">
-                けす
+                {t('けす')}
               </button>
               <button type="button" disabled={busy} onClick={() => setSweeping(false)} data-testid="album-select-no">
-                やめる
+                {t('やめる')}
               </button>
             </div>
           </div>
@@ -869,15 +870,15 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
         <div className="album-confirm album-float" data-testid="album-more-card">
           <div className="album-confirm-card">
             <p className="album-more-title">
-              <span aria-hidden="true">🎫</span> チケット 1 まいで、
+              <span aria-hidden="true">🎫</span>{' '}{t('チケット 1 まいで、')}
               <br />
-              アルバムを {ALBUM_STEP} まい ふやすよ
+              {t('アルバムを {max} まい ふやすよ', { max: ALBUM_STEP })}
             </p>
             <p className="album-more-change" data-testid="album-more-change">
-              {albumMax} まい → <b>{albumMax + ALBUM_STEP} まい</b>
+              {tx('{albumMax} まい → <b>{n} まい</b>', { albumMax, n: albumMax + ALBUM_STEP })}
             </p>
             <p className="album-more-tickets" data-testid="album-more-tickets">
-              {user.admin ? `管理者（制限なし）・🎫 のこり ${user.tickets} まい` : `🎫 のこり ${user.tickets} まい`}
+              {user.admin ? t('管理者（制限なし）・🎫 のこり {tickets} まい', { tickets: user.tickets }) : t('🎫 のこり {tickets} まい', { tickets: user.tickets })}
             </p>
             {error && (
               <p className="album-error" data-testid="album-more-error">
@@ -886,10 +887,10 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
             )}
             <div className="album-confirm-row">
               <button type="button" className="primary" disabled={busy || !canPay} onClick={() => (askAdult ? setGate(true) : void addRoom())} data-testid="album-more-yes">
-                🎫 1 ふやす
+                {t('🎫 1 ふやす')}
               </button>
               <button type="button" disabled={busy} onClick={stopAdding} data-testid="album-more-no">
-                やめる
+                {t('やめる')}
               </button>
             </div>
           </div>
@@ -909,11 +910,11 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
         <div className="album-big" data-testid="album-big" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel} onClickCapture={onClickCapture}>
           {/* けす は、左上（下のボタンと、押しまちがえないように） */}
           <button type="button" className="album-delete" disabled={busy} onClick={() => !settling.current && setAsking(true)} data-testid="album-delete">
-            けす
+            {t('けす')}
           </button>
           {/* もどる は、右上の ✕（v0.58.0） */}
           <span className="album-big-close">
-            <CloseX onClick={back} disabled={busy} testId="album-back" label="もどる" />
+            <CloseX onClick={back} disabled={busy} testId="album-back" label={t('もどる')} />
           </span>
           <p className="album-count" data-testid="album-count">
             {index + 1} / {pictures.length}
@@ -943,12 +944,12 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
             </div>
           </div>
           {prev && (
-            <button type="button" className="album-arrow left" disabled={busy} onClick={() => slide(-1)} aria-label="まえ" data-testid="album-prev">
+            <button type="button" className="album-arrow left" disabled={busy} onClick={() => slide(-1)} aria-label={t('まえ')} data-testid="album-prev">
               ‹
             </button>
           )}
           {next && (
-            <button type="button" className="album-arrow right" disabled={busy} onClick={() => slide(1)} aria-label="つぎ" data-testid="album-next">
+            <button type="button" className="album-arrow right" disabled={busy} onClick={() => slide(1)} aria-label={t('つぎ')} data-testid="album-next">
               ›
             </button>
           )}
@@ -959,19 +960,19 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
           )}
           <div className="album-actions">
             <button type="button" className="primary" disabled={busy} onClick={() => !settling.current && void keep(open, download)} data-testid="album-download">
-              ダウンロード
+              {t('ダウンロード')}
             </button>
             {(canShare ?? canSharePicture()) && (
               <button type="button" disabled={busy} onClick={() => !settling.current && void keep(open, save)} data-testid="album-save">
-                きょうゆう
+                {t('きょうゆう')}
               </button>
             )}
             <button type="button" disabled={busy} onClick={() => !settling.current && (setPostHint(null), setPosting(true))} data-testid="album-post">
-              とうこう
+              {t('とうこう')}
             </button>
             {onPlaza && (
               <button type="button" disabled={busy} onClick={() => !settling.current && onPlaza(open)} data-testid="album-plaza">
-                ⛲ ひろばに だす
+                {t('⛲ ひろばに だす')}
               </button>
             )}
           </div>
@@ -985,10 +986,10 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                 </div>
                 <div className="album-post-row">
                   <button type="button" className="album-post-x" disabled={busy} onClick={() => void sendPost(open, 'x')} data-testid="album-post-x">
-                    X に とうこう
+                    {t('X に とうこう')}
                   </button>
                   <button type="button" className="album-post-instagram" disabled={busy} onClick={() => void sendPost(open, 'instagram')} data-testid="album-post-instagram">
-                    <span aria-hidden="true">📸</span> Instagram に とうこう
+                    <span aria-hidden="true">📸</span>{' '}{t('Instagram に とうこう')}
                   </button>
                 </div>
                 {postHint && (
@@ -1003,7 +1004,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                 )}
                 <div className="album-confirm-row">
                   <button type="button" disabled={busy} onClick={() => (setPosting(false), setPostHint(null), setError(null))} data-testid="album-post-close">
-                    とじる
+                    {t('とじる')}
                   </button>
                 </div>
               </div>
@@ -1017,16 +1018,16 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
                   <BlobImage blob={open.files[open.item.thumb]} alt="" />
                 </div>
                 <p>
-                  この しゃしんを けす？
+                  {t('この しゃしんを けす？')}
                   <br />
-                  （もとに もどせないよ）
+                  {t('（もとに もどせないよ）')}
                 </p>
                 <div className="album-confirm-row">
                   <button type="button" className="danger" disabled={busy} onClick={() => void remove(open)} data-testid="album-delete-yes">
-                    けす
+                    {t('けす')}
                   </button>
                   <button type="button" disabled={busy} onClick={() => setAsking(false)} data-testid="album-delete-no">
-                    やめる
+                    {t('やめる')}
                   </button>
                 </div>
               </div>
