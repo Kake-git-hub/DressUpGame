@@ -296,7 +296,11 @@ export interface StudioBackend {
   mailList(room: string): Promise<PlazaMailThread[]>;
   mailRead(room: string, withPid: string): Promise<{ lines: PlazaMailLine[]; here: boolean }>;
   plazaMute(room: string, pid: string): Promise<void>;
-  plazaReport(room: string, what: { chat: string } | { mail: string }): Promise<'ok' | 'limit' | 'refused'>;
+  // doll = ドールの印（key）。pid = その子の印（見ている間に出し直したときに、探すため）。doll は canReportPicture のときだけ（v0.111.0）
+  plazaReport(room: string, what: { chat: string } | { mail: string } | { doll: string; pid?: string }): Promise<'ok' | 'limit' | 'refused'>;
+  // 絵の通報（v0.111.0）: 自分が作った服・写真・背景の絵を、作者に知らせる
+  canReportPicture(): Promise<boolean>;
+  reportItem(itemId: string): Promise<'ok' | 'limit' | 'refused'>;
   roomChat(on: boolean): Promise<void>; // 作った子: おはなし の入り切り
   roomOut(pid: string): Promise<void>; // 作った子: ひろばから出す
   // 背景の絵（data URL。無ければ null）。at = plazaView の stage.at（同じ絵は、取り直さない）

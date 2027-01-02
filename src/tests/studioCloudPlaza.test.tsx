@@ -151,6 +151,26 @@ describe('PlazaPanel（PC スタジオの「ひろば」）', () => {
     expect(rows[1].textContent).toContain('おてがみ');
   });
 
+  it('ドールの つうほう は、絵の写しと なまえ。自分が作った絵は、絵と書いた文が出て、「相手を消す」は無い（v0.111.0）', async () => {
+    const base = { at: 1, byCode: 'AAAA1111', lines: [] };
+    vi.spyOn(api, 'cloudReports').mockResolvedValue({
+      reports: [
+        { ...base, id: 'd1', room: 'ABCD2345', kind: 'doll', aboutCode: 'BBBB2222', nick: 'はなこ', pics: ['doll', 'background'] },
+        { ...base, id: 'i1', room: '', kind: 'item', aboutCode: 'AAAA1111', name: 'あおい ドレス', theme: ['うみ'], pics: ['item'] },
+      ],
+      more: false,
+    });
+    render(<PlazaPanel users={users} onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('plaza-admin-reports-open'));
+    const [doll, item] = await screen.findAllByTestId('plaza-admin-report');
+    expect(doll.textContent).toContain('はなこ');
+    expect([...doll.querySelectorAll('img')].map((img) => img.getAttribute('src'))).toEqual([expect.stringContaining('/cloud/reports/pic?id=d1&name=doll'), expect.stringContaining('name=background')]);
+    expect(item.textContent).toContain('あおい ドレス');
+    expect(item.textContent).toContain('うみ');
+    expect(item.textContent).not.toContain('ひろば');
+    expect(screen.getAllByTestId('plaza-admin-report-remove')).toHaveLength(1);
+  });
+
   it('つうほう を「済み」にすると、一覧から消える', async () => {
     await openReports();
     const done = vi.spyOn(api, 'cloudReportDone').mockResolvedValue({ ok: true });

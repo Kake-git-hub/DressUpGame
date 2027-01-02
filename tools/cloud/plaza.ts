@@ -34,7 +34,7 @@ export const ROOM_MISS_PER_DAY = 30; // 1 人が 1 日に、無い あいこと�
 export const PLAZA_ROOMS_MAX = 20; // 1 人が、ドールを出しておける フレンドひろば の数
 export const STAGE_SIZE = 1024; // 背景の絵の、長い辺の上限
 export const roomPrefix = (room: string) => `rooms/${room}/`;
-const roomStagePath = (room: string) => `${roomPrefix(room)}background`;
+export const roomStagePath = (room: string) => `${roomPrefix(room)}background`;
 const DAYS_MS = PLAZA_DAYS * 24 * 60 * 60 * 1000;
 // あいことば: まぎらわしい文字（I・O・0・1）を除いた 8 文字（利用者コードと同じ字）
 const ROOM_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

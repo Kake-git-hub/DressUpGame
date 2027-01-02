@@ -6,7 +6,7 @@
  *   - 生成を進めるのは、サーバーの列。アプリは「進める」を呼ばない（閉じていても、最後まで進む）
  *   - 絵は base64 で届くので、保存用の Blob に直す
  */
-import { LEAVE_API, BIG_API, CHAT_API, HEART_API, NOTICE_API, ROOM_API, NICK_API } from './wire';
+import { LEAVE_API, REPORT_API, BIG_API, CHAT_API, HEART_API, NOTICE_API, ROOM_API, NICK_API } from './wire';
 import { vapidKey } from './firebaseConfig';
 import type { WireLeave, WireLeaveLook, TalkStatus, WireNotices, WirePushTest, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
 import { browserAccountEnv, createAccount } from './account';
@@ -503,6 +503,11 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
     async plazaReport(room, what) {
       await chatReady();
       const status = (await transport.call<{ status?: string }>({ op: 'plazaReport', room, ...what })).status;
+      return status === 'ok' || status === 'limit' ? status : 'refused';
+    },
+    canReportPicture: () => atLeast(REPORT_API),
+    async reportItem(id) {
+      const status = (await transport.call<{ status?: string }>({ op: 'itemReport', id })).status;
       return status === 'ok' || status === 'limit' ? status : 'refused';
     },
     async roomChat(on) {

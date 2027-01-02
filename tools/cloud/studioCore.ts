@@ -19,7 +19,7 @@ import { findMainColors, joinMainColors, mainColorsLines } from '../../src/cloud
 import { encodeMask, MemoryWriter } from '../content/encode.ts';
 import { swapHide, swapKind } from '../../src/pipeline/swapKind.ts';
 import { encodeItemImages } from '../content/manifestEdit.ts';
-import type { AiClients, AiTrouble, ImageAi, TextAi } from '../studio/ai.ts';
+import type { AiClients, ImageAi, TextAi } from '../studio/ai.ts';
 import type { DollAssets } from '../studio/dollAssets.ts';
 import { describeItem, generateBackground, generateCandidate, MAX_COMMENT, planBackgrounds, planItems, planSet, withComment } from '../studio/generate.ts';
 import { axesFor, drawAlways, dollLines, drawHints, levelOf, measureTheme, MEASURE_TIMEOUT_MS, widthKind, widthLines } from '../studio/themeWidth.ts';
@@ -38,6 +38,7 @@ import { drawHuntLots, pickHuntTheme } from './huntLots.ts';
 import { AiTally, kindOf } from './aiUsage.ts';
 import { failureError, recordAi } from './failureLog.ts';
 import { alertOwner } from './ownerAlert.ts';
+import type { OwnerAlert } from './ownerAlert.ts';
 import type { CallLog } from './failureLog.ts';
 import type { StatsKind } from '../../src/cloud/wire.ts';
 import { customGroupPose, customGroupTheme, generateGroup, groupOmakaseLine, GROUP_POSE_PROMPTS, GROUP_THEME_PROMPTS, pickGroupVariant, recentGroupVariants } from './group.ts';
@@ -83,7 +84,7 @@ export interface CoreDeps {
   // アカウントを消す: ログイン（Firebase Authentication の利用者）を消す。もう無ければ、何もしない
   deleteLogin?: (uid: string) => Promise<void>;
   // 新着の知らせを、その人の宛先へ送る（本物は FCM。無ければ送らない）。返り値 = もう届かない宛先の deviceId。alert = 作者への連絡のわけ（ownerAlert.ts）
-  push?: (uid: string, targets: PushTargetDoc[], alert?: AiTrouble) => Promise<PushResult>;
+  push?: (uid: string, targets: PushTargetDoc[], alert?: OwnerAlert) => Promise<PushResult>;
 }
 
 export interface UserView {

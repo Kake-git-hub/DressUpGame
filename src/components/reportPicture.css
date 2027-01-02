@@ -1,0 +1,72 @@
+/* 「へんな えを しらせる」: 目立たせすぎない（ふだんは使わない）が、押しやすい高さにする */
+.report-picture {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  text-align: center;
+}
+.report-picture p {
+  margin: 0;
+}
+.report-picture .report-picture-open {
+  min-height: 44px;
+  padding: 4px 12px;
+  font-size: 14px;
+  color: #a3182c;
+  text-decoration: underline;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.report-picture-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  color: #3b2f4a;
+  background: #fff6f7;
+  border: 1px solid #f0c6cd;
+  border-radius: 12px;
+}
+.report-picture-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.report-picture .report-picture-row button {
+  min-height: 44px;
+  padding: 6px 18px;
+  font-size: 16px;
+  color: #3b2f4a;
+  background: #fff;
+  border: 1px solid #c9b8dc;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.report-picture .report-picture-row button.report-picture-yes {
+  color: #fff;
+  background: #c0253b;
+  border-color: #c0253b;
+}
+.report-picture button:disabled {
+  opacity: 0.5;
+}
+.report-picture.dark {
+  min-height: 44px; /* 札を出しても、絵が動かないように */
+  color: #fff;
+}
+.report-picture.dark .report-picture-open {
+  color: #ffc9d0;
+}
+/* 暗い画面では、たずねる札を、下から重ねる（絵の大きさが変わらないように） */
+.report-picture.dark .report-picture-ask {
+  position: absolute;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  left: 12px;
+  z-index: 3;
+  max-width: 420px;
+  margin: 0 auto;
+}

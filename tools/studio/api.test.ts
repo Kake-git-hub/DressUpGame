@@ -597,6 +597,10 @@ describe('服の追加', () => {
     expect((await post('/api/cloud/reports/done', { id: 'r1' })).status).toBe(200);
     expect(sent.at(-1)).toEqual({ op: 'reportDone', id: 'r1' });
     for (const bad of [{}, { id: '' }, { id: 5 }]) expect((await post('/api/cloud/reports/done', bad)).status).toBe(400);
+    // 絵の写し（v0.111.0）
+    await get('/api/cloud/reports/pic', { id: 'r1', name: 'doll' });
+    expect(sent.at(-1)).toEqual({ op: 'reportPic', id: 'r1', name: 'doll' });
+    expect((await get('/api/cloud/reports/pic', { id: 'r1' })).status).toBe(400);
     // 共通の ひろば の一覧・背景は、もう無い（v0.102.0）
     for (const gone of ['/api/cloud/plaza', '/api/cloud/plaza/stage']) expect((await get(gone)).status).toBe(404);
   }, 30_000);

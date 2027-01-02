@@ -1,4 +1,4 @@
-# 引き継ぎ（2027-01-02 時点、v0.110.0）
+# 引き継ぎ（2027-01-02 時点、v0.111.0）
 
 **0 章が、いまの状態。** 1 章から下は、v0.28.0（2026-11-20）までの記録で、0 章と食い違う所は 0 章が正しい。
 
@@ -8,6 +8,15 @@
 - ロードマップ: `docs/superpowers/plans/2026-11-16-roadmap.md`（順番と「残り」。マージの決まりは、この文書の 5 章のほうが新しい）
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
+
+## 0-CN. v0.111.0: 絵の通報（2027-01-02。作業ブランチ `claude/nifty-cannon-ijuhch`。**公開は、作者の返事待ち**）
+
+- **した**: アプリ化の段階 B の後半（設計 `specs/2027-01-02-review-needs-design.md` の 6 章、見本 ④。計画 `plans/2027-01-02-picture-report.md`）。これで段階 B の作る物は終わり。
+- **サーバー**: `tools/cloud/report.ts`（`fileReport`・`dropReport`・`itemReport`・`reportPicture`）。通報を消すときは、必ず `dropReport`（絵の写し `reports/{id}/` も消す）。`deleteReport` を直に呼ばない。記録が先・絵があと（途中で落ちても、絵だけが残らない）。パスに利用者の番号は入れない。
+- **ドールの通報**は `key`（その投稿の印）で探し、出し直していたら `pid` で探す。ひろばを見られる人なら、だれでも。言葉だけの通報（`chat`・`mail`）にも、ドールの絵が付くようになった。
+- **作者への知らせ**: `alertOwner(deps, 'report')`。1 時間に 1 回。古い Service Worker では、ふつうの「あたらしい おしらせ」になる。
+- **画面**: `src/components/ReportPicture.tsx`（クローゼットとアルバムで共用）。`canReportPicture()` が false（古いサーバー）なら出ない。
+- **つぎ**: 段階 C（英語）。
 
 ## 0-CM. v0.110.0: アカウントを消す・通知は はじめからオン（2027-01-02。作業ブランチ `claude/nifty-cannon-ijuhch`。**公開済み**（v0.109.0 と一緒に）。作者がカードで「公開する」）
 

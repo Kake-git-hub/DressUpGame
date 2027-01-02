@@ -47,7 +47,11 @@ export interface CloudReport {
   id: string;
   at: number;
   room: string;
-  kind: 'chat' | 'mail';
+  kind: 'chat' | 'mail' | 'doll' | 'item'; // doll = ひろばのドール、item = 自分が作った絵（v0.111.0）
+  pics?: ('doll' | 'background' | 'item')[]; // 絵の写し
+  nick?: string; // そのときの なまえ
+  name?: string; // 服の名前
+  theme?: string[]; // つくるときに書いた文
   byCode: string;
   aboutCode: string;
   lines: { fromCode: string; text: string; at: number }[];
@@ -233,6 +237,7 @@ export const api = {
   cloudRoomRemove: (code: string) => send<{ ok: true }>('POST', '/cloud/rooms/remove', { code }),
   // つうほう（v0.96.0）: 一覧（1 回に 30 件。続きは before に、最後の at）・済み（一覧から消す）
   cloudReports: (before?: number) => get<{ reports: CloudReport[]; more?: boolean }>(before === undefined ? '/cloud/reports' : `/cloud/reports?${q({ before: String(before) })}`),
+  cloudReportPicUrl: (id: string, name: string) => `${API_BASE}/cloud/reports/pic?${q({ id, name })}`,
   cloudReportDone: (id: string) => send<{ ok: true }>('POST', '/cloud/reports/done', { id }),
   cloudImageUrl: (code: string, id: string, size: 'thumb' | 'full' = 'thumb') => `${API_BASE}/cloud/image?${q({ code, id, size })}`,
   // 公開されている素材（ほかの PC やクラウドから公開された分）を取り込む

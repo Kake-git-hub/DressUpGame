@@ -538,8 +538,11 @@ export class StudioApi {
         if ((b.kind !== 'item' && b.kind !== 'background') || typeof b.id !== 'string' || typeof b.toCode !== 'string' || !b.toCode.trim()) throw new HttpError(400, 'kind と id と toCode を指定してください');
         return json(await this.giveToCloud(b.kind, b.id, b.toCode, typeof b.dollId === 'string' ? b.dollId : undefined));
       }
+      // 服の絵・通報の絵の写し（v0.111.0）
+      case 'GET /api/cloud/reports/pic':
       case 'GET /api/cloud/image': {
-        const image = (await this.cloud({ op: 'image', userCode: this.param(req, 'code'), id: this.param(req, 'id'), size: req.query.get('size') === 'full' ? 'full' : 'thumb' })) as { type?: unknown; data?: unknown };
+        const ask = key === 'GET /api/cloud/image' ? { op: 'image', userCode: this.param(req, 'code'), id: this.param(req, 'id'), size: req.query.get('size') === 'full' ? 'full' : 'thumb' } : { op: 'reportPic', id: this.param(req, 'id'), name: this.param(req, 'name') };
+        const image = (await this.cloud(ask)) as { type?: unknown; data?: unknown };
         if (typeof image.data !== 'string') throw new HttpError(502, 'アプリのサーバーの返事が読めません');
         return { status: 200, type: typeof image.type === 'string' && /^image\/(webp|png|jpeg)$/.test(image.type) ? image.type : 'image/webp', body: Buffer.from(image.data, 'base64') };
       }

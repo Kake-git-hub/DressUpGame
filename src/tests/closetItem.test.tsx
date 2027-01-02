@@ -43,7 +43,7 @@ afterEach(() => {
 function open(backend: Partial<StudioBackend>, options: { online?: boolean } = {}) {
   const a = item('a', 2);
   const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn() };
-  render(<ClosetItem item={a} doll={null} online={options.online ?? true} backend={backend as StudioBackend} library={library} {...handlers} />);
+  render(<ClosetItem item={a} doll={null} online={options.online ?? true} backend={{ canReportPicture: async () => false, ...backend } as StudioBackend} library={library} {...handlers} />);
   fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
   return { a, handlers };
 }
@@ -74,7 +74,7 @@ describe('クローゼットの、服 1 点の画面', () => {
     const show = (backend: Partial<StudioBackend>, options: { ready?: boolean | null; moveTo?: DollData[]; online?: boolean } = {}) => {
       const a = item('a', 2);
       const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn(), onMoved: vi.fn() };
-      render(<ClosetItem item={a} doll={here} online={options.online ?? true} backend={backend as StudioBackend} library={library} moveTo={options.moveTo ?? targets} moveReady={options.ready === undefined ? true : options.ready} {...handlers} />);
+      render(<ClosetItem item={a} doll={here} online={options.online ?? true} backend={{ canReportPicture: async () => false, ...backend } as StudioBackend} library={library} moveTo={options.moveTo ?? targets} moveReady={options.ready === undefined ? true : options.ready} {...handlers} />);
       fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
       return handlers;
     };
@@ -117,7 +117,7 @@ describe('クローゼットの、服 1 点の画面', () => {
     const show = (backend: Partial<StudioBackend>, ready: boolean | null = true) => {
       const a = item('a', 2);
       const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn() };
-      render(<ClosetItem item={a} doll={null} online backend={backend as StudioBackend} library={library} categories={categories} categoryReady={ready} {...handlers} />);
+      render(<ClosetItem item={a} doll={null} online backend={{ canReportPicture: async () => false, ...backend } as StudioBackend} library={library} categories={categories} categoryReady={ready} {...handlers} />);
       fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
       return handlers;
     };

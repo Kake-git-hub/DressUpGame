@@ -265,6 +265,7 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     if (zoomPressRef.current) setZoom(null);
   };
   // ひろばの言葉（v0.96.0）
+  const [canReport, setCanReport] = useState(false); // サーバーが、ドールの通報に対応している（v0.111.0）
   const [canChat, setCanChat] = useState(false); // サーバーが、言葉に対応している
   const [talk, setTalk] = useState(false); // 言葉を読める・送れる（自分のドールがある）
   const [chatOff, setChatOff] = useState(false); // 作った子が、おはなし を切った
@@ -483,9 +484,13 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
     };
   }, [backend]);
 
-  // 言葉が使えるサーバーか
+  // 言葉・ドールの通報が使えるサーバーか
   useEffect(() => {
     let alive = true;
+    backend.canReportPicture().then(
+      (can) => alive && setCanReport(can),
+      () => undefined,
+    );
     backend.canChat().then(
       (can) => alive && setCanChat(can),
       () => undefined,
@@ -731,16 +736,18 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
       () => setNote(FAIL_TEXT),
     );
   };
-  // つうほう: チャットの 1 件か、その子との おてがみ
-  const report = (what: { chat: string } | { mail: string }) => {
+  // つうほう: チャットの 1 件・その子との おてがみ・ドール（絵と なまえ と ことば の写しが、作者に届く）
+  const report = (what: { chat: string } | { mail: string } | { doll: string; pid?: string }) => {
     setCard(null);
     backend.plazaReport(room, what).then(
-      (status) => setNote(status === 'ok' ? 'つうほう したよ。おしえてくれて ありがとう' : status === 'limit' ? 'きょうは ここまで。また あした' : 'つうほう できる ことばが ないよ'),
+      (status) => setNote(status === 'ok' ? 'つうほう したよ。おしえてくれて ありがとう' : status === 'limit' ? 'きょうは ここまで。また あした' : 'doll' in what ? 'この子は もう いないみたい' : 'つうほう できる ことばが ないよ'),
       () => setNote(FAIL_TEXT),
     );
   };
-  // 札の「つうほう」: その子の さいごのチャット。無ければ、その子との おてがみ
-  const reportDoll = (pid: string) => {
+  // 札の「つうほう」: ドールを、まるごと。古いサーバーなら、その子の さいごのチャット。無ければ、その子との おてがみ
+  const reportDoll = ({ key, pid }: Doll) => {
+    if (canReport && key) return report({ doll: key, ...(pid ? { pid } : {}) });
+    if (!pid) return;
     const last = [...linesRef.current].reverse().find((line) => line.pid === pid);
     report(last ? { chat: last.id } : { mail: pid });
   };
@@ -954,7 +961,8 @@ export function PlazaScreen({ backend, room, refresh = 0, onClose, loadImage = l
           onMail={talkOn && !chatOff && card.doll.pid ? () => (setMail({ start: card.doll.pid! }), setCard(null)) : undefined}
           onZoom={() => (openZoom(card.doll), setCard(null))}
           onMute={talkOn && card.doll.pid ? () => mute(card.doll.pid!) : undefined}
-          onReport={talkOn && card.doll.pid ? () => reportDoll(card.doll.pid!) : undefined}
+          onReport={(canReport && card.doll.key) || (talkOn && card.doll.pid) ? () => reportDoll(card.doll) : undefined}
+          reportsPicture={canReport}
           onOut={owner && canChat && card.doll.pid ? () => (setOutAsk(card.doll), setCard(null)) : undefined}
           onClose={() => setCard(null)}
         />

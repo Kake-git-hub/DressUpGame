@@ -19,11 +19,12 @@ export interface DollCardProps {
   onZoom?: () => void;
   onMute?: () => void;
   onReport?: () => void;
+  reportsPicture?: boolean; // 通報に、絵と なまえ も付く（v0.111.0）
   onOut?: () => void; // 作った子だけ
   onClose: () => void;
 }
 
-export function DollCard({ x, top, width, height, name, hearts, mine, onHeart, onMail, onZoom, onMute, onReport, onOut, onClose }: DollCardProps) {
+export function DollCard({ x, top, width, height, name, hearts, mine, onHeart, onMail, onZoom, onMute, onReport, reportsPicture, onOut, onClose }: DollCardProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   // 札の大きさを測ってから、はみ出さない場所へ置く
@@ -80,7 +81,7 @@ export function DollCard({ x, top, width, height, name, hearts, mine, onHeart, o
             )}
             {onReport && (
               <button type="button" onClick={onReport} data-testid="plaza-card-report">
-                🚩 つうほう
+                🚩 {reportsPicture ? 'つうほう（え・なまえ・ことば）' : 'つうほう'}
               </button>
             )}
             {onOut && (

@@ -110,15 +110,22 @@ export interface MailboxDoc {
   showNew?: number; // まだ見ていない、さいごの「ドール・背景が変わった」の時刻（v0.103.0。新着の知らせ。消えるのは、ひろば を読んだとき）
   lookAt?: number; // この ひろば を、さいごに見ていた時刻（見ている子には、コメントの知らせを送らない）
 }
-// 通報（reports/{id}）。lines = そのときの言葉の写し
+// 通報（reports/{id}）。lines = そのときの言葉の写し。
+// v0.111.0: doll = ひろばのドール、item = 自分が作った絵（about も自分。room は空）。pics = 写した絵の名前（置き場の reports/{id}/{名前}）。
+// nick = そのときの なまえ、name = 服の名前、theme = 作るときに書いた文
+export type ReportPic = 'doll' | 'background' | 'item';
 export interface ReportDoc {
   id: string;
   at: number;
   by: string;
   about: string;
   room: string;
-  kind: 'chat' | 'mail';
+  kind: 'chat' | 'mail' | 'doll' | 'item';
   lines: { from: string; text: string; at: number }[];
+  pics?: ReportPic[];
+  nick?: string;
+  name?: string;
+  theme?: string[];
 }
 // 支払い（purchases/{Checkout Session の ID}）。expiresAt = 買ったチケットの期限
 export interface PurchaseDoc {

@@ -7,7 +7,8 @@ import { handleCall } from './api.ts';
 import { MemoryFiles, MemoryStore } from './memoryStore.ts';
 import { sweep } from './studioCore.ts';
 import { plazaLeave, plazaPost, plazaPulse, plazaRemove, plazaView, roomClose, roomOpen } from './plaza.ts';
-import { CHAT_DAYS, CHAT_GAP_MS, CHAT_PER_DAY, GIVE_PER_DAY, MAIL_AHEAD, MAIL_DAYS, OUT_MAX, REPORT_DAYS, REPORT_PER_DAY, chatLog, chatRemove, chatSend, chatSweep, mailList, mailRead, mailSend, pidOf, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
+import { CHAT_DAYS, CHAT_GAP_MS, CHAT_PER_DAY, GIVE_PER_DAY, MAIL_AHEAD, MAIL_DAYS, OUT_MAX, REPORT_DAYS, chatLog, chatRemove, chatSend, chatSweep, mailList, mailRead, mailSend, pidOf, plazaMute, plazaReport, roomChat, roomOut } from './plazaChat.ts';
+import { REPORT_PER_DAY } from './report.ts';
 import type { CoreDeps } from './studioCore.ts';
 
 let WEBP: string;
@@ -342,7 +343,7 @@ describe('つうほう', () => {
     await say('a', 'いやなこと');
     const id = (await chatLog(deps, 'b', room)).lines[0].id;
     expect(await plazaReport(deps, 'b', { room, chat: id })).toEqual({ status: 'ok' });
-    expect(await store.listReports(10)).toEqual([{ id: expect.any(String), at: clock, by: 'b', about: 'a', room, kind: 'chat', lines: [{ from: 'a', text: 'いやなこと', at: clock }] }]);
+    expect(await store.listReports(10)).toEqual([{ id: expect.any(String), at: clock, by: 'b', about: 'a', room, kind: 'chat', pics: ['doll'], lines: [{ from: 'a', text: 'いやなこと', at: clock }] }]);
   });
   it('おてがみ は、2 人の さいごの 20 通の写しが残る', async () => {
     await write('a', 'b', 'いち');
@@ -508,7 +509,7 @@ describe('作者の呼び出し（handleAdmin）', () => {
     const id = (await chatLog(deps, 'b', room)).lines[0].id;
     await plazaReport(deps, 'b', { room, chat: id });
     const got = await admin<{ reports: { id: string }[]; more: boolean }>({ op: 'reports' });
-    expect(got).toEqual({ reports: [{ id: expect.any(String), at: clock, room, kind: 'chat', byCode: await codeOf('b'), aboutCode: await codeOf('a'), lines: [{ fromCode: await codeOf('a'), text: 'いやなこと', at: clock }] }], more: false });
+    expect(got).toEqual({ reports: [{ id: expect.any(String), at: clock, room, kind: 'chat', byCode: await codeOf('b'), aboutCode: await codeOf('a'), lines: [{ fromCode: await codeOf('a'), text: 'いやなこと', at: clock }], pics: ['doll'] }], more: false });
     expect(await admin({ op: 'reportDone', id: got.reports[0].id })).toEqual({ ok: true });
     expect((await admin<{ reports: unknown[] }>({ op: 'reports' })).reports).toEqual([]);
   });

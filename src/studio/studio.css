@@ -137,3 +137,23 @@ details.form > summary { cursor: pointer; font-weight: bold; width: 100%; }
 .studio-stats .studio-row input { min-width: 240px; }
 .studio-stats button.stats-unpick { margin-left: 8px; padding: 2px 10px; font-size: 13px; }
 .studio-stats .stats-tiles, .studio-stats .stats-charts { margin: 10px 0; }
+
+/* つうほう の絵の写し（v0.111.0） */
+.plaza-admin-report-pics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0;
+}
+.plaza-admin-report-pics figure {
+  margin: 0;
+  font-size: 12px;
+  text-align: center;
+}
+.plaza-admin-report-pics img {
+  display: block;
+  height: 220px;
+  max-width: 320px;
+  object-fit: contain;
+  background: #f3eef8;
+}

@@ -12,6 +12,7 @@ import { mergeInfo } from './mergeInfo';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BackendError, HUE_MAX, HUE_MIN, NAME_MAX, isBackgroundItem, isPoseItem } from '../cloud/backend';
 import type { MyItem, StudioBackend, StudioUser } from '../cloud/backend';
+import { ReportPicture } from '../components/ReportPicture';
 import { REMAKE_COMMENT_MAX } from '../cloud/wire';
 import { AdultGate } from '../appStudio/AdultGate';
 import { useItemLayers } from '../cloud/itemLayers';
@@ -335,6 +336,7 @@ export function ClosetItem({ item, doll, face = false, online, backend, library,
                   </button>
                 </div>
               </div>
+              <ReportPicture key={item.id} backend={backend} itemId={item.id} disabled={locked} />
             </div>
           )}
           {item.set && <p className="closet-set">セット「{item.set.name}」</p>}

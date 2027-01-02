@@ -9,6 +9,8 @@ import { api } from './api';
 import type { CloudReport, CloudRoom, CloudRoomLook, CloudUser } from './api';
 
 const when = (at: number) => new Date(at).toLocaleString('ja-JP', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+const KIND: Record<CloudReport['kind'], string> = { chat: 'チャット', mail: 'おてがみ', doll: 'ドール', item: '自分が作った絵' };
+const PIC = { doll: 'ドール', background: 'ひろばの背景', item: '作った絵' };
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function PlazaPanel({ users, onChanged }: { users: CloudUser[]; onChanged: () => void | Promise<void> }) {
@@ -200,7 +202,7 @@ export function PlazaPanel({ users, onChanged }: { users: CloudUser[]; onChanged
         </button>
       )}
       <h3>つうほう</h3>
-      <p className="hint">フレンドひろば の チャット・おてがみ で、利用者が「しらせる」を押したものです（90 日で消えます）。読んだら「済み」。困った相手は「消す」（その人は、ひろばに出せなくなります）。</p>
+      <p className="hint">フレンドひろば の ドール・チャット・おてがみ で「つうほう」を押したものと、自分が作った絵で「へんな えを しらせる」を押したものです（絵の写しも、90 日で消えます）。読んだら「済み」（絵の写しも消えます）。困った相手は「消す」（その人は、ひろばに出せなくなります）。</p>
       <button disabled={busy !== null} onClick={() => void loadReports()} data-testid="plaza-admin-reports-open">
         {busy === 'reports' ? '読んでいます…' : reports ? '読み直す' : 'つうほう を見る'}
       </button>
@@ -213,15 +215,42 @@ export function PlazaPanel({ users, onChanged }: { users: CloudUser[]; onChanged
         <ul>
           {reports.map((report) => (
             <li key={report.id} data-testid="plaza-admin-report">
-              {when(report.at)}・ひろば <code>{report.room}</code>・{report.kind === 'chat' ? 'チャット' : 'おてがみ'}・知らせた人 <code>{report.byCode}</code> {mailOf(report.byCode) ?? ''}・相手 <code>{report.aboutCode}</code> {mailOf(report.aboutCode) ?? ''}{' '}
+              {when(report.at)}・{KIND[report.kind]}
+              {report.room && (
+                <>
+                  ・ひろば <code>{report.room}</code>
+                </>
+              )}
+              ・知らせた人 <code>{report.byCode}</code> {mailOf(report.byCode) ?? ''}
+              {report.kind === 'item' ? (
+                <>・{report.name}</>
+              ) : (
+                <>
+                  ・相手 <code>{report.aboutCode}</code> {mailOf(report.aboutCode) ?? ''}
+                  {report.nick && <>（なまえ: {report.nick}）</>}
+                </>
+              )}{' '}
               <button disabled={busy !== null} onClick={() => void doneReport(report.id)} data-testid="plaza-admin-report-done">
                 {busy === report.id ? '…' : '済み'}
               </button>{' '}
-              <button disabled={busy !== null} onClick={() => void removeReported(report)} data-testid="plaza-admin-report-remove">
-                {busy === `remove:${report.id}` ? '消しています…' : '相手を消す'}
-              </button>
+              {report.kind !== 'item' && (
+                <button disabled={busy !== null} onClick={() => void removeReported(report)} data-testid="plaza-admin-report-remove">
+                  {busy === `remove:${report.id}` ? '消しています…' : '相手を消す'}
+                </button>
+              )}
+              {report.pics && (
+                <div className="plaza-admin-report-pics">
+                  {report.pics.map((name) => (
+                    <figure key={name}>
+                      <img src={api.cloudReportPicUrl(report.id, name)} alt={PIC[name]} data-testid="plaza-admin-report-pic" />
+                      <figcaption>{PIC[name]}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              )}
+              {report.theme && <p>つくるときの文: {report.theme.join(' ／ ')}</p>}
               {report.lines.length === 0 ? (
-                <p className="hint">言葉の写しは、ありません。</p>
+                report.kind !== 'item' && <p className="hint">言葉の写しは、ありません。</p>
               ) : (
                 <ul>
                   {report.lines.map((line, i) => (

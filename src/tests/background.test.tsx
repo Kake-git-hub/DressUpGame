@@ -282,7 +282,7 @@ describe('クローゼット: 背景', () => {
   const library: Library = { all: async () => [], put: async () => undefined, remove: async () => undefined };
   const openItem = (item: MyItem, backend: Partial<StudioBackend> = {}) => {
     const handlers = { onChanged: vi.fn(async () => undefined), onGone: vi.fn(), onClose: vi.fn() };
-    render(<ClosetItem item={item} doll={dolls[0]} online backend={backend as StudioBackend} library={library} fitReady onEditFit={() => undefined} {...handlers} />);
+    render(<ClosetItem item={item} doll={dolls[0]} online backend={{ canReportPicture: async () => false, ...backend } as StudioBackend} library={library} fitReady onEditFit={() => undefined} {...handlers} />);
     fireEvent.click(screen.getAllByTestId('closet-more').at(-1)!); // 「そのほか」を開いておく（v0.85.0）
     return handlers;
   };

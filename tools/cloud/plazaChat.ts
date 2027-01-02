@@ -10,13 +10,14 @@
  */
 import { createHash } from 'node:crypto';
 import { CHAT_LOG_MAX, CHAT_MAX, MAIL_MAX } from '../../src/cloud/wire.ts';
-import type { TalkStatus, WireChatLine, WireMailLine, WireMailThread, WirePlazaPulse, WireTalk } from '../../src/cloud/wire.ts';
+import type { TalkStatus, WireChatLine, WireMailLine, WireMailThread, WirePlazaPulse, WireReport, WireTalk } from '../../src/cloud/wire.ts';
 import type { Caller } from './api.ts';
-import { nicksOf } from './nick.ts';
+import { nickOf, nicksOf } from './nick.ts';
 import { pushIfQuiet } from './notices.ts';
-import { HEART_GAP_MS, heartKey, overLimit, plazaLeave, roomCode } from './plaza.ts';
+import { HEART_GAP_MS, heartKey, overLimit, plazaBigPath, plazaLeave, plazaPath, roomCode, roomStagePath } from './plaza.ts';
 import { tidyText } from './plazaWords.ts';
-import type { ChatDoc, MailboxDoc, PlazaDoc, RoomDoc } from './store.ts';
+import { dropReport, fileReport, REPORT_PER_DAY } from './report.ts';
+import type { ChatDoc, MailboxDoc, PlazaDoc, ReportDoc, RoomDoc } from './store.ts';
 import type { CoreDeps } from './studioCore.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -26,7 +27,6 @@ export const MAIL_PER_DAY = 100;
 export const MAIL_AHEAD = 3; // 返事が来るまでに送れる数
 export const SAME_MAX = 2; // 同じ言葉を続けて送れる回数
 export const GIVE_PER_DAY = 1000; // ドールへ ハートを贈れる回数
-export const REPORT_PER_DAY = 20;
 export const REPORT_LINES = 20; // 通報に写す おてがみ の数
 export const MUTE_MAX = 100;
 export const OUT_MAX = 50;
@@ -328,25 +328,49 @@ export async function plazaMute(deps: CoreDeps, uid: string, input: { room: stri
   for (const box of boxes) if (box.room !== room.id) await deps.store.changeMailbox(box.room, uid, (now) => (now ? { ...now, muted } : null));
 }
 
-export async function plazaReport(deps: CoreDeps, uid: string, input: { room: string; chat?: string; mail?: string }): Promise<{ status: 'ok' | 'limit' | 'refused' }> {
+export async function plazaReport(deps: CoreDeps, uid: string, input: { room: string; chat?: string; mail?: string; doll?: string; pid?: string }): Promise<WireReport> {
   const room = await roomOf(deps, input.room);
-  if (!room || !(await deps.store.getMailbox(room.id, uid))) return { status: 'refused' };
+  if (!room) return { status: 'refused' };
+  const member = (await deps.store.getMailbox(room.id, uid)) !== null;
+  const mailWith = async (other: string) => (await deps.store.listMail(room.id, pairOf(uid, other), REPORT_LINES)).map((doc) => ({ from: doc.from, text: doc.text, at: doc.at }));
   let about: string;
   let lines: { from: string; text: string; at: number }[];
-  if (input.chat !== undefined) {
+  let kind: ReportDoc['kind'];
+  if (input.doll !== undefined) {
+    // ドール（v0.111.0）: その ひろば を見ている人なら、だれでも（ドールを出していない子・ゲストも）。
+    // 見ている間に出し直していたら（key が変わる）、その人の印（pid）で探す
+    const doll = await deps.store.findPlazaByKey(input.doll, room.id);
+    const other = doll?.uid ?? (input.pid !== undefined ? await uidOfPid(deps, room, input.pid) : null);
+    if (other === null || other === uid) return { status: 'refused' };
+    about = other;
+    const chat = await deps.store.listChat(room.id, deps.now() - CHAT_DAYS * DAY_MS, CHAT_LOG_MAX);
+    const said = chat.filter((doc) => doc.uid === other).map((doc) => ({ from: doc.uid, text: doc.text, at: doc.at }));
+    lines = [...said, ...(member ? await mailWith(other) : [])].sort((a, b) => a.at - b.at).slice(-REPORT_LINES);
+    kind = 'doll';
+  } else if (!member) return { status: 'refused' };
+  else if (input.chat !== undefined) {
     const doc = await deps.store.getChat(room.id, input.chat);
     if (!doc) return { status: 'refused' };
     about = doc.uid;
     lines = [{ from: doc.uid, text: doc.text, at: doc.at }];
+    kind = 'chat';
   } else if (input.mail !== undefined) {
     const other = await uidOfPid(deps, room, input.mail);
     if (other === null || other === uid) return { status: 'refused' };
     about = other;
-    lines = (await deps.store.listMail(room.id, pairOf(uid, other), REPORT_LINES)).map((doc) => ({ from: doc.from, text: doc.text, at: doc.at }));
+    lines = await mailWith(other);
     if (lines.length === 0) return { status: 'refused' };
+    kind = 'mail';
   } else return { status: 'refused' };
   if (await overLimit(deps, 'report', uid, REPORT_PER_DAY)) return { status: 'limit' };
-  await deps.store.addReport({ at: deps.now(), by: uid, about, room: room.id, kind: input.chat !== undefined ? 'chat' : 'mail', lines });
+  // そのときの ドールの絵（大きいほう）・なまえ・背景も写す
+  const doll = await deps.store.getPlaza(about, room.id);
+  const nick = await nickOf(deps, about);
+  await fileReport(
+    deps,
+    { at: deps.now(), by: uid, about, room: room.id, kind, lines, ...(nick ? { nick } : {}) },
+    { ...(doll ? { doll: doll.big ? plazaBigPath(about, room.id) : plazaPath(about, room.id) } : {}), ...(room.bg ? { background: roomStagePath(room.id) } : {}) },
+  );
   return { status: 'ok' };
 }
 
@@ -395,7 +419,7 @@ export async function chatSweep(deps: CoreDeps): Promise<number> {
   const boxes = await deps.store.listMailboxesIdleBefore(now - MAIL_DAYS * DAY_MS, SWEEP_MAX);
   for (const box of boxes) await deps.store.deleteMailbox(box.room, box.uid);
   const reports = await deps.store.listReportsBefore(now - REPORT_DAYS * DAY_MS, SWEEP_MAX);
-  for (const doc of reports) await deps.store.deleteReport(doc.id);
+  for (const doc of reports) await dropReport(deps, doc.id);
   return chats.length + mails.length + boxes.length + reports.length;
 }
 

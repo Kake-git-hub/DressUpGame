@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ShopArt } from '../appStudio/OrderShow';
+import { ReportPicture } from '../components/ReportPicture';
 import { BackendError, isCollabItem, isGroupItem } from '../cloud/backend';
 import type { CollabMine, MyItem } from '../cloud/backend';
 import type { Library } from '../cloud/library';
@@ -974,6 +975,7 @@ export function Album({ session, library, onClose, onLibraryChanged, save = save
               </button>
             )}
           </div>
+          <ReportPicture key={open.id} backend={session.backend} itemId={open.id} disabled={busy} dark />
           {/* 投稿の札: X か Instagram かを選ぶ（絵の下に、アプリの名前と URL が入る） */}
           {posting && (
             <div className="album-confirm" data-testid="album-post-card">

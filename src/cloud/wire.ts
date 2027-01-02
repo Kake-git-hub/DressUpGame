@@ -48,7 +48,14 @@ import type { SetRef, StudioUser } from './backend';
 //   37 = コラボの お題を ひみつに（collabOpen に secret。collabView は、お題（style）の代わりに secret を返す。v0.106.0）
 //   38 = コラボの写真を ひみつに（collabOpen に hidePhotos。collabView は、写真（photos）を空にして hidePhotos を返す。v0.107.0）
 //   39 = アカウントを消す（op: 'leaveLook'・'leave'。消した人の呼び出しは、理由 gone で断る。v0.110.0）
-export const SERVER_API = 39;
+//   40 = 絵の通報（op: 'plazaReport' の doll・pid、'itemReport'。v0.111.0）
+export const SERVER_API = 40;
+// 絵の通報が使える版
+export const REPORT_API = 40;
+// 通報の返事。limit = 1 日の上限、refused = その相手・絵が無い
+export interface WireReport {
+  status: 'ok' | 'limit' | 'refused';
+}
 // アカウントを消す（v0.110.0）が使える版
 export const LEAVE_API = 39;
 // 消える物の数。bought = tickets のうち、買った分。room = 自分が作った ひろば の あいことば。sub = サブスクが続いている。admin = 管理者（消せない）

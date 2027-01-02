@@ -13,6 +13,7 @@ import { shownDolls } from '../../src/content/manifest.ts';
 import type { WireStatsAccount } from '../../src/cloud/wire.ts';
 import { BACKGROUND_CATEGORY, POSE_CATEGORY } from '../../src/cloud/wire.ts';
 import { collectStats } from './analytics.ts';
+import { dropReport, reportPicture } from './report.ts';
 import { CloudError } from './store.ts';
 import type { ItemDoc } from './store.ts';
 import { grantTickets, inLiveTrade, itemPrefix, movable } from './studioCore.ts';
@@ -199,11 +200,17 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
       const page = docs.slice(0, ADMIN_REPORT_PAGE);
       const codes = await codesOf(deps, page.flatMap((r) => [r.by, r.about, ...r.lines.map((l) => l.from)]));
       const code = (uid: string) => codes.get(uid) ?? '?';
-      return { reports: page.map((r) => ({ id: r.id, at: r.at, room: r.room, kind: r.kind, byCode: code(r.by), aboutCode: code(r.about), lines: r.lines.map((l) => ({ fromCode: code(l.from), text: l.text, at: l.at })) })), more: docs.length > ADMIN_REPORT_PAGE };
+      return { reports: page.map((r) => ({ id: r.id, at: r.at, room: r.room, kind: r.kind, byCode: code(r.by), aboutCode: code(r.about), lines: r.lines.map((l) => ({ fromCode: code(l.from), text: l.text, at: l.at })), ...(r.pics ? { pics: r.pics } : {}), ...(r.nick ? { nick: r.nick } : {}), ...(r.name ? { name: r.name } : {}), ...(r.theme ? { theme: r.theme } : {}) })), more: docs.length > ADMIN_REPORT_PAGE };
     }
     case 'reportDone':
-      await deps.store.deleteReport(str(d.id, 100));
+      await dropReport(deps, str(d.id, 100));
       return { ok: true };
+    case 'reportPic': {
+      // 通報の絵の写し（v0.111.0）
+      const pic = await reportPicture(deps, str(d.id, 100), str(d.name, 20));
+      if (!pic) throw refused('この絵の写しは、ありません');
+      return { type: pic.type, data: pic.data.toString('base64') };
+    }
     case 'roomRemove':
       // ひろばを消して、作った人を、ひろばに出せなく（作れなく）する
       if (!(await roomRemove(deps, str(d.code, 40)))) throw refused('この あいことば の ひろば は、ありません');

@@ -681,7 +681,7 @@ button.plaza-card-plain {
   font-weight: 700;
 }
 .plaza-card-name {
-  margin: 0;
+  margin: 0 auto;
   max-width: 220px;
   font-size: 17px;
   font-weight: 700;

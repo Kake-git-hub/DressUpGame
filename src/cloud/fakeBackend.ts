@@ -1483,6 +1483,11 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       plazaOld();
       return 'ok';
     },
+    canReportPicture: async () => !options.oldServer,
+    async reportItem() {
+      online();
+      return 'ok';
+    },
     async roomChat(on) {
       online();
       plazaOld();
