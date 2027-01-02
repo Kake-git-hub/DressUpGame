@@ -3,7 +3,7 @@
  * 開発中は PC 上の API（同じ開発サーバー）、公開後は VITE_STUDIO_API で指定したサーバーにつなぐ
  */
 import type { Box, Manifest, ManifestBackground, ManifestCategory, ManifestDoll, ManifestItem } from '../content/manifest';
-import type { WireStats } from '../cloud/wire';
+import type { WireAdminInquiry, WireStats } from '../cloud/wire';
 
 const API_BASE: string = (import.meta.env.VITE_STUDIO_API as string | undefined) ?? '/api';
 // 素材フォルダの中身（画像）の置き場所
@@ -44,16 +44,7 @@ export interface CloudRoomLook {
 }
 // つうほう（v0.96.0）。room = あいことば、lines = そのときの言葉の写し
 // といあわせ・ようぼう（v0.112.0）。mail = 本人が書いたアドレス、account.email = ログインのアドレス
-export interface CloudInquiry {
-  id: string;
-  at: number;
-  byCode: string;
-  text: string;
-  mail?: string;
-  version?: string;
-  device?: string;
-  account: { kind: string; email?: string };
-}
+export type CloudInquiry = WireAdminInquiry;
 export interface CloudReport {
   id: string;
   at: number;

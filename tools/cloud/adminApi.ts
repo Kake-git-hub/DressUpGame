@@ -6,6 +6,7 @@
  * tickets（利用者に、チケットを配る。v0.78.0。アプリの「チケットを配る」と同じ: 配った分（無料・期限なし）に足す。減らす操作は無い）。
  * 合い鍵の確かめは、関数の側（functions/src/index.ts）。ここは、確かめたあとに呼ばれる。
  */
+import { inquiryPage } from './inquiry.ts';
 import { plazaRemove, roomList, roomLook, roomRemove } from './plaza.ts';
 import { createHash } from 'node:crypto';
 import type { ManifestImage, ManifestItem } from '../../src/content/manifest.ts';
@@ -212,14 +213,8 @@ export async function handleAdmin(deps: CoreDeps, data: unknown): Promise<unknow
       return { type: pic.type, data: pic.data.toString('base64') };
     }
     // といあわせ・ようぼう（v0.112.0）: 新しい順。account = いまのログインの方法とメールアドレス（返事を書くため。ここで引くだけで、残さない）
-    case 'inquiries': {
-      const docs = await deps.store.listInquiries(ADMIN_REPORT_PAGE + 1, d.before === undefined ? undefined : num(d.before));
-      const page = docs.slice(0, ADMIN_REPORT_PAGE);
-      const uids = [...new Set(page.map((q) => q.by))];
-      const codes = await codesOf(deps, uids);
-      const accounts = deps.accounts && uids.length > 0 ? await deps.accounts(uids).catch(() => new Map<string, WireStatsAccount>()) : new Map<string, WireStatsAccount>();
-      return { inquiries: page.map(({ by, ...q }) => ({ ...q, byCode: codes.get(by) ?? '?', account: accounts.get(by) ?? { kind: 'unknown' } })), more: docs.length > ADMIN_REPORT_PAGE };
-    }
+    case 'inquiries':
+      return await inquiryPage(deps, d.before === undefined ? undefined : num(d.before));
     case 'inquiryDone':
       await deps.store.deleteInquiry(str(d.id, 100));
       return { ok: true };

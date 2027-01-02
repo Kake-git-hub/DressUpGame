@@ -207,3 +207,20 @@
 .stats-download {
   font-size: 13px;
 }
+
+/* 届いた といあわせ（管理者だけ） */
+.admin-inquiries ul {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+.admin-inquiries li {
+  padding: 12px 0;
+  border-top: 1px solid #e6dcf2;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.admin-inquiries .error {
+  color: #c0392b;
+}

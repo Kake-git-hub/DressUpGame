@@ -50,10 +50,27 @@ import type { SetRef, StudioUser } from './backend';
 //   39 = アカウントを消す（op: 'leaveLook'・'leave'。消した人の呼び出しは、理由 gone で断る。v0.110.0）
 //   40 = 絵の通報（op: 'plazaReport' の doll・pid、'itemReport'。v0.111.0）
 //   41 = といあわせ・ようぼう（op: 'inquiry'。v0.112.0）
-export const SERVER_API = 41;
+//   42 = 管理者が、アプリの中で といあわせ を読む（op: 'adminInquiries'・'adminInquiryDone'。v0.113.0）
+export const SERVER_API = 42;
 // といあわせ・ようぼう の字数と返事。mail = メールアドレスの形がちがう、limit = 1 日の上限（ログインしていない人だけ）
 export const INQUIRY_API = 41;
+export const ADMIN_INQUIRY_API = 42;
 export const INQUIRY_MAX = 500;
+// 管理者に見せる 1 件。mail = 本人が書いたアドレス、account.email = ログインのアドレス（記録には残さず、読むときに引く）
+export interface WireAdminInquiry {
+  id: string;
+  at: number;
+  byCode: string;
+  text: string;
+  mail?: string;
+  version?: string;
+  device?: string;
+  account: { kind: string; email?: string };
+}
+export interface WireAdminInquiries {
+  inquiries: WireAdminInquiry[];
+  more: boolean;
+}
 export interface WireInquiry {
   status: 'ok' | 'limit' | 'mail' | 'refused';
 }

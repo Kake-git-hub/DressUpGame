@@ -1,4 +1,4 @@
-# 引き継ぎ（2027-01-02 時点、v0.112.1）
+# 引き継ぎ（2027-01-02 時点、v0.113.0）
 
 **0 章が、いまの状態。** 1 章から下は、v0.28.0（2026-11-20）までの記録で、0 章と食い違う所は 0 章が正しい。
 
@@ -8,6 +8,12 @@
 - ロードマップ: `docs/superpowers/plans/2026-11-16-roadmap.md`（順番と「残り」。マージの決まりは、この文書の 5 章のほうが新しい）
 - 版ごとの設計と結果: `docs/superpowers/specs/`、計画: `docs/superpowers/plans/`
 - 使い方と更新履歴: `README.md`
+
+## 0-CQ. v0.113.0: 管理者が、アプリの中で といあわせ を読む（2027-01-02）
+
+- 作者の「問い合わせ内容は管理者がどこでみれる？」→ カードで「スマホでも読める」。op `adminInquiries`・`adminInquiryDone`（`SERVER_API` 42。`adminOnly` = ログインした管理者だけ）。中身は、合い鍵の `inquiries` と同じ `inquiryPage`（30 件ずつ）。
+- 画面: 一覧は `src/home/InquiryList.tsx`（PC のスタジオの `InquiryPanel` と、アプリの `src/appStudio/AdminInquiries.tsx` が使う）。
+- **つぎ**: 段階 C（英語）。設計 `specs/2027-01-02-english-design.md` は了承ずみ（カードで「この設計で作る」）。
 
 ## 0-CP. v0.112.1: ホームの「チケット」と「ログイン」を入れ替え（2027-01-02）
 

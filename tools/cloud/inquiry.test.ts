@@ -30,6 +30,25 @@ beforeEach(async () => {
   };
 });
 
+describe('アプリの中で読む（v0.113.0）', () => {
+  it('ログインした管理者だけ。利用者コードとアドレスが出て、番号（uid）は出ない。済みで消える', async () => {
+    world.deps.accounts = async (uids) => new Map(uids.map((u) => [u, { kind: 'google' as const, email: 'me@example.test' }]));
+    await ask();
+    for (const [uid, caller] of [[ME, named], ['boss', guest]] as const) {
+      await expect(world.call('adminInquiries', uid, caller)).rejects.toThrow('管理者の端末だけ');
+      await expect(world.call('adminInquiryDone', uid, caller, { id: (await store.listInquiries(1))[0].id })).rejects.toThrow('管理者の端末だけ');
+    }
+    expect(await store.listInquiries(9)).toHaveLength(1);
+    const { inquiries, more } = (await world.call('adminInquiries', 'boss', named)) as { inquiries: { id: string }[]; more: boolean };
+    expect(inquiries).toMatchObject([{ text: 'こまっています', byCode: (await store.getUser(ME))!.userCode, account: { email: 'me@example.test' } }]);
+    expect(more).toBe(false);
+    expect(JSON.stringify(inquiries)).not.toContain(ME);
+    await expect(world.call('adminInquiries', 'boss', named, { before: 'x' })).rejects.toThrow();
+    await world.call('adminInquiryDone', 'boss', named, { id: inquiries[0].id });
+    expect(await store.listInquiries(9)).toHaveLength(0);
+  });
+});
+
 describe('送る', () => {
   it('文・版・端末の種類が残り、作者に知らせる。ログインの番号やアドレスは、返事に出ない', async () => {
     expect(await ask(ME, named, { text: '  アルバムが ひらけません  ', version: '0.112.0', device: 'iPhone' })).toEqual({ status: 'ok' });

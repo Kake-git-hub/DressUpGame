@@ -6,9 +6,9 @@
  *   - 生成を進めるのは、サーバーの列。アプリは「進める」を呼ばない（閉じていても、最後まで進む）
  *   - 絵は base64 で届くので、保存用の Blob に直す
  */
-import { INQUIRY_API, LEAVE_API, REPORT_API, BIG_API, CHAT_API, HEART_API, NOTICE_API, ROOM_API, NICK_API } from './wire';
+import { ADMIN_INQUIRY_API, INQUIRY_API, LEAVE_API, REPORT_API, BIG_API, CHAT_API, HEART_API, NOTICE_API, ROOM_API, NICK_API } from './wire';
 import { vapidKey } from './firebaseConfig';
-import type { WireInquiry, WireLeave, WireLeaveLook, TalkStatus, WireNotices, WirePushTest, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
+import type { WireAdminInquiries, WireInquiry, WireLeave, WireLeaveLook, TalkStatus, WireNotices, WirePushTest, WireChatLine, WireMailLine, WireMailThread, WireTalk, WirePlazaPost, WirePlazaPulse, WirePlazaStage, WirePlazaView, WireRoomBackground, WireRoomMine, WireRoomOpen } from './wire';
 import { browserAccountEnv, createAccount } from './account';
 import type { AuthPort, StudioAccount } from './account';
 import { BackendError, normalizeUserCode, OLD_SERVER_MESSAGE } from './backend';
@@ -640,6 +640,13 @@ export function createRemoteBackend(transport: StudioTransport, options: RemoteO
       if ((serverApi ?? 0) < GIFT_API) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
       const { gift } = took(await transport.call<{ gift: GiftAnswer; user: WireUser }>({ op: 'giveTickets', userCode: normalizeUserCode(userCode), count }));
       return gift;
+    },
+    async adminInquiries(before) {
+      if (!(await atLeast(ADMIN_INQUIRY_API))) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      return transport.call<WireAdminInquiries>({ op: 'adminInquiries', ...(before === undefined ? {} : { before }) });
+    },
+    async adminInquiryDone(id) {
+      await transport.call({ op: 'adminInquiryDone', id });
     },
     async adminStats() {
       // 古いサーバーは、adminStats を知らない

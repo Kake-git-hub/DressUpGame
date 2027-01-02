@@ -5,13 +5,14 @@
  * 支払いから戻ったときの知らせ、利用者コード（コピーできる）を、ここにまとめる。
  * ログイン・ログアウトの欄は、ここには置かない（ホームのアカウントのボタンから。v0.75.0）。
  * サブスク（毎月チケットが届く）を申し込んでいれば、その様子と「サブスクをやめる」も、ここに出す。
- * 管理者には、「チケットを配る」と「ぶんせき」も、ここに出す。
+ * 管理者には、「チケットを配る」「ぶんせき」「といあわせ・ようぼう」も、ここに出す。
  * 「つくる」・ポーズ・アルバムからは、買う画面へは移らない（残りの枚数を出すだけ）。
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { formatJstDate } from '../cloud/expiry';
 import type { CloudSession } from '../cloud/session';
 import { copyText } from '../home/share';
+import { AdminInquiries } from './AdminInquiries';
 import { AdminStats } from './AdminStats';
 import { GiftTickets } from './GiftTickets';
 import { AdultGate } from './AdultGate';
@@ -39,6 +40,7 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
   const [buying, setBuying] = useState<'login' | 'gate' | 'shop' | null>(null);
   const [adultAt, setAdultAt] = useState(0);
   const [statsOpen, setStatsOpen] = useState(false); // ぶんせき（管理者だけ）
+  const [inquiriesOpen, setInquiriesOpen] = useState(false); // 届いた といあわせ（管理者だけ）
   const [copied, setCopied] = useState<CopyState>('idle');
 
   // 開いている間は、残りをこまめに聞く。開いたときに、つなぐ（まだなら）
@@ -155,10 +157,16 @@ export function Tickets({ session, onClose, onLogin, payReturn = null, copy = co
                 📊 ぶんせき（管理者だけ）
               </button>
             )}
+            {user.admin && (
+              <button type="button" onClick={() => setInquiriesOpen(true)} data-testid="admin-inquiries-open">
+                💬 といあわせ・ようぼう（管理者だけ）
+              </button>
+            )}
           </>
         )}
       </div>
 
+      {inquiriesOpen && <AdminInquiries session={session} onClose={() => setInquiriesOpen(false)} />}
       {statsOpen && <AdminStats session={session} onClose={() => setStatsOpen(false)} />}
 
       {buying === 'login' && (

@@ -17,7 +17,7 @@ import type { AdoptAnswer, MyItem, MyItemInfo, SetRef, StudioBackend, StudioCand
 import { addMonthsJst } from './expiry';
 import { NICK_MAX, CHAT_LOG_MAX, CHAT_MAX, MAIL_MAX, GAME_BG_HORIZON, PLAZA_BG_HORIZON, byOutfitOrder, normalizeOutfit, OUTFIT_FULL, OUTFIT_MAX, REMAKE_COMMENT_MAX, albumFull, ALBUM_MAX, ALBUM_STEP, ASIS_NAME, COLLAB_FILE, COLLAB_MAX_EACH, GROUP_FILE, GROUP_MAX, GROUP_MIN, GROUP_NAME, GROUP_THEME_TEXT_MAX, isGroupPoseId, isGroupThemeId, isPhotoLookId, isPoseId, POSE_NAMES, POSE_TEXT_MAX } from './wire';
 import { RAINBOW_COLOR } from './mainColors';
-import type { TalkStatus, WireNotices, CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, PayRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser, WireSub } from './wire';
+import type { WireAdminInquiry, TalkStatus, WireNotices, CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PhotoLookId, PoseId, StatsKind, UserOutfit, ShareStatus, TradeRefusal, PayRefusal, WirePurchase, WireShop, WireStats, WireStatsJob, WireStatsUser, WireSub } from './wire';
 
 export interface FakeOptions {
   tickets?: number; // 最初のチケット（保存されている利用者がいれば、そちらが優先）
@@ -397,6 +397,7 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
   const chooseMs = options.partner?.chooseMs ?? 0;
   const trades = new Map<string, FakeTrade>();
   let state = load();
+  let inquiries: WireAdminInquiry[] = []; // 届いた といあわせ（開いている間だけ）
   const save = () => {
     try {
       localStorage.setItem(KEY, JSON.stringify(state));
@@ -903,7 +904,9 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
     async sendInquiry(input) {
       online();
       if (options.oldServer) throw new BackendError('unknown', 'その操作はできません');
-      return input.mail && !input.mail.includes('@') ? 'mail' : 'ok';
+      if (input.mail && !input.mail.includes('@')) return 'mail';
+      inquiries = [{ id: `inquiry-${Date.now()}`, at: Date.now(), byCode: state.user.userCode, text: input.text, ...(input.mail ? { mail: input.mail } : {}), account: { kind: 'unknown' } }, ...inquiries];
+      return 'ok';
     },
     async setNick(nick) {
       online();
@@ -1737,6 +1740,16 @@ export function createFakeBackend(options: FakeOptions = {}): FakeBackend {
       if (!state.user.admin) throw new BackendError('refused', 'ぶんせきを見られるのは、管理者だけです');
       if (providers.length === 0) throw new BackendError('refused', 'ぶんせきは、ログインした 管理者の端末だけで 見られます');
       return fakeStats(state, Date.now());
+    },
+    async adminInquiries(before) {
+      online();
+      if (options.oldServer) throw new BackendError('old-server', OLD_SERVER_MESSAGE);
+      if (!state.user.admin || providers.length === 0) throw new BackendError('refused', 'といあわせ を読めるのは、ログインした 管理者の端末だけです');
+      return { inquiries: inquiries.filter((q) => before === undefined || q.at < before), more: false };
+    },
+    async adminInquiryDone(id) {
+      online();
+      inquiries = inquiries.filter((q) => q.id !== id);
     },
   };
   return backend;

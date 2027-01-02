@@ -17,7 +17,7 @@ import { chatLog, chatRemove, chatSend, mailList, mailRead, mailSend, plazaMute,
 import { publicNotes } from './failureLog.ts';
 import { setNick } from './nick.ts';
 import { itemReport } from './report.ts';
-import { inquirySend } from './inquiry.ts';
+import { adminOnly, inquiryPage, inquirySend } from './inquiry.ts';
 import { leave, leaveLook, recallOnce } from './leave.ts';
 import { noticesCall, pushOff, pushOn, pushState, pushTest } from './notices.ts';
 import { plazaBig, plazaLeave, plazaPost, plazaPulse, plazaStage, plazaView, roomBackground, roomClose, roomMine, roomOpen } from './plaza.ts';
@@ -413,6 +413,14 @@ export async function handleCall(deps: CoreDeps, uid: string, data: unknown, cal
       // 管理者だけ（adminStats の中で確かめる）。メールアドレスを返すので、ログインした端末だけ
       if (caller.anonymous) throw refused('ぶんせきは、ログインした 管理者の端末だけで 見られます');
       return { stats: await adminStats(deps, uid) };
+    case 'adminInquiries':
+      await adminOnly(deps, uid, caller);
+      if (d.before !== undefined && (typeof d.before !== 'number' || !Number.isFinite(d.before))) throw refused();
+      return await inquiryPage(deps, d.before);
+    case 'adminInquiryDone':
+      await adminOnly(deps, uid, caller);
+      await deps.store.deleteInquiry(str(d.id, 100));
+      return { ok: true };
     default:
       throw refused();
   }

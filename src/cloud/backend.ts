@@ -9,7 +9,7 @@ import type { ItemFit } from '../engine/fit';
 import type { ManifestItem } from '../content/manifest';
 import type { StudioAccount } from './account';
 import { BACKGROUND_CATEGORY, COLLAB_FILE, GROUP_FILE, POSE_CATEGORY } from './wire';
-import type { CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireSub, WireTrade } from './wire';
+import type { WireAdminInquiries, CollabStatus, WireCollabStyle, GroupPoseId, GroupThemeId, PayRefusal, PhotoLookId, PoseId, ShareStatus, TradeRefusal, UserOutfit, WirePurchase, WireShop, WireStats, WireSub, WireTrade } from './wire';
 
 export interface StudioUser {
   userCode: string; // 作者に伝えると、チケットや服を届けてもらえる短い文字列
@@ -357,6 +357,9 @@ export interface StudioBackend {
   giveTickets(userCode: string, count: number): Promise<GiftAnswer>;
   // 管理者だけ（Google でログインした端末）: ぶんせき。サーバーが古ければ BackendError('old-server')
   adminStats(): Promise<WireStats>;
+  // 管理者だけ（ログインした端末）: 届いた といあわせ・ようぼう を読む・済みにする（消す）。サーバーが古ければ BackendError('old-server')
+  adminInquiries(before?: number): Promise<WireAdminInquiries>;
+  adminInquiryDone(id: string): Promise<void>;
   // まだ見ていない もの（v0.97.0）。古いサーバー・失敗は「全部 false・rooms 空」（投げない）
   notices(): Promise<WireNotices>;
   // この端末で知らせを受ける。宛先（token）が取れない・公開鍵が無い・古いサーバーは 'unsupported'（op は呼ばない）

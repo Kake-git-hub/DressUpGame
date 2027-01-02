@@ -15,6 +15,7 @@ test('管理者でなければ、ぶんせきのボタンは出ない', async ({
   await openTickets(page);
   await expect(page.getByTestId('tickets-user-code')).toBeVisible();
   await expect(page.getByTestId('stats-open')).toHaveCount(0);
+  await expect(page.getByTestId('admin-inquiries-open')).toHaveCount(0);
   await expect(page.getByTestId('gift-section')).toHaveCount(0);
 });
 
@@ -100,4 +101,24 @@ test('サーバーが古いと、「サーバーが古い版です」', async ({
   if ((await open.count()) === 0) return; // 古いサーバーでは、チケットの画面に中身が出ないことがある
   await open.click();
   await expect(page.getByTestId('stats-error')).toContainText('サーバーが古い版');
+});
+
+test('管理者: 届いた といあわせ を、チケットの画面から読んで、済みにできる（v0.113.0）', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await loggedIn(page);
+  await openHome(page, { admin: true });
+  await page.getByTestId('home-inquiry').click();
+  await page.getByTestId('inquiry-text').fill('アルバムの しゃしんが ひらけません。', { timeout: 60_000 });
+  await page.getByTestId('inquiry-send').click();
+  await page.getByTestId('inquiry-done').click();
+  await openTickets(page);
+  await page.getByTestId('admin-inquiries-open').click();
+  const item = page.getByTestId('inquiry-admin-item');
+  await expect(item).toContainText('アルバムの しゃしんが ひらけません。');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/admin-inquiries.png` });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByTestId('inquiry-admin-done').click();
+  await expect(item).toHaveCount(0);
+  await page.getByTestId('admin-inquiries-close').click();
+  await expect(page.getByTestId('admin-inquiries')).toHaveCount(0);
 });
