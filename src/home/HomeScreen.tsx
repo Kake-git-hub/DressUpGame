@@ -1,6 +1,6 @@
 /**
- * ホーム画面（v0.112.0）: 大きな絵のボタン 6 つ（あそぶ・つくる・クローゼット・アルバム・ひろば・ログイン。ログイン中は名前。呼び名は aria-label）、
- * 小さな絵のボタン 2 つ（チケット・ともだちにおしえる）、「つかいかた」、いちばん下に吹き出し「といあわせ・ようぼう」。
+ * ホーム画面（v0.112.0）: 大きな絵のボタン 6 つ（あそぶ・つくる・クローゼット・アルバム・ひろば・チケット。呼び名は aria-label）、
+ * 小さな絵のボタン 2 つ（ログイン = ログイン中は名前・ともだちにおしえる。入れ替えは v0.112.1）、「つかいかた」、いちばん下に吹き出し「といあわせ・ようぼう」。
  * 「つくる」「クローゼット」「アルバム」は、だれにでも出す。?studio=0 で隠した端末には出さない（onCreate・onCloset・onAlbum が渡されたときだけ出す）。
  * ゲームの最初の読み込みには入れず、ホーム画面を出す端末でだけ読み込む（QR コードの部品も一緒）。
  */
@@ -70,7 +70,7 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
     void copyText(url).then((ok) => setCopy(ok ? 'copied' : 'failed'));
   };
 
-  const buttons = 1 + [onCreate, onCloset, onAlbum, onPlaza, onAccount].filter(Boolean).length;
+  const buttons = 1 + [onCreate, onCloset, onAlbum, onPlaza, onTickets].filter(Boolean).length;
   // 縦は 2 列、横は 3 列。大きさは、画面の幅と、高さ ÷ 段の数の、小さいほうで決める（home.css）
   const grid = { '--cols-tall': Math.min(buttons, 2), '--rows-tall': Math.ceil(buttons / 2), '--cols-wide': Math.min(buttons, 3), '--rows-wide': Math.ceil(buttons / 3) } as CSSProperties;
   return (
@@ -108,10 +108,10 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
             {plazaDot && <span className="home-dot" data-testid="home-plaza-dot" aria-label="あたらしい おしらせが あるよ" />}
           </button>
         )}
-        {onAccount && (
-          <button className="home-button home-account" onClick={onAccount} disabled={off} data-testid="home-account" data-signed-in={accountName ? 'yes' : 'no'} aria-label={accountName ? `アカウント（${accountName}）` : 'ログイン'}>
-            <Art src={loginArt} />
-            <Label>{accountName ?? 'ログイン'}</Label>
+        {onTickets && (
+          <button className="home-button home-tickets" onClick={onTickets} disabled={off} data-testid="home-tickets" aria-label="チケット">
+            <Art src={ticketsArt} />
+            <Label>チケット</Label>
           </button>
         )}
       </div>
@@ -127,10 +127,10 @@ export default function HomeScreen({ onPlay, onCreate, onCloset, closetDot = fal
       )}
       <div className="home-foot">
         <div className="home-small-buttons">
-          {onTickets && (
-            <button className="home-small-button" onClick={onTickets} disabled={off} data-testid="home-tickets">
-              <img src={ticketsArt} alt="" draggable={false} />
-              チケット
+          {onAccount && (
+            <button className="home-small-button" onClick={onAccount} disabled={off} data-testid="home-account" data-signed-in={accountName ? 'yes' : 'no'} aria-label={accountName ? `アカウント（${accountName}）` : 'ログイン'}>
+              <img src={loginArt} alt="" draggable={false} />
+              <span className="home-small-name">{accountName ?? 'ログイン'}</span>
             </button>
           )}
           <button className="home-small-button" onClick={openShare} data-testid="home-share">

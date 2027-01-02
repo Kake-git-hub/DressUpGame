@@ -23,6 +23,8 @@ test('大きな絵 6 つは同じ大きさ。全部が 1 画面に収まり、�
     await page.waitForTimeout(150);
     // 「つかいかた」を押したあとの字でも、収まる
     if (await page.getByTestId('home-guide').getByText('つかいかた', { exact: true }).count()) await page.getByTestId('home-guide').click();
+    // ログイン中の長い名前でも、収まる
+    await page.locator('.home-small-name').evaluate((el) => (el.textContent = 'ながいなまえの ためしさん はなこ'));
     const look = await page.getByTestId('home-screen').evaluate((home) => {
       const box = (el: Element) => {
         const r = el.getBoundingClientRect();

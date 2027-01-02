@@ -122,8 +122,8 @@
 .home-plaza {
   background: #bbe7ff;
 }
-.home-account {
-  background: #d6f6d6;
+.home-tickets {
+  background: #fff0c2;
 }
 /* 新しい服・絵がある・作っている途中の印 */
 .home-dot {
@@ -137,7 +137,7 @@
   border: 3px solid #fff;
   z-index: 1;
 }
-/* 下の段: 小さな絵（チケット・ともだちにおしえる）、つかいかた、いちばん下に吹き出し */
+/* 下の段: 小さな絵（ログイン・ともだちにおしえる）、つかいかた、いちばん下に吹き出し */
 .home-foot {
   display: flex;
   flex-direction: column;
@@ -174,6 +174,11 @@
   border-radius: 24%;
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12);
   -webkit-user-drag: none;
+}
+.home-small-name {
+  max-width: 9em; /* 長い名前（ログイン中）は「…」 */
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .home-small-button:active {
   transform: scale(0.96);
@@ -246,7 +251,10 @@
     gap: 8px;
   }
 }
-@media (orientation: landscape) and (max-height: 520px) and (max-width: 660px) {
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 700px) {
+  .home-small-name {
+    max-width: 5em;
+  }
   .home-screen {
     --small: 38px;
   }
