@@ -23,12 +23,12 @@ export type AccountInfo = { kind: 'guest' } | { kind: 'user'; providers: Provide
 export const PROVIDER_NAME: Record<Provider, string> = { google: 'Google', apple: 'Apple' };
 // 画面に出す名前（名前が無いときは「ログイン中」）
 export const accountLabel = (info: AccountInfo | null): string | null => (info?.kind === 'user' ? info.name.trim() || 'ログイン中' : null);
-export type LoginOutcome = 'linked' | 'switched' | 'taken' | 'cancelled' | 'not-ready' | 'no-popup' | 'failed' | 'merged' | 'merge-later' | 'taken-old-server' | 'press-again' | 'added' | 'add-taken';
+export type LoginOutcome = 'linked' | 'switched' | 'taken' | 'cancelled' | 'not-ready' | 'no-popup' | 'failed' | 'merged' | 'merge-later' | 'taken-old-server' | 'press-again' | 'added' | 'add-taken' | 'add-cancelled' | 'add-failed';
 export interface LoginResult {
   outcome: LoginOutcome;
   code?: string; // auth/… の語だけ（きろく用）
   step?: LoginStep; // 画面を移る方法の戻りのとき、どの行き来の戻りか（無ければ、最初の行き来）
-  hint?: string; // 結び付けが taken だったときだけ、証明の sub（次の行き来の login_hint 用。きろくには出さない）
+  hint?: string; // Google の結び付けが taken だったときだけ、証明の sub（次の行き来の login_hint 用。きろくには出さない）
   provider?: Provider; // apple のときだけ付く（無ければ google）
 }
 const tagOf = (provider: Provider | undefined): { provider?: Provider } => (provider === 'apple' ? { provider } : {});
@@ -52,6 +52,8 @@ export const loginMessages = (provider: Provider): Record<LoginOutcome, string> 
     failed: 'ログインできませんでした。少し待ってから、もう一度ためしてください',
     added: `${name} でも ログインできるように なりました`,
     'add-taken': `この ${name} は、ほかの アカウントで つかっているよ。つなげませんでした`,
+    'add-cancelled': 'つなぐのを やめました',
+    'add-failed': 'つなげませんでした。少し待ってから、もう一度ためしてください',
   };
 };
 export const LOGIN_MESSAGES = loginMessages('google');
@@ -123,9 +125,14 @@ export function outcomeOf(error: unknown): LoginResult {
   return { outcome: 'failed', code };
 }
 
-const CODE_NOTED = new Set<LoginOutcome>(['failed', 'not-ready', 'no-popup', 'taken', 'add-taken']);
+const CODE_NOTED = new Set<LoginOutcome>(['failed', 'not-ready', 'no-popup', 'taken', 'add-taken', 'add-failed']);
 // 行った先の画面で、やめた（Google の語・Apple の語）
 const REFUSED_BY_USER = new Set(['access_denied', 'user_cancelled_authorize']);
+
+// つなぐ のときの結果は、ログインの結果と分ける: 「もう使われている」でも、そのアカウントに入らない・合わせない。
+// 文も「ログイン」にしない（ログアウトしたように読める）
+const ADD_OUTCOME: Partial<Record<LoginOutcome, LoginOutcome>> = { taken: 'add-taken', cancelled: 'add-cancelled', failed: 'add-failed' };
+const resultFor = (intent: LoginIntent | undefined, result: LoginResult): LoginResult => (intent === 'add' ? { ...result, outcome: ADD_OUTCOME[result.outcome] ?? result.outcome } : result);
 
 export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): StudioAccount {
   let portPromise: Promise<AuthPort> | null = null;
@@ -151,10 +158,7 @@ export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): S
   const alreadyLinked = (intent: LoginIntent, error: unknown): boolean =>
     intent !== 'signin' && typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'auth/provider-already-linked';
   const failedOrLinked = (intent: LoginIntent, error: unknown): LoginResult => {
-    if (alreadyLinked(intent, error)) return noteResult(succeeded(intent));
-    const result = outcomeOf(error);
-    // つなぐ のときの「もう使われている」は、別の結果にする（そのアカウントに入ったり、合わせたりしない）
-    return noteResult(intent === 'add' && result.outcome === 'taken' ? { ...result, outcome: 'add-taken' } : result);
+    return noteResult(alreadyLinked(intent, error) ? succeeded(intent) : resultFor(intent, outcomeOf(error)));
   };
 
   const finish = async (intentNow: (saved: LoginIntent) => Promise<LoginIntent>): Promise<LoginResult | null> => {
@@ -167,10 +171,12 @@ export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): S
     try {
       if (!check.ok) {
         env.note('back', check.reason === 'error' ? `error=${check.error ?? ''}` : check.reason);
-        return { ...noteResult({ outcome: check.reason === 'error' && REFUSED_BY_USER.has(check.error ?? '') ? 'cancelled' : 'failed' }), ...extra };
+        return { ...noteResult(resultFor(check.intent, { outcome: check.reason === 'error' && REFUSED_BY_USER.has(check.error ?? '') ? 'cancelled' : 'failed' })), ...extra };
       }
       env.note('back', 'ok');
       const auth = await getPort();
+      // 途中でログアウトしていたら、つながない。いまの（空の）匿名の利用者に付くと、そのアカウントは、もう元の人につなげない
+      if (check.intent === 'add' && auth.current().kind === 'guest') return { ...noteResult({ outcome: 'add-failed' }), ...extra };
       try {
         intent = check.intent === 'add' ? 'add' : await intentNow(check.intent);
       } catch {
@@ -181,7 +187,7 @@ export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): S
     } catch (error) {
       const result = failedOrLinked(intent, error);
       // 「もう使われている」ときだけ、1 回めに選んだアカウントの番号（sub）を返す（きろくには出さない）
-      const hint = check.ok && result.outcome === 'taken' ? subOf(check.idToken) : null;
+      const hint = check.ok && provider === 'google' && result.outcome === 'taken' ? subOf(check.idToken) : null;
       return { ...result, ...extra, ...(hint ? { hint } : {}) };
     } finally {
       clearReturn({ session: env.session, local: env.local });
@@ -241,11 +247,11 @@ export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): S
             env.onRestored?.(() => {
               clearReturn({ session: env.session, local: env.local });
               redirectRunning = null;
-              resolve({ ...noteResult({ outcome: 'cancelled' }), ...tag });
+              resolve({ ...noteResult(resultFor(intent, { outcome: 'cancelled' })), ...tag });
             });
           });
         } catch (error) {
-          return { ...noteResult(outcomeOf(error)), ...tag };
+          return { ...noteResult(resultFor(intent, outcomeOf(error))), ...tag };
         }
       })();
       redirectRunning = running;
@@ -272,6 +278,7 @@ export function createAccount(port: () => Promise<AuthPort>, env: AccountEnv): S
     },
     async logout() {
       await (await getPort()).signOut();
+      clearReturn({ session: env.session, local: env.local }); // 行っている途中の「つなぐ」を、次の人に使わない
       env.note('out');
     },
   };
@@ -301,13 +308,21 @@ export function browserAccountEnv(goTo: (url: string) => void = (url) => window.
   };
 }
 
-// 入った先のアカウントに、服も作りかけの仕事も無く、もう 1 つの入り方（Apple）が使える。聞けなければ false（よけいな知らせを出さない）
+// 入った先のアカウントに、服も作りかけの仕事も無く、もう 1 つの入り方（Apple）が使える。聞けなければ false（よけいな知らせを出さない）。
+// チケットは見ない（はじめてのログインで、ようこそのチケットが付くことがある）。返事が遅いときは、5 秒で先へ進む
 async function wrongDoor(backend: StudioBackend): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), 5_000)));
   try {
-    return (await backend.account.canRedirect('apple')) && (await backend.listMyItems()).length === 0 && (await backend.openJobs()).length === 0;
+    return await Promise.race([late, nothingThere(backend)]);
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
+}
+async function nothingThere(backend: StudioBackend): Promise<boolean> {
+  return (await backend.account.canRedirect('apple')) && (await backend.listMyItems()).length === 0 && (await backend.openJobs()).length === 0;
 }
 
 // この端末が空か（設計書 7.2）。チケット 0・自分の服 0・見ていない仕事 0・管理者でない。聞けなければ false（空でない扱い）

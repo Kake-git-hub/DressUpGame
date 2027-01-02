@@ -1043,7 +1043,7 @@ describe('settleLogin（ログインの結果の仕上げ）', () => {
       old.backend.offerHandoff.mockRejectedValue(new BackendError('old-server', '古い'));
       expect(await settle(old, { outcome: 'taken', provider: 'apple' })).toEqual({ outcome: 'taken-old-server', provider: 'apple' });
     });
-    it.each(['added', 'add-taken'] as const)('%s は、そのまま返す（合わせない・入り直さない・読み込み直さない・覚えも触らない）', async (outcome) => {
+    it.each(['added', 'add-taken', 'add-cancelled', 'add-failed'] as const)('%s は、そのまま返す（合わせない・入り直さない・読み込み直さない・覚えも触らない）', async (outcome) => {
       const b = build();
       b.plant();
       expect(await settle(b, { outcome, provider: 'apple' })).toEqual({ outcome, provider: 'apple' });
@@ -1065,6 +1065,21 @@ describe('settleLogin（ログインの結果の仕上げ）', () => {
       expect(await notice(0, true)).toBe(`${plain}。${WRONG_DOOR_HINT}`);
       expect(await notice(1, true)).toBe(plain);
       expect(await notice(0, false)).toBe(plain);
+    });
+    it('戻り方を足すかを聞く通信が返らなくても、5 秒で先へ進む（読み込み直す）', async () => {
+      vi.useFakeTimers();
+      try {
+        const b = build();
+        Object.assign(b.backend, { listMyItems: () => new Promise(() => undefined), openJobs: async () => [] });
+        Object.assign(b.account, { canRedirect: async () => true });
+        const done = settle(b, { outcome: 'switched', provider: 'apple' });
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(await done).toBeNull();
+        expect(b.session.data.get(NOTICE_KEY)).toBe(loginMessages('apple').switched);
+        expect(b.reload).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
@@ -1249,8 +1264,51 @@ describe('Apple で入る・つなぐ', () => {
     await plantReturn(s, { provider: 'apple', error: 'user_cancelled_authorize' });
     expect(await s.account.finishRedirect(async (i) => i)).toEqual({ outcome: 'cancelled', provider: 'apple' });
   });
+  const signedIn = (s: ReturnType<typeof setup>) => s.port.current.mockReturnValue({ kind: 'user', providers: ['google'], email: '', name: '' });
+  it('つなぐ: 途中でログアウトしていたら（匿名の利用者になっていたら）、結び付けない（空の利用者に Apple が付くと、もう外せない）', async () => {
+    const s = setup();
+    await plantReturn(s, { provider: 'apple', intent: 'add' });
+    expect(await s.account.finishRedirect(async (i) => i)).toEqual({ outcome: 'add-failed', provider: 'apple' });
+    expect(s.port.withToken).not.toHaveBeenCalled();
+    expect(hasReturn(s.session)).toBe(false);
+  });
+  it('ログアウトすると、行く前の覚えも消える（前の人の「つなぐ」を、次に入った人に使わない）', async () => {
+    const s = setup();
+    await plantReturn(s, { provider: 'apple', intent: 'add' });
+    await s.account.logout();
+    expect(s.local.data.has(PENDING_KEY)).toBe(false);
+  });
+  it('つなぐ の「やめた」「失敗」は、ログインの文にしない（ログアウトしたように読める）', async () => {
+    const s = setup();
+    signedIn(s);
+    await plantReturn(s, { provider: 'apple', intent: 'add', error: 'user_cancelled_authorize' });
+    expect(await s.account.finishRedirect(async (i) => i)).toEqual({ outcome: 'add-cancelled', provider: 'apple' });
+    await plantReturn(s, { provider: 'apple', intent: 'add' });
+    s.port.withToken.mockRejectedValueOnce({ code: 'auth/network-request-failed' });
+    expect(await s.account.finishRedirect(async (i) => i)).toMatchObject({ outcome: 'add-failed' });
+    for (const key of ['add-cancelled', 'add-failed'] as const) expect(loginMessages('apple')[key]).not.toContain('ログイン');
+  });
+  it('つなぐ の途中で、戻るボタンで戻って来た（bfcache）→ add-cancelled。もう一度押せる', async () => {
+    const s = setup();
+    let restored: () => void = () => undefined;
+    s.env.onRestored = (listener) => void (restored = listener);
+    const first = s.account.startRedirect('add', { provider: 'apple' });
+    await vi.waitFor(() => expect(s.goTo).toHaveBeenCalledTimes(1));
+    restored();
+    expect(await first).toEqual({ outcome: 'add-cancelled', provider: 'apple' });
+    expect(s.local.data.has(PENDING_KEY)).toBe(false);
+    void s.account.startRedirect('add', { provider: 'apple' });
+    await vi.waitFor(() => expect(s.goTo).toHaveBeenCalledTimes(2));
+  });
+  it('Apple の taken では、番号（sub）を返さない（使わないので、端末にも残さない）', async () => {
+    const s = setup();
+    await plantReturn(s, { provider: 'apple', sub: 'sub-secret-8' });
+    s.port.withToken.mockRejectedValueOnce(taken);
+    expect(await s.account.finishRedirect(async (i) => i)).toEqual({ outcome: 'taken', code: taken.code, provider: 'apple' });
+  });
   it('つなぐ: いまのアカウントに結び付ける → added。intentNow（空か・合わせる途中か）には聞かない', async () => {
     const s = setup();
+    signedIn(s);
     const { idToken, rawNonce } = await plantReturn(s, { provider: 'apple', intent: 'add' });
     const intentNow = vi.fn(async (): Promise<LoginIntent> => 'signin');
     expect(await s.account.finishRedirect(intentNow)).toEqual({ outcome: 'added', provider: 'apple' });
@@ -1259,6 +1317,7 @@ describe('Apple で入る・つなぐ', () => {
   });
   it('つなぐ: もう使われている → add-taken（hint も返さない）。読み込み直しで 2 回めに渡ったとき（もう付いている）は added', async () => {
     const s = setup();
+    signedIn(s);
     await plantReturn(s, { provider: 'apple', intent: 'add', sub: 'sub-secret-9' });
     s.port.withToken.mockRejectedValueOnce(taken);
     expect(await s.account.finishRedirect(async (i) => i)).toEqual({ outcome: 'add-taken', code: taken.code, provider: 'apple' });

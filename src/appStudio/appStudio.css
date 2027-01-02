@@ -280,6 +280,16 @@
   background: #000;
   border-color: #000;
   color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-block: 0;
+}
+/* ロゴの絵には、決まりの余白が入っている（44px のうち、りんごは 16px くらい） */
+.studio-account-apple img {
+  width: 44px;
+  height: 44px;
+  margin: 0 -4px 0 -14px;
 }
 .studio-account button.studio-account-google {
   background: #fff;

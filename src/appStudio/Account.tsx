@@ -20,6 +20,7 @@ import type { CloudSession } from '../cloud/session';
 import { deviceId, devicePlatform, disablePush, enablePush, isPushEnabled, markPushOff, markPushOn, pushOnHere } from '../notify/push';
 import type { EnableResult } from '../notify/push';
 import type { WirePushTest } from '../cloud/wire';
+import appleLogo from './appleLogo.png'; // Apple が配っている絵（appleid.cdn-apple.com の button/logo。黒）。描き変えない
 
 interface Props {
   session: CloudSession;
@@ -61,6 +62,14 @@ const safeStorage = (pick: () => Storage): Storage | null => {
     return null;
   }
 };
+
+// ボタンの文。Apple の決まりで、言い方は決まった 3 つ（Continue with Apple など）だけなので、「つなぐ」でも同じ文にする
+const label = (provider: Provider) => (
+  <>
+    {provider === 'apple' && <img src={appleLogo} alt="" />}
+    {PROVIDER_NAME[provider]}で続ける
+  </>
+);
 
 export function Account({ session, library, reload = () => window.location.reload() }: Props) {
   const { account } = session.backend;
@@ -233,7 +242,7 @@ export function Account({ session, library, reload = () => window.location.reloa
     const started = provider === 'apple' ? account.startRedirect(intent, { provider }) : account.startRedirect(intent);
     void started.then(
       (result) => handle(result, before),
-      () => handle({ outcome: 'failed', provider }, before),
+      () => handle({ outcome: intent === 'add' ? 'add-failed' : 'failed', provider }, before),
     );
   };
 
@@ -330,7 +339,7 @@ export function Account({ session, library, reload = () => window.location.reloa
                 <div key={provider} className="studio-row studio-account-row">
                   <span className="studio-account-label">{PROVIDER_NAME[provider]} でも 入れるようにする</span>
                   <button type="button" className={`studio-account-${provider}`} onClick={() => goTo(provider, 'add')} disabled={busy} data-testid={`account-add-${provider}`}>
-                    {PROVIDER_NAME[provider]}をつなぐ
+                    {label(provider)}
                   </button>
                 </div>
               ))}
@@ -354,11 +363,11 @@ export function Account({ session, library, reload = () => window.location.reloa
             <div className="studio-account-buttons">
               {apple && (
                 <button type="button" className="studio-account-apple" onClick={() => goTo('apple', intentNow())} disabled={!ready || busy} data-testid="account-login-apple">
-                  Appleで続ける
+                  {label('apple')}
                 </button>
               )}
               <button type="button" className="studio-account-google" onClick={() => goTo('google', intentNow())} disabled={!ready || busy} data-testid="account-login-redirect">
-                Googleで続ける
+                {label('google')}
               </button>
             </div>
             {!ready && !unavailable && <p className="studio-hint">{TEXT.preparing}</p>}

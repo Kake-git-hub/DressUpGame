@@ -1,6 +1,6 @@
 # Apple でも ログイン 実装計画
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans. Steps use checkbox (`- [x]`) syntax.
 
 **Goal:** Google と同じ画面を移る道で Apple のログインと「つなぐ」を足す。Apple の設定が済むまで（`APPLE_CLIENT_ID` が空の間）は隠す。
 
@@ -27,7 +27,7 @@
 
 **Produces:** `type Provider = 'google' | 'apple'`、`type LoginIntent = 'link' | 'signin' | 'add'`、`PendingLogin.provider?: Provider`、`ReturnCheck.provider?: Provider`（覚えが合ったときだけ。無ければ google）、`buildAppleAuthUrl({ clientId, redirectUri, state, nonce }): string`
 
-- [ ] テスト（`src/tests/googleRedirect.test.ts`）: Apple の URL の項目が上の決まりのとおりで `+` を含まない／`#state=s&code=c&id_token=t` を取り込むと、覚えに `code` が無い／provider なしの覚えは provider なしで通る／`apple` は `ok`・`error` の両方に付く／知らない provider の覚えは、無いものとして扱う → 失敗を見る → 作る → 通す
+- [x] テスト（`src/tests/googleRedirect.test.ts`）: Apple の URL の項目が上の決まりのとおりで `+` を含まない／`#state=s&code=c&id_token=t` を取り込むと、覚えに `code` が無い／provider なしの覚えは provider なしで通る／`apple` は `ok`・`error` の両方に付く／知らない provider の覚えは、無いものとして扱う → 失敗を見る → 作る → 通す
 
 ## Task 2: 段取り（`src/cloud/account.ts`）
 
@@ -39,7 +39,7 @@
 - `loginMessages(provider: Provider): Record<LoginOutcome, string>`、`LOGIN_MESSAGES = loginMessages('google')`、`WRONG_DOOR_HINT = 'まえの ふくが ない ときは、ログアウトして、まえと おなじ ほうで ログインしてね'`
 - 文: added =「{名前} でも ログインできるように なりました」、add-taken =「この {名前} は、ほかの アカウントで つかっているよ。つなげませんでした」
 
-- [ ] テスト（`src/tests/account.test.ts`）: apple の行き（goTo の URL・覚えの provider・きろく `start redirect apple`）／`user_cancelled_authorize` → cancelled／戻りの provider が withToken に渡る／add は withToken('link') で `added`、もう使われているなら `add-taken`（offerHandoff・signInWithStashed・startRedirect を呼ばない）、`provider-already-linked` は `added`／offered の覚えが残っていても add は add のまま／apple の taken で証明が無い → silent を飛ばして `signin`・chooser・provider apple／switched で服も仕事も 0 かつ apple が使えるとき、知らせに `WRONG_DOOR_HINT`。apple が使えない・服があるなら付かない → 失敗を見る → 作る → 通す
+- [x] テスト（`src/tests/account.test.ts`）: apple の行き（goTo の URL・覚えの provider・きろく `start redirect apple`）／`user_cancelled_authorize` → cancelled／戻りの provider が withToken に渡る／add は withToken('link') で `added`、もう使われているなら `add-taken`（offerHandoff・signInWithStashed・startRedirect を呼ばない）、`provider-already-linked` は `added`／offered の覚えが残っていても add は add のまま／apple の taken で証明が無い → silent を飛ばして `signin`・chooser・provider apple／switched で服も仕事も 0 かつ apple が使えるとき、知らせに `WRONG_DOOR_HINT`。apple が使えない・服があるなら付かない → 失敗を見る → 作る → 通す
 
 ## Task 3: 口の本物と偽物
 
@@ -47,7 +47,7 @@
 
 **Produces:** `FakeWorld { link(provider); signin(provider); signOut(); providers(): Provider[] }`。偽物の設定 `apple?: boolean`（既定 false = ボタンなし）・`appleTaken?: boolean`。`dressup_fake_account` は `{ google, apple }`、置き場は `dressup_fake_google`・`dressup_fake_apple`（両方つないだ世界は google の置き場 + `dressup_fake_both`）
 
-- [ ] テスト（`firebaseAuthPort`・`fakeAuth`・`fakeBackend`）: withToken の apple は `OAuthProvider('apple.com')`／`current()` は providerData の順に関わらず `['google','apple']` の順、Google の名前を優先／`clientId('apple')` は空なら null（Firebase に聞かない）／両方つないで出ると、どちらでも同じ世界に戻る → 作る → 通す
+- [x] テスト（`firebaseAuthPort`・`fakeAuth`・`fakeBackend`）: withToken の apple は `OAuthProvider('apple.com')`／`current()` は providerData の順に関わらず `['google','apple']` の順、Google の名前を優先／`clientId('apple')` は空なら null（Firebase に聞かない）／両方つないで出ると、どちらでも同じ世界に戻る → 作る → 通す
 
 ## Task 4: 画面
 
@@ -56,8 +56,8 @@
 - testid: `account-login-apple`・`account-login-redirect`（Google）・`account-add-apple`・`account-add-google`
 - ほかの画面のボタンは「ログイン」、文は「ログインすると …」
 
-- [ ] テスト（`accountSection.test.tsx`）: apple が使えないと Google だけ／使えると Apple が先／Google の人に `account-add-apple`、Apple の人に `account-add-google`、両方の人には無し／Apple だけで名前・メール・なまえ が無いと「ログイン中」、メールの行なし、ログアウトの文に「Google」が出ない → 作る → 通す
-- [ ] `e2e/account.spec.ts`: 入る・出る・入り直す／2 台めで合わさる／つなぐ → 出て Apple で入ると同じ服／設定なしなら出ない
+- [x] テスト（`accountSection.test.tsx`）: apple が使えないと Google だけ／使えると Apple が先／Google の人に `account-add-apple`、Apple の人に `account-add-google`、両方の人には無し／Apple だけで名前・メール・なまえ が無いと「ログイン中」、メールの行なし、ログアウトの文に「Google」が出ない → 作る → 通す
+- [x] `e2e/account.spec.ts`: 入る・出る・入り直す／2 台めで合わさる／つなぐ → 出て Apple で入ると同じ服／設定なしなら出ない
 
 ## Task 5: サーバーと、規約・手順
 
@@ -65,8 +65,8 @@
 
 - `WireStatsAccount.kind` に `'apple'`（両方なら google）。`totals.apple?: number`（古いサーバーは返さない）
 
-- [ ] テスト: `totals.apple` の数／StatsView に「Apple 1」、無ければ出ない → 作る → 通す
+- [x] テスト: `totals.apple` の数／StatsView に「Apple 1」、無ければ出ない → 作る → 通す
 
 ## Task 6: 確かめて、まとめる
 
-- [ ] `npx tsc -b`・`npx eslint .`・単体テスト全部・E2E 全部・写真。HANDOFF に 0-CL 章、README・版。別の目の点検 → 直す → 公開してよいかを作者に聞く
+- [x] `npx tsc -b`・`npx eslint .`・単体テスト全部・E2E 全部・写真。HANDOFF に 0-CL 章、README・版。別の目の点検 → 直す → 公開してよいかを作者に聞く
